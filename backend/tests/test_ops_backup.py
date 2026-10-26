@@ -202,3 +202,28 @@ def test_cleanup_plan_and_delete(tmp_path) -> None:
         backup_id=target["backup_id"],
     )
     assert repo.get_file_backup(target["backup_id"]) is None
+
+
+def test_cleanup_deletes_plan_items(tmp_path) -> None:
+    service, backend, repo = _service(tmp_path)
+    backend.files["/etc/app.conf"] = b"v0"
+    for index in range(12):
+        backend.files["/etc/app.conf"] = f"v{index}".encode()
+        service.backup_file(
+            workspace_id="ws-1",
+            server_id="web-1",
+            path="/etc/app.conf",
+        )
+    deleted = service.cleanup(
+        workspace_id="ws-1",
+        server_id="web-1",
+        source_path="/etc/app.conf",
+    )
+    assert len(deleted) == 2
+    remaining = repo.list_file_backups(
+        workspace_id="ws-1",
+        server_id="web-1",
+        source_path="/etc/app.conf",
+    )
+    assert len(remaining) == 10
+    assert not any(item["backup_id"] in {row.id for row in remaining} for item in deleted)

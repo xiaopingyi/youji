@@ -43,6 +43,7 @@ from core.session_context import (
 )
 from core.session_export import build_session_markdown, session_export_filename
 from core.project_memory import apply_session_sharing
+from ops_agent.ops.actions import MANUAL_ACTION_SESSION_TITLE
 from ops_agent.settings_service import ConfigurationError
 from core.storage import attachments_dir, ensure_database_url
 
@@ -197,6 +198,7 @@ def build_sessions_router(deps: ApiDeps) -> APIRouter:
         return [
             _session_dict(s)
             for s in repo.list_sessions(workspace_id=workspace_id or None)
+            if s.title != MANUAL_ACTION_SESSION_TITLE
         ]
 
     @router.post("/api/sessions/{session_id}/read")

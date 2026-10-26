@@ -725,22 +725,41 @@ P0 包含多服务器成员和批量任务的数据模型及项目汇总；组�
 
 ### 24.2 验证
 
-- 后端 **514 个测试通过**；前端 `tsc + vite build` 通过。
+- 后端 **519 个测试通过**；前端 `tsc + vite build` 通过。
 - 真实 SSH `xinjiapo`：连接测试成功触发自动快扫，生成项目概览 + 8 个服务器页；采集到 30 个运行服务、28 个监听端口。
 - 真实 SFTP：`/tmp` 文本写入 → 自动备份 → 恢复成功；jar 制品同目录备份名为 `ops_p0_app.jar_bak261026_v1`（不以 `.jar` 结尾），恢复成功。
+- 真实 PostgreSQL 16.15 + pgvector 隔离 schema E2E 通过（见 24.5）。
+- 备份页恢复/删除/清理按钮通过真实 dev 环境验收（见 24.6）。
 - 网页走查：运维 Wiki 抽屉正常打开，项目/服务器页面、事实表格、监听端口、备注编辑均可见。
 
 ### 24.3 P0 未完成/待补
 
-1. **PostgreSQL 真实 E2E** 未跑；新增表与任务/锁/事件仅在 SQLite 与单元测试验证。
+1. **PostgreSQL 真实 E2E** 已完成（见 24.5）；当前远程账号无 `CREATEDB`，使用隔离 schema 而非独立测试库，正式 CI 仍建议补独立测试库。
 2. **堡垒机/OTP/tssh 的文件能力**未验证；当前文本读写要求直连 SFTP，非直连明确不支持；制品同目录复制走服务器端命令。
-3. **API 写入口**未开放：备份创建/恢复/清理目前通过 Agent 工具并走 always_ask 审批；REST 只提供只读列表/diff/cleanup-plan。
-4. **自动清理未启用**：只生成清理计划，删除需独立授权；前端未提供自动清理按钮。
+3. **手动运维操作 API** 已开放：`/api/ops/actions` 创建审批、`/api/ops/actions/{id}/execute` 执行；复用 always_ask 工具与 `approvals` 表，不提供绕过审批的裸写接口。
+4. **定时自动清理未启用**：手动“清理过期版本”按钮与 `file_backup_cleanup` 工具已实现；尚无定时任务自动执行。
 5. **备份制品上传/部署辅助**不在 P0；P0 只能备份/恢复服务器上已有文件。
 6. **组页/拓扑**、监控告警、规则扫描、数据源均按计划在 P1/P2，Wiki 对应分类目前显示未启用。
 7. 未重新打包 dmg/Windows；P0 以网页版联调为准。
-8. 前端备份页只读列表，恢复通过对话发起；尚未做“点击恢复”按钮。
+8. 前端备份页已支持恢复/删除/清理；操作先创建审批，确认后通过 Agent 工具执行。
 
 ### 24.4 下一步建议
 
-先补 P0-E 的 PostgreSQL 与堡垒机真实链路，再进入 P1 监控告警；不要同时展开扫描规则和报表。
+先补堡垒机/OTP/tssh 的文件能力与定时清理，再进入 P1 监控告警；功能定稿后再重新打包。
+
+### 24.5 PostgreSQL 真实 E2E（2026-10-26）
+
+- 环境：远程 PostgreSQL 16.15 + pgvector（服务端模式）。测试账号没有 `CREATEDB`，因此使用独立 schema `ops_p0_e2e_*`，并先把 `public` 的 21 张核心表以空结构复制进该 schema，再执行 `init_db`；最终 62 张表，全部 P0 运维表均在测试 schema 中。
+- 流程：`/api/health` → 创建纯远程项目 → 创建 key 认证服务器 → 绑定项目资源 → 真实 SSH 连接测试（11.4s，自动快扫）→ 2 个 scan job 均 `succeeded`（121.1s）→ 项目概览 + 8 类服务器 Wiki（identity 246B / services 2013B）→ 备注、导出、搜索。
+- 数据：2 个 observation batch、40 条 observation、20 条 fact、12 条 evidence、2 条 outbox、9 个 Wiki 页、15 个 Wiki 版本；`ops_jobs.payload` / `ops_facts.value` / `wiki_pages.content_json` 为 JSONB，`ops_jobs.created_at` 为 `timestamp with time zone`；`uq_ops_jobs_idempotency`、`uq_ops_facts_key`、`uq_wiki_pages_scope`、`uq_file_backups_version` 均存在。
+- 文件：文本写入 → 自动备份 → diff → 恢复 → 删除 → 备份清理；jar 制品同目录备份名为 `...jar_bak261026_v1`（不以 `.jar` 结尾）→ 恢复 → 删除 → 清理；8 个 `file_operations` 全部 `succeeded`，最终 `ops_resource_locks` / `backup_reservations` / `file_backups` 均为 0。
+- 隔离：`public` 仍为 21 张表、`server_targets` 仍 1 条；测试 schema 已 `DROP`，远程 `/tmp` 测试文件已清理。
+- 结论：P0 的 PG 存储、JSONB、时区、唯一约束、任务认领、观测/事实/证据、Wiki、备份/恢复/清理链路已通过真实 E2E。测试脚本为临时脚本，未入库；正式 CI 建议改用独立测试库。
+
+### 24.6 备份页手动操作（2026-10-26）
+
+- 复用 `approvals` 表与 always_ask 闸门：用隐藏锚点会话/运行（`__ops_manual_actions__`）承载审批；锚点运行创建后立即 `succeeded`，不会被 Worker 认领，`GET /api/sessions` 过滤锚点会话。
+- 新增 `POST /api/ops/actions`：支持 `restore` / `delete` / `cleanup`，校验项目范围、备份归属、工具参数与权限闸门后创建待审批记录；新增 `POST /api/ops/actions/{approval_id}/execute`，复用内核 `_execute_approved` 做参数绑定、过期检查、重放保护和执行权原子认领。批准/拒绝仍走现有 `/api/approvals/{id}/decision`。
+- 新增 `file_backup_cleanup` 工具（always_ask）与 `BackupService.cleanup`；前端备份表增加恢复/删除按钮和“清理过期版本”入口，确认弹窗后执行并刷新列表。
+- 验证：后端 519 passed，前端构建通过；dev 环境真实 12 个文本备份，UI 恢复（远端内容恢复为 target）、删除（13→12）、清理（12→10，删除 v1/v2）均成功；临时服务器目标、项目关联、备份和远端文件已清理。
+- 测试浏览器页处于后台时 AntD 离场动画会被浏览器暂停，弹窗 DOM 可能停留在关闭动画起点；组件状态已清空，前台浏览器不受影响。

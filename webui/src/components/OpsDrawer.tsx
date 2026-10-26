@@ -7,6 +7,7 @@ import {
   Empty,
   Input,
   List,
+  Modal,
   Select,
   Space,
   Spin,
@@ -22,6 +23,7 @@ import remarkGfm from 'remark-gfm'
 
 import {
   api,
+  type OpsActionPayload,
   type OpsBackupInfo,
   type OpsJobInfo,
   type OpsResourceInfo,
@@ -70,6 +72,12 @@ export function OpsDrawer({
   const [backups, setBackups] = useState<OpsBackupInfo[]>([])
   const [loading, setLoading] = useState(false)
   const [jobLoading, setJobLoading] = useState(false)
+  const [actionLoading, setActionLoading] = useState(false)
+  const [pendingAction, setPendingAction] = useState<{
+    approvalId: string
+    summary: string
+    action: OpsActionPayload['action']
+  } | null>(null)
 
   useEffect(() => {
     if (!open) return
@@ -197,6 +205,67 @@ export function OpsDrawer({
     }
   }
 
+  const requestAction = async (
+    payload: Pick<OpsActionPayload, 'action' | 'backup_id' | 'path'>,
+  ) => {
+    if (!workspaceId || !backupServer) {
+      message.warning('请先选择项目和服务器')
+      return
+    }
+    try {
+      const result = await api.requestOpsAction({
+        workspace_id: workspaceId,
+        server_id: backupServer,
+        ...payload,
+      })
+      setPendingAction({
+        approvalId: result.approval.id,
+        summary: result.summary,
+        action: payload.action,
+      })
+    } catch (error) {
+      message.error(`发起操作失败：${String(error)}`)
+    }
+  }
+
+  const confirmAction = async () => {
+    if (!pendingAction) return
+    setActionLoading(true)
+    try {
+      await api.decideApproval(pendingAction.approvalId, 'approved')
+      const result = await api.executeOpsAction(pendingAction.approvalId)
+      if (result.ok) {
+        message.success(result.content.slice(0, 240) || '操作已完成')
+      } else {
+        message.error(result.content.slice(0, 500) || '操作失败')
+      }
+    } catch (error) {
+      message.error(`执行操作失败：${String(error)}`)
+    } finally {
+      setActionLoading(false)
+      setPendingAction(null)
+      await loadBackups()
+    }
+  }
+
+  const cancelAction = async () => {
+    if (!pendingAction) return
+    const approvalId = pendingAction.approvalId
+    setPendingAction(null)
+    try {
+      await api.decideApproval(approvalId, 'rejected')
+    } catch (error) {
+      message.error(`取消审批失败：${String(error)}`)
+    }
+  }
+
+  const actionTitle =
+    pendingAction?.action === 'restore'
+      ? '确认恢复备份'
+      : pendingAction?.action === 'delete'
+        ? '确认删除备份'
+        : '确认清理过期备份'
+
   const availableProjects = projects.filter(
     (item) =>
       item.enabled !== false &&
@@ -280,7 +349,7 @@ export function OpsDrawer({
       <Alert
         type="info"
         showIcon
-        message="备份列表只读；恢复/删除请通过对话由 Agent 发起，并走审批。"
+        message="恢复/删除/清理会发起一次 Agent 工具审批；确认后执行并记录审计。"
       />
       <Space wrap>
         <Select
@@ -300,6 +369,14 @@ export function OpsDrawer({
           onChange={(event) => setBackupPath(event.target.value)}
         />
         <Button onClick={() => void loadBackups()}>查询版本</Button>
+        <Button
+          disabled={!backupPath.trim()}
+          onClick={() =>
+            void requestAction({ action: 'cleanup', path: backupPath.trim() })
+          }
+        >
+          清理过期版本
+        </Button>
       </Space>
       <Table<OpsBackupInfo>
         size="small"
@@ -314,6 +391,42 @@ export function OpsDrawer({
           { title: '状态', dataIndex: 'status', render: (value) => <Tag color={statusColor(value)}>{value}</Tag> },
           { title: '备份路径', dataIndex: 'backup_path', ellipsis: true },
           { title: '时间', dataIndex: 'created_at', render: (value) => (value ? formatTime(value) : '—') },
+          {
+            title: '操作',
+            key: 'actions',
+            width: 120,
+            render: (_value, record) => (
+              <Space size={0}>
+                <Button
+                  type="link"
+                  size="small"
+                  disabled={record.status !== 'verified'}
+                  onClick={() =>
+                    void requestAction({
+                      action: 'restore',
+                      backup_id: record.id,
+                    })
+                  }
+                >
+                  恢复
+                </Button>
+                <Button
+                  type="link"
+                  size="small"
+                  danger
+                  disabled={record.pinned}
+                  onClick={() =>
+                    void requestAction({
+                      action: 'delete',
+                      backup_id: record.id,
+                    })
+                  }
+                >
+                  删除
+                </Button>
+              </Space>
+            ),
+          },
         ]}
       />
     </Space>
@@ -411,6 +524,28 @@ export function OpsDrawer({
           </Spin>
         )}
       </Space>
+      <Modal
+        open={Boolean(pendingAction)}
+        title={actionTitle}
+        okText="确认执行"
+        cancelText="取消"
+        okButtonProps={{ loading: actionLoading }}
+        cancelButtonProps={{ disabled: actionLoading }}
+        maskClosable={!actionLoading}
+        closable={!actionLoading}
+        onOk={() => void confirmAction()}
+        onCancel={() => void cancelAction()}
+      >
+        <Alert
+          type="warning"
+          showIcon
+          message="该操作将通过 Agent 工具执行；取消会拒绝本次审批。"
+          description={pendingAction?.summary}
+        />
+        <Text type="secondary" style={{ display: 'block', marginTop: 12 }}>
+          确认后立即执行，结果会写入审计日志。
+        </Text>
+      </Modal>
     </Drawer>
   )
 }

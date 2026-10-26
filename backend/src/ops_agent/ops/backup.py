@@ -536,6 +536,25 @@ class BackupService:
                 )
         return plan
 
+    def cleanup(
+        self, *, workspace_id: str, server_id: str, source_path: str
+    ) -> list[dict[str, Any]]:
+        """删除清理计划中的版本；每个版本仍走独立删除与 pin 保护。"""
+        plan = self.cleanup_plan(
+            workspace_id=workspace_id,
+            server_id=server_id,
+            source_path=source_path,
+        )
+        deleted: list[dict[str, Any]] = []
+        for item in plan:
+            self.delete_backup(
+                workspace_id=workspace_id,
+                server_id=server_id,
+                backup_id=str(item["backup_id"]),
+            )
+            deleted.append(item)
+        return deleted
+
     def delete_backup(
         self, *, workspace_id: str, server_id: str, backup_id: str
     ) -> None:

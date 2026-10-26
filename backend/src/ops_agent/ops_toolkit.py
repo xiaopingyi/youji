@@ -261,6 +261,15 @@ def build_ops_repo_tools(repo: Any) -> dict[str, Tool]:
         )
         return _json({"deleted": True, "backup_id": arguments["backup_id"]})
 
+    def backup_cleanup(arguments: dict[str, Any], settings: Any) -> str:
+        workspace = _workspace(arguments, settings)
+        deleted = _service(repo, settings).cleanup(
+            workspace_id=workspace,
+            server_id=str(arguments["host"]),
+            source_path=str(arguments["path"]),
+        )
+        return _json({"deleted": deleted, "count": len(deleted)})
+
     return {
         "wiki_search": Tool(
             name="wiki_search",
@@ -508,6 +517,30 @@ def build_ops_repo_tools(repo: Any) -> dict[str, Tool]:
             domain="file",
             tags=("file", "readonly"),
             validator=_path_validator,
+        ),
+        "file_backup_cleanup": Tool(
+            name="file_backup_cleanup",
+            description="按保留策略清理过期备份版本；只删除清理计划中的未 pin 版本。",
+            parameters={
+                "type": "object",
+                "properties": {
+                    "host": {"type": "string"},
+                    "path": {"type": "string"},
+                    "workspace_id": {"type": "string"},
+                },
+                "required": ["host", "path"],
+            },
+            runner=backup_cleanup,
+            requires_approval=True,
+            always_ask=True,
+            read_only=False,
+            destructive=True,
+            domain="file",
+            tags=("file", "cleanup"),
+            validator=_path_validator,
+            approval_summary=lambda arguments: (
+                f"清理 {arguments.get('path')} 的过期备份"
+            ),
         ),
         "file_backup_delete": Tool(
             name="file_backup_delete",

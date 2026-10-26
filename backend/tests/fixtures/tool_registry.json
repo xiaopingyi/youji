@@ -270,6 +270,40 @@
     ],
     "version": "1.0"
   },
+  "file_backup_cleanup": {
+    "defer_loading": false,
+    "description": "按保留策略清理过期备份版本；只删除清理计划中的未 pin 版本。",
+    "destructive": true,
+    "domain": "file",
+    "executor": "server",
+    "name": "file_backup_cleanup",
+    "parameters": {
+      "properties": {
+        "host": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "workspace_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "host",
+        "path"
+      ],
+      "type": "object"
+    },
+    "read_only": false,
+    "requires_approval": true,
+    "source": "builtin",
+    "tags": [
+      "file",
+      "cleanup"
+    ],
+    "version": "1.0"
+  },
   "file_backup_cleanup_plan": {
     "defer_loading": false,
     "description": "列出可清理的备份版本，不删除任何文件。",

@@ -1,5 +1,5 @@
 import { request } from './client'
-import type { AccessNodeInfo, AccessNodePayload, CommandPolicyObservability, CommandPolicyPayload, CommandPolicyRuleInfo, CommandPolicyRulePayload, CommandPolicyTestResult, ConnectSessionSpec, ConnectionGroupInfo, ConnectionLinkInfo, ConnectionLinkPayload, ExternalToolAction, ExternalToolAvailability, ExternalToolCategory, ExternalToolDefinition, ExternalToolLaunchResult, ExternalToolPreset, ExternalToolsConfig, InteractionProfileInfo, InteractionProfilePayload, InteractionRecording, InteractionRecordingStart, OtpCredentialInfo, OtpCredentialPayload, OtpImportResult, ServerTargetInfo, ServerTargetPayload, ServerTestBatchResult, ServerTestResult, SshConfigHostList, SshConfigImportResult } from './types'
+import type { AccessNodeInfo, AccessNodePayload, ApprovalInfo, CommandPolicyObservability, CommandPolicyPayload, CommandPolicyRuleInfo, CommandPolicyRulePayload, CommandPolicyTestResult, ConnectSessionSpec, ConnectionGroupInfo, ConnectionLinkInfo, ConnectionLinkPayload, ExternalToolAction, ExternalToolAvailability, ExternalToolCategory, ExternalToolDefinition, ExternalToolLaunchResult, ExternalToolPreset, ExternalToolsConfig, InteractionProfileInfo, InteractionProfilePayload, InteractionRecording, InteractionRecordingStart, OtpCredentialInfo, OtpCredentialPayload, OtpImportResult, ServerTargetInfo, ServerTargetPayload, ServerTestBatchResult, ServerTestResult, SshConfigHostList, SshConfigImportResult } from './types'
 
 const legacyOpsApi = {
     getExternalToolsConfig: () =>
@@ -327,6 +327,40 @@ export interface OpsBackupInfo {
   expires_at: string | null
 }
 
+export interface OpsActionPayload {
+  workspace_id: string
+  server_id: string
+  action: 'restore' | 'delete' | 'cleanup'
+  backup_id?: string
+  path?: string
+}
+
+export interface OpsActionRequestResult {
+  approval: ApprovalInfo
+  tool: string
+  arguments: Record<string, unknown>
+  summary: string
+}
+
+export interface OpsActionResult {
+  ok: boolean
+  content: string
+  approval: ApprovalInfo
+}
+
+export interface OpsCleanupPlanItem {
+  backup_id: string
+  version: number
+  path: string
+  size_bytes: number
+  reason: string
+}
+
+export interface OpsCleanupPlan {
+  items: OpsCleanupPlanItem[]
+  total_bytes: number
+}
+
 const opsP0Api = {
   listProjectResources: (workspaceId: string) =>
     request<OpsResourceInfo[]>(
@@ -404,6 +438,24 @@ const opsP0Api = {
     ),
   getBackup: (backupId: string) =>
     request<OpsBackupInfo>(`/api/ops/backups/${encodeURIComponent(backupId)}`),
+  getBackupCleanupPlan: (workspaceId: string, serverId: string, path: string) =>
+    request<OpsCleanupPlan>(
+      `/api/ops/backups/cleanup-plan?${new URLSearchParams({
+        workspace_id: workspaceId,
+        server_id: serverId,
+        path,
+      }).toString()}`,
+    ),
+  requestOpsAction: (payload: OpsActionPayload) =>
+    request<OpsActionRequestResult>('/api/ops/actions', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  executeOpsAction: (approvalId: string) =>
+    request<OpsActionResult>(
+      `/api/ops/actions/${encodeURIComponent(approvalId)}/execute`,
+      { method: 'POST' },
+    ),
 }
 
 export const opsApi = {

@@ -675,3 +675,11 @@ class OpsScanRequest(BaseModel):
 
 class OpsWikiNoteRequest(BaseModel):
     content_md: str = Field(default="", max_length=200_000)
+
+
+class OpsActionRequest(BaseModel):
+    workspace_id: str = Field(min_length=1, max_length=36)
+    server_id: str = Field(min_length=1, max_length=64)
+    action: Literal["restore", "delete", "cleanup"]
+    backup_id: str | None = Field(default=None, max_length=36)
+    path: str | None = Field(default=None, max_length=1000)
