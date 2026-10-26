@@ -43,6 +43,20 @@ def _policy_metadata(verdict: PolicyVerdict | None) -> dict[str, Any]:
     return dict(verdict.metadata) if verdict is not None else {}
 
 
+def _escalates_capability(tool: Tool) -> bool:
+    """这次调用是否会扩大能力面（写、破坏、需审批、客户端执行）。
+
+    只读调用不在此列：读到更多内容本身不是提权，
+    被注入的指令要产生效果，最终必须落到"能改变外部世界"的调用上。
+    """
+    return (
+        not bool(getattr(tool, "read_only", True))
+        or bool(getattr(tool, "requires_approval", False))
+        or bool(getattr(tool, "destructive", False))
+        or getattr(tool, "executor", "server") == "client"
+    )
+
+
 def evaluate_tool_call(
     tool: Tool,
     arguments: Mapping[str, Any] | None,
@@ -51,11 +65,16 @@ def evaluate_tool_call(
     settings: Any = None,
     unattended: bool = False,
     lease_id: str | None = None,
+    tainted: bool = False,
 ) -> GateDecision:
     """返回一次工具调用应当被放行、审批还是拒绝。
 
     ``unattended`` 用于定时任务等无人值守场景：任何需要审批的调用都会
     fail-closed 为拒绝，而不是等待一个不会到来的确认。
+
+    ``tainted`` 表示本次运行已经读到过"含指令的不可信内容"（见
+    ``core.security.trust``）。此时扩大能力面的调用必须重新审批——
+    这一条不看模型是否听话，是确定性的兜底。
     """
     parsed = dict(arguments or {})
     source = str(getattr(tool, "source", "") or "")
@@ -130,6 +149,17 @@ def evaluate_tool_call(
         return decide("deny", verdict.code, verdict.reason, **metadata)
     if verdict is not None and verdict.effect == "ask":
         return decide("ask", verdict.code, verdict.reason, **metadata)
+
+    # 读到过"含指令的不可信内容"后，任何扩大能力面的调用都要重新确认。
+    # 位置很关键：放在 deny 之后（deny 更严），放在所有 allow 之前（full 模式也不例外）。
+    if tainted and _escalates_capability(tool):
+        return decide(
+            "ask",
+            "tainted_context_escalation",
+            "上下文中已出现不可信指令内容，该操作会扩大权限范围，需要重新确认",
+            tainted=True,
+            **metadata,
+        )
 
     if tool.always_ask:
         return decide(
@@ -223,6 +253,7 @@ def requires_approval_for(
     *,
     settings: Any = None,
     unattended: bool = False,
+    tainted: bool = False,
 ) -> bool:
     decision = evaluate_tool_call(
         tool,
@@ -230,5 +261,6 @@ def requires_approval_for(
         permission_mode=permission_mode,
         settings=settings,
         unattended=unattended,
+        tainted=tainted,
     )
     return decision.effect != "allow"

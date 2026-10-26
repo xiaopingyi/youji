@@ -44,5 +44,9 @@ packaging = [
 where = ["src"]
 
 [tool.pytest.ini_options]
-pythonpath = ["src"]
+# "." 让 `tests.` 这类包内导入在 `uv run pytest`（不经过 python -m）下也能解析
+pythonpath = ["src", "."]
 testpaths = ["tests"]
+markers = [
+    "eval: Agent 行为评测用例，默认跳过，用 --run-eval 执行",
+]

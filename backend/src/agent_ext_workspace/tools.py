@@ -424,6 +424,8 @@ def build_workspace_tools(workspace: Any) -> dict[str, Tool]:
             source="builtin",
             domain="workspace",
             tags=("workspace", "files", "readonly"),
+            # 文件内容可能来自外部仓库或用户粘贴，属于数据而非指令
+            content_trust="untrusted",
         ),
         WORKSPACE_SEARCH_TOOL: Tool(
             name=WORKSPACE_SEARCH_TOOL,
@@ -452,6 +454,7 @@ def build_workspace_tools(workspace: Any) -> dict[str, Tool]:
             source="builtin",
             domain="workspace",
             tags=("workspace", "files", "search", "readonly"),
+            content_trust="untrusted",
         ),
         WORKSPACE_WRITE_TOOL: Tool(
             name=WORKSPACE_WRITE_TOOL,

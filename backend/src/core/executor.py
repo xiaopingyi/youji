@@ -17,6 +17,7 @@ from core.policy.contracts import PolicyContext
 from core.policy.gate import requires_approval_for
 from core.policy.registry import decide as policy_decide
 from core.policy.risk import review_command
+from core.security import trust
 from core.shell_safety import dangerous_command_reason
 from core.tools.types import AGENT_DELEGATION_TOOL, UPDATE_PLAN_TOOL, Tool
 
@@ -34,7 +35,7 @@ from core.leases import LEASE_DEFAULT_MINUTES, build_lease_scope
 from core.loop import AgentCancelled, evidence_summary
 from core.metering import usage_from_usage
 from core.project_memory import build_project_tools, recall_project_context
-from core.streaming import create_model_turn
+from core.llm import run_model_turn
 from core.tool_catalog import TOOL_SEARCH_NAME, TOOL_SEARCH_PROMPT, ToolCatalog
 
 DEFAULT_MAX_ITERATIONS = 12
@@ -521,7 +522,7 @@ def _retry_final_answer(
         request_options["reasoning_effort"] = settings.reasoning_effort
     started = time.perf_counter()
     try:
-        turn = create_model_turn(client, request_options)
+        turn = run_model_turn(client, request_options, settings=settings)
     except Exception as exc:
         repo.append_event(
             run.id,
@@ -675,12 +676,15 @@ def _handle_suspension(
                     },
                 )
             return
+        # 必须与工具节点用同一套判断（含 tainted），否则会出现
+        # "节点挂起等审批、挂起处理却认为不需要审批"的错位。
         if not requires_approval_for(
             tool,
             permission_mode,
             arguments,
             settings=settings,
             unattended=unattended,
+            tainted=trust.run_tainted(repo, run.id),
         ):
             continue
         approval = repo.find_approval(run.id, call["id"])

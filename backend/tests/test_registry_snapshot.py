@@ -13,7 +13,7 @@ from core.loop import run_agent
 from ops_agent.tools import build_registry, build_run_shell_tool
 from agent_ext_workspace.tools import build_workspace_tools
 
-from tests.fakes import FakeRepo
+from fakes import FakeRepo
 
 FIXTURES = Path(__file__).parent / "fixtures"
 

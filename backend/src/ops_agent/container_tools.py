@@ -261,6 +261,7 @@ def build_container_tools() -> dict[str, Tool]:
             policy_driven=True,
             domain="container",
             tags=("docker", "logs", "readonly"),
+            content_trust="untrusted",
         ),
         "docker_container_action": Tool(
             name="docker_container_action",
@@ -322,6 +323,7 @@ def build_container_tools() -> dict[str, Tool]:
             policy_driven=True,
             domain="kubernetes",
             tags=("k8s", "kubernetes", "readonly"),
+            content_trust="untrusted",
         ),
         "k8s_logs": Tool(
             name="k8s_logs",
@@ -356,6 +358,7 @@ def build_container_tools() -> dict[str, Tool]:
             policy_driven=True,
             domain="kubernetes",
             tags=("k8s", "logs", "readonly"),
+            content_trust="untrusted",
         ),
         "k8s_rollout": Tool(
             name="k8s_rollout",

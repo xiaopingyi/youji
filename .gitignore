@@ -30,6 +30,8 @@ webui/.vite/
 # 后端构建产物
 backend/build/
 backend/dist/
+# 夜间评测生成的报告（CI 里作为 artifact 上传）
+backend/eval-report*.md
 
 # 备份与安装包
 backups/

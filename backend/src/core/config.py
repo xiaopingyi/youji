@@ -63,6 +63,11 @@ class CoreSettings:
     model_protocol: str = field(default="openai")
     supports_tool_list_change: bool = field(default=True)
     reasoning_effort: str | None = field(default=None)
+    # 主模型瞬态失败（429/5xx/超时）时的备用模型；留空表示不降级
+    fallback_model: str | None = field(default=None)
+    # 只读工具的最多尝试次数与退避基数（写操作永不自动重试）
+    tool_retry_attempts: int = 2
+    tool_retry_base_delay_seconds: float = 0.4
     database_url: str | None = field(default=None, repr=False)
     storage: str = "auto"
     pg_sslmode: str | None = None
@@ -101,6 +106,13 @@ class CoreSettings:
             api_key=api_key,
             model=optional_value(source, "OPS_AGENT_MODEL"),
             reasoning_effort=source.get("OPS_AGENT_REASONING_EFFORT", "").strip() or None,
+            fallback_model=optional_value(source, "OPS_AGENT_FALLBACK_MODEL"),
+            tool_retry_attempts=int_value(
+                source, "OPS_AGENT_TOOL_RETRY_ATTEMPTS", 2
+            ),
+            tool_retry_base_delay_seconds=float_value(
+                source, "OPS_AGENT_TOOL_RETRY_BASE_DELAY", 0.4
+            ),
             database_url=optional_value(source, "OPS_AGENT_DATABASE_URL"),
             storage=(source.get("OPS_AGENT_STORAGE", "auto").strip().lower() or "auto"),
             pg_sslmode=optional_value(source, "OPS_AGENT_PG_SSLMODE"),

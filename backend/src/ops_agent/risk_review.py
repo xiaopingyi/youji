@@ -9,7 +9,7 @@ import time
 from typing import Any
 
 from core.redaction import redact_text
-from core.streaming import create_model_turn
+from core.llm import run_model_turn
 
 PROMPT_VERSION = "risk-review-1"
 MAX_COMMAND_CHARS = 8000
@@ -77,7 +77,7 @@ def review_command(
 
     def worker() -> None:
         try:
-            turn = create_model_turn(
+            turn = run_model_turn(
                 client,
                 {
                     "model": model,
@@ -85,6 +85,7 @@ def review_command(
                     "temperature": 0,
                     "max_tokens": 900,
                 },
+                settings=settings,
             )
             queue_result.put(("ok", str(turn.content or "")))
         except Exception as exc:  # noqa: BLE001 - 审查失败不应影响审批

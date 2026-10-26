@@ -185,6 +185,7 @@ def build_run_shell_tool() -> Tool:
         required_mode_approval_reason="当前权限模式不允许任意 Shell，操作未执行",
         validator=_run_shell_validator,
         approval_summary=_run_shell_summary,
+        content_trust="untrusted",
     )
 
 
@@ -419,6 +420,8 @@ def build_ops_tools(*, repo: Any = None) -> dict[str, Tool]:
             domain="diagnostic",
             tags=("diagnostic", "readonly"),
             validator=_diagnostic_validator,
+            # 诊断输出是目标机上的原始文本，可能被日志内容注入
+            content_trust="untrusted",
         ),
         "run_command": Tool(
             name="run_command",
@@ -464,6 +467,8 @@ def build_ops_tools(*, repo: Any = None) -> dict[str, Tool]:
             tags=("command", "diagnostic", "readonly"),
             policy_driven=True,
             validator=_run_command_validator,
+            # 命令输出（日志、配置、容器信息）完全由被检查系统决定
+            content_trust="untrusted",
         ),
         "restart_service": Tool(
             name="restart_service",

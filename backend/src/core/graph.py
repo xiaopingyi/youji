@@ -34,17 +34,21 @@ from core.loop import (
     budget_exhausted_answer,
     dispatch_tool_call,
 )
+from core.llm import run_model_turn
 from core.metering import usage_from_usage
 from core.policy.gate import evaluate_tool_call
-from core.streaming import SnapshotWriter, StreamAborted, create_model_turn
+from core.security import trust
+from core.streaming import SnapshotWriter, StreamAborted
 from core.subagent import run_subagent_task
 from core.tool_catalog import TOOL_SEARCH_NAME, ToolCatalog
+from core.tools.errors import BUDGET, PERMANENT, POLICY, classify_exception
 from core.tools.types import (
     AGENT_DELEGATION_TOOL,
     READ_CONTEXT_REF_TOOL,
     UPDATE_PLAN_TOOL,
     Tool,
     ToolExecution,
+    failed,
 )
 from core.tools.validation import tool_schemas, validate_arguments
 
@@ -77,7 +81,12 @@ def _parse_arguments(raw: str | None) -> dict[str, Any]:
 
 
 def _stagnating(messages: list[dict[str, Any]]) -> bool:
-    """最近多次工具结果没有新信息时，强制模型停止继续试错并总结。"""
+    """最近多次工具结果没有新信息时，强制模型停止继续试错并总结。
+
+    判定优先用我们自己的结构化标记（``[tool_error:policy]`` 等），
+    远端返回的散文（permission denied / 无输出）只作为补充：
+    散文会随系统语言、日志格式变化，标记不会。
+    """
     tool_messages = [message for message in messages if message.get("role") == "tool"][-4:]
     if len(tool_messages) < 3:
         return False
@@ -87,6 +96,8 @@ def _stagnating(messages: list[dict[str, Any]]) -> bool:
         if (
             not content
             or content in {"(无输出)", "(no output)", "-- no entries --"}
+            or "[tool_error:policy]" in content
+            or "[tool_error:budget]" in content
             or "permission denied" in content
             or "无输出" in content
         ):
@@ -198,12 +209,18 @@ def _call_model_node(
     )
     try:
         try:
-            turn = create_model_turn(
+            turn = run_model_turn(
                 client,
                 request_options,
+                settings=settings,
                 on_content=lambda text: writer.submit("assistant_delta", text),
                 on_reasoning=lambda text: writer.submit("assistant_thinking", text),
                 should_stop=lambda: repo.is_cancel_requested(run_id),
+                on_fallback=lambda primary, fallback: repo.append_event(
+                    run_id,
+                    "model_fallback",
+                    {"primary": primary, "fallback": fallback},
+                ),
             )
         except StreamAborted:
             raise AgentCancelled("运行已被取消") from None
@@ -289,12 +306,12 @@ def _apply_plan_update(
     try:
         arguments = json.loads(raw_arguments or "{}")
     except json.JSONDecodeError:
-        return ToolExecution(False, "待办参数不是合法 JSON")
+        return failed("待办参数不是合法 JSON", error_code="invalid_json")
     if not isinstance(arguments, dict):
-        return ToolExecution(False, "待办参数必须是 JSON 对象")
+        return failed("待办参数必须是 JSON 对象", error_code="invalid_json")
     raw_items = arguments.get("items")
     if not isinstance(raw_items, list) or not raw_items:
-        return ToolExecution(False, "待办清单至少需要一项")
+        return failed("待办清单至少需要一项", error_code="invalid_arguments")
 
     items: list[dict[str, str]] = []
     seen_in_progress = False
@@ -316,7 +333,7 @@ def _apply_plan_update(
             {"id": f"item-{index + 1}", "title": title, "status": status}
         )
     if not items:
-        return ToolExecution(False, "待办清单至少需要一项有效步骤")
+        return failed("待办清单至少需要一项有效步骤", error_code="invalid_arguments")
 
     repo.append_event(run_id, "plan_updated", {"step": step, "items": items})
     completed = sum(1 for item in items if item["status"] == "completed")
@@ -352,6 +369,8 @@ def _execute_tools_node(
     all_tools = catalog.all()
     limits = budget_limits or RunBudgetLimits.from_settings(settings)
     run_budget = RunBudgetState.from_mapping(state.get("budget"))
+    # 本次运行是否已读到"含指令的不可信内容"：决定后续写操作要不要重新审批。
+    tainted = trust.run_tainted(repo, run_id)
     assistant = messages[-1]
     if session_id and assistant.get("tool_calls"):
         first_call_id = str(assistant["tool_calls"][0].get("id") or "")
@@ -372,15 +391,17 @@ def _execute_tools_node(
             raise AgentCancelled("运行已被取消")
         name = call["function"]["name"]
         arguments_raw = call["function"].get("arguments") or ""
+        tool_obj: Tool | None = None
         repo.append_event_deduped(
             run_id, "tool_call", {"id": call["id"], "name": name, "arguments": arguments_raw}
         )
         budget_reasons = run_budget.reasons(limits)
         tool_started = time.perf_counter()
         if budget_reasons:
-            result = ToolExecution(
-                False,
+            result = failed(
                 "运行预算已用尽，未执行该工具：" + "；".join(budget_reasons),
+                error_class=BUDGET,
+                error_code="budget_exhausted",
             )
         elif name == UPDATE_PLAN_TOOL:
             result = _apply_plan_update(
@@ -407,6 +428,7 @@ def _execute_tools_node(
                         loaded_tools.append(tool_name)
         else:
             tool = all_tools.get(name)
+            tool_obj = tool
             if tool is None:
                 result = dispatch_tool_call(
                     name, arguments_raw, tools=all_tools, settings=settings
@@ -432,6 +454,7 @@ def _execute_tools_node(
                     settings=settings,
                     unattended=unattended,
                     lease_id=lease.id if lease is not None else None,
+                    tainted=tainted,
                 )
                 if lease is not None and decision.code == "lease_active":
                     repo.touch_lease(lease.id)
@@ -457,17 +480,27 @@ def _execute_tools_node(
                             **decision.as_event(),
                         },
                     )
-                    result = ToolExecution(False, f"权限拒绝：{decision.reason}")
+                    result = failed(
+                        f"权限拒绝：{decision.reason}",
+                        error_class=POLICY,
+                        error_code=decision.code,
+                    )
                 elif tool.executor == "client":
                     problems = validate_arguments(tool, arguments, settings)
                     if problems:
-                        result = ToolExecution(False, "参数校验失败：" + "；".join(problems))
+                        result = failed(
+                            "参数校验失败：" + "；".join(problems),
+                            error_code="invalid_arguments",
+                        )
                     else:
                         result = _client_call(call, tool)
                 elif name == AGENT_DELEGATION_TOOL:
                     problems = validate_arguments(tool, arguments, settings)
                     if problems:
-                        result = ToolExecution(False, "参数校验失败：" + "；".join(problems))
+                        result = failed(
+                            "参数校验失败：" + "；".join(problems),
+                            error_code="invalid_arguments",
+                        )
                     else:
                         def execute_child(child_arguments, _child_settings):
                             outcome = run_subagent_task(
@@ -507,7 +540,11 @@ def _execute_tools_node(
                                     True, execute_child(arguments, settings)
                                 )
                             except Exception as exc:
-                                result = ToolExecution(False, str(exc))
+                                result = failed(
+                                    f"子智能体执行失败：{exc}",
+                                    error_class=classify_exception(exc),
+                                    error_code=type(exc).__name__,
+                                )
                 elif decision.effect == "ask":
                     result = _gated_call(
                         call,
@@ -557,6 +594,8 @@ def _execute_tools_node(
                 "name": name,
                 "ok": result.ok,
                 "content": event_content,
+                "error_class": result.error_class,
+                "error_code": result.error_code,
                 "ref": stored.ref if stored is not None else None,
                 "size_bytes": stored.size_bytes if stored is not None else len(result.content),
                 "truncated": stored.truncated if stored is not None else False,
@@ -575,6 +614,8 @@ def _execute_tools_node(
                     "call_id": str(call["id"]),
                     "tool_name": name,
                     "ok": result.ok,
+                    "error_class": result.error_class,
+                    "error_code": result.error_code,
                     "ref": stored.ref if stored is not None else None,
                     "size_bytes": stored.size_bytes
                     if stored is not None
@@ -582,14 +623,39 @@ def _execute_tools_node(
                     "truncated": stored.truncated if stored is not None else False,
                 },
             )
+        model_content = result.content
         if stored is not None and stored.truncated:
             model_content = (
                 event_content
                 + f"\n\n[完整工具结果已存档，ref={stored.ref}，"
                 "需要细节时调用 read_context_ref]"
             )
-        else:
-            model_content = result.content
+        # 只标注"工具真实产出的内容"：校验失败/权限拒绝/执行异常是我们自己的文案，
+        # 不含被检查系统的原文，标注只会制造噪声。
+        if tool_obj is not None and result.ok:
+            trust_level = trust.content_trust_for(tool_obj)
+            if trust_level == trust.UNTRUSTED and model_content.strip():
+                hits = trust.scan_instructions(model_content)
+                if hits:
+                    repo.append_event_deduped(
+                        run_id,
+                        trust.UNTRUSTED_EVENT,
+                        {
+                            "id": call["id"],
+                            "tool": name,
+                            "source": tool_obj.source,
+                            "rules": list(hits),
+                            "summary": "；".join(trust.rule_descriptions(hits)),
+                            "chars": len(model_content),
+                        },
+                    )
+                    tainted = True
+                model_content = trust.wrap_untrusted(
+                    model_content,
+                    tool=name,
+                    source=tool_obj.source,
+                    flagged=bool(hits),
+                )
         messages.append(
             {"role": "tool", "tool_call_id": call["id"], "content": model_content}
         )
@@ -616,7 +682,9 @@ def _gated_call(
     arguments = _parse_arguments(call["function"].get("arguments"))
     problems = validate_arguments(tool, arguments, settings)
     if problems:
-        return ToolExecution(False, "参数校验失败：" + "；".join(problems))
+        return failed(
+            "参数校验失败：" + "；".join(problems), error_code="invalid_arguments"
+        )
 
     decision = interrupt(
         {
@@ -649,7 +717,7 @@ def _client_call(call, tool: Tool) -> ToolExecution:
         }
     )
     if not isinstance(decision, dict) or "client_tool_result" not in decision:
-        return ToolExecution(False, "客户端工具未返回结果")
+        return failed("客户端工具未返回结果", error_code="client_tool_empty")
     return ToolExecution(
         not bool(decision.get("is_error")),
         str(decision.get("client_tool_result") or ""),
@@ -673,30 +741,39 @@ def _execute_approved(
         approval_id = str(decision.get("approval_id") or "")
     approval = repo.get_approval(approval_id) if approval_id else None
     if approval is None or approval.call_id != call["id"]:
-        return ToolExecution(False, "审批记录不匹配，操作未执行")
+        return failed("审批记录不匹配，操作未执行", error_class=POLICY, error_code="approval_mismatch")
 
     if approval.status == "rejected":
-        return ToolExecution(False, "操作已被用户拒绝；不要再尝试，请向用户说明或给出替代方案")
+        return failed(
+            "操作已被用户拒绝；不要再尝试，请向用户说明或给出替代方案",
+            error_class=POLICY,
+            error_code="approval_rejected",
+        )
     if approval.status == "executed":
         return ToolExecution(
             True, f"操作已完成（重复请求返回历史结果）：{approval.result_content or ''}"
         )
     if approval.status == "failed":
-        return ToolExecution(False, f"操作执行失败：{approval.result_content or '未知原因'}")
+        return failed(
+            f"操作执行失败：{approval.result_content or '未知原因'}",
+            error_class=PERMANENT,
+            error_code="approval_failed",
+        )
     if approval.status == "executing":
-        return ToolExecution(
-            False, "操作状态未知（可能正在执行或已完成），请先核验目标服务状态，不要重复执行"
+        return failed(
+            "操作状态未知（可能正在执行或已完成），请先核验目标服务状态，不要重复执行",
+            error_code="approval_unknown",
         )
     if approval.status != "approved":
-        return ToolExecution(False, "审批状态异常，操作未执行，需要重新审批")
+        return failed("审批状态异常，操作未执行，需要重新审批", error_class=POLICY)
 
     # 参数绑定校验：实际执行的参数必须与审批时完全一致
     arguments = _parse_arguments(call["function"].get("arguments"))
     if arguments != approval.arguments:
-        return ToolExecution(False, "参数与审批记录不一致，需要重新审批")
+        return failed("参数与审批记录不一致，需要重新审批", error_class=POLICY)
     if repo.is_approval_expired(approval.id):
         repo.expire_approval(approval.id)
-        return ToolExecution(False, "审批已过期，需要重新审批")
+        return failed("审批已过期，需要重新审批", error_class=POLICY, error_code="approval_expired")
 
     recheck_ctx = PolicyContext(
         settings=settings,
@@ -715,7 +792,7 @@ def _execute_approved(
                 or f"{tool.required_mode_reason}，操作未执行"
             )
             repo.fail_approval(approval.id, reason)
-            return ToolExecution(False, reason)
+            return failed(reason, error_class=POLICY, error_code="mode_changed")
         current = revalidate_policy(
             tool,
             arguments,
@@ -729,11 +806,11 @@ def _execute_approved(
         if current is not None and current.effect == "deny":
             reason = f"策略已变化，操作未执行：{current.reason}"
             repo.fail_approval(approval.id, reason)
-            return ToolExecution(False, reason)
+            return failed(reason, error_class=POLICY, error_code="policy_changed")
         if unattended and current is not None and current.effect != "allow":
             reason = "无人值守运行不允许需要审批的操作"
             repo.fail_approval(approval.id, reason)
-            return ToolExecution(False, reason)
+            return failed(reason, error_class=POLICY, error_code="unattended")
         if current is not None and current.effect == "ask":
             approved_rules = {
                 str(item.get("rule_id"))
@@ -744,16 +821,24 @@ def _execute_approved(
             if not current_rules <= approved_rules:
                 reason = "策略已变化，出现审批时未展示的规则，需要重新审批"
                 repo.fail_approval(approval.id, reason)
-                return ToolExecution(False, reason)
+                return failed(reason, error_class=POLICY, error_code="policy_rules_changed")
 
     # 原子认领执行权，防止并发/重放导致重复执行
     if not repo.claim_approval_for_execution(approval.id):
-        return ToolExecution(False, "操作正在执行或已完成，请先核验目标服务状态")
+        return failed(
+            "操作正在执行或已完成，请先核验目标服务状态",
+            error_code="approval_in_flight",
+        )
     try:
         content = (runner or tool.runner)(arguments, settings)
     except Exception as exc:
         repo.finish_approval_execution(approval.id, ok=False, result_content=str(exc))
-        return ToolExecution(False, f"执行失败：{exc}")
+        # 审批过的写操作已经执行过一次，这里绝不能再重试，只如实报告
+        return failed(
+            f"执行失败：{exc}",
+            error_class=classify_exception(exc),
+            error_code=type(exc).__name__,
+        )
     repo.finish_approval_execution(approval.id, ok=True, result_content=content)
     return ToolExecution(True, content)
 
