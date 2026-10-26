@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# 本地网页联调：独立 dev 后端 + Vite 热更新；不会读写正式桌面端数据。
+set -euo pipefail
+
+WEBUI_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ROOT="$(cd "$WEBUI_DIR/.." && pwd)"
+DATA_DIR="${OPS_AGENT_DEV_DATA_DIR:-$HOME/.ops-agent-dev}"
+BACKEND_PORT="${OPS_AGENT_DEV_PORT:-8899}"
+ENV_FILE="${OPS_AGENT_DEV_ENV_FILE:-$ROOT/.env}"
+BACKEND_PID=""
+
+cleanup() {
+  if [[ -n "$BACKEND_PID" ]]; then
+    kill "$BACKEND_PID" 2>/dev/null || true
+  fi
+}
+trap cleanup EXIT INT TERM
+
+mkdir -p "$DATA_DIR"
+
+if ! curl -fsS "http://127.0.0.1:${BACKEND_PORT}/api/health" >/dev/null 2>&1; then
+  echo "启动 dev 后端：http://127.0.0.1:${BACKEND_PORT}（数据目录 ${DATA_DIR}）"
+  (
+    cd "$ROOT/backend"
+    OPS_AGENT_ENV_FILE="$ENV_FILE" \
+    OPS_AGENT_DATA_DIR="$DATA_DIR" \
+    OPS_AGENT_STORAGE=local \
+    .venv/bin/python -m ops_agent desktop --port "$BACKEND_PORT"
+  ) >"$DATA_DIR/backend.log" 2>&1 &
+  BACKEND_PID=$!
+
+  ready=0
+  for _ in $(seq 1 60); do
+    if curl -fsS "http://127.0.0.1:${BACKEND_PORT}/api/health" >/dev/null 2>&1; then
+      ready=1
+      break
+    fi
+    if ! kill -0 "$BACKEND_PID" 2>/dev/null; then
+      break
+    fi
+    sleep 0.5
+  done
+  if [[ "$ready" != "1" ]]; then
+    echo "dev 后端启动失败，日志：$DATA_DIR/backend.log" >&2
+    tail -n 30 "$DATA_DIR/backend.log" >&2 || true
+    exit 1
+  fi
+else
+  echo "复用已运行的 dev 后端：http://127.0.0.1:${BACKEND_PORT}"
+fi
+
+echo "网页地址：http://127.0.0.1:5174/"
+echo "正式桌面端数据不受影响；按 Ctrl+C 同时停止 dev 后端和 Vite。"
+cd "$WEBUI_DIR"
+VITE_API_TARGET="http://127.0.0.1:${BACKEND_PORT}" npm run dev

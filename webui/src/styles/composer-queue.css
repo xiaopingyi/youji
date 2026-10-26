@@ -1,0 +1,344 @@
+/* 输入框拖拽、排队与插话 */
+
+/* ---- 输入框高度拖拽与回到底部 ---- */
+
+.composer-area {
+  position: relative;
+}
+
+.composer-card {
+  position: relative;
+}
+
+.composer-resize-handle {
+  position: absolute;
+  top: -7px;
+  left: 50%;
+  z-index: 3;
+  width: 46px;
+  height: 13px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #e5e9f0;
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+  cursor: ns-resize;
+  touch-action: none;
+  transform: translateX(-50%);
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.composer-resize-handle:hover {
+  border-color: var(--accent-line);
+  box-shadow: 0 2px 6px rgba(79, 107, 255, 0.14);
+}
+
+.composer-resize-grip {
+  width: 20px;
+  height: 2px;
+  border-radius: 999px;
+  background: #cfd6e1;
+  transition:
+    width 0.15s ease,
+    background 0.15s ease;
+}
+
+.composer-resize-handle:hover .composer-resize-grip,
+.is-resizing-composer .composer-resize-grip {
+  width: 26px;
+  background: var(--accent);
+}
+
+body.is-resizing-composer {
+  cursor: ns-resize;
+  user-select: none;
+}
+
+.composer-input {
+  height: var(--composer-input-height, 78px);
+  min-height: 64px;
+  max-height: 45vh;
+  resize: none;
+  overflow-y: auto !important;
+}
+
+.is-resizing-composer .composer-input {
+  transition: none !important;
+}
+
+.scroll-bottom-btn {
+  position: absolute;
+  top: -44px;
+  left: 50%;
+  z-index: 8;
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border: 1px solid #e2e7ef;
+  border-radius: 50%;
+  background: #fff;
+  color: #5f6877;
+  font-size: 14px;
+  cursor: pointer;
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.12);
+  transform: translateX(-50%);
+  transition:
+    color 0.15s ease,
+    border-color 0.15s ease,
+    transform 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.scroll-bottom-btn:hover {
+  color: var(--accent);
+  border-color: var(--accent-line);
+  transform: translateX(-50%) translateY(-1px);
+  box-shadow: 0 8px 22px rgba(15, 23, 42, 0.16);
+}
+
+.scroll-bottom-btn:active {
+  transform: translateX(-50%) translateY(0);
+}
+
+.composer-input::-webkit-scrollbar {
+  width: 6px;
+}
+
+.composer-input::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: #d6dbe4;
+}
+
+/* ---- 排队消息、插话与编辑重发 ---- */
+
+.message-meta {
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.message-run-state {
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 17px;
+}
+
+.message-run-state.is-waiting {
+  background: #fff4e5;
+  color: #b45309;
+}
+
+.message-run-state.is-interjected {
+  background: #f1f3f7;
+  color: #7b8391;
+}
+
+.message-interject-btn {
+  height: 20px;
+  padding: 0 4px;
+  color: var(--accent) !important;
+  font-size: 11px;
+}
+
+.message-interject-btn:hover {
+  background: var(--accent-soft) !important;
+}
+
+.message-content.is-editable {
+  cursor: text;
+  transition: box-shadow 0.15s ease;
+}
+
+.message-content.is-editable:hover {
+  box-shadow: inset 0 0 0 1px rgba(79, 107, 255, 0.28);
+}
+
+.message-edit-hint {
+  display: none;
+  margin-top: 5px;
+  color: rgba(255, 255, 255, 0.55);
+  font-size: 10px;
+  line-height: 1.4;
+}
+
+.message-content.is-editable:hover .message-edit-hint {
+  display: block;
+}
+
+.message-edit-box {
+  min-width: min(640px, 72vw);
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: #fff;
+  color: var(--text);
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.08);
+}
+
+.message-edit-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.message-edit-warning {
+  color: #b45309;
+  font-size: 10.5px;
+  line-height: 1.4;
+}
+
+.message-edit-buttons {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.composer-footnote-queue {
+  color: var(--accent);
+}
+
+/* 只允许顶部拖拽条调整输入框高度，隐藏浏览器原生缩放手柄 */
+.composer-card textarea.composer-input,
+.composer-card textarea.composer-input.ant-input {
+  resize: none !important;
+}
+
+.composer-card textarea.composer-input::-webkit-resizer {
+  display: none;
+}
+
+/* ---- 输入框上方的等待消息队列 ---- */
+
+.queued-messages {
+  width: 100%;
+  max-width: 900px;
+  margin: 0 auto 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 180px;
+  overflow-y: auto;
+}
+
+.queued-message {
+  min-height: 40px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border: 1px solid #e3e7ee;
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04);
+}
+
+.queued-message-icon {
+  flex-shrink: 0;
+  color: #7e8797;
+  font-size: 12px;
+}
+
+.queued-message-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #4b5361;
+  font-size: 12px;
+}
+
+.queued-message-attachments {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+  color: #8b93a1;
+  font-size: 10px;
+}
+
+.queued-message-actions {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+}
+
+.queued-action {
+  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    opacity 0.15s ease;
+}
+
+.queued-action:hover:not(:disabled) {
+  background: #e3e8ff;
+}
+
+.queued-action:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.queued-action-icon {
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #8b93a1;
+  font-size: 12px;
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease;
+}
+
+.queued-action-icon:hover:not(:disabled) {
+  background: #f3f5f9;
+  color: #4b5361;
+}
+
+.queued-action-icon.is-danger:hover:not(:disabled) {
+  background: #fff1f1;
+  color: #dc2626;
+}
+
+.queued-action-icon:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.queued-message-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.queued-message-edit-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}

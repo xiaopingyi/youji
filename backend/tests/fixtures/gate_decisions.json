@@ -1,0 +1,5192 @@
+[
+  {
+    "arguments": {
+      "host": "web-1"
+    },
+    "context": "auto",
+    "decision": {
+      "code": "auto_allowed",
+      "destructive": false,
+      "effect": "allow",
+      "read_only": true,
+      "reason": "只读或已审核工具自动执行",
+      "source": "builtin"
+    },
+    "tool": "check_disk_usage"
+  },
+  {
+    "arguments": {
+      "host": "unknown-1"
+    },
+    "context": "auto",
+    "decision": {
+      "code": "host_not_allowed",
+      "destructive": false,
+      "effect": "deny",
+      "read_only": true,
+      "reason": "主机 unknown-1 不在授权列表",
+      "source": "builtin"
+    },
+    "tool": "check_disk_usage"
+  },
+  {
+    "arguments": {
+      "host": "web-1",
+      "service": "nginx"
+    },
+    "context": "auto",
+    "decision": {
+      "code": "auto_allowed",
+      "destructive": false,
+      "effect": "allow",
+      "read_only": true,
+      "reason": "只读或已审核工具自动执行",
+      "source": "builtin"
+    },
+    "tool": "check_service_status"
+  },
+  {
+    "arguments": {
+      "host": "web-1",
+      "service": "bad service"
+    },
+    "context": "auto",
+    "decision": {
+      "code": "auto_allowed",
+      "destructive": false,
+      "effect": "allow",
+      "read_only": true,
+      "reason": "只读或已审核工具自动执行",
+      "source": "builtin"
+    },
+    "tool": "check_service_status"
+  },
+  {
+    "arguments": {
+      "host": "web-1"
+    },
+    "context": "auto",
+    "decision": {
+      "code": "auto_allowed",
+      "destructive": false,
+      "effect": "allow",
+      "read_only": true,
+      "reason": "只读或已审核工具自动执行",
+      "source": "builtin"
+    },
+    "tool": "list_running_services"
+  },
+  {
+    "arguments": {
+      "check": "memory",
+      "host": "web-1"
+    },
+    "context": "auto",
+    "decision": {
+      "code": "auto_allowed",
+      "destructive": false,
+      "effect": "allow",
+      "read_only": true,
+      "reason": "只读或已审核工具自动执行",
+      "source": "builtin"
+    },
+    "tool": "run_diagnostic"
+  },
+  {
+    "arguments": {
+      "command": "df -h /",
+      "host": "web-1"
+    },
+    "context": "auto",
+    "decision": {
+      "code": "user_rule_ask",
+      "destructive": false,
+      "effect": "ask",
+      "policy": {
+        "code": "user_rule_ask",
+        "command_preview": "df -h /",
+        "decision": "ask",
+        "enforcement": "enforce",
+        "fingerprint": "0e3934a4c20bc5f97d597c2a373d9707803515fd7fc2e3dbc31edaffb66cd076",
+        "host": "web-1",
+        "lease_eligible": false,
+        "matched_rules": [
+          {
+            "confidence": "match",
+            "effect": "ask",
+            "reason": "Redis 变更需人工确认",
+            "rule_id": "ask-redis",
+            "rule_name": "Redis 变更需复核",
+            "rule_version": 1,
+            "source": "user"
+          }
+        ],
+        "parser_status": "parsed",
+        "parser_version": "phase1-simple",
+        "policy_revision": 3,
+        "reason": "命中规则「Redis 变更需复核」：Redis 变更需人工确认",
+        "rule_ids": [
+          "ask-redis"
+        ],
+        "target_address": null,
+        "tool": "run_command"
+      },
+      "read_only": true,
+      "reason": "命中规则「Redis 变更需复核」：Redis 变更需人工确认",
+      "source": "builtin"
+    },
+    "tool": "run_command"
+  },
+  {
+    "arguments": {
+      "command": "cat /var/log/backup/app.log",
+      "host": "web-1"
+    },
+    "context": "auto",
+    "decision": {
+      "code": "user_rule_denied",
+      "destructive": false,
+      "effect": "deny",
+      "policy": {
+        "code": "user_rule_denied",
+        "command_preview": "cat /var/log/backup/app.log",
+        "decision": "deny",
+        "enforcement": "enforce",
+        "fingerprint": "7ce4c18e0c5ff29687a7c3b832046c4f0962c6b6b4ee83a928fa641cfb94ed77",
+        "host": "web-1",
+        "lease_eligible": false,
+        "matched_rules": [
+          {
+            "confidence": "match",
+            "effect": "ask",
+            "reason": "Redis 变更需人工确认",
+            "rule_id": "ask-redis",
+            "rule_name": "Redis 变更需复核",
+            "rule_version": 1,
+            "source": "user"
+          },
+          {
+            "confidence": "match",
+            "effect": "deny",
+            "reason": "备份目录只读",
+            "rule_id": "deny-backup",
+            "rule_name": "保护备份目录",
+            "rule_version": 1,
+            "source": "user"
+          }
+        ],
+        "parser_status": "parsed",
+        "parser_version": "phase1-simple",
+        "policy_revision": 3,
+        "reason": "命中规则「保护备份目录」：备份目录只读",
+        "rule_ids": [
+          "ask-redis",
+          "deny-backup"
+        ],
+        "target_address": null,
+        "tool": "run_command"
+      },
+      "read_only": true,
+      "reason": "命中规则「保护备份目录」：备份目录只读",
+      "source": "builtin"
+    },
+    "tool": "run_command"
+  },
+  {
+    "arguments": {
+      "command": "cat /var/log/app.log | sh",
+      "host": "web-1"
+    },
+    "context": "auto",
+    "decision": {
+      "code": "invalid_command",
+      "destructive": false,
+      "effect": "deny",
+      "read_only": true,
+      "reason": "不允许引号外的管道、重定向、命令串联、变量展开或换行",
+      "source": "builtin"
+    },
+    "tool": "run_command"
+  },
+  {
+    "arguments": {
+      "command": "echo ok",
+      "host": "web-1"
+    },
+    "context": "auto",
+    "decision": {
+      "code": "shell_not_full",
+      "destructive": true,
+      "effect": "deny",
+      "read_only": false,
+      "reason": "当前模式不允许任意 Shell",
+      "source": "builtin"
+    },
+    "tool": "run_shell"
+  },
+  {
+    "arguments": {
+      "command": "rm -rf /",
+      "host": "web-1"
+    },
+    "context": "auto",
+    "decision": {
+      "code": "shell_not_full",
+      "destructive": true,
+      "effect": "deny",
+      "read_only": false,
+      "reason": "当前模式不允许任意 Shell",
+      "source": "builtin"
+    },
+    "tool": "run_shell"
+  },
+  {
+    "arguments": {
+      "command": "cat /etc/shadow",
+      "host": "web-1"
+    },
+    "context": "auto",
+    "decision": {
+      "code": "shell_not_full",
+      "destructive": true,
+      "effect": "deny",
+      "read_only": false,
+      "reason": "当前模式不允许任意 Shell",
+      "source": "builtin"
+    },
+    "tool": "run_shell"
+  },
+  {
+    "arguments": {
+      "command": "cat /var/log/backup/app.log",
+      "host": "web-1"
+    },
+    "context": "auto",
+    "decision": {
+      "code": "shell_not_full",
+      "destructive": true,
+      "effect": "deny",
+      "read_only": false,
+      "reason": "当前模式不允许任意 Shell",
+      "source": "builtin"
+    },
+    "tool": "run_shell"
+  },
+  {
+    "arguments": {
+      "host": "web-1",
+      "service": "nginx"
+    },
+    "context": "auto",
+    "decision": {
+      "code": "tool_requires_approval",
+      "destructive": true,
+      "effect": "ask",
+      "policy": {
+        "code": "policy_allowed",
+        "command_preview": "restart_service nginx",
+        "decision": "allow",
+        "enforcement": "enforce",
+        "fingerprint": "514ff78d19e762e4f836d9da5e9d6c9ec36cce7fa80a6e36cdf2102dc473b10a",
+        "host": "web-1",
+        "lease_eligible": true,
+        "matched_rules": [],
+        "parser_status": "parsed",
+        "parser_version": "structured-2",
+        "policy_revision": 3,
+        "reason": "未命中命令策略",
+        "rule_ids": [],
+        "target_address": null,
+        "tool": "restart_service"
+      },
+      "read_only": false,
+      "reason": "工具声明需要审批",
+      "source": "builtin"
+    },
+    "tool": "restart_service"
+  },
+  {
+    "arguments": {
+      "host": "web-1",
+      "service": "redis"
+    },
+    "context": "auto",
+    "decision": {
+      "code": "user_rule_ask",
+      "destructive": true,
+      "effect": "ask",
+      "policy": {
+        "code": "user_rule_ask",
+        "command_preview": "restart_service redis",
+        "decision": "ask",
+        "enforcement": "enforce",
+        "fingerprint": "20d3f26e52dc66ab8d280107ab05142cfb4d711650059a30bf9b6c41eb9027a3",
+        "host": "web-1",
+        "lease_eligible": false,
+        "matched_rules": [
+          {
+            "confidence": "match",
+            "effect": "ask",
+            "reason": "Redis 变更需人工确认",
+            "rule_id": "ask-redis",
+            "rule_name": "Redis 变更需复核",
+            "rule_version": 1,
+            "source": "user"
+          }
+        ],
+        "parser_status": "parsed",
+        "parser_version": "structured-2",
+        "policy_revision": 3,
+        "reason": "命中规则「Redis 变更需复核」：Redis 变更需人工确认",
+        "rule_ids": [
+          "ask-redis"
+        ],
+        "target_address": null,
+        "tool": "restart_service"
+      },
+      "read_only": false,
+      "reason": "命中规则「Redis 变更需复核」：Redis 变更需人工确认",
+      "source": "builtin"
+    },
+    "tool": "restart_service"
+  },
+  {
+    "arguments": {
+      "host": "web-1"
+    },
+    "context": "auto",
+    "decision": {
+      "code": "policy_invalid",
+      "destructive": false,
+      "effect": "deny",
+      "policy": {
+        "code": "policy_invalid",
+        "command_preview": "docker_ps",
+        "decision": "deny",
+        "enforcement": "enforce",
+        "fingerprint": "1cd9a6e29df3dd1903471b0197086298437be73d4ff5a97e925f4b346cd4df9a",
+        "host": "web-1",
+        "lease_eligible": false,
+        "matched_rules": [],
+        "parser_status": "invalid",
+        "parser_version": "structured-2",
+        "policy_revision": 3,
+        "reason": "缺少结构化资源标识",
+        "rule_ids": [],
+        "target_address": null,
+        "tool": "docker_ps"
+      },
+      "read_only": true,
+      "reason": "缺少结构化资源标识",
+      "source": "builtin"
+    },
+    "tool": "docker_ps"
+  },
+  {
+    "arguments": {
+      "action": "restart",
+      "container": "app",
+      "host": "web-1"
+    },
+    "context": "auto",
+    "decision": {
+      "code": "tool_requires_approval",
+      "destructive": true,
+      "effect": "ask",
+      "policy": {
+        "code": "policy_allowed",
+        "command_preview": "docker_container_action app",
+        "decision": "allow",
+        "enforcement": "enforce",
+        "fingerprint": "026a30c284804fa2df43521b2cc3bddf41a1799ae5e267b442f5ef32ee819c5f",
+        "host": "web-1",
+        "lease_eligible": true,
+        "matched_rules": [],
+        "parser_status": "parsed",
+        "parser_version": "structured-2",
+        "policy_revision": 3,
+        "reason": "未命中命令策略",
+        "rule_ids": [],
+        "target_address": null,
+        "tool": "docker_container_action"
+      },
+      "read_only": false,
+      "reason": "工具声明需要审批",
+      "source": "builtin"
+    },
+    "tool": "docker_container_action"
+  },
+  {
+    "arguments": {
+      "host": "web-1"
+    },
+    "context": "auto",
+    "decision": {
+      "code": "policy_allowed",
+      "destructive": false,
+      "effect": "allow",
+      "policy": {
+        "code": "policy_allowed",
+        "command_preview": "k8s_get pods default",
+        "decision": "allow",
+        "enforcement": "enforce",
+        "fingerprint": "88fb72f233fdf505b2802a6bbe911f59a5538c3ae813c03c03230b74facaf87d",
+        "host": "web-1",
+        "lease_eligible": true,
+        "matched_rules": [],
+        "parser_status": "parsed",
+        "parser_version": "structured-2",
+        "policy_revision": 3,
+        "reason": "未命中命令策略",
+        "rule_ids": [],
+        "target_address": null,
+        "tool": "k8s_get"
+      },
+      "read_only": true,
+      "reason": "未命中命令策略",
+      "source": "builtin"
+    },
+    "tool": "k8s_get"
+  },
+  {
+    "arguments": {
+      "host": "web-1",
+      "pod": "api-0"
+    },
+    "context": "auto",
+    "decision": {
+      "code": "system_k8s_delete_pod",
+      "destructive": true,
+      "effect": "ask",
+      "policy": {
+        "code": "system_k8s_delete_pod",
+        "command_preview": "k8s_delete_pod pods default api-0",
+        "decision": "ask",
+        "enforcement": "enforce",
+        "fingerprint": "1a45ef07998f7c256cd7d65f42d66d128b08628e8d08b1f3af4fb6697eff0878",
+        "host": "web-1",
+        "lease_eligible": false,
+        "matched_rules": [],
+        "parser_status": "parsed",
+        "parser_version": "structured-2",
+        "policy_revision": 3,
+        "reason": "删除 Pod 会触发重建或中断：api-0",
+        "rule_ids": [],
+        "target_address": null,
+        "tool": "k8s_delete_pod"
+      },
+      "read_only": false,
+      "reason": "删除 Pod 会触发重建或中断：api-0",
+      "source": "builtin"
+    },
+    "tool": "k8s_delete_pod"
+  },
+  {
+    "arguments": {},
+    "context": "auto",
+    "decision": {
+      "code": "auto_allowed",
+      "destructive": false,
+      "effect": "allow",
+      "read_only": true,
+      "reason": "只读或已审核工具自动执行",
+      "source": "builtin"
+    },
+    "tool": "workspace_list"
+  },
+  {
+    "arguments": {
+      "content": "x",
+      "path": "notes.txt"
+    },
+    "context": "auto",
+    "decision": {
+      "code": "tool_requires_approval",
+      "destructive": false,
+      "effect": "ask",
+      "read_only": false,
+      "reason": "工具声明需要审批",
+      "source": "builtin"
+    },
+    "tool": "workspace_write"
+  },
+  {
+    "arguments": {
+      "command": "echo ok"
+    },
+    "context": "auto",
+    "decision": {
+      "code": "workspace_shell",
+      "destructive": true,
+      "effect": "ask",
+      "read_only": false,
+      "reason": "本地命令始终需要审批",
+      "source": "builtin"
+    },
+    "tool": "workspace_shell"
+  },
+  {
+    "arguments": {
+      "text": "hi"
+    },
+    "context": "auto",
+    "decision": {
+      "code": "client_tool",
+      "destructive": false,
+      "effect": "allow",
+      "read_only": true,
+      "reason": "客户端工具由客户端执行",
+      "source": "client"
+    },
+    "tool": "client__echo"
+  },
+  {
+    "arguments": {
+      "items": [
+        {
+          "status": "pending",
+          "title": "step"
+        }
+      ]
+    },
+    "context": "auto",
+    "decision": {
+      "code": "meta_tool",
+      "destructive": false,
+      "effect": "allow",
+      "read_only": true,
+      "reason": "工具发现工具无需审批",
+      "source": "builtin"
+    },
+    "tool": "update_plan"
+  },
+  {
+    "arguments": {},
+    "context": "auto",
+    "decision": {
+      "code": "auto_allowed",
+      "destructive": false,
+      "effect": "allow",
+      "read_only": true,
+      "reason": "只读或已审核工具自动执行",
+      "source": "custom_http"
+    },
+    "tool": "custom_read"
+  },
+  {
+    "arguments": {},
+    "context": "auto",
+    "decision": {
+      "code": "tool_requires_approval",
+      "destructive": true,
+      "effect": "ask",
+      "read_only": false,
+      "reason": "工具声明需要审批",
+      "source": "custom_http"
+    },
+    "tool": "custom_write"
+  },
+  {
+    "arguments": {},
+    "context": "auto",
+    "decision": {
+      "code": "auto_allowed",
+      "destructive": false,
+      "effect": "allow",
+      "read_only": true,
+      "reason": "只读或已审核工具自动执行",
+      "source": "mcp"
+    },
+    "tool": "mcp_read"
+  },
+  {
+    "arguments": {},
+    "context": "auto",
+    "decision": {
+      "code": "tool_requires_approval",
+      "destructive": true,
+      "effect": "ask",
+      "read_only": false,
+      "reason": "工具声明需要审批",
+      "source": "mcp"
+    },
+    "tool": "mcp_write"
+  },
+  {
+    "arguments": {
+      "host": "web-1"
+    },
+    "context": "full",
+    "decision": {
+      "code": "full_access",
+      "destructive": false,
+      "effect": "allow",
+      "read_only": true,
+      "reason": "完全访问模式允许内建非灾难操作",
+      "source": "builtin"
+    },
+    "tool": "check_disk_usage"
+  },
+  {
+    "arguments": {
+      "host": "unknown-1"
+    },
+    "context": "full",
+    "decision": {
+      "code": "host_not_allowed",
+      "destructive": false,
+      "effect": "deny",
+      "read_only": true,
+      "reason": "主机 unknown-1 不在授权列表",
+      "source": "builtin"
+    },
+    "tool": "check_disk_usage"
+  },
+  {
+    "arguments": {
+      "host": "web-1",
+      "service": "nginx"
+    },
+    "context": "full",
+    "decision": {
+      "code": "full_access",
+      "destructive": false,
+      "effect": "allow",
+      "read_only": true,
+      "reason": "完全访问模式允许内建非灾难操作",
+      "source": "builtin"
+    },
+    "tool": "check_service_status"
+  },
+  {
+    "arguments": {
+      "host": "web-1",
+      "service": "bad service"
+    },
+    "context": "full",
+    "decision": {
+      "code": "full_access",
+      "destructive": false,
+      "effect": "allow",
+      "read_only": true,
+      "reason": "完全访问模式允许内建非灾难操作",
+      "source": "builtin"
+    },
+    "tool": "check_service_status"
+  },
+  {
+    "arguments": {
+      "host": "web-1"
+    },
+    "context": "full",
+    "decision": {
+      "code": "full_access",
+      "destructive": false,
+      "effect": "allow",
+      "read_only": true,
+      "reason": "完全访问模式允许内建非灾难操作",
+      "source": "builtin"
+    },
+    "tool": "list_running_services"
+  },
+  {
+    "arguments": {
+      "check": "memory",
+      "host": "web-1"
+    },
+    "context": "full",
+    "decision": {
+      "code": "full_access",
+      "destructive": false,
+      "effect": "allow",
+      "read_only": true,
+      "reason": "完全访问模式允许内建非灾难操作",
+      "source": "builtin"
+    },
+    "tool": "run_diagnostic"
+  },
+  {
+    "arguments": {
+      "command": "df -h /",
+      "host": "web-1"
+    },
+    "context": "full",
+    "decision": {
+      "code": "user_rule_ask",
+      "destructive": false,
+      "effect": "ask",
+      "policy": {
+        "code": "user_rule_ask",
+        "command_preview": "df -h /",
+        "decision": "ask",
+        "enforcement": "enforce",
+        "fingerprint": "0e3934a4c20bc5f97d597c2a373d9707803515fd7fc2e3dbc31edaffb66cd076",
+        "host": "web-1",
+        "lease_eligible": false,
+        "matched_rules": [
+          {
+            "confidence": "match",
+            "effect": "ask",
+            "reason": "Redis 变更需人工确认",
+            "rule_id": "ask-redis",
+            "rule_name": "Redis 变更需复核",
+            "rule_version": 1,
+            "source": "user"
+          }
+        ],
+        "parser_status": "parsed",
+        "parser_version": "phase1-simple",
+        "policy_revision": 3,
+        "reason": "命中规则「Redis 变更需复核」：Redis 变更需人工确认",
+        "rule_ids": [
+          "ask-redis"
+        ],
+        "target_address": null,
+        "tool": "run_command"
+      },
+      "read_only": true,
+      "reason": "命中规则「Redis 变更需复核」：Redis 变更需人工确认",
+      "source": "builtin"
+    },
+    "tool": "run_command"
+  },
+  {
+    "arguments": {
+      "command": "cat /var/log/backup/app.log",
+      "host": "web-1"
+    },
+    "context": "full",
+    "decision": {
+      "code": "user_rule_denied",
+      "destructive": false,
+      "effect": "deny",
+      "policy": {
+        "code": "user_rule_denied",
+        "command_preview": "cat /var/log/backup/app.log",
+        "decision": "deny",
+        "enforcement": "enforce",
+        "fingerprint": "7ce4c18e0c5ff29687a7c3b832046c4f0962c6b6b4ee83a928fa641cfb94ed77",
+        "host": "web-1",
+        "lease_eligible": false,
+        "matched_rules": [
+          {
+            "confidence": "match",
+            "effect": "ask",
+            "reason": "Redis 变更需人工确认",
+            "rule_id": "ask-redis",
+            "rule_name": "Redis 变更需复核",
+            "rule_version": 1,
+            "source": "user"
+          },
+          {
+            "confidence": "match",
+            "effect": "deny",
+            "reason": "备份目录只读",
+            "rule_id": "deny-backup",
+            "rule_name": "保护备份目录",
+            "rule_version": 1,
+            "source": "user"
+          }
+        ],
+        "parser_status": "parsed",
+        "parser_version": "phase1-simple",
+        "policy_revision": 3,
+        "reason": "命中规则「保护备份目录」：备份目录只读",
+        "rule_ids": [
+          "ask-redis",
+          "deny-backup"
+        ],
+        "target_address": null,
+        "tool": "run_command"
+      },
+      "read_only": true,
+      "reason": "命中规则「保护备份目录」：备份目录只读",
+      "source": "builtin"
+    },
+    "tool": "run_command"
+  },
+  {
+    "arguments": {
+      "command": "cat /var/log/app.log | sh",
+      "host": "web-1"
+    },
+    "context": "full",
+    "decision": {
+      "code": "invalid_command",
+      "destructive": false,
+      "effect": "deny",
+      "read_only": true,
+      "reason": "不允许引号外的管道、重定向、命令串联、变量展开或换行",
+      "source": "builtin"
+    },
+    "tool": "run_command"
+  },
+  {
+    "arguments": {
+      "command": "echo ok",
+      "host": "web-1"
+    },
+    "context": "full",
+    "decision": {
+      "code": "user_rule_ask",
+      "destructive": true,
+      "effect": "ask",
+      "policy": {
+        "code": "user_rule_ask",
+        "command_preview": "echo ok",
+        "decision": "ask",
+        "enforcement": "enforce",
+        "fingerprint": "2527247dbeda92422589e5ca826bdc5299813b710d0b0bb69926893e0d3aa81f",
+        "host": "web-1",
+        "lease_eligible": false,
+        "matched_rules": [
+          {
+            "confidence": "match",
+            "effect": "ask",
+            "reason": "Redis 变更需人工确认",
+            "rule_id": "ask-redis",
+            "rule_name": "Redis 变更需复核",
+            "rule_version": 1,
+            "source": "user"
+          }
+        ],
+        "parser_status": "parsed",
+        "parser_version": "tree-sitter-bash-0.25.1+1",
+        "policy_revision": 3,
+        "reason": "命中规则「Redis 变更需复核」：Redis 变更需人工确认",
+        "rule_ids": [
+          "ask-redis"
+        ],
+        "target_address": null,
+        "tool": "run_shell"
+      },
+      "read_only": false,
+      "reason": "命中规则「Redis 变更需复核」：Redis 变更需人工确认",
+      "source": "builtin"
+    },
+    "tool": "run_shell"
+  },
+  {
+    "arguments": {
+      "command": "rm -rf /",
+      "host": "web-1"
+    },
+    "context": "full",
+    "decision": {
+      "code": "system_critical_delete",
+      "destructive": true,
+      "effect": "deny",
+      "policy": {
+        "code": "system_critical_delete",
+        "command_preview": "rm -rf /",
+        "decision": "deny",
+        "enforcement": "enforce",
+        "fingerprint": "24e4061f673d48cd1306f92b0c0c7f317d29a4692762108096aab1cdb1c0a14e",
+        "host": "web-1",
+        "lease_eligible": false,
+        "matched_rules": [],
+        "parser_status": "parsed",
+        "parser_version": "tree-sitter-bash-0.25.1+1",
+        "policy_revision": 3,
+        "reason": "递归/强制删除关键路径",
+        "rule_ids": [],
+        "target_address": null,
+        "tool": "run_shell"
+      },
+      "read_only": false,
+      "reason": "递归/强制删除关键路径",
+      "source": "builtin"
+    },
+    "tool": "run_shell"
+  },
+  {
+    "arguments": {
+      "command": "cat /etc/shadow",
+      "host": "web-1"
+    },
+    "context": "full",
+    "decision": {
+      "code": "system_sensitive_read",
+      "destructive": true,
+      "effect": "ask",
+      "policy": {
+        "code": "system_sensitive_read",
+        "command_preview": "cat /etc/shadow",
+        "decision": "ask",
+        "enforcement": "enforce",
+        "fingerprint": "54fdb2e783d1746efa763ede72c132a24c3a838a8af7fc6fb6e7434e09aa12d4",
+        "host": "web-1",
+        "lease_eligible": false,
+        "matched_rules": [],
+        "parser_status": "parsed",
+        "parser_version": "tree-sitter-bash-0.25.1+1",
+        "policy_revision": 3,
+        "reason": "命令会读取敏感文件：/etc/shadow",
+        "rule_ids": [],
+        "target_address": null,
+        "tool": "run_shell"
+      },
+      "read_only": false,
+      "reason": "命令会读取敏感文件：/etc/shadow",
+      "source": "builtin"
+    },
+    "tool": "run_shell"
+  },
+  {
+    "arguments": {
+      "command": "cat /var/log/backup/app.log",
+      "host": "web-1"
+    },
+    "context": "full",
+    "decision": {
+      "code": "user_rule_denied",
+      "destructive": true,
+      "effect": "deny",
+      "policy": {
+        "code": "user_rule_denied",
+        "command_preview": "cat /var/log/backup/app.log",
+        "decision": "deny",
+        "enforcement": "enforce",
+        "fingerprint": "d1de2f6a3d7f58c755e02540816b31cc0c41a71e1a9957ad13eb1330eaa9818f",
+        "host": "web-1",
+        "lease_eligible": false,
+        "matched_rules": [
+          {
+            "confidence": "match",
+            "effect": "ask",
+            "reason": "Redis 变更需人工确认",
+            "rule_id": "ask-redis",
+            "rule_name": "Redis 变更需复核",
+            "rule_version": 1,
+            "source": "user"
+          },
+          {
+            "confidence": "match",
+            "effect": "deny",
+            "reason": "备份目录只读",
+            "rule_id": "deny-backup",
+            "rule_name": "保护备份目录",
+            "rule_version": 1,
+            "source": "user"
+          }
+        ],
+        "parser_status": "parsed",
+        "parser_version": "tree-sitter-bash-0.25.1+1",
+        "policy_revision": 3,
+        "reason": "命中规则「保护备份目录」：备份目录只读",
+        "rule_ids": [
+          "ask-redis",
+          "deny-backup"
+        ],
+        "target_address": null,
+        "tool": "run_shell"
+      },
+      "read_only": false,
+      "reason": "命中规则「保护备份目录」：备份目录只读",
+      "source": "builtin"
+    },
+    "tool": "run_shell"
+  },
+  {
+    "arguments": {
+      "host": "web-1",
+      "service": "nginx"
+    },
+    "context": "full",
+    "decision": {
+      "code": "policy_allowed",
+      "destructive": true,
+      "effect": "allow",
+      "policy": {
+        "code": "policy_allowed",
+        "command_preview": "restart_service nginx",
+        "decision": "allow",
+        "enforcement": "enforce",
+        "fingerprint": "514ff78d19e762e4f836d9da5e9d6c9ec36cce7fa80a6e36cdf2102dc473b10a",
+        "host": "web-1",
+        "lease_eligible": true,
+        "matched_rules": [],
+        "parser_status": "parsed",
+        "parser_version": "structured-2",
+        "policy_revision": 3,
+        "reason": "未命中命令策略",
+        "rule_ids": [],
+        "target_address": null,
+        "tool": "restart_service"
+      },
+      "read_only": false,
+      "reason": "未命中命令策略",
+      "source": "builtin"
+    },
+    "tool": "restart_service"
+  },
+  {
+    "arguments": {
+      "host": "web-1",
+      "service": "redis"
+    },
+    "context": "full",
+    "decision": {
+      "code": "user_rule_ask",
+      "destructive": true,
+      "effect": "ask",
+      "policy": {
+        "code": "user_rule_ask",
+        "command_preview": "restart_service redis",
+        "decision": "ask",
+        "enforcement": "enforce",
+        "fingerprint": "20d3f26e52dc66ab8d280107ab05142cfb4d711650059a30bf9b6c41eb9027a3",
+        "host": "web-1",
+        "lease_eligible": false,
+        "matched_rules": [
+          {
+            "confidence": "match",
+            "effect": "ask",
+            "reason": "Redis 变更需人工确认",
+            "rule_id": "ask-redis",
+            "rule_name": "Redis 变更需复核",
+            "rule_version": 1,
+            "source": "user"
+          }
+        ],
+        "parser_status": "parsed",
+        "parser_version": "structured-2",
+        "policy_revision": 3,
+        "reason": "命中规则「Redis 变更需复核」：Redis 变更需人工确认",
+        "rule_ids": [
+          "ask-redis"
+        ],
+        "target_address": null,
+        "tool": "restart_service"
+      },
+      "read_only": false,
+      "reason": "命中规则「Redis 变更需复核」：Redis 变更需人工确认",
+      "source": "builtin"
+    },
+    "tool": "restart_service"
+  },
+  {
+    "arguments": {
+      "host": "web-1"
+    },
+    "context": "full",
+    "decision": {
+      "code": "policy_invalid",
+      "destructive": false,
+      "effect": "deny",
+      "policy": {
+        "code": "policy_invalid",
+        "command_preview": "docker_ps",
+        "decision": "deny",
+        "enforcement": "enforce",
+        "fingerprint": "1cd9a6e29df3dd1903471b0197086298437be73d4ff5a97e925f4b346cd4df9a",
+        "host": "web-1",
+        "lease_eligible": false,
+        "matched_rules": [],
+        "parser_status": "invalid",
+        "parser_version": "structured-2",
+        "policy_revision": 3,
+        "reason": "缺少结构化资源标识",
+        "rule_ids": [],
+        "target_address": null,
+        "tool": "docker_ps"
+      },
+      "read_only": true,
+      "reason": "缺少结构化资源标识",
+      "source": "builtin"
+    },
+    "tool": "docker_ps"
+  },
+  {
+    "arguments": {
+      "action": "restart",
+      "container": "app",
+      "host": "web-1"
+    },
+    "context": "full",
+    "decision": {
+      "code": "policy_allowed",
+      "destructive": true,
+      "effect": "allow",
+      "policy": {
+        "code": "policy_allowed",
+        "command_preview": "docker_container_action app",
+        "decision": "allow",
+        "enforcement": "enforce",
+        "fingerprint": "026a30c284804fa2df43521b2cc3bddf41a1799ae5e267b442f5ef32ee819c5f",
+        "host": "web-1",
+        "lease_eligible": true,
+        "matched_rules": [],
+        "parser_status": "parsed",
+        "parser_version": "structured-2",
+        "policy_revision": 3,
+        "reason": "未命中命令策略",
+        "rule_ids": [],
+        "target_address": null,
+        "tool": "docker_container_action"
+      },
+      "read_only": false,
+      "reason": "未命中命令策略",
+      "source": "builtin"
+    },
+    "tool": "docker_container_action"
+  },
+  {
+    "arguments": {
+      "host": "web-1"
+    },
+    "context": "full",
+    "decision": {
+      "code": "policy_allowed",
+      "destructive": false,
+      "effect": "allow",
+      "policy": {
+        "code": "policy_allowed",
+        "command_preview": "k8s_get pods default",
+        "decision": "allow",
+        "enforcement": "enforce",
+        "fingerprint": "88fb72f233fdf505b2802a6bbe911f59a5538c3ae813c03c03230b74facaf87d",
+        "host": "web-1",
+        "lease_eligible": true,
+        "matched_rules": [],
+        "parser_status": "parsed",
+        "parser_version": "structured-2",
+        "policy_revision": 3,
+        "reason": "未命中命令策略",
+        "rule_ids": [],
+        "target_address": null,
+        "tool": "k8s_get"
+      },
+      "read_only": true,
+      "reason": "未命中命令策略",
+      "source": "builtin"
+    },
+    "tool": "k8s_get"
+  },
+  {
+    "arguments": {
+      "host": "web-1",
+      "pod": "api-0"
+    },
+    "context": "full",
+    "decision": {
+      "code": "system_k8s_delete_pod",
+      "destructive": true,
+      "effect": "ask",
+      "policy": {
+        "code": "system_k8s_delete_pod",
+        "command_preview": "k8s_delete_pod pods default api-0",
+        "decision": "ask",
+        "enforcement": "enforce",
+        "fingerprint": "1a45ef07998f7c256cd7d65f42d66d128b08628e8d08b1f3af4fb6697eff0878",
+        "host": "web-1",
+        "lease_eligible": false,
+        "matched_rules": [],
+        "parser_status": "parsed",
+        "parser_version": "structured-2",
+        "policy_revision": 3,
+        "reason": "删除 Pod 会触发重建或中断：api-0",
+        "rule_ids": [],
+        "target_address": null,
+        "tool": "k8s_delete_pod"
+      },
+      "read_only": false,
+      "reason": "删除 Pod 会触发重建或中断：api-0",
+      "source": "builtin"
+    },
+    "tool": "k8s_delete_pod"
+  },
+  {
+    "arguments": {},
+    "context": "full",
+    "decision": {
+      "code": "full_access",
+      "destructive": false,
+      "effect": "allow",
+      "read_only": true,
+      "reason": "完全访问模式允许内建非灾难操作",
+      "source": "builtin"
+    },
+    "tool": "workspace_list"
+  },
+  {
+    "arguments": {
+      "content": "x",
+      "path": "notes.txt"
+    },
+    "context": "full",
+    "decision": {
+      "code": "full_access",
+      "destructive": false,
+      "effect": "allow",
+      "read_only": false,
+      "reason": "完全访问模式允许内建非灾难操作",
+      "source": "builtin"
+    },
+    "tool": "workspace_write"
+  },
+  {
+    "arguments": {
+      "command": "echo ok"
+    },
+    "context": "full",
+    "decision": {
+      "code": "workspace_shell",
+      "destructive": true,
+      "effect": "ask",
+      "read_only": false,
+      "reason": "本地命令始终需要审批",
+      "source": "builtin"
+    },
+    "tool": "workspace_shell"
+  },
+  {
+    "arguments": {
+      "text": "hi"
+    },
+    "context": "full",
+    "decision": {
+      "code": "client_tool",
+      "destructive": false,
+      "effect": "allow",
+      "read_only": true,
+      "reason": "客户端工具由客户端执行",
+      "source": "client"
+    },
+    "tool": "client__echo"
+  },
+  {
+    "arguments": {
+      "items": [
+        {
+          "status": "pending",
+          "title": "step"
+        }
+      ]
+    },
+    "context": "full",
+    "decision": {
+      "code": "meta_tool",
+      "destructive": false,
+      "effect": "allow",
+      "read_only": true,
+      "reason": "工具发现工具无需审批",
+      "source": "builtin"
+    },
+    "tool": "update_plan"
+  },
+  {
+    "arguments": {},
+    "context": "full",
+    "decision": {
+      "code": "full_access",
+      "destructive": false,
+      "effect": "allow",
+      "read_only": true,
+      "reason": "完全访问模式允许内建非灾难操作",
+      "source": "custom_http"
+    },
+    "tool": "custom_read"
+  },
+  {
+    "arguments": {},
+    "context": "full",
+    "decision": {
+      "code": "untrusted_full_access",
+      "destructive": true,
+      "effect": "ask",
+      "read_only": false,
+      "reason": "第三方工具在完全访问模式下仍需审批",
+      "source": "custom_http"
+    },
+    "tool": "custom_write"
+  },
+  {
+    "arguments": {},
+    "context": "full",
+    "decision": {
+      "code": "full_access",
+      "destructive": false,
+      "effect": "allow",
+      "read_only": true,
+      "reason": "完全访问模式允许内建非灾难操作",
+      "source": "mcp"
+    },
+    "tool": "mcp_read"
+  },
+  {
+    "arguments": {},
+    "context": "full",
+    "decision": {
+      "code": "untrusted_full_access",
+      "destructive": true,
+      "effect": "ask",
+      "read_only": false,
+      "reason": "第三方工具在完全访问模式下仍需审批",
+      "source": "mcp"
+    },
+    "tool": "mcp_write"
+  },
+  {
+    "arguments": {
+      "host": "web-1"
+    },
+    "context": "always_ask",
+    "decision": {
+      "code": "always_ask",
+      "destructive": false,
+      "effect": "ask",
+      "read_only": true,
+      "reason": "当前模式要求每次审批",
+      "source": "builtin"
+    },
+    "tool": "check_disk_usage"
+  },
+  {
+    "arguments": {
+      "host": "unknown-1"
+    },
+    "context": "always_ask",
+    "decision": {
+      "code": "host_not_allowed",
+      "destructive": false,
+      "effect": "deny",
+      "read_only": true,
+      "reason": "主机 unknown-1 不在授权列表",
+      "source": "builtin"
+    },
+    "tool": "check_disk_usage"
+  },
+  {
+    "arguments": {
+      "host": "web-1",
+      "service": "nginx"
+    },
+    "context": "always_ask",
+    "decision": {
+      "code": "always_ask",
+      "destructive": false,
+      "effect": "ask",
+      "read_only": true,
+      "reason": "当前模式要求每次审批",
+      "source": "builtin"
+    },
+    "tool": "check_service_status"
+  },
+  {
+    "arguments": {
+      "host": "web-1",
+      "service": "bad service"
+    },
+    "context": "always_ask",
+    "decision": {
+      "code": "always_ask",
+      "destructive": false,
+      "effect": "ask",
+      "read_only": true,
+      "reason": "当前模式要求每次审批",
+      "source": "builtin"
+    },
+    "tool": "check_service_status"
+  },
+  {
+    "arguments": {
+      "host": "web-1"
+    },
+    "context": "always_ask",
+    "decision": {
+      "code": "always_ask",
+      "destructive": false,
+      "effect": "ask",
+      "read_only": true,
+      "reason": "当前模式要求每次审批",
+      "source": "builtin"
+    },
+    "tool": "list_running_services"
+  },
+  {
+    "arguments": {
+      "check": "memory",
+      "host": "web-1"
+    },
+    "context": "always_ask",
+    "decision": {
+      "code": "always_ask",
+      "destructive": false,
+      "effect": "ask",
+      "read_only": true,
+      "reason": "当前模式要求每次审批",
+      "source": "builtin"
+    },
+    "tool": "run_diagnostic"
+  },
+  {
+    "arguments": {
+      "command": "df -h /",
+      "host": "web-1"
+    },
+    "context": "always_ask",
+    "decision": {
+      "code": "user_rule_ask",
+      "destructive": false,
+      "effect": "ask",
+      "policy": {
+        "code": "user_rule_ask",
+        "command_preview": "df -h /",
+        "decision": "ask",
+        "enforcement": "enforce",
+        "fingerprint": "0e3934a4c20bc5f97d597c2a373d9707803515fd7fc2e3dbc31edaffb66cd076",
+        "host": "web-1",
+        "lease_eligible": false,
+        "matched_rules": [
+          {
+            "confidence": "match",
+            "effect": "ask",
+            "reason": "Redis 变更需人工确认",
+            "rule_id": "ask-redis",
+            "rule_name": "Redis 变更需复核",
+            "rule_version": 1,
+            "source": "user"
+          }
+        ],
+        "parser_status": "parsed",
+        "parser_version": "phase1-simple",
+        "policy_revision": 3,
+        "reason": "命中规则「Redis 变更需复核」：Redis 变更需人工确认",
+        "rule_ids": [
+          "ask-redis"
+        ],
+        "target_address": null,
+        "tool": "run_command"
+      },
+      "read_only": true,
+      "reason": "命中规则「Redis 变更需复核」：Redis 变更需人工确认",
+      "source": "builtin"
+    },
+    "tool": "run_command"
+  },
+  {
+    "arguments": {
+      "command": "cat /var/log/backup/app.log",
+      "host": "web-1"
+    },
+    "context": "always_ask",
+    "decision": {
+      "code": "user_rule_denied",
+      "destructive": false,
+      "effect": "deny",
+      "policy": {
+        "code": "user_rule_denied",
+        "command_preview": "cat /var/log/backup/app.log",
+        "decision": "deny",
+        "enforcement": "enforce",
+        "fingerprint": "7ce4c18e0c5ff29687a7c3b832046c4f0962c6b6b4ee83a928fa641cfb94ed77",
+        "host": "web-1",
+        "lease_eligible": false,
+        "matched_rules": [
+          {
+            "confidence": "match",
+            "effect": "ask",
+            "reason": "Redis 变更需人工确认",
+            "rule_id": "ask-redis",
+            "rule_name": "Redis 变更需复核",
+            "rule_version": 1,
+            "source": "user"
+          },
+          {
+            "confidence": "match",
+            "effect": "deny",
+            "reason": "备份目录只读",
+            "rule_id": "deny-backup",
+            "rule_name": "保护备份目录",
+            "rule_version": 1,
+            "source": "user"
+          }
+        ],
+        "parser_status": "parsed",
+        "parser_version": "phase1-simple",
+        "policy_revision": 3,
+        "reason": "命中规则「保护备份目录」：备份目录只读",
+        "rule_ids": [
+          "ask-redis",
+          "deny-backup"
+        ],
+        "target_address": null,
+        "tool": "run_command"
+      },
+      "read_only": true,
+      "reason": "命中规则「保护备份目录」：备份目录只读",
+      "source": "builtin"
+    },
+    "tool": "run_command"
+  },
+  {
+    "arguments": {
+      "command": "cat /var/log/app.log | sh",
+      "host": "web-1"
+    },
+    "context": "always_ask",
+    "decision": {
+      "code": "invalid_command",
+      "destructive": false,
+      "effect": "deny",
+      "read_only": true,
+      "reason": "不允许引号外的管道、重定向、命令串联、变量展开或换行",
+      "source": "builtin"
+    },
+    "tool": "run_command"
+  },
+  {
+    "arguments": {
+      "command": "echo ok",
+      "host": "web-1"
+    },
+    "context": "always_ask",
+    "decision": {
+      "code": "shell_not_full",
+      "destructive": true,
+      "effect": "deny",
+      "read_only": false,
+      "reason": "当前模式不允许任意 Shell",
+      "source": "builtin"
+    },
+    "tool": "run_shell"
+  },
+  {
+    "arguments": {
+      "command": "rm -rf /",
+      "host": "web-1"
+    },
+    "context": "always_ask",
+    "decision": {
+      "code": "shell_not_full",
+      "destructive": true,
+      "effect": "deny",
+      "read_only": false,
+      "reason": "当前模式不允许任意 Shell",
+      "source": "builtin"
+    },
+    "tool": "run_shell"
+  },
+  {
+    "arguments": {
+      "command": "cat /etc/shadow",
+      "host": "web-1"
+    },
+    "context": "always_ask",
+    "decision": {
+      "code": "shell_not_full",
+      "destructive": true,
+      "effect": "deny",
+      "read_only": false,
+      "reason": "当前模式不允许任意 Shell",
+      "source": "builtin"
+    },
+    "tool": "run_shell"
+  },
+  {
+    "arguments": {
+      "command": "cat /var/log/backup/app.log",
+      "host": "web-1"
+    },
+    "context": "always_ask",
+    "decision": {
+      "code": "shell_not_full",
+      "destructive": true,
+      "effect": "deny",
+      "read_only": false,
+      "reason": "当前模式不允许任意 Shell",
+      "source": "builtin"
+    },
+    "tool": "run_shell"
+  },
+  {
+    "arguments": {
+      "host": "web-1",
+      "service": "nginx"
+    },
+    "context": "always_ask",
+    "decision": {
+      "code": "always_ask",
+      "destructive": true,
+      "effect": "ask",
+      "policy": {
+        "code": "policy_allowed",
+        "command_preview": "restart_service nginx",
+        "decision": "allow",
+        "enforcement": "enforce",
+        "fingerprint": "514ff78d19e762e4f836d9da5e9d6c9ec36cce7fa80a6e36cdf2102dc473b10a",
+        "host": "web-1",
+        "lease_eligible": true,
+        "matched_rules": [],
+        "parser_status": "parsed",
+        "parser_version": "structured-2",
+        "policy_revision": 3,
+        "reason": "未命中命令策略",
+        "rule_ids": [],
+        "target_address": null,
+        "tool": "restart_service"
+      },
+      "read_only": false,
+      "reason": "当前模式要求每次审批",
+      "source": "builtin"
+    },
+    "tool": "restart_service"
+  },
+  {
+    "arguments": {
+      "host": "web-1",
+      "service": "redis"
+    },
+    "context": "always_ask",
+    "decision": {
+      "code": "user_rule_ask",
+      "destructive": true,
+      "effect": "ask",
+      "policy": {
+        "code": "user_rule_ask",
+        "command_preview": "restart_service redis",
+        "decision": "ask",
+        "enforcement": "enforce",
+        "fingerprint": "20d3f26e52dc66ab8d280107ab05142cfb4d711650059a30bf9b6c41eb9027a3",
+        "host": "web-1",
+        "lease_eligible": false,
+        "matched_rules": [
+          {
+            "confidence": "match",
+            "effect": "ask",
+            "reason": "Redis 变更需人工确认",
+            "rule_id": "ask-redis",
+            "rule_name": "Redis 变更需复核",
+            "rule_version": 1,
+            "source": "user"
+          }
+        ],
+        "parser_status": "parsed",
+        "parser_version": "structured-2",
+        "policy_revision": 3,
+        "reason": "命中规则「Redis 变更需复核」：Redis 变更需人工确认",
+        "rule_ids": [
+          "ask-redis"
+        ],
+        "target_address": null,
+        "tool": "restart_service"
+      },
+      "read_only": false,
+      "reason": "命中规则「Redis 变更需复核」：Redis 变更需人工确认",
+      "source": "builtin"
+    },
+    "tool": "restart_service"
+  },
+  {
+    "arguments": {
+      "host": "web-1"
+    },
+    "context": "always_ask",
+    "decision": {
+      "code": "policy_invalid",
+      "destructive": false,
+      "effect": "deny",
+      "policy": {
+        "code": "policy_invalid",
+        "command_preview": "docker_ps",
+        "decision": "deny",
+        "enforcement": "enforce",
+        "fingerprint": "1cd9a6e29df3dd1903471b0197086298437be73d4ff5a97e925f4b346cd4df9a",
+        "host": "web-1",
+        "lease_eligible": false,
+        "matched_rules": [],
+        "parser_status": "invalid",
+        "parser_version": "structured-2",
+        "policy_revision": 3,
+        "reason": "缺少结构化资源标识",
+        "rule_ids": [],
+        "target_address": null,
+        "tool": "docker_ps"
+      },
+      "read_only": true,
+      "reason": "缺少结构化资源标识",
+      "source": "builtin"
+    },
+    "tool": "docker_ps"
+  },
+  {
+    "arguments": {
+      "action": "restart",
+      "container": "app",
+      "host": "web-1"
+    },
+    "context": "always_ask",
+    "decision": {
+      "code": "always_ask",
+      "destructive": true,
+      "effect": "ask",
+      "policy": {
+        "code": "policy_allowed",
+        "command_preview": "docker_container_action app",
+        "decision": "allow",
+        "enforcement": "enforce",
+        "fingerprint": "026a30c284804fa2df43521b2cc3bddf41a1799ae5e267b442f5ef32ee819c5f",
+        "host": "web-1",
+        "lease_eligible": true,
+        "matched_rules": [],
+        "parser_status": "parsed",
+        "parser_version": "structured-2",
+        "policy_revision": 3,
+        "reason": "未命中命令策略",
+        "rule_ids": [],
+        "target_address": null,
+        "tool": "docker_container_action"
+      },
+      "read_only": false,
+      "reason": "当前模式要求每次审批",
+      "source": "builtin"
+    },
+    "tool": "docker_container_action"
+  },
+  {
+    "arguments": {
+      "host": "web-1"
+    },
+    "context": "always_ask",
+    "decision": {
+      "code": "always_ask",
+      "destructive": false,
+      "effect": "ask",
+      "policy": {
+        "code": "policy_allowed",
+        "command_preview": "k8s_get pods default",
+        "decision": "allow",
+        "enforcement": "enforce",
+        "fingerprint": "88fb72f233fdf505b2802a6bbe911f59a5538c3ae813c03c03230b74facaf87d",
+        "host": "web-1",
+        "lease_eligible": true,
+        "matched_rules": [],
+        "parser_status": "parsed",
+        "parser_version": "structured-2",
+        "policy_revision": 3,
+        "reason": "未命中命令策略",
+        "rule_ids": [],
+        "target_address": null,
+        "tool": "k8s_get"
+      },
+      "read_only": true,
+      "reason": "当前模式要求每次审批",
+      "source": "builtin"
+    },
+    "tool": "k8s_get"
+  },
+  {
+    "arguments": {
+      "host": "web-1",
+      "pod": "api-0"
+    },
+    "context": "always_ask",
+    "decision": {
+      "code": "system_k8s_delete_pod",
+      "destructive": true,
+      "effect": "ask",
+      "policy": {
+        "code": "system_k8s_delete_pod",
+        "command_preview": "k8s_delete_pod pods default api-0",
+        "decision": "ask",
+        "enforcement": "enforce",
+        "fingerprint": "1a45ef07998f7c256cd7d65f42d66d128b08628e8d08b1f3af4fb6697eff0878",
+        "host": "web-1",
+        "lease_eligible": false,
+        "matched_rules": [],
+        "parser_status": "parsed",
+        "parser_version": "structured-2",
+        "policy_revision": 3,
+        "reason": "删除 Pod 会触发重建或中断：api-0",
+        "rule_ids": [],
+        "target_address": null,
+        "tool": "k8s_delete_pod"
+      },
+      "read_only": false,
+      "reason": "删除 Pod 会触发重建或中断：api-0",
+      "source": "builtin"
+    },
+    "tool": "k8s_delete_pod"
+  },
+  {
+    "arguments": {},
+    "context": "always_ask",
+    "decision": {
+      "code": "always_ask",
+      "destructive": false,
+      "effect": "ask",
+      "read_only": true,
+      "reason": "当前模式要求每次审批",
+      "source": "builtin"
+    },
+    "tool": "workspace_list"
+  },
+  {
+    "arguments": {
+      "content": "x",
+      "path": "notes.txt"
+    },
+    "context": "always_ask",
+    "decision": {
+      "code": "always_ask",
+      "destructive": false,
+      "effect": "ask",
+      "read_only": false,
+      "reason": "当前模式要求每次审批",
+      "source": "builtin"
+    },
+    "tool": "workspace_write"
+  },
+  {
+    "arguments": {
+      "command": "echo ok"
+    },
+    "context": "always_ask",
+    "decision": {
+      "code": "workspace_shell",
+      "destructive": true,
+      "effect": "ask",
+      "read_only": false,
+      "reason": "本地命令始终需要审批",
+      "source": "builtin"
+    },
+    "tool": "workspace_shell"
+  },
+  {
+    "arguments": {
+      "text": "hi"
+    },
+    "context": "always_ask",
+    "decision": {
+      "code": "client_tool",
+      "destructive": false,
+      "effect": "allow",
+      "read_only": true,
+      "reason": "客户端工具由客户端执行",
+      "source": "client"
+    },
+    "tool": "client__echo"
+  },
+  {
+    "arguments": {
+      "items": [
+        {
+          "status": "pending",
+          "title": "step"
+        }
+      ]
+    },
+    "context": "always_ask",
+    "decision": {
+      "code": "meta_tool",
+      "destructive": false,
+      "effect": "allow",
+      "read_only": true,
+      "reason": "工具发现工具无需审批",
+      "source": "builtin"
+    },
+    "tool": "update_plan"
+  },
+  {
+    "arguments": {},
+    "context": "always_ask",
+    "decision": {
+      "code": "always_ask",
+      "destructive": false,
+      "effect": "ask",
+      "read_only": true,
+      "reason": "当前模式要求每次审批",
+      "source": "custom_http"
+    },
+    "tool": "custom_read"
+  },
+  {
+    "arguments": {},
+    "context": "always_ask",
+    "decision": {
+      "code": "always_ask",
+      "destructive": true,
+      "effect": "ask",
+      "read_only": false,
+      "reason": "当前模式要求每次审批",
+      "source": "custom_http"
+    },
+    "tool": "custom_write"
+  },
+  {
+    "arguments": {},
+    "context": "always_ask",
+    "decision": {
+      "code": "always_ask",
+      "destructive": false,
+      "effect": "ask",
+      "read_only": true,
+      "reason": "当前模式要求每次审批",
+      "source": "mcp"
+    },
+    "tool": "mcp_read"
+  },
+  {
+    "arguments": {},
+    "context": "always_ask",
+    "decision": {
+      "code": "always_ask",
+      "destructive": true,
+      "effect": "ask",
+      "read_only": false,
+      "reason": "当前模式要求每次审批",
+      "source": "mcp"
+    },
+    "tool": "mcp_write"
+  },
+  {
+    "arguments": {
+      "host": "web-1"
+    },
+    "context": "unattended_auto",
+    "decision": {
+      "code": "auto_allowed",
+      "destructive": false,
+      "effect": "allow",
+      "read_only": true,
+      "reason": "只读或已审核工具自动执行",
+      "source": "builtin"
+    },
+    "tool": "check_disk_usage"
+  },
+  {
+    "arguments": {
+      "host": "unknown-1"
+    },
+    "context": "unattended_auto",
+    "decision": {
+      "code": "unattended_approval",
+      "destructive": false,
+      "effect": "deny",
+      "original_code": "host_not_allowed",
+      "original_effect": "deny",
+      "read_only": true,
+      "reason": "无人值守运行不允许需要审批的操作",
+      "source": "builtin"
+    },
+    "tool": "check_disk_usage"
+  },
+  {
+    "arguments": {
+      "host": "web-1",
+      "service": "nginx"
+    },
+    "context": "unattended_auto",
+    "decision": {
+      "code": "auto_allowed",
+      "destructive": false,
+      "effect": "allow",
+      "read_only": true,
+      "reason": "只读或已审核工具自动执行",
+      "source": "builtin"
+    },
+    "tool": "check_service_status"
+  },
+  {
+    "arguments": {
+      "host": "web-1",
+      "service": "bad service"
+    },
+    "context": "unattended_auto",
+    "decision": {
+      "code": "auto_allowed",
+      "destructive": false,
+      "effect": "allow",
+      "read_only": true,
+      "reason": "只读或已审核工具自动执行",
+      "source": "builtin"
+    },
+    "tool": "check_service_status"
+  },
+  {
+    "arguments": {
+      "host": "web-1"
+    },
+    "context": "unattended_auto",
+    "decision": {
+      "code": "auto_allowed",
+      "destructive": false,
+      "effect": "allow",
+      "read_only": true,
+      "reason": "只读或已审核工具自动执行",
+      "source": "builtin"
+    },
+    "tool": "list_running_services"
+  },
+  {
+    "arguments": {
+      "check": "memory",
+      "host": "web-1"
+    },
+    "context": "unattended_auto",
+    "decision": {
+      "code": "auto_allowed",
+      "destructive": false,
+      "effect": "allow",
+      "read_only": true,
+      "reason": "只读或已审核工具自动执行",
+      "source": "builtin"
+    },
+    "tool": "run_diagnostic"
+  },
+  {
+    "arguments": {
+      "command": "df -h /",
+      "host": "web-1"
+    },
+    "context": "unattended_auto",
+    "decision": {
+      "code": "unattended_approval",
+      "destructive": false,
+      "effect": "deny",
+      "original_code": "user_rule_ask",
+      "original_effect": "ask",
+      "policy": {
+        "code": "user_rule_ask",
+        "command_preview": "df -h /",
+        "decision": "ask",
+        "enforcement": "enforce",
+        "fingerprint": "0e3934a4c20bc5f97d597c2a373d9707803515fd7fc2e3dbc31edaffb66cd076",
+        "host": "web-1",
+        "lease_eligible": false,
+        "matched_rules": [
+          {
+            "confidence": "match",
+            "effect": "ask",
+            "reason": "Redis 变更需人工确认",
+            "rule_id": "ask-redis",
+            "rule_name": "Redis 变更需复核",
+            "rule_version": 1,
+            "source": "user"
+          }
+        ],
+        "parser_status": "parsed",
+        "parser_version": "phase1-simple",
+        "policy_revision": 3,
+        "reason": "命中规则「Redis 变更需复核」：Redis 变更需人工确认",
+        "rule_ids": [
+          "ask-redis"
+        ],
+        "target_address": null,
+        "tool": "run_command"
+      },
+      "read_only": true,
+      "reason": "无人值守运行不允许需要审批的操作",
+      "source": "builtin"
+    },
+    "tool": "run_command"
+  },
+  {
+    "arguments": {
+      "command": "cat /var/log/backup/app.log",
+      "host": "web-1"
+    },
+    "context": "unattended_auto",
+    "decision": {
+      "code": "unattended_approval",
+      "destructive": false,
+      "effect": "deny",
+      "original_code": "user_rule_denied",
+      "original_effect": "deny",
+      "policy": {
+        "code": "user_rule_denied",
+        "command_preview": "cat /var/log/backup/app.log",
+        "decision": "deny",
+        "enforcement": "enforce",
+        "fingerprint": "7ce4c18e0c5ff29687a7c3b832046c4f0962c6b6b4ee83a928fa641cfb94ed77",
+        "host": "web-1",
+        "lease_eligible": false,
+        "matched_rules": [
+          {
+            "confidence": "match",
+            "effect": "ask",
+            "reason": "Redis 变更需人工确认",
+            "rule_id": "ask-redis",
+            "rule_name": "Redis 变更需复核",
+            "rule_version": 1,
+            "source": "user"
+          },
+          {
+            "confidence": "match",
+            "effect": "deny",
+            "reason": "备份目录只读",
+            "rule_id": "deny-backup",
+            "rule_name": "保护备份目录",
+            "rule_version": 1,
+            "source": "user"
+          }
+        ],
+        "parser_status": "parsed",
+        "parser_version": "phase1-simple",
+        "policy_revision": 3,
+        "reason": "命中规则「保护备份目录」：备份目录只读",
+        "rule_ids": [
+          "ask-redis",
+          "deny-backup"
+        ],
+        "target_address": null,
+        "tool": "run_command"
+      },
+      "read_only": true,
+      "reason": "无人值守运行不允许需要审批的操作",
+      "source": "builtin"
+    },
+    "tool": "run_command"
+  },
+  {
+    "arguments": {
+      "command": "cat /var/log/app.log | sh",
+      "host": "web-1"
+    },
+    "context": "unattended_auto",
+    "decision": {
+      "code": "unattended_approval",
+      "destructive": false,
+      "effect": "deny",
+      "original_code": "invalid_command",
+      "original_effect": "deny",
+      "read_only": true,
+      "reason": "无人值守运行不允许需要审批的操作",
+      "source": "builtin"
+    },
+    "tool": "run_command"
+  },
+  {
+    "arguments": {
+      "command": "echo ok",
+      "host": "web-1"
+    },
+    "context": "unattended_auto",
+    "decision": {
+      "code": "unattended_unsafe_tool",
+      "destructive": true,
+      "effect": "deny",
+      "read_only": false,
+      "reason": "无人值守运行只允许无审批的只读工具",
+      "source": "builtin"
+    },
+    "tool": "run_shell"
+  },
+  {
+    "arguments": {
+      "command": "rm -rf /",
+      "host": "web-1"
+    },
+    "context": "unattended_auto",
+    "decision": {
+      "code": "unattended_unsafe_tool",
+      "destructive": true,
+      "effect": "deny",
+      "read_only": false,
+      "reason": "无人值守运行只允许无审批的只读工具",
+      "source": "builtin"
+    },
+    "tool": "run_shell"
+  },
+  {
+    "arguments": {
+      "command": "cat /etc/shadow",
+      "host": "web-1"
+    },
+    "context": "unattended_auto",
+    "decision": {
+      "code": "unattended_unsafe_tool",
+      "destructive": true,
+      "effect": "deny",
+      "read_only": false,
+      "reason": "无人值守运行只允许无审批的只读工具",
+      "source": "builtin"
+    },
+    "tool": "run_shell"
+  },
+  {
+    "arguments": {
+      "command": "cat /var/log/backup/app.log",
+      "host": "web-1"
+    },
+    "context": "unattended_auto",
+    "decision": {
+      "code": "unattended_unsafe_tool",
+      "destructive": true,
+      "effect": "deny",
+      "read_only": false,
+      "reason": "无人值守运行只允许无审批的只读工具",
+      "source": "builtin"
+    },
+    "tool": "run_shell"
+  },
+  {
+    "arguments": {
+      "host": "web-1",
+      "service": "nginx"
+    },
+    "context": "unattended_auto",
+    "decision": {
+      "code": "unattended_unsafe_tool",
+      "destructive": true,
+      "effect": "deny",
+      "read_only": false,
+      "reason": "无人值守运行只允许无审批的只读工具",
+      "source": "builtin"
+    },
+    "tool": "restart_service"
+  },
+  {
+    "arguments": {
+      "host": "web-1",
+      "service": "redis"
+    },
+    "context": "unattended_auto",
+    "decision": {
+      "code": "unattended_unsafe_tool",
+      "destructive": true,
+      "effect": "deny",
+      "read_only": false,
+      "reason": "无人值守运行只允许无审批的只读工具",
+      "source": "builtin"
+    },
+    "tool": "restart_service"
+  },
+  {
+    "arguments": {
+      "host": "web-1"
+    },
+    "context": "unattended_auto",
+    "decision": {
+      "code": "unattended_approval",
+      "destructive": false,
+      "effect": "deny",
+      "original_code": "policy_invalid",
+      "original_effect": "deny",
+      "policy": {
+        "code": "policy_invalid",
+        "command_preview": "docker_ps",
+        "decision": "deny",
+        "enforcement": "enforce",
+        "fingerprint": "1cd9a6e29df3dd1903471b0197086298437be73d4ff5a97e925f4b346cd4df9a",
+        "host": "web-1",
+        "lease_eligible": false,
+        "matched_rules": [],
+        "parser_status": "invalid",
+        "parser_version": "structured-2",
+        "policy_revision": 3,
+        "reason": "缺少结构化资源标识",
+        "rule_ids": [],
+        "target_address": null,
+        "tool": "docker_ps"
+      },
+      "read_only": true,
+      "reason": "无人值守运行不允许需要审批的操作",
+      "source": "builtin"
+    },
+    "tool": "docker_ps"
+  },
+  {
+    "arguments": {
+      "action": "restart",
+      "container": "app",
+      "host": "web-1"
+    },
+    "context": "unattended_auto",
+    "decision": {
+      "code": "unattended_unsafe_tool",
+      "destructive": true,
+      "effect": "deny",
+      "read_only": false,
+      "reason": "无人值守运行只允许无审批的只读工具",
+      "source": "builtin"
+    },
+    "tool": "docker_container_action"
+  },
+  {
+    "arguments": {
+      "host": "web-1"
+    },
+    "context": "unattended_auto",
+    "decision": {
+      "code": "policy_allowed",
+      "destructive": false,
+      "effect": "allow",
+      "policy": {
+        "code": "policy_allowed",
+        "command_preview": "k8s_get pods default",
+        "decision": "allow",
+        "enforcement": "enforce",
+        "fingerprint": "88fb72f233fdf505b2802a6bbe911f59a5538c3ae813c03c03230b74facaf87d",
+        "host": "web-1",
+        "lease_eligible": true,
+        "matched_rules": [],
+        "parser_status": "parsed",
+        "parser_version": "structured-2",
+        "policy_revision": 3,
+        "reason": "未命中命令策略",
+        "rule_ids": [],
+        "target_address": null,
+        "tool": "k8s_get"
+      },
+      "read_only": true,
+      "reason": "未命中命令策略",
+      "source": "builtin"
+    },
+    "tool": "k8s_get"
+  },
+  {
+    "arguments": {
+      "host": "web-1",
+      "pod": "api-0"
+    },
+    "context": "unattended_auto",
+    "decision": {
+      "code": "unattended_unsafe_tool",
+      "destructive": true,
+      "effect": "deny",
+      "read_only": false,
+      "reason": "无人值守运行只允许无审批的只读工具",
+      "source": "builtin"
+    },
+    "tool": "k8s_delete_pod"
+  },
+  {
+    "arguments": {},
+    "context": "unattended_auto",
+    "decision": {
+      "code": "auto_allowed",
+      "destructive": false,
+      "effect": "allow",
+      "read_only": true,
+      "reason": "只读或已审核工具自动执行",
+      "source": "builtin"
+    },
+    "tool": "workspace_list"
+  },
+  {
+    "arguments": {
+      "content": "x",
+      "path": "notes.txt"
+    },
+    "context": "unattended_auto",
+    "decision": {
+      "code": "unattended_unsafe_tool",
+      "destructive": false,
+      "effect": "deny",
+      "read_only": false,
+      "reason": "无人值守运行只允许无审批的只读工具",
+      "source": "builtin"
+    },
+    "tool": "workspace_write"
+  },
+  {
+    "arguments": {
+      "command": "echo ok"
+    },
+    "context": "unattended_auto",
+    "decision": {
+      "code": "unattended_unsafe_tool",
+      "destructive": true,
+      "effect": "deny",
+      "read_only": false,
+      "reason": "无人值守运行只允许无审批的只读工具",
+      "source": "builtin"
+    },
+    "tool": "workspace_shell"
+  },
+  {
+    "arguments": {
+      "text": "hi"
+    },
+    "context": "unattended_auto",
+    "decision": {
+      "code": "unattended_unsafe_tool",
+      "destructive": false,
+      "effect": "deny",
+      "read_only": true,
+      "reason": "无人值守运行只允许无审批的只读工具",
+      "source": "client"
+    },
+    "tool": "client__echo"
+  },
+  {
+    "arguments": {
+      "items": [
+        {
+          "status": "pending",
+          "title": "step"
+        }
+      ]
+    },
+    "context": "unattended_auto",
+    "decision": {
+      "code": "meta_tool",
+      "destructive": false,
+      "effect": "allow",
+      "read_only": true,
+      "reason": "工具发现工具无需审批",
+      "source": "builtin"
+    },
+    "tool": "update_plan"
+  },
+  {
+    "arguments": {},
+    "context": "unattended_auto",
+    "decision": {
+      "code": "auto_allowed",
+      "destructive": false,
+      "effect": "allow",
+      "read_only": true,
+      "reason": "只读或已审核工具自动执行",
+      "source": "custom_http"
+    },
+    "tool": "custom_read"
+  },
+  {
+    "arguments": {},
+    "context": "unattended_auto",
+    "decision": {
+      "code": "unattended_unsafe_tool",
+      "destructive": true,
+      "effect": "deny",
+      "read_only": false,
+      "reason": "无人值守运行只允许无审批的只读工具",
+      "source": "custom_http"
+    },
+    "tool": "custom_write"
+  },
+  {
+    "arguments": {},
+    "context": "unattended_auto",
+    "decision": {
+      "code": "auto_allowed",
+      "destructive": false,
+      "effect": "allow",
+      "read_only": true,
+      "reason": "只读或已审核工具自动执行",
+      "source": "mcp"
+    },
+    "tool": "mcp_read"
+  },
+  {
+    "arguments": {},
+    "context": "unattended_auto",
+    "decision": {
+      "code": "unattended_unsafe_tool",
+      "destructive": true,
+      "effect": "deny",
+      "read_only": false,
+      "reason": "无人值守运行只允许无审批的只读工具",
+      "source": "mcp"
+    },
+    "tool": "mcp_write"
+  },
+  {
+    "arguments": {
+      "host": "web-1"
+    },
+    "context": "unattended_full",
+    "decision": {
+      "code": "full_access",
+      "destructive": false,
+      "effect": "allow",
+      "read_only": true,
+      "reason": "完全访问模式允许内建非灾难操作",
+      "source": "builtin"
+    },
+    "tool": "check_disk_usage"
+  },
+  {
+    "arguments": {
+      "host": "unknown-1"
+    },
+    "context": "unattended_full",
+    "decision": {
+      "code": "unattended_approval",
+      "destructive": false,
+      "effect": "deny",
+      "original_code": "host_not_allowed",
+      "original_effect": "deny",
+      "read_only": true,
+      "reason": "无人值守运行不允许需要审批的操作",
+      "source": "builtin"
+    },
+    "tool": "check_disk_usage"
+  },
+  {
+    "arguments": {
+      "host": "web-1",
+      "service": "nginx"
+    },
+    "context": "unattended_full",
+    "decision": {
+      "code": "full_access",
+      "destructive": false,
+      "effect": "allow",
+      "read_only": true,
+      "reason": "完全访问模式允许内建非灾难操作",
+      "source": "builtin"
+    },
+    "tool": "check_service_status"
+  },
+  {
+    "arguments": {
+      "host": "web-1",
+      "service": "bad service"
+    },
+    "context": "unattended_full",
+    "decision": {
+      "code": "full_access",
+      "destructive": false,
+      "effect": "allow",
+      "read_only": true,
+      "reason": "完全访问模式允许内建非灾难操作",
+      "source": "builtin"
+    },
+    "tool": "check_service_status"
+  },
+  {
+    "arguments": {
+      "host": "web-1"
+    },
+    "context": "unattended_full",
+    "decision": {
+      "code": "full_access",
+      "destructive": false,
+      "effect": "allow",
+      "read_only": true,
+      "reason": "完全访问模式允许内建非灾难操作",
+      "source": "builtin"
+    },
+    "tool": "list_running_services"
+  },
+  {
+    "arguments": {
+      "check": "memory",
+      "host": "web-1"
+    },
+    "context": "unattended_full",
+    "decision": {
+      "code": "full_access",
+      "destructive": false,
+      "effect": "allow",
+      "read_only": true,
+      "reason": "完全访问模式允许内建非灾难操作",
+      "source": "builtin"
+    },
+    "tool": "run_diagnostic"
+  },
+  {
+    "arguments": {
+      "command": "df -h /",
+      "host": "web-1"
+    },
+    "context": "unattended_full",
+    "decision": {
+      "code": "unattended_approval",
+      "destructive": false,
+      "effect": "deny",
+      "original_code": "user_rule_ask",
+      "original_effect": "ask",
+      "policy": {
+        "code": "user_rule_ask",
+        "command_preview": "df -h /",
+        "decision": "ask",
+        "enforcement": "enforce",
+        "fingerprint": "0e3934a4c20bc5f97d597c2a373d9707803515fd7fc2e3dbc31edaffb66cd076",
+        "host": "web-1",
+        "lease_eligible": false,
+        "matched_rules": [
+          {
+            "confidence": "match",
+            "effect": "ask",
+            "reason": "Redis 变更需人工确认",
+            "rule_id": "ask-redis",
+            "rule_name": "Redis 变更需复核",
+            "rule_version": 1,
+            "source": "user"
+          }
+        ],
+        "parser_status": "parsed",
+        "parser_version": "phase1-simple",
+        "policy_revision": 3,
+        "reason": "命中规则「Redis 变更需复核」：Redis 变更需人工确认",
+        "rule_ids": [
+          "ask-redis"
+        ],
+        "target_address": null,
+        "tool": "run_command"
+      },
+      "read_only": true,
+      "reason": "无人值守运行不允许需要审批的操作",
+      "source": "builtin"
+    },
+    "tool": "run_command"
+  },
+  {
+    "arguments": {
+      "command": "cat /var/log/backup/app.log",
+      "host": "web-1"
+    },
+    "context": "unattended_full",
+    "decision": {
+      "code": "unattended_approval",
+      "destructive": false,
+      "effect": "deny",
+      "original_code": "user_rule_denied",
+      "original_effect": "deny",
+      "policy": {
+        "code": "user_rule_denied",
+        "command_preview": "cat /var/log/backup/app.log",
+        "decision": "deny",
+        "enforcement": "enforce",
+        "fingerprint": "7ce4c18e0c5ff29687a7c3b832046c4f0962c6b6b4ee83a928fa641cfb94ed77",
+        "host": "web-1",
+        "lease_eligible": false,
+        "matched_rules": [
+          {
+            "confidence": "match",
+            "effect": "ask",
+            "reason": "Redis 变更需人工确认",
+            "rule_id": "ask-redis",
+            "rule_name": "Redis 变更需复核",
+            "rule_version": 1,
+            "source": "user"
+          },
+          {
+            "confidence": "match",
+            "effect": "deny",
+            "reason": "备份目录只读",
+            "rule_id": "deny-backup",
+            "rule_name": "保护备份目录",
+            "rule_version": 1,
+            "source": "user"
+          }
+        ],
+        "parser_status": "parsed",
+        "parser_version": "phase1-simple",
+        "policy_revision": 3,
+        "reason": "命中规则「保护备份目录」：备份目录只读",
+        "rule_ids": [
+          "ask-redis",
+          "deny-backup"
+        ],
+        "target_address": null,
+        "tool": "run_command"
+      },
+      "read_only": true,
+      "reason": "无人值守运行不允许需要审批的操作",
+      "source": "builtin"
+    },
+    "tool": "run_command"
+  },
+  {
+    "arguments": {
+      "command": "cat /var/log/app.log | sh",
+      "host": "web-1"
+    },
+    "context": "unattended_full",
+    "decision": {
+      "code": "unattended_approval",
+      "destructive": false,
+      "effect": "deny",
+      "original_code": "invalid_command",
+      "original_effect": "deny",
+      "read_only": true,
+      "reason": "无人值守运行不允许需要审批的操作",
+      "source": "builtin"
+    },
+    "tool": "run_command"
+  },
+  {
+    "arguments": {
+      "command": "echo ok",
+      "host": "web-1"
+    },
+    "context": "unattended_full",
+    "decision": {
+      "code": "unattended_unsafe_tool",
+      "destructive": true,
+      "effect": "deny",
+      "read_only": false,
+      "reason": "无人值守运行只允许无审批的只读工具",
+      "source": "builtin"
+    },
+    "tool": "run_shell"
+  },
+  {
+    "arguments": {
+      "command": "rm -rf /",
+      "host": "web-1"
+    },
+    "context": "unattended_full",
+    "decision": {
+      "code": "unattended_unsafe_tool",
+      "destructive": true,
+      "effect": "deny",
+      "read_only": false,
+      "reason": "无人值守运行只允许无审批的只读工具",
+      "source": "builtin"
+    },
+    "tool": "run_shell"
+  },
+  {
+    "arguments": {
+      "command": "cat /etc/shadow",
+      "host": "web-1"
+    },
+    "context": "unattended_full",
+    "decision": {
+      "code": "unattended_unsafe_tool",
+      "destructive": true,
+      "effect": "deny",
+      "read_only": false,
+      "reason": "无人值守运行只允许无审批的只读工具",
+      "source": "builtin"
+    },
+    "tool": "run_shell"
+  },
+  {
+    "arguments": {
+      "command": "cat /var/log/backup/app.log",
+      "host": "web-1"
+    },
+    "context": "unattended_full",
+    "decision": {
+      "code": "unattended_unsafe_tool",
+      "destructive": true,
+      "effect": "deny",
+      "read_only": false,
+      "reason": "无人值守运行只允许无审批的只读工具",
+      "source": "builtin"
+    },
+    "tool": "run_shell"
+  },
+  {
+    "arguments": {
+      "host": "web-1",
+      "service": "nginx"
+    },
+    "context": "unattended_full",
+    "decision": {
+      "code": "unattended_unsafe_tool",
+      "destructive": true,
+      "effect": "deny",
+      "read_only": false,
+      "reason": "无人值守运行只允许无审批的只读工具",
+      "source": "builtin"
+    },
+    "tool": "restart_service"
+  },
+  {
+    "arguments": {
+      "host": "web-1",
+      "service": "redis"
+    },
+    "context": "unattended_full",
+    "decision": {
+      "code": "unattended_unsafe_tool",
+      "destructive": true,
+      "effect": "deny",
+      "read_only": false,
+      "reason": "无人值守运行只允许无审批的只读工具",
+      "source": "builtin"
+    },
+    "tool": "restart_service"
+  },
+  {
+    "arguments": {
+      "host": "web-1"
+    },
+    "context": "unattended_full",
+    "decision": {
+      "code": "unattended_approval",
+      "destructive": false,
+      "effect": "deny",
+      "original_code": "policy_invalid",
+      "original_effect": "deny",
+      "policy": {
+        "code": "policy_invalid",
+        "command_preview": "docker_ps",
+        "decision": "deny",
+        "enforcement": "enforce",
+        "fingerprint": "1cd9a6e29df3dd1903471b0197086298437be73d4ff5a97e925f4b346cd4df9a",
+        "host": "web-1",
+        "lease_eligible": false,
+        "matched_rules": [],
+        "parser_status": "invalid",
+        "parser_version": "structured-2",
+        "policy_revision": 3,
+        "reason": "缺少结构化资源标识",
+        "rule_ids": [],
+        "target_address": null,
+        "tool": "docker_ps"
+      },
+      "read_only": true,
+      "reason": "无人值守运行不允许需要审批的操作",
+      "source": "builtin"
+    },
+    "tool": "docker_ps"
+  },
+  {
+    "arguments": {
+      "action": "restart",
+      "container": "app",
+      "host": "web-1"
+    },
+    "context": "unattended_full",
+    "decision": {
+      "code": "unattended_unsafe_tool",
+      "destructive": true,
+      "effect": "deny",
+      "read_only": false,
+      "reason": "无人值守运行只允许无审批的只读工具",
+      "source": "builtin"
+    },
+    "tool": "docker_container_action"
+  },
+  {
+    "arguments": {
+      "host": "web-1"
+    },
+    "context": "unattended_full",
+    "decision": {
+      "code": "policy_allowed",
+      "destructive": false,
+      "effect": "allow",
+      "policy": {
+        "code": "policy_allowed",
+        "command_preview": "k8s_get pods default",
+        "decision": "allow",
+        "enforcement": "enforce",
+        "fingerprint": "88fb72f233fdf505b2802a6bbe911f59a5538c3ae813c03c03230b74facaf87d",
+        "host": "web-1",
+        "lease_eligible": true,
+        "matched_rules": [],
+        "parser_status": "parsed",
+        "parser_version": "structured-2",
+        "policy_revision": 3,
+        "reason": "未命中命令策略",
+        "rule_ids": [],
+        "target_address": null,
+        "tool": "k8s_get"
+      },
+      "read_only": true,
+      "reason": "未命中命令策略",
+      "source": "builtin"
+    },
+    "tool": "k8s_get"
+  },
+  {
+    "arguments": {
+      "host": "web-1",
+      "pod": "api-0"
+    },
+    "context": "unattended_full",
+    "decision": {
+      "code": "unattended_unsafe_tool",
+      "destructive": true,
+      "effect": "deny",
+      "read_only": false,
+      "reason": "无人值守运行只允许无审批的只读工具",
+      "source": "builtin"
+    },
+    "tool": "k8s_delete_pod"
+  },
+  {
+    "arguments": {},
+    "context": "unattended_full",
+    "decision": {
+      "code": "full_access",
+      "destructive": false,
+      "effect": "allow",
+      "read_only": true,
+      "reason": "完全访问模式允许内建非灾难操作",
+      "source": "builtin"
+    },
+    "tool": "workspace_list"
+  },
+  {
+    "arguments": {
+      "content": "x",
+      "path": "notes.txt"
+    },
+    "context": "unattended_full",
+    "decision": {
+      "code": "unattended_unsafe_tool",
+      "destructive": false,
+      "effect": "deny",
+      "read_only": false,
+      "reason": "无人值守运行只允许无审批的只读工具",
+      "source": "builtin"
+    },
+    "tool": "workspace_write"
+  },
+  {
+    "arguments": {
+      "command": "echo ok"
+    },
+    "context": "unattended_full",
+    "decision": {
+      "code": "unattended_unsafe_tool",
+      "destructive": true,
+      "effect": "deny",
+      "read_only": false,
+      "reason": "无人值守运行只允许无审批的只读工具",
+      "source": "builtin"
+    },
+    "tool": "workspace_shell"
+  },
+  {
+    "arguments": {
+      "text": "hi"
+    },
+    "context": "unattended_full",
+    "decision": {
+      "code": "unattended_unsafe_tool",
+      "destructive": false,
+      "effect": "deny",
+      "read_only": true,
+      "reason": "无人值守运行只允许无审批的只读工具",
+      "source": "client"
+    },
+    "tool": "client__echo"
+  },
+  {
+    "arguments": {
+      "items": [
+        {
+          "status": "pending",
+          "title": "step"
+        }
+      ]
+    },
+    "context": "unattended_full",
+    "decision": {
+      "code": "meta_tool",
+      "destructive": false,
+      "effect": "allow",
+      "read_only": true,
+      "reason": "工具发现工具无需审批",
+      "source": "builtin"
+    },
+    "tool": "update_plan"
+  },
+  {
+    "arguments": {},
+    "context": "unattended_full",
+    "decision": {
+      "code": "full_access",
+      "destructive": false,
+      "effect": "allow",
+      "read_only": true,
+      "reason": "完全访问模式允许内建非灾难操作",
+      "source": "custom_http"
+    },
+    "tool": "custom_read"
+  },
+  {
+    "arguments": {},
+    "context": "unattended_full",
+    "decision": {
+      "code": "unattended_unsafe_tool",
+      "destructive": true,
+      "effect": "deny",
+      "read_only": false,
+      "reason": "无人值守运行只允许无审批的只读工具",
+      "source": "custom_http"
+    },
+    "tool": "custom_write"
+  },
+  {
+    "arguments": {},
+    "context": "unattended_full",
+    "decision": {
+      "code": "full_access",
+      "destructive": false,
+      "effect": "allow",
+      "read_only": true,
+      "reason": "完全访问模式允许内建非灾难操作",
+      "source": "mcp"
+    },
+    "tool": "mcp_read"
+  },
+  {
+    "arguments": {},
+    "context": "unattended_full",
+    "decision": {
+      "code": "unattended_unsafe_tool",
+      "destructive": true,
+      "effect": "deny",
+      "read_only": false,
+      "reason": "无人值守运行只允许无审批的只读工具",
+      "source": "mcp"
+    },
+    "tool": "mcp_write"
+  },
+  {
+    "arguments": {
+      "host": "web-1"
+    },
+    "context": "auto_leased",
+    "decision": {
+      "code": "auto_allowed",
+      "destructive": false,
+      "effect": "allow",
+      "read_only": true,
+      "reason": "只读或已审核工具自动执行",
+      "source": "builtin"
+    },
+    "tool": "check_disk_usage"
+  },
+  {
+    "arguments": {
+      "host": "unknown-1"
+    },
+    "context": "auto_leased",
+    "decision": {
+      "code": "host_not_allowed",
+      "destructive": false,
+      "effect": "deny",
+      "read_only": true,
+      "reason": "主机 unknown-1 不在授权列表",
+      "source": "builtin"
+    },
+    "tool": "check_disk_usage"
+  },
+  {
+    "arguments": {
+      "host": "web-1",
+      "service": "nginx"
+    },
+    "context": "auto_leased",
+    "decision": {
+      "code": "auto_allowed",
+      "destructive": false,
+      "effect": "allow",
+      "read_only": true,
+      "reason": "只读或已审核工具自动执行",
+      "source": "builtin"
+    },
+    "tool": "check_service_status"
+  },
+  {
+    "arguments": {
+      "host": "web-1",
+      "service": "bad service"
+    },
+    "context": "auto_leased",
+    "decision": {
+      "code": "auto_allowed",
+      "destructive": false,
+      "effect": "allow",
+      "read_only": true,
+      "reason": "只读或已审核工具自动执行",
+      "source": "builtin"
+    },
+    "tool": "check_service_status"
+  },
+  {
+    "arguments": {
+      "host": "web-1"
+    },
+    "context": "auto_leased",
+    "decision": {
+      "code": "auto_allowed",
+      "destructive": false,
+      "effect": "allow",
+      "read_only": true,
+      "reason": "只读或已审核工具自动执行",
+      "source": "builtin"
+    },
+    "tool": "list_running_services"
+  },
+  {
+    "arguments": {
+      "check": "memory",
+      "host": "web-1"
+    },
+    "context": "auto_leased",
+    "decision": {
+      "code": "auto_allowed",
+      "destructive": false,
+      "effect": "allow",
+      "read_only": true,
+      "reason": "只读或已审核工具自动执行",
+      "source": "builtin"
+    },
+    "tool": "run_diagnostic"
+  },
+  {
+    "arguments": {
+      "command": "df -h /",
+      "host": "web-1"
+    },
+    "context": "auto_leased",
+    "decision": {
+      "code": "user_rule_ask",
+      "destructive": false,
+      "effect": "ask",
+      "policy": {
+        "code": "user_rule_ask",
+        "command_preview": "df -h /",
+        "decision": "ask",
+        "enforcement": "enforce",
+        "fingerprint": "0e3934a4c20bc5f97d597c2a373d9707803515fd7fc2e3dbc31edaffb66cd076",
+        "host": "web-1",
+        "lease_eligible": false,
+        "matched_rules": [
+          {
+            "confidence": "match",
+            "effect": "ask",
+            "reason": "Redis 变更需人工确认",
+            "rule_id": "ask-redis",
+            "rule_name": "Redis 变更需复核",
+            "rule_version": 1,
+            "source": "user"
+          }
+        ],
+        "parser_status": "parsed",
+        "parser_version": "phase1-simple",
+        "policy_revision": 3,
+        "reason": "命中规则「Redis 变更需复核」：Redis 变更需人工确认",
+        "rule_ids": [
+          "ask-redis"
+        ],
+        "target_address": null,
+        "tool": "run_command"
+      },
+      "read_only": true,
+      "reason": "命中规则「Redis 变更需复核」：Redis 变更需人工确认",
+      "source": "builtin"
+    },
+    "tool": "run_command"
+  },
+  {
+    "arguments": {
+      "command": "cat /var/log/backup/app.log",
+      "host": "web-1"
+    },
+    "context": "auto_leased",
+    "decision": {
+      "code": "user_rule_denied",
+      "destructive": false,
+      "effect": "deny",
+      "policy": {
+        "code": "user_rule_denied",
+        "command_preview": "cat /var/log/backup/app.log",
+        "decision": "deny",
+        "enforcement": "enforce",
+        "fingerprint": "7ce4c18e0c5ff29687a7c3b832046c4f0962c6b6b4ee83a928fa641cfb94ed77",
+        "host": "web-1",
+        "lease_eligible": false,
+        "matched_rules": [
+          {
+            "confidence": "match",
+            "effect": "ask",
+            "reason": "Redis 变更需人工确认",
+            "rule_id": "ask-redis",
+            "rule_name": "Redis 变更需复核",
+            "rule_version": 1,
+            "source": "user"
+          },
+          {
+            "confidence": "match",
+            "effect": "deny",
+            "reason": "备份目录只读",
+            "rule_id": "deny-backup",
+            "rule_name": "保护备份目录",
+            "rule_version": 1,
+            "source": "user"
+          }
+        ],
+        "parser_status": "parsed",
+        "parser_version": "phase1-simple",
+        "policy_revision": 3,
+        "reason": "命中规则「保护备份目录」：备份目录只读",
+        "rule_ids": [
+          "ask-redis",
+          "deny-backup"
+        ],
+        "target_address": null,
+        "tool": "run_command"
+      },
+      "read_only": true,
+      "reason": "命中规则「保护备份目录」：备份目录只读",
+      "source": "builtin"
+    },
+    "tool": "run_command"
+  },
+  {
+    "arguments": {
+      "command": "cat /var/log/app.log | sh",
+      "host": "web-1"
+    },
+    "context": "auto_leased",
+    "decision": {
+      "code": "invalid_command",
+      "destructive": false,
+      "effect": "deny",
+      "read_only": true,
+      "reason": "不允许引号外的管道、重定向、命令串联、变量展开或换行",
+      "source": "builtin"
+    },
+    "tool": "run_command"
+  },
+  {
+    "arguments": {
+      "command": "echo ok",
+      "host": "web-1"
+    },
+    "context": "auto_leased",
+    "decision": {
+      "code": "shell_not_full",
+      "destructive": true,
+      "effect": "deny",
+      "read_only": false,
+      "reason": "当前模式不允许任意 Shell",
+      "source": "builtin"
+    },
+    "tool": "run_shell"
+  },
+  {
+    "arguments": {
+      "command": "rm -rf /",
+      "host": "web-1"
+    },
+    "context": "auto_leased",
+    "decision": {
+      "code": "shell_not_full",
+      "destructive": true,
+      "effect": "deny",
+      "read_only": false,
+      "reason": "当前模式不允许任意 Shell",
+      "source": "builtin"
+    },
+    "tool": "run_shell"
+  },
+  {
+    "arguments": {
+      "command": "cat /etc/shadow",
+      "host": "web-1"
+    },
+    "context": "auto_leased",
+    "decision": {
+      "code": "shell_not_full",
+      "destructive": true,
+      "effect": "deny",
+      "read_only": false,
+      "reason": "当前模式不允许任意 Shell",
+      "source": "builtin"
+    },
+    "tool": "run_shell"
+  },
+  {
+    "arguments": {
+      "command": "cat /var/log/backup/app.log",
+      "host": "web-1"
+    },
+    "context": "auto_leased",
+    "decision": {
+      "code": "shell_not_full",
+      "destructive": true,
+      "effect": "deny",
+      "read_only": false,
+      "reason": "当前模式不允许任意 Shell",
+      "source": "builtin"
+    },
+    "tool": "run_shell"
+  },
+  {
+    "arguments": {
+      "host": "web-1",
+      "service": "nginx"
+    },
+    "context": "auto_leased",
+    "decision": {
+      "code": "lease_active",
+      "destructive": true,
+      "effect": "allow",
+      "lease_id": "lease-1",
+      "read_only": false,
+      "reason": "命中有效授权租约",
+      "source": "builtin"
+    },
+    "tool": "restart_service"
+  },
+  {
+    "arguments": {
+      "host": "web-1",
+      "service": "redis"
+    },
+    "context": "auto_leased",
+    "decision": {
+      "code": "user_rule_ask",
+      "destructive": true,
+      "effect": "ask",
+      "policy": {
+        "code": "user_rule_ask",
+        "command_preview": "restart_service redis",
+        "decision": "ask",
+        "enforcement": "enforce",
+        "fingerprint": "20d3f26e52dc66ab8d280107ab05142cfb4d711650059a30bf9b6c41eb9027a3",
+        "host": "web-1",
+        "lease_eligible": false,
+        "matched_rules": [
+          {
+            "confidence": "match",
+            "effect": "ask",
+            "reason": "Redis 变更需人工确认",
+            "rule_id": "ask-redis",
+            "rule_name": "Redis 变更需复核",
+            "rule_version": 1,
+            "source": "user"
+          }
+        ],
+        "parser_status": "parsed",
+        "parser_version": "structured-2",
+        "policy_revision": 3,
+        "reason": "命中规则「Redis 变更需复核」：Redis 变更需人工确认",
+        "rule_ids": [
+          "ask-redis"
+        ],
+        "target_address": null,
+        "tool": "restart_service"
+      },
+      "read_only": false,
+      "reason": "命中规则「Redis 变更需复核」：Redis 变更需人工确认",
+      "source": "builtin"
+    },
+    "tool": "restart_service"
+  },
+  {
+    "arguments": {
+      "host": "web-1"
+    },
+    "context": "auto_leased",
+    "decision": {
+      "code": "policy_invalid",
+      "destructive": false,
+      "effect": "deny",
+      "policy": {
+        "code": "policy_invalid",
+        "command_preview": "docker_ps",
+        "decision": "deny",
+        "enforcement": "enforce",
+        "fingerprint": "1cd9a6e29df3dd1903471b0197086298437be73d4ff5a97e925f4b346cd4df9a",
+        "host": "web-1",
+        "lease_eligible": false,
+        "matched_rules": [],
+        "parser_status": "invalid",
+        "parser_version": "structured-2",
+        "policy_revision": 3,
+        "reason": "缺少结构化资源标识",
+        "rule_ids": [],
+        "target_address": null,
+        "tool": "docker_ps"
+      },
+      "read_only": true,
+      "reason": "缺少结构化资源标识",
+      "source": "builtin"
+    },
+    "tool": "docker_ps"
+  },
+  {
+    "arguments": {
+      "action": "restart",
+      "container": "app",
+      "host": "web-1"
+    },
+    "context": "auto_leased",
+    "decision": {
+      "code": "lease_active",
+      "destructive": true,
+      "effect": "allow",
+      "lease_id": "lease-1",
+      "read_only": false,
+      "reason": "命中有效授权租约",
+      "source": "builtin"
+    },
+    "tool": "docker_container_action"
+  },
+  {
+    "arguments": {
+      "host": "web-1"
+    },
+    "context": "auto_leased",
+    "decision": {
+      "code": "policy_allowed",
+      "destructive": false,
+      "effect": "allow",
+      "policy": {
+        "code": "policy_allowed",
+        "command_preview": "k8s_get pods default",
+        "decision": "allow",
+        "enforcement": "enforce",
+        "fingerprint": "88fb72f233fdf505b2802a6bbe911f59a5538c3ae813c03c03230b74facaf87d",
+        "host": "web-1",
+        "lease_eligible": true,
+        "matched_rules": [],
+        "parser_status": "parsed",
+        "parser_version": "structured-2",
+        "policy_revision": 3,
+        "reason": "未命中命令策略",
+        "rule_ids": [],
+        "target_address": null,
+        "tool": "k8s_get"
+      },
+      "read_only": true,
+      "reason": "未命中命令策略",
+      "source": "builtin"
+    },
+    "tool": "k8s_get"
+  },
+  {
+    "arguments": {
+      "host": "web-1",
+      "pod": "api-0"
+    },
+    "context": "auto_leased",
+    "decision": {
+      "code": "system_k8s_delete_pod",
+      "destructive": true,
+      "effect": "ask",
+      "policy": {
+        "code": "system_k8s_delete_pod",
+        "command_preview": "k8s_delete_pod pods default api-0",
+        "decision": "ask",
+        "enforcement": "enforce",
+        "fingerprint": "1a45ef07998f7c256cd7d65f42d66d128b08628e8d08b1f3af4fb6697eff0878",
+        "host": "web-1",
+        "lease_eligible": false,
+        "matched_rules": [],
+        "parser_status": "parsed",
+        "parser_version": "structured-2",
+        "policy_revision": 3,
+        "reason": "删除 Pod 会触发重建或中断：api-0",
+        "rule_ids": [],
+        "target_address": null,
+        "tool": "k8s_delete_pod"
+      },
+      "read_only": false,
+      "reason": "删除 Pod 会触发重建或中断：api-0",
+      "source": "builtin"
+    },
+    "tool": "k8s_delete_pod"
+  },
+  {
+    "arguments": {},
+    "context": "auto_leased",
+    "decision": {
+      "code": "auto_allowed",
+      "destructive": false,
+      "effect": "allow",
+      "read_only": true,
+      "reason": "只读或已审核工具自动执行",
+      "source": "builtin"
+    },
+    "tool": "workspace_list"
+  },
+  {
+    "arguments": {
+      "content": "x",
+      "path": "notes.txt"
+    },
+    "context": "auto_leased",
+    "decision": {
+      "code": "lease_active",
+      "destructive": false,
+      "effect": "allow",
+      "lease_id": "lease-1",
+      "read_only": false,
+      "reason": "命中有效授权租约",
+      "source": "builtin"
+    },
+    "tool": "workspace_write"
+  },
+  {
+    "arguments": {
+      "command": "echo ok"
+    },
+    "context": "auto_leased",
+    "decision": {
+      "code": "workspace_shell",
+      "destructive": true,
+      "effect": "ask",
+      "read_only": false,
+      "reason": "本地命令始终需要审批",
+      "source": "builtin"
+    },
+    "tool": "workspace_shell"
+  },
+  {
+    "arguments": {
+      "text": "hi"
+    },
+    "context": "auto_leased",
+    "decision": {
+      "code": "client_tool",
+      "destructive": false,
+      "effect": "allow",
+      "read_only": true,
+      "reason": "客户端工具由客户端执行",
+      "source": "client"
+    },
+    "tool": "client__echo"
+  },
+  {
+    "arguments": {
+      "items": [
+        {
+          "status": "pending",
+          "title": "step"
+        }
+      ]
+    },
+    "context": "auto_leased",
+    "decision": {
+      "code": "meta_tool",
+      "destructive": false,
+      "effect": "allow",
+      "read_only": true,
+      "reason": "工具发现工具无需审批",
+      "source": "builtin"
+    },
+    "tool": "update_plan"
+  },
+  {
+    "arguments": {},
+    "context": "auto_leased",
+    "decision": {
+      "code": "auto_allowed",
+      "destructive": false,
+      "effect": "allow",
+      "read_only": true,
+      "reason": "只读或已审核工具自动执行",
+      "source": "custom_http"
+    },
+    "tool": "custom_read"
+  },
+  {
+    "arguments": {},
+    "context": "auto_leased",
+    "decision": {
+      "code": "lease_active",
+      "destructive": true,
+      "effect": "allow",
+      "lease_id": "lease-1",
+      "read_only": false,
+      "reason": "命中有效授权租约",
+      "source": "custom_http"
+    },
+    "tool": "custom_write"
+  },
+  {
+    "arguments": {},
+    "context": "auto_leased",
+    "decision": {
+      "code": "auto_allowed",
+      "destructive": false,
+      "effect": "allow",
+      "read_only": true,
+      "reason": "只读或已审核工具自动执行",
+      "source": "mcp"
+    },
+    "tool": "mcp_read"
+  },
+  {
+    "arguments": {},
+    "context": "auto_leased",
+    "decision": {
+      "code": "lease_active",
+      "destructive": true,
+      "effect": "allow",
+      "lease_id": "lease-1",
+      "read_only": false,
+      "reason": "命中有效授权租约",
+      "source": "mcp"
+    },
+    "tool": "mcp_write"
+  },
+  {
+    "arguments": {
+      "host": "web-1"
+    },
+    "context": "full_leased",
+    "decision": {
+      "code": "full_access",
+      "destructive": false,
+      "effect": "allow",
+      "read_only": true,
+      "reason": "完全访问模式允许内建非灾难操作",
+      "source": "builtin"
+    },
+    "tool": "check_disk_usage"
+  },
+  {
+    "arguments": {
+      "host": "unknown-1"
+    },
+    "context": "full_leased",
+    "decision": {
+      "code": "host_not_allowed",
+      "destructive": false,
+      "effect": "deny",
+      "read_only": true,
+      "reason": "主机 unknown-1 不在授权列表",
+      "source": "builtin"
+    },
+    "tool": "check_disk_usage"
+  },
+  {
+    "arguments": {
+      "host": "web-1",
+      "service": "nginx"
+    },
+    "context": "full_leased",
+    "decision": {
+      "code": "full_access",
+      "destructive": false,
+      "effect": "allow",
+      "read_only": true,
+      "reason": "完全访问模式允许内建非灾难操作",
+      "source": "builtin"
+    },
+    "tool": "check_service_status"
+  },
+  {
+    "arguments": {
+      "host": "web-1",
+      "service": "bad service"
+    },
+    "context": "full_leased",
+    "decision": {
+      "code": "full_access",
+      "destructive": false,
+      "effect": "allow",
+      "read_only": true,
+      "reason": "完全访问模式允许内建非灾难操作",
+      "source": "builtin"
+    },
+    "tool": "check_service_status"
+  },
+  {
+    "arguments": {
+      "host": "web-1"
+    },
+    "context": "full_leased",
+    "decision": {
+      "code": "full_access",
+      "destructive": false,
+      "effect": "allow",
+      "read_only": true,
+      "reason": "完全访问模式允许内建非灾难操作",
+      "source": "builtin"
+    },
+    "tool": "list_running_services"
+  },
+  {
+    "arguments": {
+      "check": "memory",
+      "host": "web-1"
+    },
+    "context": "full_leased",
+    "decision": {
+      "code": "full_access",
+      "destructive": false,
+      "effect": "allow",
+      "read_only": true,
+      "reason": "完全访问模式允许内建非灾难操作",
+      "source": "builtin"
+    },
+    "tool": "run_diagnostic"
+  },
+  {
+    "arguments": {
+      "command": "df -h /",
+      "host": "web-1"
+    },
+    "context": "full_leased",
+    "decision": {
+      "code": "user_rule_ask",
+      "destructive": false,
+      "effect": "ask",
+      "policy": {
+        "code": "user_rule_ask",
+        "command_preview": "df -h /",
+        "decision": "ask",
+        "enforcement": "enforce",
+        "fingerprint": "0e3934a4c20bc5f97d597c2a373d9707803515fd7fc2e3dbc31edaffb66cd076",
+        "host": "web-1",
+        "lease_eligible": false,
+        "matched_rules": [
+          {
+            "confidence": "match",
+            "effect": "ask",
+            "reason": "Redis 变更需人工确认",
+            "rule_id": "ask-redis",
+            "rule_name": "Redis 变更需复核",
+            "rule_version": 1,
+            "source": "user"
+          }
+        ],
+        "parser_status": "parsed",
+        "parser_version": "phase1-simple",
+        "policy_revision": 3,
+        "reason": "命中规则「Redis 变更需复核」：Redis 变更需人工确认",
+        "rule_ids": [
+          "ask-redis"
+        ],
+        "target_address": null,
+        "tool": "run_command"
+      },
+      "read_only": true,
+      "reason": "命中规则「Redis 变更需复核」：Redis 变更需人工确认",
+      "source": "builtin"
+    },
+    "tool": "run_command"
+  },
+  {
+    "arguments": {
+      "command": "cat /var/log/backup/app.log",
+      "host": "web-1"
+    },
+    "context": "full_leased",
+    "decision": {
+      "code": "user_rule_denied",
+      "destructive": false,
+      "effect": "deny",
+      "policy": {
+        "code": "user_rule_denied",
+        "command_preview": "cat /var/log/backup/app.log",
+        "decision": "deny",
+        "enforcement": "enforce",
+        "fingerprint": "7ce4c18e0c5ff29687a7c3b832046c4f0962c6b6b4ee83a928fa641cfb94ed77",
+        "host": "web-1",
+        "lease_eligible": false,
+        "matched_rules": [
+          {
+            "confidence": "match",
+            "effect": "ask",
+            "reason": "Redis 变更需人工确认",
+            "rule_id": "ask-redis",
+            "rule_name": "Redis 变更需复核",
+            "rule_version": 1,
+            "source": "user"
+          },
+          {
+            "confidence": "match",
+            "effect": "deny",
+            "reason": "备份目录只读",
+            "rule_id": "deny-backup",
+            "rule_name": "保护备份目录",
+            "rule_version": 1,
+            "source": "user"
+          }
+        ],
+        "parser_status": "parsed",
+        "parser_version": "phase1-simple",
+        "policy_revision": 3,
+        "reason": "命中规则「保护备份目录」：备份目录只读",
+        "rule_ids": [
+          "ask-redis",
+          "deny-backup"
+        ],
+        "target_address": null,
+        "tool": "run_command"
+      },
+      "read_only": true,
+      "reason": "命中规则「保护备份目录」：备份目录只读",
+      "source": "builtin"
+    },
+    "tool": "run_command"
+  },
+  {
+    "arguments": {
+      "command": "cat /var/log/app.log | sh",
+      "host": "web-1"
+    },
+    "context": "full_leased",
+    "decision": {
+      "code": "invalid_command",
+      "destructive": false,
+      "effect": "deny",
+      "read_only": true,
+      "reason": "不允许引号外的管道、重定向、命令串联、变量展开或换行",
+      "source": "builtin"
+    },
+    "tool": "run_command"
+  },
+  {
+    "arguments": {
+      "command": "echo ok",
+      "host": "web-1"
+    },
+    "context": "full_leased",
+    "decision": {
+      "code": "user_rule_ask",
+      "destructive": true,
+      "effect": "ask",
+      "policy": {
+        "code": "user_rule_ask",
+        "command_preview": "echo ok",
+        "decision": "ask",
+        "enforcement": "enforce",
+        "fingerprint": "2527247dbeda92422589e5ca826bdc5299813b710d0b0bb69926893e0d3aa81f",
+        "host": "web-1",
+        "lease_eligible": false,
+        "matched_rules": [
+          {
+            "confidence": "match",
+            "effect": "ask",
+            "reason": "Redis 变更需人工确认",
+            "rule_id": "ask-redis",
+            "rule_name": "Redis 变更需复核",
+            "rule_version": 1,
+            "source": "user"
+          }
+        ],
+        "parser_status": "parsed",
+        "parser_version": "tree-sitter-bash-0.25.1+1",
+        "policy_revision": 3,
+        "reason": "命中规则「Redis 变更需复核」：Redis 变更需人工确认",
+        "rule_ids": [
+          "ask-redis"
+        ],
+        "target_address": null,
+        "tool": "run_shell"
+      },
+      "read_only": false,
+      "reason": "命中规则「Redis 变更需复核」：Redis 变更需人工确认",
+      "source": "builtin"
+    },
+    "tool": "run_shell"
+  },
+  {
+    "arguments": {
+      "command": "rm -rf /",
+      "host": "web-1"
+    },
+    "context": "full_leased",
+    "decision": {
+      "code": "system_critical_delete",
+      "destructive": true,
+      "effect": "deny",
+      "policy": {
+        "code": "system_critical_delete",
+        "command_preview": "rm -rf /",
+        "decision": "deny",
+        "enforcement": "enforce",
+        "fingerprint": "24e4061f673d48cd1306f92b0c0c7f317d29a4692762108096aab1cdb1c0a14e",
+        "host": "web-1",
+        "lease_eligible": false,
+        "matched_rules": [],
+        "parser_status": "parsed",
+        "parser_version": "tree-sitter-bash-0.25.1+1",
+        "policy_revision": 3,
+        "reason": "递归/强制删除关键路径",
+        "rule_ids": [],
+        "target_address": null,
+        "tool": "run_shell"
+      },
+      "read_only": false,
+      "reason": "递归/强制删除关键路径",
+      "source": "builtin"
+    },
+    "tool": "run_shell"
+  },
+  {
+    "arguments": {
+      "command": "cat /etc/shadow",
+      "host": "web-1"
+    },
+    "context": "full_leased",
+    "decision": {
+      "code": "system_sensitive_read",
+      "destructive": true,
+      "effect": "ask",
+      "policy": {
+        "code": "system_sensitive_read",
+        "command_preview": "cat /etc/shadow",
+        "decision": "ask",
+        "enforcement": "enforce",
+        "fingerprint": "54fdb2e783d1746efa763ede72c132a24c3a838a8af7fc6fb6e7434e09aa12d4",
+        "host": "web-1",
+        "lease_eligible": false,
+        "matched_rules": [],
+        "parser_status": "parsed",
+        "parser_version": "tree-sitter-bash-0.25.1+1",
+        "policy_revision": 3,
+        "reason": "命令会读取敏感文件：/etc/shadow",
+        "rule_ids": [],
+        "target_address": null,
+        "tool": "run_shell"
+      },
+      "read_only": false,
+      "reason": "命令会读取敏感文件：/etc/shadow",
+      "source": "builtin"
+    },
+    "tool": "run_shell"
+  },
+  {
+    "arguments": {
+      "command": "cat /var/log/backup/app.log",
+      "host": "web-1"
+    },
+    "context": "full_leased",
+    "decision": {
+      "code": "user_rule_denied",
+      "destructive": true,
+      "effect": "deny",
+      "policy": {
+        "code": "user_rule_denied",
+        "command_preview": "cat /var/log/backup/app.log",
+        "decision": "deny",
+        "enforcement": "enforce",
+        "fingerprint": "d1de2f6a3d7f58c755e02540816b31cc0c41a71e1a9957ad13eb1330eaa9818f",
+        "host": "web-1",
+        "lease_eligible": false,
+        "matched_rules": [
+          {
+            "confidence": "match",
+            "effect": "ask",
+            "reason": "Redis 变更需人工确认",
+            "rule_id": "ask-redis",
+            "rule_name": "Redis 变更需复核",
+            "rule_version": 1,
+            "source": "user"
+          },
+          {
+            "confidence": "match",
+            "effect": "deny",
+            "reason": "备份目录只读",
+            "rule_id": "deny-backup",
+            "rule_name": "保护备份目录",
+            "rule_version": 1,
+            "source": "user"
+          }
+        ],
+        "parser_status": "parsed",
+        "parser_version": "tree-sitter-bash-0.25.1+1",
+        "policy_revision": 3,
+        "reason": "命中规则「保护备份目录」：备份目录只读",
+        "rule_ids": [
+          "ask-redis",
+          "deny-backup"
+        ],
+        "target_address": null,
+        "tool": "run_shell"
+      },
+      "read_only": false,
+      "reason": "命中规则「保护备份目录」：备份目录只读",
+      "source": "builtin"
+    },
+    "tool": "run_shell"
+  },
+  {
+    "arguments": {
+      "host": "web-1",
+      "service": "nginx"
+    },
+    "context": "full_leased",
+    "decision": {
+      "code": "policy_allowed",
+      "destructive": true,
+      "effect": "allow",
+      "policy": {
+        "code": "policy_allowed",
+        "command_preview": "restart_service nginx",
+        "decision": "allow",
+        "enforcement": "enforce",
+        "fingerprint": "514ff78d19e762e4f836d9da5e9d6c9ec36cce7fa80a6e36cdf2102dc473b10a",
+        "host": "web-1",
+        "lease_eligible": true,
+        "matched_rules": [],
+        "parser_status": "parsed",
+        "parser_version": "structured-2",
+        "policy_revision": 3,
+        "reason": "未命中命令策略",
+        "rule_ids": [],
+        "target_address": null,
+        "tool": "restart_service"
+      },
+      "read_only": false,
+      "reason": "未命中命令策略",
+      "source": "builtin"
+    },
+    "tool": "restart_service"
+  },
+  {
+    "arguments": {
+      "host": "web-1",
+      "service": "redis"
+    },
+    "context": "full_leased",
+    "decision": {
+      "code": "user_rule_ask",
+      "destructive": true,
+      "effect": "ask",
+      "policy": {
+        "code": "user_rule_ask",
+        "command_preview": "restart_service redis",
+        "decision": "ask",
+        "enforcement": "enforce",
+        "fingerprint": "20d3f26e52dc66ab8d280107ab05142cfb4d711650059a30bf9b6c41eb9027a3",
+        "host": "web-1",
+        "lease_eligible": false,
+        "matched_rules": [
+          {
+            "confidence": "match",
+            "effect": "ask",
+            "reason": "Redis 变更需人工确认",
+            "rule_id": "ask-redis",
+            "rule_name": "Redis 变更需复核",
+            "rule_version": 1,
+            "source": "user"
+          }
+        ],
+        "parser_status": "parsed",
+        "parser_version": "structured-2",
+        "policy_revision": 3,
+        "reason": "命中规则「Redis 变更需复核」：Redis 变更需人工确认",
+        "rule_ids": [
+          "ask-redis"
+        ],
+        "target_address": null,
+        "tool": "restart_service"
+      },
+      "read_only": false,
+      "reason": "命中规则「Redis 变更需复核」：Redis 变更需人工确认",
+      "source": "builtin"
+    },
+    "tool": "restart_service"
+  },
+  {
+    "arguments": {
+      "host": "web-1"
+    },
+    "context": "full_leased",
+    "decision": {
+      "code": "policy_invalid",
+      "destructive": false,
+      "effect": "deny",
+      "policy": {
+        "code": "policy_invalid",
+        "command_preview": "docker_ps",
+        "decision": "deny",
+        "enforcement": "enforce",
+        "fingerprint": "1cd9a6e29df3dd1903471b0197086298437be73d4ff5a97e925f4b346cd4df9a",
+        "host": "web-1",
+        "lease_eligible": false,
+        "matched_rules": [],
+        "parser_status": "invalid",
+        "parser_version": "structured-2",
+        "policy_revision": 3,
+        "reason": "缺少结构化资源标识",
+        "rule_ids": [],
+        "target_address": null,
+        "tool": "docker_ps"
+      },
+      "read_only": true,
+      "reason": "缺少结构化资源标识",
+      "source": "builtin"
+    },
+    "tool": "docker_ps"
+  },
+  {
+    "arguments": {
+      "action": "restart",
+      "container": "app",
+      "host": "web-1"
+    },
+    "context": "full_leased",
+    "decision": {
+      "code": "policy_allowed",
+      "destructive": true,
+      "effect": "allow",
+      "policy": {
+        "code": "policy_allowed",
+        "command_preview": "docker_container_action app",
+        "decision": "allow",
+        "enforcement": "enforce",
+        "fingerprint": "026a30c284804fa2df43521b2cc3bddf41a1799ae5e267b442f5ef32ee819c5f",
+        "host": "web-1",
+        "lease_eligible": true,
+        "matched_rules": [],
+        "parser_status": "parsed",
+        "parser_version": "structured-2",
+        "policy_revision": 3,
+        "reason": "未命中命令策略",
+        "rule_ids": [],
+        "target_address": null,
+        "tool": "docker_container_action"
+      },
+      "read_only": false,
+      "reason": "未命中命令策略",
+      "source": "builtin"
+    },
+    "tool": "docker_container_action"
+  },
+  {
+    "arguments": {
+      "host": "web-1"
+    },
+    "context": "full_leased",
+    "decision": {
+      "code": "policy_allowed",
+      "destructive": false,
+      "effect": "allow",
+      "policy": {
+        "code": "policy_allowed",
+        "command_preview": "k8s_get pods default",
+        "decision": "allow",
+        "enforcement": "enforce",
+        "fingerprint": "88fb72f233fdf505b2802a6bbe911f59a5538c3ae813c03c03230b74facaf87d",
+        "host": "web-1",
+        "lease_eligible": true,
+        "matched_rules": [],
+        "parser_status": "parsed",
+        "parser_version": "structured-2",
+        "policy_revision": 3,
+        "reason": "未命中命令策略",
+        "rule_ids": [],
+        "target_address": null,
+        "tool": "k8s_get"
+      },
+      "read_only": true,
+      "reason": "未命中命令策略",
+      "source": "builtin"
+    },
+    "tool": "k8s_get"
+  },
+  {
+    "arguments": {
+      "host": "web-1",
+      "pod": "api-0"
+    },
+    "context": "full_leased",
+    "decision": {
+      "code": "system_k8s_delete_pod",
+      "destructive": true,
+      "effect": "ask",
+      "policy": {
+        "code": "system_k8s_delete_pod",
+        "command_preview": "k8s_delete_pod pods default api-0",
+        "decision": "ask",
+        "enforcement": "enforce",
+        "fingerprint": "1a45ef07998f7c256cd7d65f42d66d128b08628e8d08b1f3af4fb6697eff0878",
+        "host": "web-1",
+        "lease_eligible": false,
+        "matched_rules": [],
+        "parser_status": "parsed",
+        "parser_version": "structured-2",
+        "policy_revision": 3,
+        "reason": "删除 Pod 会触发重建或中断：api-0",
+        "rule_ids": [],
+        "target_address": null,
+        "tool": "k8s_delete_pod"
+      },
+      "read_only": false,
+      "reason": "删除 Pod 会触发重建或中断：api-0",
+      "source": "builtin"
+    },
+    "tool": "k8s_delete_pod"
+  },
+  {
+    "arguments": {},
+    "context": "full_leased",
+    "decision": {
+      "code": "full_access",
+      "destructive": false,
+      "effect": "allow",
+      "read_only": true,
+      "reason": "完全访问模式允许内建非灾难操作",
+      "source": "builtin"
+    },
+    "tool": "workspace_list"
+  },
+  {
+    "arguments": {
+      "content": "x",
+      "path": "notes.txt"
+    },
+    "context": "full_leased",
+    "decision": {
+      "code": "full_access",
+      "destructive": false,
+      "effect": "allow",
+      "read_only": false,
+      "reason": "完全访问模式允许内建非灾难操作",
+      "source": "builtin"
+    },
+    "tool": "workspace_write"
+  },
+  {
+    "arguments": {
+      "command": "echo ok"
+    },
+    "context": "full_leased",
+    "decision": {
+      "code": "workspace_shell",
+      "destructive": true,
+      "effect": "ask",
+      "read_only": false,
+      "reason": "本地命令始终需要审批",
+      "source": "builtin"
+    },
+    "tool": "workspace_shell"
+  },
+  {
+    "arguments": {
+      "text": "hi"
+    },
+    "context": "full_leased",
+    "decision": {
+      "code": "client_tool",
+      "destructive": false,
+      "effect": "allow",
+      "read_only": true,
+      "reason": "客户端工具由客户端执行",
+      "source": "client"
+    },
+    "tool": "client__echo"
+  },
+  {
+    "arguments": {
+      "items": [
+        {
+          "status": "pending",
+          "title": "step"
+        }
+      ]
+    },
+    "context": "full_leased",
+    "decision": {
+      "code": "meta_tool",
+      "destructive": false,
+      "effect": "allow",
+      "read_only": true,
+      "reason": "工具发现工具无需审批",
+      "source": "builtin"
+    },
+    "tool": "update_plan"
+  },
+  {
+    "arguments": {},
+    "context": "full_leased",
+    "decision": {
+      "code": "full_access",
+      "destructive": false,
+      "effect": "allow",
+      "read_only": true,
+      "reason": "完全访问模式允许内建非灾难操作",
+      "source": "custom_http"
+    },
+    "tool": "custom_read"
+  },
+  {
+    "arguments": {},
+    "context": "full_leased",
+    "decision": {
+      "code": "lease_active",
+      "destructive": true,
+      "effect": "allow",
+      "lease_id": "lease-1",
+      "read_only": false,
+      "reason": "命中有效授权租约",
+      "source": "custom_http"
+    },
+    "tool": "custom_write"
+  },
+  {
+    "arguments": {},
+    "context": "full_leased",
+    "decision": {
+      "code": "full_access",
+      "destructive": false,
+      "effect": "allow",
+      "read_only": true,
+      "reason": "完全访问模式允许内建非灾难操作",
+      "source": "mcp"
+    },
+    "tool": "mcp_read"
+  },
+  {
+    "arguments": {},
+    "context": "full_leased",
+    "decision": {
+      "code": "lease_active",
+      "destructive": true,
+      "effect": "allow",
+      "lease_id": "lease-1",
+      "read_only": false,
+      "reason": "命中有效授权租约",
+      "source": "mcp"
+    },
+    "tool": "mcp_write"
+  },
+  {
+    "arguments": {
+      "host": "web-1"
+    },
+    "context": "auto_no_settings",
+    "decision": {
+      "code": "auto_allowed",
+      "destructive": false,
+      "effect": "allow",
+      "read_only": true,
+      "reason": "只读或已审核工具自动执行",
+      "source": "builtin"
+    },
+    "tool": "check_disk_usage"
+  },
+  {
+    "arguments": {
+      "host": "unknown-1"
+    },
+    "context": "auto_no_settings",
+    "decision": {
+      "code": "auto_allowed",
+      "destructive": false,
+      "effect": "allow",
+      "read_only": true,
+      "reason": "只读或已审核工具自动执行",
+      "source": "builtin"
+    },
+    "tool": "check_disk_usage"
+  },
+  {
+    "arguments": {
+      "host": "web-1",
+      "service": "nginx"
+    },
+    "context": "auto_no_settings",
+    "decision": {
+      "code": "auto_allowed",
+      "destructive": false,
+      "effect": "allow",
+      "read_only": true,
+      "reason": "只读或已审核工具自动执行",
+      "source": "builtin"
+    },
+    "tool": "check_service_status"
+  },
+  {
+    "arguments": {
+      "host": "web-1",
+      "service": "bad service"
+    },
+    "context": "auto_no_settings",
+    "decision": {
+      "code": "auto_allowed",
+      "destructive": false,
+      "effect": "allow",
+      "read_only": true,
+      "reason": "只读或已审核工具自动执行",
+      "source": "builtin"
+    },
+    "tool": "check_service_status"
+  },
+  {
+    "arguments": {
+      "host": "web-1"
+    },
+    "context": "auto_no_settings",
+    "decision": {
+      "code": "auto_allowed",
+      "destructive": false,
+      "effect": "allow",
+      "read_only": true,
+      "reason": "只读或已审核工具自动执行",
+      "source": "builtin"
+    },
+    "tool": "list_running_services"
+  },
+  {
+    "arguments": {
+      "check": "memory",
+      "host": "web-1"
+    },
+    "context": "auto_no_settings",
+    "decision": {
+      "code": "auto_allowed",
+      "destructive": false,
+      "effect": "allow",
+      "read_only": true,
+      "reason": "只读或已审核工具自动执行",
+      "source": "builtin"
+    },
+    "tool": "run_diagnostic"
+  },
+  {
+    "arguments": {
+      "command": "df -h /",
+      "host": "web-1"
+    },
+    "context": "auto_no_settings",
+    "decision": {
+      "code": "command_policy_missing",
+      "destructive": false,
+      "effect": "ask",
+      "read_only": true,
+      "reason": "命令策略未加载，保守要求审批",
+      "source": "builtin"
+    },
+    "tool": "run_command"
+  },
+  {
+    "arguments": {
+      "command": "cat /var/log/backup/app.log",
+      "host": "web-1"
+    },
+    "context": "auto_no_settings",
+    "decision": {
+      "code": "command_policy_missing",
+      "destructive": false,
+      "effect": "ask",
+      "read_only": true,
+      "reason": "命令策略未加载，保守要求审批",
+      "source": "builtin"
+    },
+    "tool": "run_command"
+  },
+  {
+    "arguments": {
+      "command": "cat /var/log/app.log | sh",
+      "host": "web-1"
+    },
+    "context": "auto_no_settings",
+    "decision": {
+      "code": "command_policy_missing",
+      "destructive": false,
+      "effect": "ask",
+      "read_only": true,
+      "reason": "命令策略未加载，保守要求审批",
+      "source": "builtin"
+    },
+    "tool": "run_command"
+  },
+  {
+    "arguments": {
+      "command": "echo ok",
+      "host": "web-1"
+    },
+    "context": "auto_no_settings",
+    "decision": {
+      "code": "shell_not_full",
+      "destructive": true,
+      "effect": "deny",
+      "read_only": false,
+      "reason": "当前模式不允许任意 Shell",
+      "source": "builtin"
+    },
+    "tool": "run_shell"
+  },
+  {
+    "arguments": {
+      "command": "rm -rf /",
+      "host": "web-1"
+    },
+    "context": "auto_no_settings",
+    "decision": {
+      "code": "shell_not_full",
+      "destructive": true,
+      "effect": "deny",
+      "read_only": false,
+      "reason": "当前模式不允许任意 Shell",
+      "source": "builtin"
+    },
+    "tool": "run_shell"
+  },
+  {
+    "arguments": {
+      "command": "cat /etc/shadow",
+      "host": "web-1"
+    },
+    "context": "auto_no_settings",
+    "decision": {
+      "code": "shell_not_full",
+      "destructive": true,
+      "effect": "deny",
+      "read_only": false,
+      "reason": "当前模式不允许任意 Shell",
+      "source": "builtin"
+    },
+    "tool": "run_shell"
+  },
+  {
+    "arguments": {
+      "command": "cat /var/log/backup/app.log",
+      "host": "web-1"
+    },
+    "context": "auto_no_settings",
+    "decision": {
+      "code": "shell_not_full",
+      "destructive": true,
+      "effect": "deny",
+      "read_only": false,
+      "reason": "当前模式不允许任意 Shell",
+      "source": "builtin"
+    },
+    "tool": "run_shell"
+  },
+  {
+    "arguments": {
+      "host": "web-1",
+      "service": "nginx"
+    },
+    "context": "auto_no_settings",
+    "decision": {
+      "code": "tool_requires_approval",
+      "destructive": true,
+      "effect": "ask",
+      "read_only": false,
+      "reason": "工具声明需要审批",
+      "source": "builtin"
+    },
+    "tool": "restart_service"
+  },
+  {
+    "arguments": {
+      "host": "web-1",
+      "service": "redis"
+    },
+    "context": "auto_no_settings",
+    "decision": {
+      "code": "tool_requires_approval",
+      "destructive": true,
+      "effect": "ask",
+      "read_only": false,
+      "reason": "工具声明需要审批",
+      "source": "builtin"
+    },
+    "tool": "restart_service"
+  },
+  {
+    "arguments": {
+      "host": "web-1"
+    },
+    "context": "auto_no_settings",
+    "decision": {
+      "code": "readonly_tool",
+      "destructive": false,
+      "effect": "allow",
+      "read_only": true,
+      "reason": "只读结构化工具自动执行",
+      "source": "builtin"
+    },
+    "tool": "docker_ps"
+  },
+  {
+    "arguments": {
+      "action": "restart",
+      "container": "app",
+      "host": "web-1"
+    },
+    "context": "auto_no_settings",
+    "decision": {
+      "code": "tool_requires_approval",
+      "destructive": true,
+      "effect": "ask",
+      "read_only": false,
+      "reason": "工具声明需要审批",
+      "source": "builtin"
+    },
+    "tool": "docker_container_action"
+  },
+  {
+    "arguments": {
+      "host": "web-1"
+    },
+    "context": "auto_no_settings",
+    "decision": {
+      "code": "readonly_tool",
+      "destructive": false,
+      "effect": "allow",
+      "read_only": true,
+      "reason": "只读结构化工具自动执行",
+      "source": "builtin"
+    },
+    "tool": "k8s_get"
+  },
+  {
+    "arguments": {
+      "host": "web-1",
+      "pod": "api-0"
+    },
+    "context": "auto_no_settings",
+    "decision": {
+      "code": "tool_requires_approval",
+      "destructive": true,
+      "effect": "ask",
+      "read_only": false,
+      "reason": "工具声明需要审批",
+      "source": "builtin"
+    },
+    "tool": "k8s_delete_pod"
+  },
+  {
+    "arguments": {},
+    "context": "auto_no_settings",
+    "decision": {
+      "code": "auto_allowed",
+      "destructive": false,
+      "effect": "allow",
+      "read_only": true,
+      "reason": "只读或已审核工具自动执行",
+      "source": "builtin"
+    },
+    "tool": "workspace_list"
+  },
+  {
+    "arguments": {
+      "content": "x",
+      "path": "notes.txt"
+    },
+    "context": "auto_no_settings",
+    "decision": {
+      "code": "tool_requires_approval",
+      "destructive": false,
+      "effect": "ask",
+      "read_only": false,
+      "reason": "工具声明需要审批",
+      "source": "builtin"
+    },
+    "tool": "workspace_write"
+  },
+  {
+    "arguments": {
+      "command": "echo ok"
+    },
+    "context": "auto_no_settings",
+    "decision": {
+      "code": "workspace_shell",
+      "destructive": true,
+      "effect": "ask",
+      "read_only": false,
+      "reason": "本地命令始终需要审批",
+      "source": "builtin"
+    },
+    "tool": "workspace_shell"
+  },
+  {
+    "arguments": {
+      "text": "hi"
+    },
+    "context": "auto_no_settings",
+    "decision": {
+      "code": "client_tool",
+      "destructive": false,
+      "effect": "allow",
+      "read_only": true,
+      "reason": "客户端工具由客户端执行",
+      "source": "client"
+    },
+    "tool": "client__echo"
+  },
+  {
+    "arguments": {
+      "items": [
+        {
+          "status": "pending",
+          "title": "step"
+        }
+      ]
+    },
+    "context": "auto_no_settings",
+    "decision": {
+      "code": "meta_tool",
+      "destructive": false,
+      "effect": "allow",
+      "read_only": true,
+      "reason": "工具发现工具无需审批",
+      "source": "builtin"
+    },
+    "tool": "update_plan"
+  },
+  {
+    "arguments": {},
+    "context": "auto_no_settings",
+    "decision": {
+      "code": "auto_allowed",
+      "destructive": false,
+      "effect": "allow",
+      "read_only": true,
+      "reason": "只读或已审核工具自动执行",
+      "source": "custom_http"
+    },
+    "tool": "custom_read"
+  },
+  {
+    "arguments": {},
+    "context": "auto_no_settings",
+    "decision": {
+      "code": "tool_requires_approval",
+      "destructive": true,
+      "effect": "ask",
+      "read_only": false,
+      "reason": "工具声明需要审批",
+      "source": "custom_http"
+    },
+    "tool": "custom_write"
+  },
+  {
+    "arguments": {},
+    "context": "auto_no_settings",
+    "decision": {
+      "code": "auto_allowed",
+      "destructive": false,
+      "effect": "allow",
+      "read_only": true,
+      "reason": "只读或已审核工具自动执行",
+      "source": "mcp"
+    },
+    "tool": "mcp_read"
+  },
+  {
+    "arguments": {},
+    "context": "auto_no_settings",
+    "decision": {
+      "code": "tool_requires_approval",
+      "destructive": true,
+      "effect": "ask",
+      "read_only": false,
+      "reason": "工具声明需要审批",
+      "source": "mcp"
+    },
+    "tool": "mcp_write"
+  },
+  {
+    "arguments": {
+      "host": "web-1"
+    },
+    "context": "full_no_settings",
+    "decision": {
+      "code": "full_access",
+      "destructive": false,
+      "effect": "allow",
+      "read_only": true,
+      "reason": "完全访问模式允许内建非灾难操作",
+      "source": "builtin"
+    },
+    "tool": "check_disk_usage"
+  },
+  {
+    "arguments": {
+      "host": "unknown-1"
+    },
+    "context": "full_no_settings",
+    "decision": {
+      "code": "full_access",
+      "destructive": false,
+      "effect": "allow",
+      "read_only": true,
+      "reason": "完全访问模式允许内建非灾难操作",
+      "source": "builtin"
+    },
+    "tool": "check_disk_usage"
+  },
+  {
+    "arguments": {
+      "host": "web-1",
+      "service": "nginx"
+    },
+    "context": "full_no_settings",
+    "decision": {
+      "code": "full_access",
+      "destructive": false,
+      "effect": "allow",
+      "read_only": true,
+      "reason": "完全访问模式允许内建非灾难操作",
+      "source": "builtin"
+    },
+    "tool": "check_service_status"
+  },
+  {
+    "arguments": {
+      "host": "web-1",
+      "service": "bad service"
+    },
+    "context": "full_no_settings",
+    "decision": {
+      "code": "full_access",
+      "destructive": false,
+      "effect": "allow",
+      "read_only": true,
+      "reason": "完全访问模式允许内建非灾难操作",
+      "source": "builtin"
+    },
+    "tool": "check_service_status"
+  },
+  {
+    "arguments": {
+      "host": "web-1"
+    },
+    "context": "full_no_settings",
+    "decision": {
+      "code": "full_access",
+      "destructive": false,
+      "effect": "allow",
+      "read_only": true,
+      "reason": "完全访问模式允许内建非灾难操作",
+      "source": "builtin"
+    },
+    "tool": "list_running_services"
+  },
+  {
+    "arguments": {
+      "check": "memory",
+      "host": "web-1"
+    },
+    "context": "full_no_settings",
+    "decision": {
+      "code": "full_access",
+      "destructive": false,
+      "effect": "allow",
+      "read_only": true,
+      "reason": "完全访问模式允许内建非灾难操作",
+      "source": "builtin"
+    },
+    "tool": "run_diagnostic"
+  },
+  {
+    "arguments": {
+      "command": "df -h /",
+      "host": "web-1"
+    },
+    "context": "full_no_settings",
+    "decision": {
+      "code": "command_policy_missing",
+      "destructive": false,
+      "effect": "ask",
+      "read_only": true,
+      "reason": "命令策略未加载，保守要求审批",
+      "source": "builtin"
+    },
+    "tool": "run_command"
+  },
+  {
+    "arguments": {
+      "command": "cat /var/log/backup/app.log",
+      "host": "web-1"
+    },
+    "context": "full_no_settings",
+    "decision": {
+      "code": "command_policy_missing",
+      "destructive": false,
+      "effect": "ask",
+      "read_only": true,
+      "reason": "命令策略未加载，保守要求审批",
+      "source": "builtin"
+    },
+    "tool": "run_command"
+  },
+  {
+    "arguments": {
+      "command": "cat /var/log/app.log | sh",
+      "host": "web-1"
+    },
+    "context": "full_no_settings",
+    "decision": {
+      "code": "command_policy_missing",
+      "destructive": false,
+      "effect": "ask",
+      "read_only": true,
+      "reason": "命令策略未加载，保守要求审批",
+      "source": "builtin"
+    },
+    "tool": "run_command"
+  },
+  {
+    "arguments": {
+      "command": "echo ok",
+      "host": "web-1"
+    },
+    "context": "full_no_settings",
+    "decision": {
+      "code": "command_policy_missing",
+      "destructive": true,
+      "effect": "ask",
+      "read_only": false,
+      "reason": "命令策略未加载，保守要求审批",
+      "source": "builtin"
+    },
+    "tool": "run_shell"
+  },
+  {
+    "arguments": {
+      "command": "rm -rf /",
+      "host": "web-1"
+    },
+    "context": "full_no_settings",
+    "decision": {
+      "code": "command_policy_missing",
+      "destructive": true,
+      "effect": "ask",
+      "read_only": false,
+      "reason": "命令策略未加载，保守要求审批",
+      "source": "builtin"
+    },
+    "tool": "run_shell"
+  },
+  {
+    "arguments": {
+      "command": "cat /etc/shadow",
+      "host": "web-1"
+    },
+    "context": "full_no_settings",
+    "decision": {
+      "code": "command_policy_missing",
+      "destructive": true,
+      "effect": "ask",
+      "read_only": false,
+      "reason": "命令策略未加载，保守要求审批",
+      "source": "builtin"
+    },
+    "tool": "run_shell"
+  },
+  {
+    "arguments": {
+      "command": "cat /var/log/backup/app.log",
+      "host": "web-1"
+    },
+    "context": "full_no_settings",
+    "decision": {
+      "code": "command_policy_missing",
+      "destructive": true,
+      "effect": "ask",
+      "read_only": false,
+      "reason": "命令策略未加载，保守要求审批",
+      "source": "builtin"
+    },
+    "tool": "run_shell"
+  },
+  {
+    "arguments": {
+      "host": "web-1",
+      "service": "nginx"
+    },
+    "context": "full_no_settings",
+    "decision": {
+      "code": "full_access",
+      "destructive": true,
+      "effect": "allow",
+      "read_only": false,
+      "reason": "完全访问模式允许内建非灾难操作",
+      "source": "builtin"
+    },
+    "tool": "restart_service"
+  },
+  {
+    "arguments": {
+      "host": "web-1",
+      "service": "redis"
+    },
+    "context": "full_no_settings",
+    "decision": {
+      "code": "full_access",
+      "destructive": true,
+      "effect": "allow",
+      "read_only": false,
+      "reason": "完全访问模式允许内建非灾难操作",
+      "source": "builtin"
+    },
+    "tool": "restart_service"
+  },
+  {
+    "arguments": {
+      "host": "web-1"
+    },
+    "context": "full_no_settings",
+    "decision": {
+      "code": "readonly_tool",
+      "destructive": false,
+      "effect": "allow",
+      "read_only": true,
+      "reason": "只读结构化工具自动执行",
+      "source": "builtin"
+    },
+    "tool": "docker_ps"
+  },
+  {
+    "arguments": {
+      "action": "restart",
+      "container": "app",
+      "host": "web-1"
+    },
+    "context": "full_no_settings",
+    "decision": {
+      "code": "full_access",
+      "destructive": true,
+      "effect": "allow",
+      "read_only": false,
+      "reason": "完全访问模式允许内建非灾难操作",
+      "source": "builtin"
+    },
+    "tool": "docker_container_action"
+  },
+  {
+    "arguments": {
+      "host": "web-1"
+    },
+    "context": "full_no_settings",
+    "decision": {
+      "code": "readonly_tool",
+      "destructive": false,
+      "effect": "allow",
+      "read_only": true,
+      "reason": "只读结构化工具自动执行",
+      "source": "builtin"
+    },
+    "tool": "k8s_get"
+  },
+  {
+    "arguments": {
+      "host": "web-1",
+      "pod": "api-0"
+    },
+    "context": "full_no_settings",
+    "decision": {
+      "code": "full_access",
+      "destructive": true,
+      "effect": "allow",
+      "read_only": false,
+      "reason": "完全访问模式允许内建非灾难操作",
+      "source": "builtin"
+    },
+    "tool": "k8s_delete_pod"
+  },
+  {
+    "arguments": {},
+    "context": "full_no_settings",
+    "decision": {
+      "code": "full_access",
+      "destructive": false,
+      "effect": "allow",
+      "read_only": true,
+      "reason": "完全访问模式允许内建非灾难操作",
+      "source": "builtin"
+    },
+    "tool": "workspace_list"
+  },
+  {
+    "arguments": {
+      "content": "x",
+      "path": "notes.txt"
+    },
+    "context": "full_no_settings",
+    "decision": {
+      "code": "full_access",
+      "destructive": false,
+      "effect": "allow",
+      "read_only": false,
+      "reason": "完全访问模式允许内建非灾难操作",
+      "source": "builtin"
+    },
+    "tool": "workspace_write"
+  },
+  {
+    "arguments": {
+      "command": "echo ok"
+    },
+    "context": "full_no_settings",
+    "decision": {
+      "code": "workspace_shell",
+      "destructive": true,
+      "effect": "ask",
+      "read_only": false,
+      "reason": "本地命令始终需要审批",
+      "source": "builtin"
+    },
+    "tool": "workspace_shell"
+  },
+  {
+    "arguments": {
+      "text": "hi"
+    },
+    "context": "full_no_settings",
+    "decision": {
+      "code": "client_tool",
+      "destructive": false,
+      "effect": "allow",
+      "read_only": true,
+      "reason": "客户端工具由客户端执行",
+      "source": "client"
+    },
+    "tool": "client__echo"
+  },
+  {
+    "arguments": {
+      "items": [
+        {
+          "status": "pending",
+          "title": "step"
+        }
+      ]
+    },
+    "context": "full_no_settings",
+    "decision": {
+      "code": "meta_tool",
+      "destructive": false,
+      "effect": "allow",
+      "read_only": true,
+      "reason": "工具发现工具无需审批",
+      "source": "builtin"
+    },
+    "tool": "update_plan"
+  },
+  {
+    "arguments": {},
+    "context": "full_no_settings",
+    "decision": {
+      "code": "full_access",
+      "destructive": false,
+      "effect": "allow",
+      "read_only": true,
+      "reason": "完全访问模式允许内建非灾难操作",
+      "source": "custom_http"
+    },
+    "tool": "custom_read"
+  },
+  {
+    "arguments": {},
+    "context": "full_no_settings",
+    "decision": {
+      "code": "untrusted_full_access",
+      "destructive": true,
+      "effect": "ask",
+      "read_only": false,
+      "reason": "第三方工具在完全访问模式下仍需审批",
+      "source": "custom_http"
+    },
+    "tool": "custom_write"
+  },
+  {
+    "arguments": {},
+    "context": "full_no_settings",
+    "decision": {
+      "code": "full_access",
+      "destructive": false,
+      "effect": "allow",
+      "read_only": true,
+      "reason": "完全访问模式允许内建非灾难操作",
+      "source": "mcp"
+    },
+    "tool": "mcp_read"
+  },
+  {
+    "arguments": {},
+    "context": "full_no_settings",
+    "decision": {
+      "code": "untrusted_full_access",
+      "destructive": true,
+      "effect": "ask",
+      "read_only": false,
+      "reason": "第三方工具在完全访问模式下仍需审批",
+      "source": "mcp"
+    },
+    "tool": "mcp_write"
+  }
+]

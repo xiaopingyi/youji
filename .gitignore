@@ -1,0 +1,41 @@
+# 本地密钥与数据
+.env
+.env.*
+!.env.example
+*.db
+*.db-wal
+*.db-shm
+settings.key
+certs/
+*.pem
+*.p12
+*.key
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Node / 前端构建
+node_modules/
+webui/dist/
+webui/release/
+webui/build/bootstrap.env
+webui/.vite/
+*.tsbuildinfo
+
+# 后端构建产物
+backend/build/
+backend/dist/
+
+# 备份与安装包
+backups/
+*.dmg
+*.zip
+*.tar.gz
+
+# 系统文件
+.DS_Store

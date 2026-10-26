@@ -1,0 +1,180 @@
+/* Ant Design 表面、滚动条与响应式 */
+
+/* ---- Settings alignment ---- */
+
+.settings-page {
+  background: #fff;
+}
+
+.settings-sider {
+  border-right-color: var(--border-soft);
+}
+
+.settings-brand-mark {
+  color: #fff;
+  background: linear-gradient(135deg, var(--accent) 0%, var(--accent-2) 100%);
+  box-shadow: 0 6px 16px rgba(79, 107, 255, 0.24);
+}
+
+.settings-page-title {
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+
+.settings-nav-item.active {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+  color: #3b4ed8;
+}
+
+.settings-panel {
+  background: #fff;
+}
+
+.settings-panel-icon,
+.settings-resource-icon {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.settings-content {
+  background: #fff;
+}
+
+/* ---- Ant Design surface polish ---- */
+
+.ant-btn-primary:not(.ant-btn-dangerous):not(:disabled):not(.ant-btn-disabled) {
+  background: linear-gradient(135deg, var(--accent) 0%, #6558f5 100%);
+  border: 0;
+}
+
+.ant-btn-primary:not(.ant-btn-dangerous):not(:disabled):not(.ant-btn-disabled):hover {
+  background: linear-gradient(135deg, var(--accent-strong) 0%, #5849e8 100%) !important;
+}
+
+.ant-tag {
+  border-radius: 6px;
+}
+
+.ant-input,
+.ant-input-affix-wrapper,
+.ant-select-selector {
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease,
+    background 0.15s ease;
+}
+
+.ant-segmented {
+  border-radius: 8px;
+}
+
+/* ---- Scrollbar：隐藏视觉滚动条，保留滚轮/触控板滚动 ---- */
+
+.messages-scroll,
+.session-list,
+.run-panel-body,
+.workbench-panel-body,
+.inline-run-body,
+.ant-drawer-body,
+.composer-input,
+.message-history,
+.collapsed-sessions {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.messages-scroll::-webkit-scrollbar,
+.session-list::-webkit-scrollbar,
+.run-panel-body::-webkit-scrollbar,
+.workbench-panel-body::-webkit-scrollbar,
+.inline-run-body::-webkit-scrollbar,
+.ant-drawer-body::-webkit-scrollbar,
+.composer-input::-webkit-scrollbar,
+.message-history::-webkit-scrollbar,
+.collapsed-sessions::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+  display: none;
+}
+
+/* ---- Responsive ---- */
+
+@media (max-width: 1280px) {
+  .run-panel {
+    width: 348px;
+  }
+
+  .topbar-model-chip {
+    max-width: 150px;
+  }
+}
+
+@media (max-width: 1260px) {
+  .run-panel {
+    display: none;
+  }
+}
+
+@media (max-width: 980px) {
+  .sider.ant-layout-sider {
+    max-width: 64px !important;
+    min-width: 64px !important;
+    width: 64px !important;
+    flex: 0 0 64px !important;
+  }
+
+  .session-pane {
+    display: none;
+  }
+
+  .topbar {
+    padding: 0 20px;
+  }
+
+  .messages-scroll,
+  .composer-area {
+    padding-left: 22px;
+    padding-right: 22px;
+  }
+
+  .topbar-model-chip {
+    display: none;
+  }
+}
+
+@media (max-width: 760px) {
+  .welcome {
+    padding: 32px 6px 18px;
+  }
+
+  .welcome h1 {
+    font-size: 28px;
+  }
+
+  .suggestion-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .message-body {
+    max-width: calc(100% - 44px);
+  }
+
+  .composer-area {
+    padding-bottom: 16px;
+  }
+
+  .composer-toolbar {
+    gap: 6px;
+  }
+
+  .composer-control {
+    padding: 0 6px;
+  }
+
+  .topbar-root,
+  .topbar-slash {
+    display: none;
+  }
+}

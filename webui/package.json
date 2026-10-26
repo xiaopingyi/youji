@@ -1,0 +1,114 @@
+{
+  "name": "ops-agent-webui",
+  "productName": "Ops Agent Studio",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Ops Agent Studio desktop client",
+  "author": "yixiaoping",
+  "type": "module",
+  "main": "electron/main.cjs",
+  "scripts": {
+    "dev": "vite",
+    "dev:web": "bash scripts/dev-web.sh",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "desktop": "npm run build && electron .",
+    "desktop:dev": "ELECTRON_START_URL=http://localhost:5174 electron .",
+    "backend:bundle": "cd ../backend && ./packaging/build.sh",
+    "backend:bundle:win": "cd ../backend && powershell -ExecutionPolicy Bypass -File ./packaging/build.ps1",
+    "sign:backend": "bash scripts/sign-backend.sh",
+    "bootstrap:env": "bash scripts/make-bootstrap-env.sh",
+    "dist:app": "npm run build && npm run backend:bundle && npm run sign:backend && npm run bootstrap:env && electron-builder --mac dir --arm64",
+    "dist:dmg": "npm run dist:app && ./scripts/make-dmg.sh",
+    "dist:mac": "npm run dist:dmg",
+    "dist:win": "npm run build && npm run backend:bundle:win && npm run bootstrap:env && electron-builder --win nsis --x64"
+  },
+  "dependencies": {
+    "@ant-design/icons": "^6.3.4",
+    "@xyflow/react": "^12.12.0",
+    "antd": "^5.21.6",
+    "jsqr": "^1.4.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "react-markdown": "^10.1.0",
+    "remark-gfm": "^4.0.1"
+  },
+  "devDependencies": {
+    "@types/react": "^18.3.11",
+    "@types/react-dom": "^18.3.1",
+    "@vitejs/plugin-react": "^4.3.3",
+    "electron": "^33.2.0",
+    "electron-builder": "^26.15.3",
+    "typescript": "^5.6.3",
+    "vite": "^5.4.10"
+  },
+  "allowScripts": {
+    "electron@33.4.11": true
+  },
+  "build": {
+    "appId": "com.opsagent.studio",
+    "productName": "Ops Agent Studio",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "dist/**/*",
+      "electron/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "../backend/dist/ops-agent-backend",
+        "to": "backend"
+      },
+      {
+        "from": "build/bootstrap.env",
+        "to": "config/.env"
+      }
+    ],
+    "asar": true,
+    "electronDist": "node_modules/electron/dist",
+    "afterSign": "scripts/notarize.cjs",
+    "mac": {
+      "category": "public.app-category.developer-tools",
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64"
+          ]
+        }
+      ],
+      "icon": "build/icon.icns",
+      "hardenedRuntime": true,
+      "gatekeeperAssess": false,
+      "entitlements": "build/entitlements.mac.plist",
+      "entitlementsInherit": "build/entitlements.mac.plist",
+      "binaries": [
+        "Contents/Resources/backend/ops-agent-backend"
+      ]
+    },
+    "dmg": {
+      "title": "Ops Agent Studio ${version}",
+      "artifactName": "${productName}-${version}-${arch}.${ext}"
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png",
+      "artifactName": "${productName}-${version}-${arch}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "perMachine": false
+    }
+  }
+}

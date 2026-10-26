@@ -1,0 +1,152 @@
+"""运维领域配置：服务器、SSH、命令策略等字段。
+
+内核只认识 ``core.config.CoreSettings``；本模块在其上叠加运维字段，
+所有运维模块从这里导入 ``Settings``。
+"""
+
+from __future__ import annotations
+
+import os
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from typing import Any
+
+from core.config import (
+    CoreSettings,
+    csv_values,
+    load_settings_env,
+    optional_value,
+)
+
+
+@dataclass(frozen=True)
+class AccessNode:
+    id: str
+    name: str
+    kind: str
+    address: str
+    ssh_user: str
+    ssh_port: int = 22
+    auth_method: str = "agent"
+    password: str | None = field(default=None, repr=False)
+    identity_file: str | None = None
+    otp_credential_id: str | None = None
+    otp_secret: str | None = field(default=None, repr=False)
+    otp_algorithm: str = "SHA1"
+    otp_digits: int = 6
+    otp_period: int = 30
+    flow: dict[str, Any] = field(default_factory=dict)
+    enabled: bool = True
+    config_alias: str | None = None
+
+    @property
+    def is_bastion(self) -> bool:
+        return self.kind == "bastion"
+
+
+@dataclass(frozen=True)
+class ResourceSelector:
+    strategy: str = "match"
+    value: str = ""
+    pattern: str = "退出"
+    expected_address: str | None = None
+
+
+@dataclass(frozen=True)
+class ConnectionPlan:
+    id: str
+    name: str
+    target_id: str
+    nodes: tuple[AccessNode, ...]
+    resource: ResourceSelector
+    account_prompt: str = "账户:"
+    password_prompt: str = "密码:"
+    is_default: bool = True
+
+    @property
+    def bastion(self) -> AccessNode | None:
+        for node in self.nodes:
+            if node.is_bastion:
+                return node
+        return None
+
+    @property
+    def jump_nodes(self) -> tuple[AccessNode, ...]:
+        return tuple(node for node in self.nodes if not node.is_bastion)
+
+
+@dataclass(frozen=True)
+class ServerTarget:
+    alias: str
+    name: str | None = None
+    config_alias: str | None = None
+    interaction_profile_id: str | None = None
+    interaction_vars: dict[str, str] = field(default_factory=dict)
+    address: str | None = None
+    ssh_user: str | None = None
+    ssh_port: int = 22
+    identity_file: str | None = None
+    auth_method: str = "agent"
+    password: str | None = field(default=None, repr=False)
+    otp_credential_id: str | None = None
+    otp_secret: str | None = field(default=None, repr=False)
+    otp_algorithm: str = "SHA1"
+    otp_digits: int = 6
+    otp_period: int = 30
+    otp_mode: str = "interactive"
+    jump_alias: str | None = None
+    jump_only: bool = False
+    jump_chain: tuple["ServerTarget", ...] = field(default=(), repr=False)
+    compat_mode: str = "native"
+    compat_menu_pattern: str = "OTP"
+    compat_menu_choice: str = "1"
+    compat_otp_pattern: str = "OTP"
+    compat_tssh_path: str | None = None
+    compat_post_steps: tuple[tuple[str, str], ...] = ()
+    compat_user: str | None = None
+    compat_password: str | None = field(default=None, repr=False)
+    compat_resource_strategy: str = "index"
+    compat_resource_value: str = ""
+    compat_expected_address: str | None = None
+    connection: ConnectionPlan | None = field(default=None, repr=False)
+    connection_name: str | None = None
+    connection_steps: tuple[str, ...] = ()
+    restartable_services: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class Settings(CoreSettings):
+    ssh_auth_sock: str | None = field(default=None, repr=False)
+    target_hosts: tuple[str, ...] = ("xinjiapo",)
+    restartable_services: tuple[str, ...] = ("ops-agent-demo.service",)
+    command_allowed_roots: tuple[str, ...] = ("/opt", "/var/log", "/srv")
+    server_targets: tuple[ServerTarget, ...] = ()
+    command_policy: Any = field(default=None, repr=False, compare=False)
+
+    @classmethod
+    def from_env(cls, environ: Mapping[str, str] | None = None) -> "Settings":
+        core = CoreSettings.from_env(environ)
+        source = os.environ if environ is None else environ
+        return cls(
+            **core.__dict__,
+            ssh_auth_sock=optional_value(source, "SSH_AUTH_SOCK"),
+            target_hosts=csv_values(
+                source, "OPS_AGENT_TARGET_HOSTS", ("xinjiapo",)
+            ),
+            restartable_services=csv_values(
+                source, "OPS_AGENT_RESTARTABLE_SERVICES", ("ops-agent-demo.service",)
+            ),
+            command_allowed_roots=csv_values(
+                source, "OPS_AGENT_COMMAND_ROOTS", ("/opt", "/var/log", "/srv")
+            ),
+        )
+
+
+__all__ = [
+    "AccessNode",
+    "ConnectionPlan",
+    "ResourceSelector",
+    "ServerTarget",
+    "Settings",
+    "load_settings_env",
+]

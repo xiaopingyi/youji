@@ -1,0 +1,19 @@
+/* 样式入口：按原 styles.css 的顺序引入各业务域，保持层叠顺序不变。 */
+@import './base.css';
+@import './shell-legacy.css';
+@import './tokens-sidebar.css';
+@import './chat.css';
+@import './run.css';
+@import './responsive.css';
+@import './workspaces.css';
+@import './sessions.css';
+@import './context-shell.css';
+@import './inline-run.css';
+@import './external-tools.css';
+@import './composer-queue.css';
+@import './chat-extra.css';
+@import './history.css';
+@import './audit.css';
+@import './plan.css';
+@import './monitor.css';
+@import './command-policy.css';

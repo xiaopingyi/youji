@@ -1,0 +1,278 @@
+import os
+from types import SimpleNamespace
+
+import pytest
+from fakes import FakeEmbedder, FakeRepo
+from fastapi.testclient import TestClient
+
+from ops_agent.api import create_app
+from ops_agent.config import Settings
+from core.executor import filter_read_only_tools
+from ops_agent.tools import requires_approval_for
+from agent_ext_workspace.tools import (
+    WORKSPACE_LIST_TOOL,
+    WORKSPACE_READ_TOOL,
+    WORKSPACE_SEARCH_TOOL,
+    WORKSPACE_SHELL_TOOL,
+    WORKSPACE_WRITE_TOOL,
+    build_workspace_tools,
+    workspace_prompt,
+)
+from agent_ext_workspace.workspaces import WorkspaceError, normalize_folders
+
+
+def make_settings() -> Settings:
+    return Settings(base_url="https://llm.example/v1", api_key="k", model="m")
+
+
+def make_workspace(root, *, name="测试工作区", folders=None, instructions=None):
+    return SimpleNamespace(
+        id="ws-1",
+        name=name,
+        folders=folders if folders is not None else [str(root)],
+        instructions=instructions,
+        enabled=True,
+    )
+
+
+def test_normalize_folders_accepts_real_directories_and_deduplicates(tmp_path) -> None:
+    first = tmp_path / "project"
+    second = tmp_path / "logs"
+    first.mkdir()
+    second.mkdir()
+
+    folders = normalize_folders([str(first), str(first), str(second)])
+
+    assert folders == [str(first.resolve()), str(second.resolve())]
+    with pytest.raises(WorkspaceError):
+        normalize_folders([str(tmp_path / "missing")])
+    with pytest.raises(WorkspaceError):
+        normalize_folders(["/"])
+
+
+def test_workspace_file_tools_are_limited_to_roots(tmp_path) -> None:
+    root = tmp_path / "project"
+    root.mkdir()
+    (root / "notes.md").write_text("line one\nneedle here\n", encoding="utf-8")
+    (root / "sub").mkdir()
+    (root / "sub" / "app.log").write_text("needle in sub\n", encoding="utf-8")
+    outside = tmp_path / "secret.txt"
+    outside.write_text("outside", encoding="utf-8")
+
+    tools = build_workspace_tools(make_workspace(root))
+    settings = make_settings()
+
+    listed = tools[WORKSPACE_LIST_TOOL].runner({"depth": 2}, settings)
+    assert "notes.md" in listed
+    assert "sub" in listed
+
+    read = tools[WORKSPACE_READ_TOOL].runner({"path": "notes.md"}, settings)
+    assert "needle here" in read
+    assert "2\tneedle here" in read
+
+    searched = tools[WORKSPACE_SEARCH_TOOL].runner({"query": "needle"}, settings)
+    assert "notes.md:2" in searched
+    assert "sub/app.log:1" in searched
+
+    with pytest.raises(WorkspaceError):
+        tools[WORKSPACE_READ_TOOL].runner({"path": str(outside)}, settings)
+    with pytest.raises(WorkspaceError):
+        tools[WORKSPACE_READ_TOOL].runner({"path": "../secret.txt"}, settings)
+
+
+def test_workspace_write_is_bounded_and_requires_approval(tmp_path) -> None:
+    root = tmp_path / "project"
+    root.mkdir()
+    tools = build_workspace_tools(make_workspace(root))
+    settings = make_settings()
+
+    result = tools[WORKSPACE_WRITE_TOOL].runner(
+        {"path": "reports/today.md", "content": "hello\nworld\n"}, settings
+    )
+    assert (root / "reports" / "today.md").read_text() == "hello\nworld\n"
+
+    tools[WORKSPACE_WRITE_TOOL].runner(
+        {"path": "reports/today.md", "content": "tail\n", "mode": "append"},
+        settings,
+    )
+    assert (root / "reports" / "today.md").read_text().endswith("tail\n")
+
+    with pytest.raises(WorkspaceError):
+        tools[WORKSPACE_WRITE_TOOL].runner(
+            {"path": "../escape.txt", "content": "no"}, settings
+        )
+    assert requires_approval_for(tools[WORKSPACE_WRITE_TOOL], "auto") is True
+    assert requires_approval_for(tools[WORKSPACE_WRITE_TOOL], "full") is False
+    assert requires_approval_for(tools[WORKSPACE_SHELL_TOOL], "full") is True
+
+
+def test_workspace_symlink_escape_is_rejected(tmp_path) -> None:
+    root = tmp_path / "project"
+    root.mkdir()
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "secret.txt").write_text("secret", encoding="utf-8")
+    os.symlink(outside, root / "linked")
+
+    tools = build_workspace_tools(make_workspace(root))
+    with pytest.raises(WorkspaceError):
+        tools[WORKSPACE_READ_TOOL].runner(
+            {"path": "linked/secret.txt"}, make_settings()
+        )
+
+
+def test_workspace_shell_runs_in_workspace(tmp_path) -> None:
+    root = tmp_path / "project"
+    root.mkdir()
+    tools = build_workspace_tools(make_workspace(root))
+
+    output = tools[WORKSPACE_SHELL_TOOL].runner(
+        {"command": "pwd && echo workspace-ok"}, make_settings()
+    )
+
+    assert str(root.resolve()) in output
+    assert "workspace-ok" in output
+
+
+def test_workspace_read_only_filter_keeps_file_reads_only(tmp_path) -> None:
+    root = tmp_path / "project"
+    root.mkdir()
+    tools = build_workspace_tools(make_workspace(root))
+
+    filtered = filter_read_only_tools(tools)
+
+    assert WORKSPACE_LIST_TOOL in filtered
+    assert WORKSPACE_READ_TOOL in filtered
+    assert WORKSPACE_SEARCH_TOOL in filtered
+    assert WORKSPACE_WRITE_TOOL not in filtered
+    assert WORKSPACE_SHELL_TOOL not in filtered
+
+
+def test_workspace_prompt_includes_roots_and_instructions(tmp_path) -> None:
+    prompt = workspace_prompt(
+        make_workspace(
+            tmp_path,
+            instructions="先读 README，再修改配置。",
+        )
+    )
+
+    assert str(tmp_path.resolve()) in prompt
+    assert "workspace_read" in prompt
+    assert "先读 README" in prompt
+
+
+def test_workspace_api_crud_and_session_binding(tmp_path) -> None:
+    repo = FakeRepo()
+    client = TestClient(create_app(repo=repo, embedder=FakeEmbedder()))
+    folder = tmp_path / "project"
+    folder.mkdir()
+
+    created = client.post(
+        "/api/workspaces",
+        json={
+            "name": "巡检项目",
+            "description": "本地运维资料",
+            "folders": [str(folder)],
+            "instructions": "优先检查 README",
+        },
+    )
+    assert created.status_code == 201
+    workspace = created.json()
+    assert workspace["folders"] == [str(folder.resolve())]
+    assert workspace["session_count"] == 0
+
+    session_response = client.post(
+        "/api/sessions",
+        json={"title": "工作区会话", "workspace_id": workspace["id"]},
+    )
+    assert session_response.status_code == 201
+    session = session_response.json()
+    assert session["workspace_id"] == workspace["id"]
+    filtered = client.get(
+        f"/api/sessions?workspace_id={workspace['id']}"
+    ).json()
+    assert [item["id"] for item in filtered] == [session["id"]]
+
+    invalid = client.post(
+        "/api/sessions", json={"title": "bad", "workspace_id": "missing"}
+    )
+    assert invalid.status_code == 400
+
+    updated = client.put(
+        f"/api/workspaces/{workspace['id']}",
+        json={"name": "巡检项目（更新）", "folders": [str(folder)]},
+    )
+    assert updated.status_code == 200
+    assert updated.json()["name"] == "巡检项目（更新）"
+    assert updated.json()["session_count"] == 1
+
+    archived = client.delete(f"/api/workspaces/{workspace['id']}")
+    assert archived.status_code == 200
+    assert archived.json()["archived"] is True
+    assert repo.get_session(session["id"]).workspace_id == workspace["id"]
+    assert repo.get_workspace(workspace["id"]).archived_at is not None
+
+
+def test_workspace_api_rejects_invalid_folder(tmp_path) -> None:
+    client = TestClient(create_app(repo=FakeRepo(), embedder=FakeEmbedder()))
+    response = client.post(
+        "/api/workspaces",
+        json={"name": "坏路径", "folders": [str(tmp_path / "missing")]},
+    )
+    assert response.status_code == 400
+
+
+def test_scheduled_task_binds_workspace(tmp_path) -> None:
+    repo = FakeRepo()
+    client = TestClient(create_app(repo=repo, embedder=FakeEmbedder()))
+    folder = tmp_path / "project"
+    folder.mkdir()
+    workspace = client.post(
+        "/api/workspaces", json={"name": "巡检工作区", "folders": [str(folder)]}
+    ).json()
+
+    response = client.post(
+        "/api/scheduled-tasks",
+        json={
+            "name": "每日巡检",
+            "prompt": "检查工作区里的部署日志",
+            "cron_expression": "0 9 * * *",
+            "workspace_id": workspace["id"],
+            "notification_channel_ids": [],
+        },
+    )
+    assert response.status_code == 201
+    task = response.json()
+    assert task["workspace_id"] == workspace["id"]
+    assert task["workspace_name"] == "巡检工作区"
+
+    started = client.post(f"/api/scheduled-tasks/{task['id']}/run")
+    assert started.status_code == 201
+    session = repo.get_session(started.json()["session_id"])
+    assert session.workspace_id == workspace["id"]
+
+
+def test_workspace_folder_browser_lists_directories(tmp_path) -> None:
+    from ops_agent.api import create_app
+    from fastapi.testclient import TestClient
+
+    (tmp_path / "alpha").mkdir()
+    (tmp_path / ".cache").mkdir()
+    (tmp_path / "notes.txt").write_text("not a folder", encoding="utf-8")
+    client = TestClient(create_app(repo=FakeRepo()))
+
+    response = client.get("/api/workspaces/browse", params={"path": str(tmp_path)})
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["path"] == str(tmp_path.resolve())
+    names = [entry["name"] for entry in payload["entries"]]
+    assert "alpha" in names
+    assert ".cache" in names
+    assert "notes.txt" not in names
+    assert payload["parent"] == str(tmp_path.resolve().parent)
+    assert payload["shortcuts"]
+
+    invalid = client.get(
+        "/api/workspaces/browse", params={"path": str(tmp_path / "notes.txt")}
+    )
+    assert invalid.status_code == 400

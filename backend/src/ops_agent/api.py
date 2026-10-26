@@ -1,0 +1,217 @@
+"""FastAPI 组合根：中间件、依赖上下文与领域 APIRouter。"""
+
+from __future__ import annotations
+
+import logging
+from contextlib import asynccontextmanager
+from typing import Any
+
+from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
+
+from ops_agent.api_deps import ApiDeps, build_embedder, build_repo
+from ops_agent.api_routers.audit import build_audit_router
+from ops_agent.api_routers.automation import build_automation_router
+from ops_agent.api_routers.extensions import build_extensions_router
+from ops_agent.api_routers.knowledge import build_knowledge_router
+from ops_agent.api_routers.memory import build_memory_router
+from ops_agent.api_routers.runs import build_runs_router
+from ops_agent.api_routers.sessions import build_sessions_router
+from ops_agent.api_routers.settings import build_settings_router
+from ops_agent.api_routers.workspaces import build_workspaces_router
+from ops_agent.external_tools import build_external_tools_router
+from core.redaction import install_log_redaction
+from core.secret_store import SecretBox
+
+logger = logging.getLogger(__name__)
+
+_AUDIT_PREFIXES = (
+    "/api/settings/",
+    "/api/workspaces",
+    "/api/knowledge/documents",
+    "/api/library",
+    "/api/agents",
+    "/api/notifications",
+    "/api/scheduled-tasks",
+    "/api/external-tools/config",
+)
+_AUDIT_VERBS = {
+    "test": ("test", "测试"),
+    "detect": ("detect", "探测"),
+    "discover": ("discover", "探测"),
+    "set-default": ("set_default", "设为默认"),
+    "publish": ("publish", "发布"),
+    "restore": ("restore", "恢复"),
+    "run": ("run", "触发"),
+    "confirm": ("confirm", "确认"),
+    "forget": ("forget", "遗忘"),
+}
+_AUDIT_METHOD_VERBS = {
+    "POST": ("create", "创建"),
+    "PUT": ("update", "更新"),
+    "PATCH": ("update", "更新"),
+    "DELETE": ("delete", "删除"),
+}
+_AUDIT_COLLECTIONS = {
+    "settings",
+    "model-providers",
+    "servers",
+    "custom-tools",
+    "mcp-servers",
+    "defaults",
+    "workspaces",
+    "knowledge",
+    "documents",
+    "library",
+    "agents",
+    "notifications",
+    "channels",
+    "scheduled-tasks",
+    "external-tools",
+    "config",
+    "memories",
+    "memory",
+    "browse",
+    "versions",
+    *_AUDIT_VERBS.keys(),
+}
+_AUDIT_RESOURCES = (
+    ("/api/workspaces", "workspace", "工作区"),
+    ("/api/settings/model-providers", "model-provider", "模型服务"),
+    ("/api/settings/servers", "server-target", "服务器"),
+    ("/api/settings/custom-tools", "custom-tool", "自定义工具"),
+    ("/api/settings/mcp-servers", "mcp-server", "MCP 服务"),
+    ("/api/settings/defaults", "defaults", "默认设置"),
+    ("/api/knowledge/documents", "document", "知识文档"),
+    ("/api/library", "library-item", "知识条目"),
+    ("/api/agents", "agent", "智能体"),
+    ("/api/notifications/channels", "notification-channel", "通知渠道"),
+    ("/api/scheduled-tasks", "scheduled-task", "定时任务"),
+    ("/api/external-tools/config", "external-tools", "外部工具配置"),
+)
+
+
+def _audit_target(
+    path: str, method: str
+) -> tuple[str, str, str, str, str, str | None]:
+    resource_type = "configuration"
+    label = "配置"
+    for prefix, kind, name in _AUDIT_RESOURCES:
+        if path.startswith(prefix):
+            resource_type, label = kind, name
+            break
+    segments = [part for part in path.split("/") if part]
+    last = segments[-1] if segments else ""
+    action_code, verb_label = _AUDIT_VERBS.get(last) or _AUDIT_METHOD_VERBS.get(
+        method, ("execute", "操作")
+    )
+    resource_id = None
+    candidate = (
+        segments[-2]
+        if last in _AUDIT_VERBS and len(segments) >= 2
+        else last
+    )
+    if candidate and candidate not in _AUDIT_COLLECTIONS:
+        resource_id = candidate
+    category = (
+        "automation"
+        if path.startswith("/api/scheduled-tasks")
+        or path.startswith("/api/notifications")
+        else "configuration"
+    )
+    return category, resource_type, label, action_code, verb_label, resource_id
+
+
+def _record_http_audit(
+    repo: Any, method: str, path: str, status_code: int
+) -> None:
+    if method not in {"POST", "PUT", "PATCH", "DELETE"}:
+        return
+    if not any(path.startswith(prefix) for prefix in _AUDIT_PREFIXES):
+        return
+    if path == "/api/knowledge/search":
+        return
+    category, resource_type, label, action_code, verb, resource_id = _audit_target(
+        path, method
+    )
+    success = 200 <= status_code < 400
+    repo.record_audit(
+        category=category,
+        action=f"config.{action_code}",
+        outcome="succeeded" if success else "failed",
+        severity="info" if success else "warning",
+        summary=f"{label}{verb}（HTTP {status_code}）",
+        resource_type=resource_type,
+        resource_id=resource_id,
+        source="api",
+        metadata={"method": method, "path": path, "status_code": status_code},
+        error_code=str(status_code) if not success else None,
+    )
+
+
+def create_app(
+    repo: Any | None = None,
+    embedder: Any | None = None,
+    secret_box: SecretBox | None = None,
+) -> FastAPI:
+    install_log_redaction()
+
+    @asynccontextmanager
+    async def _lifespan(_app: FastAPI):
+        install_log_redaction()
+        yield
+
+    app = FastAPI(title="Ops Agent API", lifespan=_lifespan)
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=[
+            "http://localhost:5173",
+            "http://127.0.0.1:5173",
+            # Electron 以 file:// 加载界面时，浏览器会发送 Origin: null
+            "null",
+        ],
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+    deps = ApiDeps(repo=repo, embedder=embedder, secret_box=secret_box)
+
+    @app.middleware("http")
+    async def _audit_config_requests(request: Request, call_next: Any) -> Any:
+        response = await call_next(request)
+        try:
+            _record_http_audit(
+                deps.get_repo(),
+                request.method,
+                request.url.path,
+                response.status_code,
+            )
+        except Exception:
+            logger.exception("写入配置审计失败：%s %s", request.method, request.url.path)
+        return response
+
+    app.include_router(build_audit_router(deps))
+    app.include_router(build_extensions_router())
+    from core.extensions.contracts import ExtensionContext
+    from core.extensions.registry import routers as extension_routers
+
+    for router in extension_routers(ExtensionContext(extra={"deps": deps})):
+        app.include_router(router)
+    app.include_router(build_settings_router(deps))
+    app.include_router(build_sessions_router(deps))
+    app.include_router(build_runs_router(deps))
+    app.include_router(build_knowledge_router(deps))
+    app.include_router(build_automation_router(deps))
+    app.include_router(build_workspaces_router(deps))
+    app.include_router(build_memory_router(deps))
+    app.include_router(build_external_tools_router(deps))
+
+    @app.get("/api/health")
+    def health() -> dict[str, str]:
+        return {"status": "ok"}
+
+    return app
+
+
+app = create_app()
+
+__all__ = ["app", "create_app", "build_repo", "build_embedder"]

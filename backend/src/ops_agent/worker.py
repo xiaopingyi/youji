@@ -1,0 +1,448 @@
+"""独立 Worker：认领 queued 运行并执行（同一会话由认领 SQL 保证串行）。"""
+
+from __future__ import annotations
+
+import atexit
+import dataclasses
+import sys
+import time
+import traceback
+from datetime import datetime, timezone
+
+from core.checkpointer import open_checkpointer
+from ops_agent.config import Settings, load_settings_env
+from core.context_engine import effective_context_budget
+from core.context_store import ContextStore
+from core.custom_tools import CustomToolService
+from core.db import init_db, make_engine, make_session_factory
+from core.embedding import EmbeddingError, build_embedding_client
+from core.executor import execute_run
+from ops_agent.experts import seed_experts
+from core.llm import build_chat_client
+from core.mcp_client import McpManager
+from core.notifications import (
+    NotificationService,
+    format_failure_report,
+    format_schedule_report,
+)
+from core.project_memory import process_memory_jobs
+from ops_agent.repo import SqlRepository
+from core.redaction import install_log_redaction, redact_text
+from core.scheduled_tasks import tick as scheduled_tick
+from core.secret_store import SecretBox
+from core.session_context import compact_session_context
+from ops_agent.settings_service import ConfigurationError, SettingsService
+from core.storage import ensure_database_url
+from core.tool_catalog import ToolCatalog
+from ops_agent.tools import build_registry
+from agent_ext_workspace.workspaces import WorkspaceError, workspace_folders
+
+AUTO_CONTINUE_QUESTION = (
+    "继续完成上一个任务。请从上次中断处继续，避免重复已经完成的步骤；"
+    "如果当前信息已经足够，请直接给出最终结论。"
+)
+_ACTIVE_RUN_STATUSES = (
+    "queued",
+    "running",
+    "waiting_approval",
+    "waiting_client_tool",
+)
+
+
+def _log_notification_results(results: list[dict[str, object]]) -> None:
+    for item in results:
+        if item.get("ok"):
+            print(f"[notify] 已发送到 {item.get('name')}", flush=True)
+        else:
+            print(
+                f"[notify] 发送到 {item.get('name')} 失败：{item.get('error')}",
+                flush=True,
+            )
+
+
+def _after_run(repo: SqlRepository, notifier: NotificationService, run_id: str) -> None:
+    run = repo.get_run(run_id)
+    if run is None or run.status not in ("succeeded", "failed", "cancelled"):
+        return
+    task = (
+        repo.get_scheduled_task(run.scheduled_task_id)
+        if getattr(run, "scheduled_task_id", None)
+        else None
+    )
+    finished_at = run.finished_at or datetime.now(timezone.utc)
+    if task is not None:
+        repo.update_scheduled_task(
+            task.id,
+            last_status=run.status,
+            last_finished_at=finished_at,
+            last_error=redact_text(run.error) if run.error else None,
+        )
+        workspace = (
+            repo.get_workspace(task.workspace_id) if task.workspace_id else None
+        )
+        title, content = format_schedule_report(
+            task_name=task.name,
+            status=run.status,
+            workspace_name=workspace.name if workspace is not None else None,
+            project_alias=task.project_alias,
+            answer=run.answer,
+            error=redact_text(run.error) if run.error else None,
+            run_id=run.id,
+            finished_at=finished_at,
+        )
+        _log_notification_results(
+            notifier.notify(
+                "schedule",
+                title=title,
+                content=content,
+                channel_ids=list(task.notification_channel_ids or []),
+            )
+        )
+        return
+    if run.status != "failed":
+        return
+    session = repo.get_session(run.session_id)
+    title, content = format_failure_report(
+        session_title=getattr(session, "title", None),
+        question=run.question,
+        error=redact_text(run.error) if run.error else None,
+        run_id=run.id,
+        finished_at=finished_at,
+    )
+    _log_notification_results(
+        notifier.notify("run_failed", title=title, content=content)
+    )
+
+
+def _has_active_run(
+    repo: SqlRepository, session_id: str, *, exclude_run_id: str | None = None
+) -> bool:
+    return any(
+        run.id != exclude_run_id and run.status in _ACTIVE_RUN_STATUSES
+        for run in repo.list_runs(session_id)
+    )
+
+
+def _budget_exceeded(repo: SqlRepository, run_id: str) -> bool:
+    return any(event.kind == "budget_exceeded" for event in repo.list_events(run_id))
+
+
+def _maybe_auto_continue(
+    repo: SqlRepository,
+    run_id: str,
+    *,
+    settings: Settings,
+    client: object,
+) -> object | None:
+    """预算停止后：压缩上下文，并为一个用户 Run 自动续跑一次。"""
+    run = repo.get_run(run_id)
+    if run is None or run.status != "succeeded":
+        return None
+    if getattr(run, "auto_continue", False) or getattr(
+        run, "scheduled_task_id", None
+    ):
+        return None
+    if not _budget_exceeded(repo, run.id):
+        return None
+    if _has_active_run(repo, run.session_id, exclude_run_id=run.id):
+        return None
+
+    try:
+        result = compact_session_context(
+            repo,
+            run.session_id,
+            budget_tokens=effective_context_budget(settings),
+            model_window=int(getattr(settings, "model_context_window", 0) or 0),
+            client=client,
+            settings=settings,
+            manual=False,
+        )
+        print(
+            f"[worker] 预算停止后已自动压缩上下文："
+            f"{result['before_tokens']} → {result['after_tokens']} tokens",
+            flush=True,
+        )
+    except ValueError:
+        # 没有新增事件可压缩（例如上一轮已覆盖全部上下文）
+        pass
+    except Exception:
+        print(
+            f"[worker] 预算停止后自动压缩失败，仍继续一次：\n{traceback.format_exc()}",
+            flush=True,
+        )
+
+    if _has_active_run(repo, run.session_id, exclude_run_id=run.id):
+        return None
+    continuation = repo.create_run(
+        run.session_id,
+        AUTO_CONTINUE_QUESTION,
+        agent_version_id=getattr(run, "agent_version_id", None),
+        attachment_ids=list(getattr(run, "attachment_ids", None) or []),
+        auto_continue=True,
+        record_user_message=False,
+    )
+    repo.append_event(
+        run.id,
+        "auto_continue",
+        {"run_id": continuation.id},
+    )
+    print(
+        f"[worker] 预算停止后自动续跑：{run.id} → {continuation.id}",
+        flush=True,
+    )
+    return continuation
+
+
+def run_worker(*, poll_interval: float = 1.0, once: bool = False) -> int:
+    install_log_redaction()
+    load_settings_env()
+    settings = ensure_database_url(Settings.from_env())
+
+    engine = make_engine(settings)
+    init_db(engine)
+    repo = SqlRepository(make_session_factory(engine))
+    repo.backfill_session_events()
+    try:
+        repo.reset_stale_memory_jobs()
+    except Exception:
+        print("[worker] 重置记忆任务状态失败", flush=True)
+    try:
+        seeded = seed_experts(repo)
+        if seeded:
+            print(f"[worker] 已内置 {seeded} 位专家", flush=True)
+    except Exception:
+        print(
+            f"[worker] 内置专家播种失败，稍后可重启重试：\n{traceback.format_exc()}",
+            flush=True,
+        )
+    settings_service = SettingsService(repo, SecretBox())
+    notifier = NotificationService(repo, SecretBox())
+    custom_tool_service = CustomToolService(repo, SecretBox())
+    mcp_manager = McpManager(repo.list_mcp_servers(), SecretBox())
+    mcp_manager.start()
+    atexit.register(mcp_manager.close)
+    for server_id, error in mcp_manager.errors.items():
+        print(f"[worker] MCP Server {server_id} 启动失败：{error}", flush=True)
+    context_store = ContextStore(
+        repo,
+        retention_days=settings.context_ref_retention_days,
+        max_total_bytes=settings.context_ref_max_bytes,
+    )
+    last_maintenance = 0.0
+    last_scheduler_tick = 0.0
+
+    # checkpoint 与业务数据使用同一存储模式：SQLite 或 PostgreSQL
+    try:
+        with open_checkpointer(settings) as checkpointer:
+            while True:
+                if time.monotonic() - last_scheduler_tick >= 15:
+                    try:
+                        created = scheduled_tick(repo)
+                        if created:
+                            print(
+                                f"[scheduler] 已入队 {len(created)} 个定时任务运行",
+                                flush=True,
+                            )
+                    except Exception:
+                        print(
+                            f"[scheduler] 检查定时任务失败，稍后重试：\n{traceback.format_exc()}",
+                            flush=True,
+                        )
+                    last_scheduler_tick = time.monotonic()
+                if time.monotonic() - last_maintenance >= 3600:
+                    try:
+                        removed = context_store.cleanup_expired()
+                        removed += context_store.enforce_capacity()
+                        if removed:
+                            print(
+                                f"[worker] 清理过期上下文引用/工具原文 {removed} 条",
+                                flush=True,
+                            )
+                    except Exception:
+                        print(
+                            f"[worker] 清理上下文引用失败，稍后重试：\n{traceback.format_exc()}",
+                            flush=True,
+                        )
+                    last_maintenance = time.monotonic()
+                try:
+                    run = repo.claim_next_run()
+                except Exception:
+                    print(
+                        f"[worker] 认领运行失败，稍后重试：\n{traceback.format_exc()}",
+                        flush=True,
+                    )
+                    if once:
+                        return 1
+                    time.sleep(poll_interval)
+                    continue
+                if run is None:
+                    try:
+                        processed = process_memory_jobs(
+                            repo,
+                            settings_service=settings_service,
+                            base_settings=settings,
+                        )
+                        if processed:
+                            continue
+                    except Exception:
+                        print(
+                            "[worker] 项目记忆整理失败，稍后重试：\n"
+                            f"{traceback.format_exc()}",
+                            flush=True,
+                        )
+                    if once:
+                        return 0
+                    time.sleep(poll_interval)
+                    continue
+                print(f"[worker] 认领运行 {run.id}（会话 {run.session_id}）", flush=True)
+                try:
+                    try:
+                        session = repo.get_session(run.session_id)
+                        provider_id = getattr(session, "model_provider_id", None)
+                        model_entry_id = getattr(session, "model_entry_id", None)
+                        permission_mode = (
+                            getattr(session, "permission_mode", "auto") or "auto"
+                        )
+                        runtime_settings = settings_service.resolve_runtime_settings(
+                            settings,
+                            provider_id=provider_id,
+                            model_entry_id=model_entry_id,
+                        )
+                        workspace = None
+                        workspace_id = getattr(session, "workspace_id", None)
+                        if workspace_id:
+                            workspace = repo.get_workspace(workspace_id)
+                            if workspace is None:
+                                raise ConfigurationError("会话绑定的工作区不存在")
+                            if getattr(workspace, "archived_at", None) is not None:
+                                raise ConfigurationError("会话绑定的工作区已归档")
+                            if not workspace.enabled:
+                                raise ConfigurationError("会话绑定的工作区已停用")
+                            try:
+                                workspace_folders(workspace)
+                            except WorkspaceError as exc:
+                                raise ConfigurationError(str(exc)) from exc
+                            runtime_settings = dataclasses.replace(
+                                runtime_settings,
+                                knowledge_workspace_id=workspace_id,
+                            )
+                        project_alias = getattr(session, "project_alias", None)
+                        if project_alias:
+                            if project_alias not in runtime_settings.target_hosts:
+                                raise ConfigurationError(
+                                    f"环境对应的服务器 {project_alias} 未授权"
+                                )
+                            runtime_settings = dataclasses.replace(
+                                runtime_settings,
+                                target_hosts=(project_alias,),
+                            )
+                    except ConfigurationError as exc:
+                        repo.finish_run(run.id, status="failed", error=str(exc))
+                        print(f"[worker] 运行 {run.id} 未执行：{exc}", flush=True)
+                        try:
+                            _after_run(repo, notifier, run.id)
+                        except Exception:
+                            print(
+                                f"[notify] 运行 {run.id} 通知失败：\n{traceback.format_exc()}",
+                                flush=True,
+                            )
+                        if once:
+                            return 1
+                        continue
+                    client = build_chat_client(runtime_settings)
+                    try:
+                        embedder = build_embedding_client(runtime_settings)
+                    except EmbeddingError:
+                        embedder = None
+                    try:
+                        for change in mcp_manager.reload(repo.list_mcp_servers()):
+                            print(f"[mcp] {change}", flush=True)
+                    except Exception:
+                        print(
+                            f"[mcp] 重载 MCP 配置失败，继续使用现有进程：\n{traceback.format_exc()}",
+                            flush=True,
+                        )
+                    catalog = ToolCatalog(
+                        build_registry(repo=repo, embedder=embedder),
+                        mcp_manager.tools,
+                        custom_tool_service.build_runtime_tools(),
+                    )
+                    tools = catalog.all()
+                    execute_run(
+                        run.id,
+                        repo=repo,
+                        settings=runtime_settings,
+                        client=client,
+                        tools=tools,
+                        checkpointer=checkpointer,
+                        embedder=embedder,
+                        permission_mode=permission_mode,
+                        model_locked=bool(provider_id),
+                        read_only_only=bool(getattr(run, "scheduled_task_id", None)),
+                        workspace=workspace,
+                    )
+                    try:
+                        requeued = repo.requeue_pending_injections(run.id)
+                        if requeued:
+                            print(
+                                f"[worker] 未消费的插话已重新排队：{requeued}",
+                                flush=True,
+                            )
+                    except Exception:
+                        print(
+                            f"[worker] 处理未消费插话失败：\n{traceback.format_exc()}",
+                            flush=True,
+                        )
+                    try:
+                        _maybe_auto_continue(
+                            repo,
+                            run.id,
+                            settings=runtime_settings,
+                            client=client,
+                        )
+                    except Exception:
+                        print(
+                            f"[worker] 自动压缩续跑失败：\n{traceback.format_exc()}",
+                            flush=True,
+                        )
+                except Exception as exc:
+                    print(
+                        f"[worker] 运行 {run.id} 执行失败：\n{traceback.format_exc()}",
+                        flush=True,
+                    )
+                    current = repo.get_run(run.id)
+                    if current is not None and current.status == "running":
+                        try:
+                            repo.finish_run(
+                                run.id,
+                                status="failed",
+                                error=f"worker error: {exc}"[:500],
+                            )
+                        except Exception:
+                            print(
+                                f"[worker] 回写失败状态也失败：\n{traceback.format_exc()}",
+                                flush=True,
+                            )
+                    if once:
+                        return 1
+                    continue
+                finished = repo.get_run(run.id)
+                print(
+                    f"[worker] 运行 {run.id} 状态：{finished.status if finished else 'unknown'}",
+                    flush=True,
+                )
+                try:
+                    _after_run(repo, notifier, run.id)
+                except Exception:
+                    print(
+                        f"[notify] 运行 {run.id} 通知失败：\n{traceback.format_exc()}",
+                        flush=True,
+                    )
+                if once:
+                    return 0
+    finally:
+        mcp_manager.close()
+
+
+if __name__ == "__main__":
+    sys.exit(run_worker())

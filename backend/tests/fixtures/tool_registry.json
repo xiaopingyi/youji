@@ -1,0 +1,977 @@
+{
+  "check_disk_usage": {
+    "defer_loading": false,
+    "description": "检查目标服务器根分区的磁盘使用率（只读）。",
+    "destructive": false,
+    "domain": "server",
+    "executor": "server",
+    "name": "check_disk_usage",
+    "parameters": {
+      "properties": {
+        "host": {
+          "description": "目标主机别名（必须在授权列表内）",
+          "type": "string"
+        }
+      },
+      "required": [
+        "host"
+      ],
+      "type": "object"
+    },
+    "read_only": true,
+    "requires_approval": false,
+    "source": "builtin",
+    "tags": [
+      "disk",
+      "readonly"
+    ],
+    "version": "1.0"
+  },
+  "check_service_status": {
+    "defer_loading": false,
+    "description": "检查目标服务器上某个 systemd 服务的运行状态（只读）。",
+    "destructive": false,
+    "domain": "service",
+    "executor": "server",
+    "name": "check_service_status",
+    "parameters": {
+      "properties": {
+        "host": {
+          "description": "目标主机别名（必须在授权列表内）",
+          "type": "string"
+        },
+        "service": {
+          "description": "systemd 服务名，例如 nginx",
+          "type": "string"
+        }
+      },
+      "required": [
+        "host",
+        "service"
+      ],
+      "type": "object"
+    },
+    "read_only": true,
+    "requires_approval": false,
+    "source": "builtin",
+    "tags": [
+      "service",
+      "readonly"
+    ],
+    "version": "1.0"
+  },
+  "client__echo": {
+    "defer_loading": false,
+    "description": "客户端回显工具：由桌面/网页客户端执行，把 text 原样返回。用于验证客户端工具协议，不访问服务器。",
+    "destructive": false,
+    "domain": "client",
+    "executor": "client",
+    "name": "client__echo",
+    "parameters": {
+      "properties": {
+        "text": {
+          "description": "要回显的文本",
+          "type": "string"
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "type": "object"
+    },
+    "read_only": true,
+    "requires_approval": false,
+    "source": "client",
+    "tags": [
+      "client",
+      "readonly"
+    ],
+    "version": "1.0"
+  },
+  "client__local_time": {
+    "defer_loading": false,
+    "description": "客户端本地时间工具：由桌面/网页客户端返回其当前时间，用于验证客户端执行链路。",
+    "destructive": false,
+    "domain": "client",
+    "executor": "client",
+    "name": "client__local_time",
+    "parameters": {
+      "properties": {},
+      "type": "object"
+    },
+    "read_only": true,
+    "requires_approval": false,
+    "source": "client",
+    "tags": [
+      "client",
+      "readonly"
+    ],
+    "version": "1.0"
+  },
+  "dispatch_subagent": {
+    "defer_loading": false,
+    "description": "把一个独立任务派给已发布的子智能体执行，并返回子智能体的最终答复。子智能体使用自己的提示词、工具集和模型，不继承当前对话历史。",
+    "destructive": false,
+    "domain": "agent",
+    "executor": "server",
+    "name": "dispatch_subagent",
+    "parameters": {
+      "properties": {
+        "agent_id": {
+          "description": "已发布智能体的 ID",
+          "type": "string"
+        },
+        "task": {
+          "description": "完整、独立的任务描述，子智能体只能看到这段文字",
+          "type": "string"
+        }
+      },
+      "required": [
+        "agent_id",
+        "task"
+      ],
+      "type": "object"
+    },
+    "read_only": true,
+    "requires_approval": false,
+    "source": "builtin",
+    "tags": [
+      "agent",
+      "delegate",
+      "readonly"
+    ],
+    "version": "1.0"
+  },
+  "docker_container_action": {
+    "defer_loading": false,
+    "description": "对 Docker 容器执行 start/stop/restart/remove（写操作，需要审批）。",
+    "destructive": true,
+    "domain": "container",
+    "executor": "server",
+    "name": "docker_container_action",
+    "parameters": {
+      "properties": {
+        "action": {
+          "description": "容器操作",
+          "enum": [
+            "start",
+            "stop",
+            "restart",
+            "remove"
+          ],
+          "type": "string"
+        },
+        "container": {
+          "description": "容器名或 ID",
+          "type": "string"
+        },
+        "host": {
+          "description": "目标主机别名",
+          "type": "string"
+        }
+      },
+      "required": [
+        "host",
+        "container",
+        "action"
+      ],
+      "type": "object"
+    },
+    "read_only": false,
+    "requires_approval": true,
+    "source": "builtin",
+    "tags": [
+      "docker",
+      "container",
+      "write"
+    ],
+    "version": "1.0"
+  },
+  "docker_logs": {
+    "defer_loading": false,
+    "description": "读取指定 Docker 容器日志（只读）。",
+    "destructive": false,
+    "domain": "container",
+    "executor": "server",
+    "name": "docker_logs",
+    "parameters": {
+      "properties": {
+        "container": {
+          "description": "容器名或 ID",
+          "type": "string"
+        },
+        "host": {
+          "description": "目标主机别名",
+          "type": "string"
+        },
+        "lines": {
+          "description": "日志行数，默认 200",
+          "maximum": 500,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "timestamps": {
+          "description": "是否显示时间戳",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "host",
+        "container"
+      ],
+      "type": "object"
+    },
+    "read_only": true,
+    "requires_approval": false,
+    "source": "builtin",
+    "tags": [
+      "docker",
+      "logs",
+      "readonly"
+    ],
+    "version": "1.0"
+  },
+  "docker_ps": {
+    "defer_loading": false,
+    "description": "列出目标主机上的 Docker 容器（只读）。",
+    "destructive": false,
+    "domain": "container",
+    "executor": "server",
+    "name": "docker_ps",
+    "parameters": {
+      "properties": {
+        "all": {
+          "description": "是否包含已停止容器",
+          "type": "boolean"
+        },
+        "host": {
+          "description": "目标主机别名",
+          "type": "string"
+        },
+        "limit": {
+          "description": "最多返回容器数，默认 50",
+          "maximum": 200,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "host"
+      ],
+      "type": "object"
+    },
+    "read_only": true,
+    "requires_approval": false,
+    "source": "builtin",
+    "tags": [
+      "docker",
+      "container",
+      "readonly"
+    ],
+    "version": "1.0"
+  },
+  "k8s_delete_pod": {
+    "defer_loading": false,
+    "description": "删除 Kubernetes Pod（写操作，需要审批）。",
+    "destructive": true,
+    "domain": "kubernetes",
+    "executor": "server",
+    "name": "k8s_delete_pod",
+    "parameters": {
+      "properties": {
+        "host": {
+          "description": "执行 kubectl 的主机别名",
+          "type": "string"
+        },
+        "namespace": {
+          "description": "命名空间，默认 default",
+          "type": "string"
+        },
+        "pod": {
+          "description": "Pod 名称",
+          "type": "string"
+        }
+      },
+      "required": [
+        "host",
+        "pod"
+      ],
+      "type": "object"
+    },
+    "read_only": false,
+    "requires_approval": true,
+    "source": "builtin",
+    "tags": [
+      "k8s",
+      "pod",
+      "write",
+      "destructive"
+    ],
+    "version": "1.0"
+  },
+  "k8s_get": {
+    "defer_loading": false,
+    "description": "查询 Kubernetes 资源（只读），支持 pods/deployments/services/nodes/events。",
+    "destructive": false,
+    "domain": "kubernetes",
+    "executor": "server",
+    "name": "k8s_get",
+    "parameters": {
+      "properties": {
+        "host": {
+          "description": "执行 kubectl 的主机别名",
+          "type": "string"
+        },
+        "kind": {
+          "description": "资源类型，默认 pods",
+          "enum": [
+            "pods",
+            "deployments",
+            "services",
+            "nodes",
+            "events",
+            "namespaces"
+          ],
+          "type": "string"
+        },
+        "label_selector": {
+          "description": "可选，标签选择器，例如 app=web",
+          "type": "string"
+        },
+        "name": {
+          "description": "可选，单个资源名",
+          "type": "string"
+        },
+        "namespace": {
+          "description": "命名空间，默认 default；集群级资源忽略",
+          "type": "string"
+        }
+      },
+      "required": [
+        "host"
+      ],
+      "type": "object"
+    },
+    "read_only": true,
+    "requires_approval": false,
+    "source": "builtin",
+    "tags": [
+      "k8s",
+      "kubernetes",
+      "readonly"
+    ],
+    "version": "1.0"
+  },
+  "k8s_logs": {
+    "defer_loading": false,
+    "description": "读取 Kubernetes Pod 日志（只读）。",
+    "destructive": false,
+    "domain": "kubernetes",
+    "executor": "server",
+    "name": "k8s_logs",
+    "parameters": {
+      "properties": {
+        "container": {
+          "description": "可选，Pod 内的容器名",
+          "type": "string"
+        },
+        "host": {
+          "description": "执行 kubectl 的主机别名",
+          "type": "string"
+        },
+        "lines": {
+          "description": "日志行数，默认 200",
+          "maximum": 1000,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "namespace": {
+          "description": "命名空间，默认 default",
+          "type": "string"
+        },
+        "pod": {
+          "description": "Pod 名称",
+          "type": "string"
+        },
+        "previous": {
+          "description": "是否读取上一次实例的日志",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "host",
+        "pod"
+      ],
+      "type": "object"
+    },
+    "read_only": true,
+    "requires_approval": false,
+    "source": "builtin",
+    "tags": [
+      "k8s",
+      "logs",
+      "readonly"
+    ],
+    "version": "1.0"
+  },
+  "k8s_rollout": {
+    "defer_loading": false,
+    "description": "重启或扩缩 Kubernetes Deployment（写操作，需要审批）。",
+    "destructive": false,
+    "domain": "kubernetes",
+    "executor": "server",
+    "name": "k8s_rollout",
+    "parameters": {
+      "properties": {
+        "action": {
+          "description": "restart 或 scale",
+          "enum": [
+            "restart",
+            "scale"
+          ],
+          "type": "string"
+        },
+        "deployment": {
+          "description": "Deployment 名称",
+          "type": "string"
+        },
+        "host": {
+          "description": "执行 kubectl 的主机别名",
+          "type": "string"
+        },
+        "namespace": {
+          "description": "命名空间，默认 default",
+          "type": "string"
+        },
+        "replicas": {
+          "description": "scale 时的副本数",
+          "maximum": 100,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "host",
+        "deployment",
+        "action"
+      ],
+      "type": "object"
+    },
+    "read_only": false,
+    "requires_approval": true,
+    "source": "builtin",
+    "tags": [
+      "k8s",
+      "deployment",
+      "write"
+    ],
+    "version": "1.0"
+  },
+  "list_running_services": {
+    "defer_loading": false,
+    "description": "列出目标服务器上正在运行的 systemd 服务（只读），最多返回 80 行。",
+    "destructive": false,
+    "domain": "service",
+    "executor": "server",
+    "name": "list_running_services",
+    "parameters": {
+      "properties": {
+        "host": {
+          "description": "目标主机别名（必须在授权列表内）",
+          "type": "string"
+        }
+      },
+      "required": [
+        "host"
+      ],
+      "type": "object"
+    },
+    "read_only": true,
+    "requires_approval": false,
+    "source": "builtin",
+    "tags": [
+      "service",
+      "readonly",
+      "list"
+    ],
+    "version": "1.0"
+  },
+  "restart_service": {
+    "defer_loading": false,
+    "description": "重启目标服务器上的某个 systemd 服务（写操作，需要人工审批）。仅能操作授权列表内的服务。",
+    "destructive": true,
+    "domain": "service",
+    "executor": "server",
+    "name": "restart_service",
+    "parameters": {
+      "properties": {
+        "host": {
+          "description": "目标主机别名（必须在授权列表内）",
+          "type": "string"
+        },
+        "service": {
+          "description": "systemd 服务名，必须在可重启授权列表内",
+          "type": "string"
+        }
+      },
+      "required": [
+        "host",
+        "service"
+      ],
+      "type": "object"
+    },
+    "read_only": false,
+    "requires_approval": true,
+    "source": "builtin",
+    "tags": [
+      "service",
+      "write",
+      "destructive"
+    ],
+    "version": "1.0"
+  },
+  "run_command": {
+    "defer_loading": false,
+    "description": "在目标服务器执行受控只读命令。允许 docker ps/inspect/logs/stats、find、grep、tail/head/cat/ls/stat/du/wc、systemctl status/cat/show、journalctl、ss/ps/df/free/uptime/ip。禁止引号外的管道、重定向、命令串联和写操作；路径必须在允许目录内。适合定位容器/服务单元、查找并读取业务日志。",
+    "destructive": false,
+    "domain": "diagnostic",
+    "executor": "server",
+    "name": "run_command",
+    "parameters": {
+      "properties": {
+        "command": {
+          "description": "单条只读命令，例如 docker logs --tail 200 embykeeper；find /opt -maxdepth 3 -name '*.log'；grep -n '签到' /opt/embykeeper/logs/app.log",
+          "type": "string"
+        },
+        "host": {
+          "description": "目标主机别名（必须在授权列表内）",
+          "type": "string"
+        },
+        "max_output_chars": {
+          "description": "最多返回字符数，默认 12000",
+          "maximum": 20000,
+          "minimum": 1000,
+          "type": "integer"
+        },
+        "timeout_seconds": {
+          "description": "命令超时秒数，默认 25",
+          "maximum": 60,
+          "minimum": 5,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "host",
+        "command"
+      ],
+      "type": "object"
+    },
+    "read_only": true,
+    "requires_approval": false,
+    "source": "builtin",
+    "tags": [
+      "command",
+      "diagnostic",
+      "readonly"
+    ],
+    "version": "1.0"
+  },
+  "run_diagnostic": {
+    "defer_loading": false,
+    "description": "在目标服务器上运行预置的只读诊断模板：内存、负载、inode、进程 TOP、失败服务、监听端口、网络接口、时间同步、最近错误、服务日志、OOM 事件。",
+    "destructive": false,
+    "domain": "diagnostic",
+    "executor": "server",
+    "name": "run_diagnostic",
+    "parameters": {
+      "properties": {
+        "check": {
+          "description": "诊断项",
+          "enum": [
+            "disk_inodes",
+            "failed_services",
+            "listening_ports",
+            "load",
+            "memory",
+            "network_interfaces",
+            "oom_events",
+            "recent_errors",
+            "service_logs",
+            "time_sync",
+            "top_cpu",
+            "top_memory"
+          ],
+          "type": "string"
+        },
+        "host": {
+          "description": "目标主机别名（必须在授权列表内）",
+          "type": "string"
+        },
+        "lines": {
+          "description": "日志或进程行数，默认 40",
+          "maximum": 200,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "service": {
+          "description": "仅 service_logs 需要的 systemd 服务名",
+          "type": "string"
+        }
+      },
+      "required": [
+        "host",
+        "check"
+      ],
+      "type": "object"
+    },
+    "read_only": true,
+    "requires_approval": false,
+    "source": "builtin",
+    "tags": [
+      "diagnostic",
+      "readonly"
+    ],
+    "version": "1.0"
+  },
+  "run_shell": {
+    "defer_loading": false,
+    "description": "完全访问模式的通用 Shell：在授权主机执行任意命令，支持管道、重定向、后台服务操作和 sudo -n。命令会先经过安全策略：灾难性命令（如 rm -rf /、格式化磁盘、关机）直接拒绝，命中用户规则时拒绝或请求确认。不要使用交互式命令；sudo 需要主机为当前 SSH 用户配置 NOPASSWD。",
+    "destructive": true,
+    "domain": "shell",
+    "executor": "server",
+    "name": "run_shell",
+    "parameters": {
+      "properties": {
+        "command": {
+          "description": "任意 Shell 命令，支持管道和重定向，例如 sudo -n systemctl restart nginx 或 apt-get update && apt-get install -y htop",
+          "type": "string"
+        },
+        "host": {
+          "description": "目标主机别名（必须在授权列表内）",
+          "type": "string"
+        },
+        "max_output_chars": {
+          "description": "最多返回字符数，默认 20000",
+          "maximum": 200000,
+          "minimum": 1000,
+          "type": "integer"
+        },
+        "timeout_seconds": {
+          "description": "命令超时秒数，默认 60",
+          "maximum": 300,
+          "minimum": 5,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "host",
+        "command"
+      ],
+      "type": "object"
+    },
+    "read_only": false,
+    "requires_approval": true,
+    "source": "builtin",
+    "tags": [
+      "shell",
+      "write",
+      "destructive"
+    ],
+    "version": "1.0"
+  },
+  "search_knowledge": {
+    "defer_loading": false,
+    "description": "检索运维知识库（运维手册、历史工单等），返回带出处的文档片段。当前工作区的文档与全局文档会一起检索。只读操作。",
+    "destructive": false,
+    "domain": "knowledge",
+    "executor": "server",
+    "name": "search_knowledge",
+    "parameters": {
+      "properties": {
+        "query": {
+          "description": "检索问题或关键词",
+          "type": "string"
+        },
+        "top_k": {
+          "description": "返回条数（1-10，默认 5）",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "query"
+      ],
+      "type": "object"
+    },
+    "read_only": true,
+    "requires_approval": false,
+    "source": "builtin",
+    "tags": [
+      "rag",
+      "readonly"
+    ],
+    "version": "1.0"
+  },
+  "update_plan": {
+    "defer_loading": false,
+    "description": "更新当前任务的待办清单，仅用于复杂任务。跨主机、多检查维度或多阶段写操作的任务开始时先列出 3-6 个可验证步骤；执行中把当前步骤设为 in_progress、完成后设为 completed，同一时间最多一个 in_progress。每次必须提交完整清单（全部步骤的最新状态），不是只提交变化项。单次查询、单条命令不要调用。",
+    "destructive": false,
+    "domain": "meta",
+    "executor": "server",
+    "name": "update_plan",
+    "parameters": {
+      "properties": {
+        "items": {
+          "items": {
+            "properties": {
+              "status": {
+                "enum": [
+                  "pending",
+                  "in_progress",
+                  "completed"
+                ],
+                "type": "string"
+              },
+              "title": {
+                "description": "一句可验证的步骤描述",
+                "type": "string"
+              }
+            },
+            "required": [
+              "title",
+              "status"
+            ],
+            "type": "object"
+          },
+          "maxItems": 8,
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "required": [
+        "items"
+      ],
+      "type": "object"
+    },
+    "read_only": true,
+    "requires_approval": false,
+    "source": "builtin",
+    "tags": [
+      "meta",
+      "plan",
+      "readonly"
+    ],
+    "version": "1.0"
+  },
+  "workspace_list": {
+    "defer_loading": false,
+    "description": "列出当前工作区中的文件和目录。所有路径必须位于当前工作区根目录内：<WORKSPACE>。相对路径基于第一个根目录，也可以直接传工作区内的绝对路径。",
+    "destructive": false,
+    "domain": "workspace",
+    "executor": "server",
+    "name": "workspace_list",
+    "parameters": {
+      "properties": {
+        "depth": {
+          "description": "递归深度，默认 2",
+          "maximum": 3,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "include_hidden": {
+          "description": "是否包含隐藏文件，默认 false",
+          "type": "boolean"
+        },
+        "path": {
+          "description": "目录，默认工作区根目录",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "read_only": true,
+    "requires_approval": false,
+    "source": "builtin",
+    "tags": [
+      "workspace",
+      "files",
+      "readonly"
+    ],
+    "version": "1.0"
+  },
+  "workspace_read": {
+    "defer_loading": false,
+    "description": "读取当前工作区中的文本文件，返回带行号的内容。所有路径必须位于当前工作区根目录内：<WORKSPACE>。相对路径基于第一个根目录，也可以直接传工作区内的绝对路径。不要读取或输出密钥文件中的敏感值。",
+    "destructive": false,
+    "domain": "workspace",
+    "executor": "server",
+    "name": "workspace_read",
+    "parameters": {
+      "properties": {
+        "max_lines": {
+          "description": "最多读取行数，默认 200",
+          "maximum": 500,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "path": {
+          "description": "文件路径",
+          "type": "string"
+        },
+        "start_line": {
+          "description": "起始行，默认 1",
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "type": "object"
+    },
+    "read_only": true,
+    "requires_approval": false,
+    "source": "builtin",
+    "tags": [
+      "workspace",
+      "files",
+      "readonly"
+    ],
+    "version": "1.0"
+  },
+  "workspace_search": {
+    "defer_loading": false,
+    "description": "在当前工作区文本文件中搜索内容，返回文件、行号和片段。所有路径必须位于当前工作区根目录内：<WORKSPACE>。相对路径基于第一个根目录，也可以直接传工作区内的绝对路径。",
+    "destructive": false,
+    "domain": "workspace",
+    "executor": "server",
+    "name": "workspace_search",
+    "parameters": {
+      "properties": {
+        "glob": {
+          "description": "文件名过滤，例如 *.py 或 *.log",
+          "type": "string"
+        },
+        "max_results": {
+          "description": "最多返回条数，默认 20",
+          "maximum": 50,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "path": {
+          "description": "搜索目录，默认工作区根目录",
+          "type": "string"
+        },
+        "query": {
+          "description": "搜索关键词",
+          "type": "string"
+        }
+      },
+      "required": [
+        "query"
+      ],
+      "type": "object"
+    },
+    "read_only": true,
+    "requires_approval": false,
+    "source": "builtin",
+    "tags": [
+      "workspace",
+      "files",
+      "search",
+      "readonly"
+    ],
+    "version": "1.0"
+  },
+  "workspace_shell": {
+    "defer_loading": false,
+    "description": "在本地工作区目录执行 Shell 命令。所有路径必须位于当前工作区根目录内：<WORKSPACE>。相对路径基于第一个根目录，也可以直接传工作区内的绝对路径。命令始终需要人工审批；它可能访问工作区之外的本地文件，请谨慎使用。",
+    "destructive": true,
+    "domain": "workspace",
+    "executor": "server",
+    "name": "workspace_shell",
+    "parameters": {
+      "properties": {
+        "command": {
+          "description": "Shell 命令",
+          "type": "string"
+        },
+        "cwd": {
+          "description": "工作目录，默认第一个工作区根目录",
+          "type": "string"
+        },
+        "max_output_chars": {
+          "description": "最多返回字符数，默认 12000",
+          "maximum": 50000,
+          "minimum": 1000,
+          "type": "integer"
+        },
+        "timeout_seconds": {
+          "description": "超时秒数，默认 30",
+          "maximum": 120,
+          "minimum": 5,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "command"
+      ],
+      "type": "object"
+    },
+    "read_only": false,
+    "requires_approval": true,
+    "source": "builtin",
+    "tags": [
+      "workspace",
+      "shell",
+      "write",
+      "destructive"
+    ],
+    "version": "1.0"
+  },
+  "workspace_write": {
+    "defer_loading": false,
+    "description": "在当前工作区写入文本文件（覆盖或追加）。所有路径必须位于当前工作区根目录内：<WORKSPACE>。相对路径基于第一个根目录，也可以直接传工作区内的绝对路径。写操作默认需要人工审批。",
+    "destructive": false,
+    "domain": "workspace",
+    "executor": "server",
+    "name": "workspace_write",
+    "parameters": {
+      "properties": {
+        "content": {
+          "description": "要写入的文本内容",
+          "type": "string"
+        },
+        "create_dirs": {
+          "description": "父目录不存在时是否创建，默认 true",
+          "type": "boolean"
+        },
+        "mode": {
+          "description": "覆盖或追加，默认 overwrite",
+          "enum": [
+            "overwrite",
+            "append"
+          ],
+          "type": "string"
+        },
+        "path": {
+          "description": "文件路径",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "content"
+      ],
+      "type": "object"
+    },
+    "read_only": false,
+    "requires_approval": true,
+    "source": "builtin",
+    "tags": [
+      "workspace",
+      "files",
+      "write"
+    ],
+    "version": "1.0"
+  }
+}

@@ -1,0 +1,48 @@
+"""数据访问层：按领域组合仓储 mixin，对外保持 SqlRepository API 不变。"""
+
+from __future__ import annotations
+
+from ops_agent.repositories.base import (
+    ACTIVE_STATUSES,
+    APPROVAL_TTL_MINUTES,
+    TERMINAL_STATUSES,
+    RepositoryBase,
+)
+from ops_agent.repositories.audit import AuditRepositoryMixin
+from ops_agent.repositories.automation import AutomationRepositoryMixin
+from ops_agent.repositories.command_policy import CommandPolicyRepositoryMixin
+from ops_agent.repositories.knowledge import KnowledgeRepositoryMixin
+from ops_agent.repositories.library import LibraryRepositoryMixin
+from ops_agent.repositories.memory import MemoryRepositoryMixin
+from ops_agent.repositories.otp import OtpRepositoryMixin
+from ops_agent.repositories.runs import RunRepositoryMixin
+from ops_agent.repositories.sessions import SessionRepositoryMixin
+from ops_agent.repositories.settings import SettingsRepositoryMixin
+from ops_agent.repositories.usage import UsageRepositoryMixin
+from ops_agent.repositories.workspaces import WorkspaceRepositoryMixin
+
+
+class SqlRepository(
+    SessionRepositoryMixin,
+    RunRepositoryMixin,
+    SettingsRepositoryMixin,
+    CommandPolicyRepositoryMixin,
+    LibraryRepositoryMixin,
+    KnowledgeRepositoryMixin,
+    AutomationRepositoryMixin,
+    UsageRepositoryMixin,
+    WorkspaceRepositoryMixin,
+    MemoryRepositoryMixin,
+    OtpRepositoryMixin,
+    AuditRepositoryMixin,
+    RepositoryBase,
+):
+    pass
+
+
+__all__ = [
+    "SqlRepository",
+    "TERMINAL_STATUSES",
+    "ACTIVE_STATUSES",
+    "APPROVAL_TTL_MINUTES",
+]

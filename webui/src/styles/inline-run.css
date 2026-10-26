@@ -1,0 +1,373 @@
+/* 内联执行过程与工具步骤 */
+
+/* ---- Inline execution process ---- */
+
+.inline-run {
+  width: 100%;
+  margin: -5px 0 14px;
+  border: 1px solid var(--border-soft);
+  border-radius: 8px;
+  background: #fafbfc;
+  overflow: hidden;
+}
+
+.inline-run-summary {
+  width: 100%;
+  min-height: 42px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.inline-run-summary:hover {
+  background: #f4f6f9;
+}
+
+.inline-run-icon {
+  width: 25px;
+  height: 25px;
+  display: grid;
+  place-items: center;
+  border-radius: 7px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.inline-run-title {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: left;
+}
+
+.inline-run-title small {
+  color: var(--text-muted);
+  font-size: 10.5px;
+  font-weight: 400;
+}
+
+.inline-run-summary .ant-tag {
+  margin: 0;
+  font-size: 9.5px;
+  line-height: 18px;
+}
+
+.inline-run-body {
+  padding: 12px 12px 8px;
+  border-top: 1px solid var(--border-soft);
+  background: #fff;
+}
+
+.inline-step-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.inline-step-block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.inline-step-note {
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.inline-step-group {
+  border: 1px solid #edf0f4;
+  border-radius: 7px;
+  background: #fff;
+  overflow: hidden;
+}
+
+.inline-step-head {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 9px;
+  border: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.inline-step-head:hover {
+  background: #f8fafc;
+}
+
+.inline-step-title {
+  flex: 0 0 auto;
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.inline-step-tail {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.inline-step-thinking {
+  color: var(--text-muted);
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+
+.inline-step-tools {
+  padding: 4px 8px 8px;
+  border-top: 1px solid #eef1f5;
+  background: #fbfcfe;
+}
+
+.inline-step-empty {
+  padding: 2px 2px 4px;
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.inline-run-activity {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 10px 2px 2px;
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.inline-run-activity small {
+  color: var(--text-muted);
+  font-size: 10px;
+}
+
+.inline-tool-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.inline-tool-step {
+  border: 1px solid #edf0f4;
+  border-radius: 7px;
+  background: #fff;
+  overflow: hidden;
+  transition: border-color 0.15s ease;
+}
+
+.inline-tool-step:hover {
+  border-color: #dfe4ec;
+}
+
+.inline-tool-step.is-failed {
+  border-color: #edf0f4;
+  background: #fff;
+  box-shadow: inset 2px 0 0 #efc6c6;
+}
+
+.inline-tool-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 9px;
+  border: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.inline-tool-row:hover,
+.inline-tool-step.is-open .inline-tool-row {
+  background: #f8fafc;
+}
+
+.inline-tool-status {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #f1f3f6;
+  color: #98a0ac;
+  font-size: 9px;
+}
+
+.inline-tool-status.is-success {
+  color: #15803d;
+  background: #e9f7ee;
+}
+
+.inline-tool-status.is-failed {
+  color: #c24141;
+  background: #fbecec;
+}
+
+.inline-tool-status.is-running {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.inline-tool-name {
+  flex: 0 0 auto;
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: #f2f4f7;
+  color: #4b5563;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 17px;
+}
+
+.inline-tool-command {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #7b8390;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 10.5px;
+  line-height: 18px;
+}
+
+.inline-tool-badge {
+  flex: 0 0 auto;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #f3f4f6;
+  color: #8b93a1;
+  font-size: 9.5px;
+  line-height: 16px;
+}
+
+.inline-tool-badge.is-failed {
+  background: #fdeeee;
+  color: #c24141;
+}
+
+.inline-tool-badge.is-running {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.inline-tool-chevron {
+  flex: 0 0 12px;
+  display: flex;
+  color: #a0a7b2;
+  font-size: 9px;
+}
+
+.inline-tool-output {
+  padding: 8px 10px 10px;
+  border-top: 1px solid #eef1f5;
+  background: #fbfcfe;
+}
+
+.inline-tool-output.is-failed {
+  border-top-color: #f4dfdf;
+  background: #fffafa;
+}
+
+.inline-tool-output .code {
+  margin: 0;
+  max-height: 220px;
+  padding: 9px 10px;
+  border: 1px solid #e9edf3;
+  border-radius: 6px;
+  background: #f6f8fb;
+  color: #3f4753;
+  font-size: 10.5px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.inline-tool-output.is-failed .code {
+  border-color: #f1dada;
+  background: #fff5f5;
+  color: #8a3c3c;
+}
+
+.inline-tool-output .ant-btn {
+  height: 22px;
+  margin-top: 6px;
+  padding: 0;
+  font-size: 11px;
+}
+
+.inline-run-footer {
+  display: flex;
+  justify-content: flex-end;
+  padding: 2px 0 5px;
+}
+
+.inline-run-footer .ant-btn {
+  height: 22px;
+  padding: 0 2px;
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.inline-run-footer .ant-btn:hover {
+  color: var(--accent);
+}
+
+.budget-stop-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-top: 1px solid #f2d39c;
+  background: #fffaf0;
+  color: #b45309;
+}
+
+.budget-stop-card > div {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.budget-stop-card strong {
+  font-size: 12px;
+}
+
+.budget-stop-card span {
+  overflow: hidden;
+  color: #8a5b17;
+  font-size: 10.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

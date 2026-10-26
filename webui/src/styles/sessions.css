@@ -1,0 +1,569 @@
+/* 会话状态、筛选与分组 */
+
+/* ---- 会话状态、筛选与会话操作 ---- */
+
+.sider .session-filters {
+  display: flex;
+  gap: 4px;
+  padding: 2px 4px 4px;
+}
+
+.sider .session-filter {
+  flex: 1;
+  height: 27px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  border: 0;
+  border-radius: 7px;
+  background: #f4f6fa;
+  color: #7c8492;
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.sider .session-filter:hover {
+  background: #eef1f7;
+  color: #4b5361;
+}
+
+.sider .session-filter.is-active {
+  background: var(--accent-soft);
+  color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent-line);
+}
+
+.sider .session-filter > span {
+  min-width: 14px;
+  font-size: 9.5px;
+  color: #a0a7b3;
+  font-variant-numeric: tabular-nums;
+}
+
+.sider .session-filter.is-active > span {
+  color: var(--accent);
+}
+
+.sider .session-filter.has-running:not(.is-active) {
+  color: #4058d8;
+}
+
+.sider .session-filter.has-unread:not(.is-active) {
+  color: #4058d8;
+}
+
+.sider .session-item {
+  display: flex;
+  align-items: stretch;
+  gap: 0;
+  padding: 0 !important;
+  overflow: hidden;
+}
+
+.sider .session-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 4px 9px 10px;
+  border: 0;
+  border-radius: 9px 0 0 9px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.sider .session-main:focus-visible {
+  outline: 2px solid var(--accent-line);
+  outline-offset: -2px;
+}
+
+.sider .session-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sider .session-title-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.sider .session-title-row .session-title {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.sider .session-pin {
+  flex-shrink: 0;
+  color: #7b87b3;
+  font-size: 10px;
+}
+
+.sider .session-unread-dot {
+  flex-shrink: 0;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 3px rgba(79, 107, 255, 0.12);
+}
+
+.sider .session-item.is-unread .session-title {
+  color: #222836;
+  font-weight: 600;
+}
+
+.sider .session-item.active.is-unread .session-title {
+  color: #3247d6;
+}
+
+.sider .session-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.sider .session-meta .session-time {
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.sider .session-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10px;
+  line-height: 15px;
+  white-space: nowrap;
+}
+
+.sider .session-status::before {
+  content: '';
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+  flex-shrink: 0;
+}
+
+.sider .session-status.is-running {
+  color: var(--accent);
+}
+
+.sider .session-status.is-running::before {
+  display: none;
+}
+
+.sider .session-status.is-waiting {
+  color: #b45309;
+}
+
+.sider .session-status.is-succeeded {
+  color: #4b8b6b;
+}
+
+.sider .session-status.is-failed {
+  color: #dc2626;
+}
+
+.sider .session-status.is-queued,
+.sider .session-status.is-muted {
+  color: #949ba7;
+}
+
+.sider .session-status-icon {
+  font-size: 10px;
+}
+
+.sider .session-unread-label {
+  flex-shrink: 0;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 9.5px;
+  font-weight: 600;
+  line-height: 14px;
+}
+
+.sider .session-more {
+  flex-shrink: 0;
+  align-self: center;
+  width: 26px;
+  height: 26px;
+  margin-right: 4px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #8b93a1;
+  font-size: 13px;
+  cursor: pointer;
+  opacity: 0;
+  transition:
+    opacity 0.15s ease,
+    background 0.15s ease,
+    color 0.15s ease;
+}
+
+.sider .session-item:hover .session-more,
+.sider .session-item.active .session-more,
+.sider .session-more:focus-visible {
+  opacity: 1;
+}
+
+.sider .session-more:hover {
+  background: rgba(79, 107, 255, 0.1);
+  color: var(--accent);
+}
+
+.sider .session-item.active .session-more:hover {
+  background: rgba(255, 255, 255, 0.7);
+}
+
+.session-delete-modal p {
+  margin: 0 0 10px;
+  color: var(--text);
+  font-size: 13px;
+}
+
+.session-delete-warning {
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #fff7ed;
+  color: #b45309;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+/* ---- 会话按工作区分组 ---- */
+
+.sider .pane-section-tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sider .pane-section-action {
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: #9aa1ab;
+  font-size: 11px;
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease;
+}
+
+.sider .pane-section-action:hover {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.sider .session-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-bottom: 4px;
+}
+
+.sider .session-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sider .session-group-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 3px 8px 1px;
+}
+
+.sider .session-group-icon {
+  width: 16px;
+  height: 16px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  color: #8b93a1;
+  font-size: 11px;
+}
+
+.sider .session-group-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #6f7785;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.sider .session-group-head .ant-tag {
+  margin-inline-end: 0;
+  padding: 0 4px;
+  font-size: 9px;
+  line-height: 14px;
+}
+
+.sider .session-group-tools {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.sider .session-group-count {
+  color: #a2a8b2;
+  font-size: 9.5px;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+.sider .session-group-running {
+  color: var(--accent);
+  font-size: 10px;
+}
+
+.sider .session-group-unread {
+  min-width: 15px;
+  height: 15px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 15px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.sider .session-group-add {
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: #949ba7;
+  font-size: 11px;
+  cursor: pointer;
+  opacity: 0.55;
+  transition:
+    opacity 0.15s ease,
+    background 0.15s ease,
+    color 0.15s ease;
+}
+
+.sider .session-group:hover .session-group-add,
+.sider .session-group-add:focus-visible {
+  opacity: 1;
+}
+
+.sider .session-group-add:hover {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.sider .session-group-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sider .session-group-toggle {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.sider .session-group-toggle:focus-visible {
+  outline: 2px solid var(--accent-line);
+  outline-offset: 1px;
+}
+
+.sider .session-group-chevron {
+  flex-shrink: 0;
+  color: #b2b8c2;
+  font-size: 9px;
+  transition: color 0.15s ease;
+}
+
+.sider .session-group-toggle:hover .session-group-chevron,
+.sider .session-group-toggle:hover .session-group-title {
+  color: #4b5361;
+}
+
+.sider .session-group-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+  font-size: 9.5px;
+  line-height: 15px;
+  white-space: nowrap;
+}
+
+.sider .session-group-status.is-running {
+  color: var(--accent);
+}
+
+.sider .session-group-status.is-waiting {
+  color: #b45309;
+}
+
+.sider .session-group-status.is-succeeded {
+  color: #4b8b6b;
+}
+
+.sider .session-group-status.is-failed {
+  color: #dc2626;
+}
+
+.sider .session-group-status.is-queued,
+.sider .session-group-status.is-muted {
+  color: #9aa1ab;
+}
+
+.sider .session-group-unread {
+  width: auto;
+  white-space: nowrap;
+}
+
+/* ---- 分组标题可读性 ---- */
+
+.sider .pane-section-head {
+  color: #8a92a0;
+  font-size: 11px;
+}
+
+.sider .session-group-head {
+  gap: 7px;
+  padding: 4px 8px 2px;
+  border-radius: 7px;
+  transition: background 0.15s ease;
+}
+
+.sider .session-group-head:hover {
+  background: #f5f7fb;
+}
+
+.sider .session-group-icon {
+  width: 18px;
+  height: 18px;
+  color: #697386;
+  font-size: 12px;
+}
+
+.sider .session-group-title {
+  color: #3c4452;
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+.sider .session-group-chevron {
+  color: #8d95a3;
+  font-size: 10px;
+}
+
+.sider .session-group-tools {
+  gap: 7px;
+}
+
+.sider .session-group-status {
+  padding: 0 6px;
+  border-radius: 6px;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 18px;
+}
+
+.sider .session-group-status.is-running {
+  background: var(--accent-soft);
+  color: #3f56d5;
+}
+
+.sider .session-group-status.is-waiting {
+  background: #fff4e5;
+  color: #b45309;
+}
+
+.sider .session-group-status.is-succeeded {
+  background: #edf8f1;
+  color: #3f7f5f;
+}
+
+.sider .session-group-status.is-failed {
+  background: #fff0f0;
+  color: #d92d20;
+}
+
+.sider .session-group-status.is-queued,
+.sider .session-group-status.is-muted {
+  background: #f2f4f7;
+  color: #707887;
+}
+
+.sider .session-group-unread {
+  height: 18px;
+  padding: 0 6px;
+  font-size: 10px;
+  line-height: 18px;
+}
+
+.sider .session-group-count {
+  color: #7f8795;
+  font-size: 10.5px;
+}
+
+.sider .session-group-add {
+  width: 22px;
+  height: 22px;
+  color: #7f8795;
+  font-size: 12px;
+  opacity: 0.75;
+}
+
+.sider .session-group-head .ant-tag {
+  font-size: 10px;
+  line-height: 16px;
+}

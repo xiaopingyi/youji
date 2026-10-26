@@ -1,0 +1,36 @@
+services:
+  api:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    command: ["ops-agent", "serve", "--port", "8787"]
+    ports:
+      - "127.0.0.1:8787:8787"
+    env_file:
+      - ../.env
+    environment:
+      # .env 里是本机证书路径，容器内改用挂载路径
+      OPS_AGENT_PG_SSLROOTCERT: /certs/ops-agent-dev-ca.crt
+      OPS_AGENT_REDIS_CA: /certs/ops-agent-dev-ca.crt
+      OPS_AGENT_DATA_DIR: /data
+    volumes:
+      - ${HOME}/.ops-agent/certs:/certs:ro
+      - ops_agent_data:/data
+
+  worker:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    command: ["ops-agent", "worker"]
+    env_file:
+      - ../.env
+    environment:
+      OPS_AGENT_PG_SSLROOTCERT: /certs/ops-agent-dev-ca.crt
+      OPS_AGENT_REDIS_CA: /certs/ops-agent-dev-ca.crt
+      OPS_AGENT_DATA_DIR: /data
+    volumes:
+      - ${HOME}/.ops-agent/certs:/certs:ro
+      - ops_agent_data:/data
+
+volumes:
+  ops_agent_data:

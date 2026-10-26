@@ -1,0 +1,95 @@
+"""导入全部 ORM 模型，确保 Base.metadata 完整注册。"""
+
+from core.db.models.conversation import (
+    SessionRecord,
+    MessageRecord,
+    MessageFeedbackRecord,
+    RunRecord,
+    RunEventRecord,
+    RunInjectionRecord,
+    SessionEventRecord,
+    ContextRefRecord,
+    ClientToolCallRecord,
+    AttachmentRecord,
+    ApprovalRecord,
+    CapabilityLeaseRecord,
+)
+
+from core.db.models.knowledge import (
+    DocumentRecord,
+    MemoryEntryRecord,
+    MemoryRevisionRecord,
+    MemorySourceRecord,
+    MemoryJobRecord,
+    MemorySuppressionRecord,
+    DocumentChunkRecord,
+    WorkspaceRecord,
+    LibraryItemRecord,
+    LibraryVersionRecord,
+)
+
+from core.db.models.agents import (
+    AgentRecord,
+    AgentVersionRecord,
+)
+
+from core.db.models.extensions import ExtensionContextRecord
+
+from core.db.models.providers import (
+    ModelProviderRecord,
+    ProviderModelRecord,
+    AppSettingsRecord,
+)
+
+from core.db.models.tooling import (
+    CustomToolRecord,
+    McpServerRecord,
+)
+
+from core.db.models.observability import (
+    NotificationChannelRecord,
+    ScheduledTaskRecord,
+    UsageRecord,
+    AuditLogRecord,
+    EvalRunRecord,
+    EvalResultRecord,
+)
+
+__all__ = [
+    "SessionRecord",
+    "MessageRecord",
+    "MessageFeedbackRecord",
+    "RunRecord",
+    "RunEventRecord",
+    "RunInjectionRecord",
+    "SessionEventRecord",
+    "ContextRefRecord",
+    "ClientToolCallRecord",
+    "AttachmentRecord",
+    "ApprovalRecord",
+    "CapabilityLeaseRecord",
+    "DocumentRecord",
+    "MemoryEntryRecord",
+    "MemoryRevisionRecord",
+    "MemorySourceRecord",
+    "MemoryJobRecord",
+    "MemorySuppressionRecord",
+    "DocumentChunkRecord",
+    "WorkspaceRecord",
+    "LibraryItemRecord",
+    "LibraryVersionRecord",
+    "AgentRecord",
+    "AgentVersionRecord",
+    "ExtensionContextRecord",
+    "ModelProviderRecord",
+    "ProviderModelRecord",
+    "AppSettingsRecord",
+    "CustomToolRecord",
+    "McpServerRecord",
+    "NotificationChannelRecord",
+    "ScheduledTaskRecord",
+    "UsageRecord",
+    "AuditLogRecord",
+    "EvalRunRecord",
+    "EvalResultRecord",
+]

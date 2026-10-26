@@ -1,0 +1,470 @@
+/* 运行监控仪表盘 */
+
+.monitor-page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding-bottom: 8px;
+}
+
+.monitor-kpis {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.monitor-kpi {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--border-soft);
+  border-radius: 12px;
+  background: #fff;
+}
+
+.monitor-kpi-icon {
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  margin-bottom: 4px;
+  border-radius: 7px;
+  font-size: 13px;
+}
+
+.monitor-kpi-icon.is-blue {
+  background: #eef1ff;
+  color: #4f6bff;
+}
+
+.monitor-kpi-icon.is-purple {
+  background: #f2eeff;
+  color: #745cff;
+}
+
+.monitor-kpi-icon.is-green {
+  background: #e9f8f0;
+  color: #12b76a;
+}
+
+.monitor-kpi-icon.is-orange {
+  background: #fff4e5;
+  color: #d97706;
+}
+
+.monitor-kpi-icon.is-slate {
+  background: #f2f4f7;
+  color: #667085;
+}
+
+.monitor-kpi-label {
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.monitor-kpi strong {
+  overflow: hidden;
+  color: var(--text-primary);
+  font-size: 22px;
+  font-weight: 650;
+  line-height: 30px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.monitor-kpi small {
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: 10.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.monitor-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.monitor-card {
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--border-soft);
+  border-radius: 12px;
+  background: #fff;
+}
+
+.monitor-card-wide {
+  grid-column: 1 / -1;
+}
+
+.monitor-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.monitor-card-head h3 {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.monitor-card-head p {
+  margin: 2px 0 0;
+  color: var(--text-muted);
+  font-size: 10.5px;
+  line-height: 16px;
+}
+
+.monitor-rate {
+  color: var(--text-primary);
+  font-size: 20px;
+  font-weight: 650;
+}
+
+.monitor-legend {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--text-muted);
+  font-size: 10.5px;
+}
+
+.monitor-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.monitor-legend i,
+.monitor-stack-legend i {
+  width: 8px;
+  height: 8px;
+  border-radius: 3px;
+}
+
+.monitor-legend i {
+  width: 14px;
+  height: 2px;
+  border-radius: 1px;
+}
+
+.monitor-legend i.is-calls {
+  background: #4f6bff;
+}
+
+.monitor-legend i.is-runs {
+  background: #a99cff;
+}
+
+.monitor-trend-chart {
+  position: relative;
+  width: 100%;
+}
+
+.monitor-trend-chart svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.monitor-chart-labels {
+  position: relative;
+  height: 16px;
+  margin-top: 4px;
+}
+
+.monitor-chart-labels span {
+  position: absolute;
+  transform: translateX(-50%);
+  color: var(--text-muted);
+  font-size: 9px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+.monitor-donut-row {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+
+.monitor-donut {
+  position: relative;
+  width: 132px;
+  height: 132px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+}
+
+.monitor-donut::after {
+  content: '';
+  position: absolute;
+  inset: 22px;
+  border-radius: 50%;
+  background: #fff;
+}
+
+.monitor-donut-center {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+}
+
+.monitor-donut-center strong {
+  color: var(--text-primary);
+  font-size: 19px;
+  font-weight: 650;
+  line-height: 24px;
+}
+
+.monitor-donut-center span {
+  color: var(--text-muted);
+  font-size: 9.5px;
+}
+
+.monitor-donut-legend {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.monitor-donut-legend > div {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  font-size: 11px;
+}
+
+.monitor-donut-legend i {
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border-radius: 2px;
+}
+
+.monitor-donut-legend span {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  color: var(--text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.monitor-donut-legend small {
+  color: var(--text-muted);
+  font-size: 10px;
+}
+
+.monitor-stack {
+  display: flex;
+  height: 12px;
+  overflow: hidden;
+  border-radius: 6px;
+  background: #f2f4f7;
+}
+
+.monitor-stack > span {
+  height: 100%;
+}
+
+.monitor-stack-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  margin-top: 12px;
+  color: var(--text-muted);
+  font-size: 10.5px;
+}
+
+.monitor-stack-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.monitor-latency {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.monitor-latency-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.monitor-latency-name {
+  width: 96px;
+  flex: none;
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: 10.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.monitor-latency-track {
+  height: 6px;
+  flex: 1;
+  overflow: hidden;
+  border-radius: 3px;
+  background: #f2f4f7;
+}
+
+.monitor-latency-track > span {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: linear-gradient(90deg, #8ba0ff 0%, #4f6bff 100%);
+}
+
+.monitor-latency-row > small {
+  width: 54px;
+  flex: none;
+  color: var(--text-muted);
+  font-size: 10px;
+  text-align: right;
+}
+
+.monitor-failures,
+.monitor-evals,
+.monitor-errors {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.monitor-failure-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #fff7f7;
+}
+
+.monitor-failure-question {
+  overflow: hidden;
+  color: #8a2c2c;
+  font-size: 11.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.monitor-failure-error {
+  overflow: hidden;
+  color: #b05b5b;
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.monitor-failure-row > small {
+  color: #b99090;
+  font-size: 9.5px;
+}
+
+.monitor-eval-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.monitor-eval-name {
+  width: 110px;
+  flex: none;
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.monitor-eval-bars {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  gap: 10px;
+}
+
+.monitor-eval-bars span {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--text-muted);
+  font-size: 9.5px;
+}
+
+.monitor-eval-bars i {
+  height: 5px;
+  flex: none;
+  min-width: 2px;
+  max-width: 60%;
+  border-radius: 3px;
+  background: var(--accent);
+}
+
+.monitor-error-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: #fafbfc;
+}
+
+.monitor-error-row span {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.monitor-error-row .ant-tag {
+  margin: 0;
+  flex: none;
+}
+
+.monitor-table .ant-table {
+  background: transparent;
+}
+
+@media (max-width: 1180px) {
+  .monitor-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .monitor-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .monitor-card-wide {
+    grid-column: auto;
+  }
+}

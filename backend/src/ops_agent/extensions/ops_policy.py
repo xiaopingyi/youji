@@ -1,0 +1,143 @@
+"""运维策略提供者：把命令策略包装成内核可组合的 PolicyVerdict。"""
+
+from __future__ import annotations
+
+from typing import Any, Mapping
+
+from core.policy.contracts import (
+    BasePolicyProvider,
+    PolicyContext,
+    PolicyVerdict,
+)
+
+from ops_agent.command_policy import POLICY_TOOLS, evaluate_tool_policy
+from ops_agent.shell_policy import validate_command
+
+RUN_COMMAND_TOOL = "run_command"
+RUN_SHELL_TOOL = "run_shell"
+
+
+def _approval_fields(policy: Any, permission_mode: str) -> dict[str, Any]:
+    return {
+        "revision": policy.policy_revision,
+        "parser_version": policy.parser_version,
+        "fingerprint": policy.fingerprint,
+        "normalized_command": policy.normalized_command,
+        "parser_status": policy.parser_status,
+        "rules": [item.as_dict() for item in policy.matched_rules],
+        "decision": policy.as_event(),
+        "target_address": policy.target_address,
+        "mode": permission_mode,
+        "lease_eligible": policy.lease_eligible,
+    }
+
+
+def _verdict(policy: Any, permission_mode: str) -> PolicyVerdict:
+    event = policy.as_event()
+    return PolicyVerdict(
+        effect=policy.effect,
+        code=policy.code,
+        reason=policy.reason,
+        metadata={"policy": event},
+        rule_ids=tuple(item.rule_id for item in policy.matched_rules),
+        details={
+            "policy": event,
+            "parser_status": policy.parser_status,
+            "matched_rule_names": [
+                item.rule_name for item in policy.matched_rules
+            ],
+            "approval_fields": _approval_fields(policy, permission_mode),
+            "target_address": policy.target_address,
+            "lease_eligible": policy.lease_eligible,
+        },
+    )
+
+
+class OpsPolicyProvider(BasePolicyProvider):
+    def handles(self, tool: Any) -> bool:
+        return tool.name in POLICY_TOOLS
+
+    def decide(
+        self, tool: Any, arguments: Mapping[str, Any], ctx: PolicyContext
+    ) -> PolicyVerdict | None:
+        settings = ctx.settings
+        if settings is None:
+            if tool.name in {RUN_COMMAND_TOOL, RUN_SHELL_TOOL}:
+                return PolicyVerdict(
+                    effect="ask",
+                    code="command_policy_missing",
+                    reason="命令策略未加载，保守要求审批",
+                )
+            return None
+
+        if tool.name == RUN_COMMAND_TOOL:
+            try:
+                validate_command(str(arguments.get("command") or ""), settings)
+            except ValueError as exc:
+                return PolicyVerdict(
+                    effect="deny", code="invalid_command", reason=str(exc)
+                )
+
+        policy = evaluate_tool_policy(
+            tool.name,
+            arguments,
+            settings=settings,
+            mode=ctx.permission_mode,
+            unattended=ctx.unattended,
+        )
+        if policy is None:
+            if tool.name in {RUN_COMMAND_TOOL, RUN_SHELL_TOOL}:
+                return PolicyVerdict(
+                    effect="ask",
+                    code="command_policy_missing",
+                    reason="命令策略未加载，保守要求审批",
+                )
+            return None
+        return _verdict(policy, ctx.permission_mode)
+
+    def can_revalidate(self, ctx: PolicyContext) -> bool:
+        return callable(getattr(ctx.repo, "get_command_policy_snapshot", None))
+
+    def revalidate(
+        self, tool: Any, arguments: Mapping[str, Any], ctx: PolicyContext
+    ) -> PolicyVerdict | None:
+        if not self.can_revalidate(ctx):
+            return None
+        snapshot = ctx.repo.get_command_policy_snapshot()
+        policy = evaluate_tool_policy(
+            tool.name,
+            arguments,
+            settings=ctx.settings,
+            mode=ctx.permission_mode,
+            unattended=ctx.unattended,
+            snapshot=snapshot,
+        )
+        if policy is None:
+            return None
+        return _verdict(policy, ctx.permission_mode)
+
+
+class OpsRiskReviewer:
+    def review(
+        self,
+        *,
+        client: Any,
+        settings: Any,
+        tool: str,
+        arguments: Mapping[str, Any],
+        parser_status: str,
+        mode: str,
+        matched_rules: list[str],
+    ) -> dict[str, Any] | None:
+        from ops_agent.risk_review import review_command
+
+        return review_command(
+            client=client,
+            settings=settings,
+            tool=tool,
+            host=str(arguments.get("host") or "") or None,
+            command=str(arguments.get("command") or ""),
+            parser_status=parser_status,
+            mode=mode,
+            matched_rules=list(matched_rules or []),
+        )

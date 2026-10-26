@@ -1,0 +1,304 @@
+/* 外部应用与工具设置 */
+
+/* ---- External tool settings ---- */
+
+.external-default-select {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.external-default-select .ant-select {
+  min-width: 180px;
+}
+
+.external-tools-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.external-tool-card {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--border-soft);
+  border-radius: 8px;
+  background: #fbfcfe;
+}
+
+.external-tool-card.is-default {
+  border-color: var(--accent-line);
+  background: #f8f9ff;
+}
+
+.external-tool-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.external-tool-hint {
+  overflow: hidden;
+  margin-top: -3px;
+  color: var(--text-muted);
+  font-size: 10.5px;
+  line-height: 15px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.external-tool-add {
+  margin-top: 10px;
+}
+
+.external-tool-name {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.external-tool-name .ant-tag {
+  margin: 0;
+}
+
+.external-tool-field > span,
+.external-tool-field small {
+  color: var(--text-muted);
+  font-size: 10.5px;
+}
+
+.external-tool-field {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.settings-sticky-actions {
+  position: sticky;
+  bottom: 16px;
+  z-index: 5;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--border-soft);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.08);
+  backdrop-filter: blur(12px);
+}
+
+@media (max-width: 1180px) {
+  .topbar-context-button {
+    max-width: 130px;
+  }
+
+  .external-tools-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 900px) {
+  .workbench-panel {
+    position: absolute;
+    z-index: 50;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: min(88vw, var(--workbench-panel-width, 380px));
+    min-width: min(88vw, var(--workbench-panel-width, 380px));
+    box-shadow: -18px 0 44px rgba(15, 23, 42, 0.14);
+  }
+
+  .panel-resizer {
+    display: none;
+  }
+
+  .topbar-context-button {
+    display: none;
+  }
+}
+
+.sider .session-group-count {
+  font-size: 11px;
+}
+
+.sider .session-group-add {
+  width: 24px;
+  height: 24px;
+  font-size: 12px;
+}
+
+.context-compaction-head .ant-btn {
+  height: 32px;
+  padding-inline: 16px;
+  font-size: 14px;
+}
+
+.context-compaction-head .ant-btn .anticon {
+  font-size: 14px;
+}
+
+/* ---- MCP 市场 ---- */
+
+.mcp-section-tabs > .ant-tabs-nav {
+  margin-bottom: 14px;
+}
+
+.mcp-market-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.mcp-market-card {
+  position: relative;
+  display: flex;
+  gap: 10px;
+  min-width: 0;
+  padding: 14px 44px 14px 14px;
+  border: 1px solid var(--border-soft);
+  border-radius: 10px;
+  background: #fff;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.mcp-market-card:hover {
+  border-color: #d8e0ee;
+  box-shadow: 0 8px 24px rgba(16, 24, 40, 0.06);
+}
+
+.mcp-market-action {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+}
+
+.mcp-market-installed {
+  margin: 0;
+  cursor: pointer;
+}
+
+.mcp-install-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+@media (max-width: 1180px) {
+  .mcp-market-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.mcp-preset-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.mcp-preset-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.mcp-preset-title .ant-tag {
+  margin: 0;
+  font-weight: 400;
+}
+
+.mcp-preset-desc {
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.mcp-preset-form {
+  margin-top: 4px;
+}
+
+.mcp-preset-form > .ant-alert {
+  margin-bottom: 14px;
+}
+
+.mcp-preset-command {
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mcp-market-filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.mcp-market-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border: 1px solid var(--border-soft);
+  border-radius: 14px;
+  background: #fff;
+  color: var(--text-muted);
+  font-size: 12px;
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    color 0.15s ease,
+    background 0.15s ease;
+}
+
+.mcp-market-chip span {
+  color: var(--text-muted);
+  font-size: 10.5px;
+}
+
+.mcp-market-chip:hover {
+  border-color: #d8e0ee;
+  color: var(--text);
+}
+
+.mcp-market-chip.is-active {
+  border-color: var(--accent-line);
+  background: #f4f6ff;
+  color: var(--accent);
+}
+
+.mcp-market-chip.is-active span {
+  color: var(--accent);
+}
+
+.embedding-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.embedding-field > span {
+  color: var(--text-muted);
+  font-size: 11px;
+}

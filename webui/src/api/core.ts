@@ -1,0 +1,509 @@
+import { auditQuery, request, withBase } from './client'
+import type { AgentInfo, AgentVersionInfo, ApprovalInfo, AttachmentInfo, AuditLogFilters, AuditLogInfo, AuditLogPage, AvailableModelInfo, ClientToolCallInfo, ContextCompactResult, ContextRefInfo, CustomToolInfo, CustomToolPayload, CustomToolTestResult, DocumentInfo, EmbeddingSettingsInfo, EmbeddingSettingsPayload, EmbeddingTestResult, EvalResultInfo, EvalRunInfo, KnowledgeHit, LeaseInfo, LibraryItemInfo, LibraryVersionInfo, McpPresetInfo, McpServerInfo, McpServerPayload, McpToolInfo, MemoryInfo, MemoryListInfo, MemoryStatusInfo, MessageFeedbackInfo, MessageFeedbackInput, MessageInfo, ModelProviderInfo, ModelProviderPayload, NotificationChannelInfo, ProjectContextResult, ProviderModelFetchResult, ProviderModelInfo, ProviderModelPayload, ProviderModelTestResult, ProviderTestResult, RunEventInfo, RunInfo, ScheduledRunInfo, ScheduledTaskInfo, ScheduledTaskPayload, SessionContextInfo, SessionInfo, SettingsDefaults, SettingsStatus, ToolCatalogInfo, UsageAlerts, UsageSummary } from './types'
+
+export const coreApi = {
+    listSessionLeases: (sessionId: string) =>
+    request<LeaseInfo[]>(`/api/sessions/${sessionId}/leases`),
+    revokeSessionLease: (sessionId: string, leaseId: string) =>
+    request<{ id: string; revoked: boolean }>(
+      `/api/sessions/${sessionId}/leases/${leaseId}`,
+      { method: 'DELETE' },
+    ),
+    getSessionContext: (sessionId: string) =>
+    request<SessionContextInfo>(`/api/sessions/${sessionId}/context`),
+    compactSessionContext: (sessionId: string) =>
+    request<ContextCompactResult>(
+      `/api/sessions/${sessionId}/context/compact`,
+      { method: 'POST' },
+    ),
+    listSessions: (workspaceId?: string | null) =>
+    request<SessionInfo[]>(
+      `/api/sessions${workspaceId ? `?workspace_id=${encodeURIComponent(workspaceId)}` : ''}`,
+    ),
+    createSession: (
+    title?: string,
+    modelProviderId?: string | null,
+    permissionMode?: string,
+    workspaceId?: string | null,
+    modelEntryId?: string | null,
+  ) =>
+    request<SessionInfo>('/api/sessions', {
+      method: 'POST',
+      body: JSON.stringify({
+        title,
+        workspace_id: workspaceId ?? null,
+        model_provider_id: modelProviderId ?? null,
+        model_entry_id: modelEntryId ?? null,
+        permission_mode: permissionMode ?? 'auto',
+      }),
+    }),
+    updateSession: (
+    sessionId: string,
+    payload: {
+      title?: string
+      pinned?: boolean
+      model_provider_id?: string | null
+      model_entry_id?: string | null
+      workspace_id?: string | null
+      project_alias?: string | null
+      permission_mode?: string
+      share_memory?: boolean
+    },
+  ) =>
+    request<SessionInfo>(`/api/sessions/${sessionId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+    deleteSession: (sessionId: string) =>
+    request<{ id: string; deleted: boolean }>(`/api/sessions/${sessionId}`, {
+      method: 'DELETE',
+    }),
+    markSessionRead: (sessionId: string) =>
+    request<SessionInfo>(`/api/sessions/${sessionId}/read`, {
+      method: 'POST',
+    }),
+    exportSession: async (sessionId: string): Promise<Blob> => {
+    const response = await fetch(
+      withBase(`/api/sessions/${encodeURIComponent(sessionId)}/export`),
+    )
+    if (!response.ok) {
+      throw new Error(`${response.status} ${await response.text()}`)
+    }
+    return response.blob()
+  },
+    listAvailableModels: () => request<AvailableModelInfo[]>('/api/models'),
+    listAttachments: (sessionId: string) =>
+    request<AttachmentInfo[]>(`/api/sessions/${sessionId}/attachments`),
+    uploadAttachment: (
+    sessionId: string,
+    payload: { filename: string; content_type: string | null; data_base64: string },
+  ) =>
+    request<AttachmentInfo>(`/api/sessions/${sessionId}/attachments`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+    deleteAttachment: (attachmentId: string) =>
+    request<{ id: string; deleted: boolean }>(`/api/attachments/${attachmentId}`, {
+      method: 'DELETE',
+    }),
+    getContextRef: (refId: string) =>
+    request<ContextRefInfo>(`/api/context-refs/${encodeURIComponent(refId)}`),
+    attachmentDownloadUrl: (attachmentId: string) =>
+    withBase(`/api/attachments/${attachmentId}/download`),
+    listMessages: (sessionId: string) => request<MessageInfo[]>(`/api/sessions/${sessionId}/messages`),
+    upsertMessageFeedback: (
+    sessionId: string,
+    messageId: number,
+    payload: MessageFeedbackInput,
+  ) =>
+    request<MessageFeedbackInfo>(
+      `/api/sessions/${sessionId}/messages/${messageId}/feedback`,
+      { method: 'PUT', body: JSON.stringify(payload) },
+    ),
+    deleteMessageFeedback: (sessionId: string, messageId: number) =>
+    request<{ message_id: number; deleted: boolean }>(
+      `/api/sessions/${sessionId}/messages/${messageId}/feedback`,
+      { method: 'DELETE' },
+    ),
+    listRuns: (sessionId: string) => request<RunInfo[]>(`/api/sessions/${sessionId}/runs`),
+    createRun: (sessionId: string, question: string, agentId?: string, attachmentIds: string[] = []) =>
+    request<RunInfo>(`/api/sessions/${sessionId}/runs`, {
+      method: 'POST',
+      body: JSON.stringify({
+        question,
+        agent_id: agentId ?? null,
+        attachment_ids: attachmentIds,
+      }),
+    }),
+    getRun: (runId: string) => request<RunInfo>(`/api/runs/${runId}`),
+    getRunEvents: (runId: string) =>
+    request<RunEventInfo[]>(`/api/runs/${runId}/events/history`),
+    cancelRun: (runId: string) =>
+    request<{ id: string; status: string }>(`/api/runs/${runId}/cancel`, { method: 'POST' }),
+    stopSession: (sessionId: string) =>
+    request<{ stopped_run_ids: string[]; running: boolean }>(
+      `/api/sessions/${sessionId}/stop`,
+      { method: 'POST' },
+    ),
+    interjectRun: (runId: string) =>
+    request<{ run: RunInfo; active_run: RunInfo }>(
+      `/api/runs/${runId}/interject`,
+      { method: 'POST' },
+    ),
+    updateQueuedRun: (runId: string, content: string) =>
+    request<RunInfo>(`/api/runs/${runId}/question`, {
+      method: 'PATCH',
+      body: JSON.stringify({ content }),
+    }),
+    deleteQueuedRun: (runId: string) =>
+    request<{ id: string; deleted: boolean }>(
+      `/api/runs/${runId}/queued`,
+      { method: 'DELETE' },
+    ),
+    editLastMessage: (sessionId: string, messageId: number, content: string) =>
+    request<RunInfo>(
+      `/api/sessions/${sessionId}/messages/${messageId}/edit`,
+      { method: 'POST', body: JSON.stringify({ content }) },
+    ),
+    listApprovals: (runId: string) => request<ApprovalInfo[]>(`/api/runs/${runId}/approvals`),
+    decideApproval: (
+    approvalId: string,
+    decision: 'approved' | 'rejected',
+    leaseMinutes = 0,
+  ) =>
+    request<{ outcome: string; approval: ApprovalInfo; lease: LeaseInfo | null }>(
+      `/api/approvals/${approvalId}/decision`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ decision, lease_minutes: leaseMinutes }),
+      },
+    ),
+    listClientTools: (runId: string) =>
+    request<ClientToolCallInfo[]>(`/api/runs/${runId}/client-tools`),
+    submitClientToolResult: (
+    runId: string,
+    callId: string,
+    payload: { content: string; is_error?: boolean },
+  ) =>
+    request<ClientToolCallInfo>(`/api/runs/${runId}/client-tools/${callId}/result`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+    listDocuments: () => request<DocumentInfo[]>('/api/knowledge/documents'),
+    createDocument: (payload: {
+    title: string
+    content: string
+    visibility: 'public' | 'restricted'
+    workspace_id?: string | null
+  }) =>
+    request<DocumentInfo>('/api/knowledge/documents', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+    deleteDocument: (documentId: string) =>
+    request<{ id: string; deleted: boolean }>(`/api/knowledge/documents/${documentId}`, {
+      method: 'DELETE',
+    }),
+    searchKnowledge: (query: string, topK = 5, workspaceId?: string | null) =>
+    request<KnowledgeHit[]>('/api/knowledge/search', {
+      method: 'POST',
+      body: JSON.stringify({ query, top_k: topK, workspace_id: workspaceId || null }),
+    }),
+    listMemories: (workspaceId: string, status?: string) =>
+    request<MemoryListInfo>(
+      `/api/workspaces/${workspaceId}/memories${
+        status ? `?status=${encodeURIComponent(status)}` : ''
+      }`,
+    ),
+    createMemory: (
+    workspaceId: string,
+    payload: {
+      content: string
+      kind?: 'fact' | 'preference' | 'decision'
+      entity?: string
+      predicate?: string
+      environment_alias?: string | null
+    },
+  ) =>
+    request<{ workspace_id: string; outcome: string }>(
+      `/api/workspaces/${workspaceId}/memories`,
+      { method: 'POST', body: JSON.stringify(payload) },
+    ),
+    confirmMemory: (workspaceId: string, memoryId: string, revisionId?: string | null) =>
+    request<MemoryInfo>(
+      `/api/workspaces/${workspaceId}/memories/${memoryId}/confirm`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ revision_id: revisionId ?? null }),
+      },
+    ),
+    forgetMemory: (workspaceId: string, memoryId: string) =>
+    request<{ id: string; forgotten: boolean }>(
+      `/api/workspaces/${workspaceId}/memories/${memoryId}/forget`,
+      { method: 'POST' },
+    ),
+    memoryStatus: (workspaceId: string) =>
+    request<MemoryStatusInfo>(`/api/workspaces/${workspaceId}/memory-status`),
+    searchProjectContext: (
+    workspaceId: string,
+    payload: {
+      query: string
+      types?: Array<'memory' | 'knowledge' | 'history'>
+      limit?: number
+      environment_alias?: string | null
+    },
+  ) =>
+    request<ProjectContextResult>(
+      `/api/workspaces/${workspaceId}/context/search`,
+      { method: 'POST', body: JSON.stringify(payload) },
+    ),
+    listLibrary: (kind?: 'prompt' | 'skill') =>
+    request<LibraryItemInfo[]>(`/api/library${kind ? `?kind=${kind}` : ''}`),
+    createLibraryItem: (payload: {
+    kind: 'prompt' | 'skill'
+    name: string
+    content: string
+    description?: string
+  }) =>
+    request<LibraryItemInfo>('/api/library', { method: 'POST', body: JSON.stringify(payload) }),
+    updateLibraryItem: (
+    itemId: string,
+    payload: { name?: string; content?: string; description?: string },
+  ) =>
+    request<LibraryItemInfo>(`/api/library/${itemId}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+    publishLibraryItem: (itemId: string) =>
+    request<LibraryVersionInfo>(`/api/library/${itemId}/publish`, { method: 'POST' }),
+    deleteLibraryItem: (itemId: string) =>
+    request<{ id: string; deleted: boolean }>(`/api/library/${itemId}`, { method: 'DELETE' }),
+    listAgents: () => request<AgentInfo[]>('/api/agents'),
+    listNotificationChannels: () =>
+    request<NotificationChannelInfo[]>('/api/notifications/channels'),
+    createNotificationChannel: (payload: {
+    name: string
+    kind: 'dingtalk' | 'email'
+    config: Record<string, unknown>
+    events: string[]
+    enabled: boolean
+  }) =>
+    request<NotificationChannelInfo>('/api/notifications/channels', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+    updateNotificationChannel: (
+    channelId: string,
+    payload: {
+      name?: string
+      kind?: 'dingtalk' | 'email'
+      config?: Record<string, unknown>
+      events?: string[]
+      enabled?: boolean
+    },
+  ) =>
+    request<NotificationChannelInfo>(`/api/notifications/channels/${channelId}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+    deleteNotificationChannel: (channelId: string) =>
+    request<{ id: string; deleted: boolean }>(
+      `/api/notifications/channels/${channelId}`,
+      { method: 'DELETE' },
+    ),
+    testNotificationChannel: (channelId: string) =>
+    request<{ ok: boolean; message: string }>(
+      `/api/notifications/channels/${channelId}/test`,
+      { method: 'POST' },
+    ),
+    listScheduledTasks: () =>
+    request<ScheduledTaskInfo[]>('/api/scheduled-tasks'),
+    createScheduledTask: (payload: ScheduledTaskPayload) =>
+    request<ScheduledTaskInfo>('/api/scheduled-tasks', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+    updateScheduledTask: (
+    taskId: string,
+    payload: Partial<ScheduledTaskPayload>,
+  ) =>
+    request<ScheduledTaskInfo>(`/api/scheduled-tasks/${taskId}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+    deleteScheduledTask: (taskId: string) =>
+    request<{ id: string; deleted: boolean }>(`/api/scheduled-tasks/${taskId}`, {
+      method: 'DELETE',
+    }),
+    runScheduledTask: (taskId: string) =>
+    request<{ task_id: string; run_id: string; session_id: string; status: string }>(
+      `/api/scheduled-tasks/${taskId}/run`,
+      { method: 'POST' },
+    ),
+    listScheduledTaskRuns: (taskId: string) =>
+    request<ScheduledRunInfo[]>(`/api/scheduled-tasks/${taskId}/runs`),
+    getToolCatalog: () => request<ToolCatalogInfo>('/api/tools/catalog'),
+    createAgent: (payload: {
+    name: string
+    description?: string
+    draft_config: Record<string, unknown>
+  }) =>
+    request<AgentInfo>('/api/agents', { method: 'POST', body: JSON.stringify(payload) }),
+    updateAgent: (
+    agentId: string,
+    payload: { name?: string; description?: string; draft_config?: Record<string, unknown> },
+  ) =>
+    request<AgentInfo>(`/api/agents/${agentId}`, { method: 'PUT', body: JSON.stringify(payload) }),
+    publishAgent: (agentId: string) =>
+    request<AgentVersionInfo>(`/api/agents/${agentId}/publish`, { method: 'POST' }),
+    deleteAgent: (agentId: string) =>
+    request<{ id: string; deleted: boolean }>(`/api/agents/${agentId}`, { method: 'DELETE' }),
+    getUsageSummary: (days = 7) => request<UsageSummary>(`/api/usage/summary?days=${days}`),
+    getUsageAlerts: () => request<UsageAlerts>('/api/usage/alerts'),
+    listAuditLogs: (params: AuditLogFilters & { page?: number; limit?: number } = {}) =>
+    request<AuditLogPage>(`/api/audit-logs?${auditQuery(params)}`),
+    getAuditLog: (auditId: string) =>
+    request<AuditLogInfo>(`/api/audit-logs/${encodeURIComponent(auditId)}`),
+    exportAuditLogs: async (
+    format: 'jsonl' | 'csv',
+    params: AuditLogFilters = {},
+  ): Promise<Blob> => {
+    const response = await fetch(
+      withBase(`/api/audit-logs/export?${auditQuery({ ...params, format })}`),
+    )
+    if (!response.ok) {
+      throw new Error(`${response.status} ${await response.text()}`)
+    }
+    return response.blob()
+  },
+    listEvaluations: () => request<EvalRunInfo[]>('/api/evaluations'),
+    getEvaluation: (evalRunId: string) =>
+    request<{ run: EvalRunInfo; results: EvalResultInfo[] }>(`/api/evaluations/${evalRunId}`),
+    getSettingsStatus: () => request<SettingsStatus>('/api/settings/status'),
+    listModelProviders: () => request<ModelProviderInfo[]>('/api/settings/model-providers'),
+    createModelProvider: (payload: ModelProviderPayload) =>
+    request<ModelProviderInfo>('/api/settings/model-providers', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+    updateModelProvider: (providerId: string, payload: Partial<ModelProviderPayload>) =>
+    request<ModelProviderInfo>(`/api/settings/model-providers/${providerId}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+    deleteModelProvider: (providerId: string) =>
+    request<{ id: string; deleted: boolean }>(`/api/settings/model-providers/${providerId}`, {
+      method: 'DELETE',
+    }),
+    setDefaultModelProvider: (providerId: string) =>
+    request<ModelProviderInfo>(`/api/settings/model-providers/${providerId}/set-default`, {
+      method: 'POST',
+    }),
+    detectModelProvider: (providerId: string) =>
+    request<ModelProviderInfo>(`/api/settings/model-providers/${providerId}/detect`, {
+      method: 'POST',
+    }),
+    listProviderModels: (providerId: string) =>
+    request<ProviderModelInfo[]>(
+      `/api/settings/model-providers/${providerId}/models`,
+    ),
+    fetchProviderModels: (providerId: string) =>
+    request<ProviderModelFetchResult>(
+      `/api/settings/model-providers/${providerId}/models/fetch`,
+      { method: 'POST' },
+    ),
+    addProviderModels: (providerId: string, models: ProviderModelPayload[]) =>
+    request<{
+      added: ProviderModelInfo[]
+      skipped: { model_id: string; reason: string }[]
+      provider: ModelProviderInfo
+    }>(`/api/settings/model-providers/${providerId}/models`, {
+      method: 'POST',
+      body: JSON.stringify({ models }),
+    }),
+    updateProviderModel: (entryId: string, payload: Partial<ProviderModelPayload>) =>
+    request<ProviderModelInfo>(`/api/settings/model-entries/${entryId}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+    deleteProviderModel: (entryId: string) =>
+    request<{ id: string; deleted: boolean }>(
+      `/api/settings/model-entries/${entryId}`,
+      { method: 'DELETE' },
+    ),
+    testProviderModel: (entryId: string) =>
+    request<ProviderModelTestResult>(
+      `/api/settings/model-entries/${entryId}/test`,
+      { method: 'POST' },
+    ),
+    setDefaultProviderModel: (entryId: string) =>
+    request<ProviderModelInfo>(
+      `/api/settings/model-entries/${entryId}/set-default`,
+      { method: 'POST' },
+    ),
+    testModelProvider: (providerId: string) =>
+    request<ProviderTestResult>(`/api/settings/model-providers/${providerId}/test`, {
+      method: 'POST',
+    }),
+    exportOtpBackup: async (password: string): Promise<Blob> => {
+    const response = await fetch(
+      withBase('/api/settings/otp-credentials/export-backup'),
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password }),
+      },
+    )
+    if (!response.ok) {
+      throw new Error(`${response.status} ${await response.text()}`)
+    }
+    return response.blob()
+  },
+    listCustomTools: () => request<CustomToolInfo[]>('/api/settings/custom-tools'),
+    createCustomTool: (payload: CustomToolPayload) =>
+    request<CustomToolInfo>('/api/settings/custom-tools', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+    updateCustomTool: (toolId: string, payload: Partial<CustomToolPayload>) =>
+    request<CustomToolInfo>(`/api/settings/custom-tools/${toolId}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+    deleteCustomTool: (toolId: string) =>
+    request<{ id: string; deleted: boolean }>(`/api/settings/custom-tools/${toolId}`, {
+      method: 'DELETE',
+    }),
+    testCustomTool: (toolId: string, argumentsPayload: Record<string, unknown>) =>
+    request<CustomToolTestResult>(`/api/settings/custom-tools/${toolId}/test`, {
+      method: 'POST',
+      body: JSON.stringify({ arguments: argumentsPayload }),
+    }),
+    listMcpServers: () => request<McpServerInfo[]>('/api/settings/mcp-servers'),
+    createMcpServer: (payload: McpServerPayload) =>
+    request<McpServerInfo>('/api/settings/mcp-servers', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+    updateMcpServer: (serverId: string, payload: Partial<McpServerPayload>) =>
+    request<McpServerInfo>(`/api/settings/mcp-servers/${serverId}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+    deleteMcpServer: (serverId: string) =>
+    request<{ id: string; deleted: boolean }>(`/api/settings/mcp-servers/${serverId}`, {
+      method: 'DELETE',
+    }),
+    discoverMcpTools: (serverId: string) =>
+    request<McpToolInfo[]>(`/api/settings/mcp-servers/${serverId}/discover`, {
+      method: 'POST',
+    }),
+    listMcpPresets: () => request<McpPresetInfo[]>('/api/settings/mcp-presets'),
+    installMcpPreset: (
+    presetId: string,
+    payload: { name?: string; values: Record<string, string> },
+  ) =>
+    request<McpServerInfo>(`/api/settings/mcp-presets/${presetId}/install`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+    getEmbeddingSettings: () =>
+    request<EmbeddingSettingsInfo>('/api/settings/embedding'),
+    updateEmbeddingSettings: (payload: EmbeddingSettingsPayload) =>
+    request<EmbeddingSettingsInfo>('/api/settings/embedding', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+    testEmbeddingSettings: (payload: { base_url?: string; model?: string; api_key?: string }) =>
+    request<EmbeddingTestResult>('/api/settings/embedding/test', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+    getSettingsDefaults: () => request<SettingsDefaults>('/api/settings/defaults'),
+    updateSettingsDefaults: (payload: Partial<SettingsDefaults>) =>
+    request<SettingsDefaults>('/api/settings/defaults', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+    eventsUrl: (runId: string) => withBase(`/api/runs/${runId}/events`)
+}

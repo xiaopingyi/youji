@@ -1,0 +1,6 @@
+{"question": "服务器磁盘快满了怎么排查", "expected_title": "磁盘空间告警处理手册"}
+{"question": "磁盘使用率超过 90% 有哪些处理步骤", "expected_title": "磁盘空间告警处理手册"}
+{"question": "nginx 启动失败应该看什么", "expected_title": "Nginx 故障排查手册"}
+{"question": "nginx 配置修改后如何检查语法", "expected_title": "Nginx 故障排查手册"}
+{"question": "线上发布失败如何回滚", "expected_title": "服务发布与回滚手册"}
+{"question": "服务重启后怎么验证健康状态", "expected_title": "服务发布与回滚手册"}

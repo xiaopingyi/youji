@@ -1,0 +1,190 @@
+/* 布局、列宽、输入框高度与侧栏/右栏开关。 */
+
+import {
+  useCallback,
+  useEffect,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+} from 'react'
+
+import type { WorkbenchPanelTab } from '../components/WorkbenchPanel'
+import {
+  DEFAULT_COMPOSER_HEIGHT,
+  MAX_COMPOSER_HEIGHT,
+  MAX_PANEL_WIDTH,
+  MAX_SIDEBAR_WIDTH,
+  MIN_COMPOSER_HEIGHT,
+  MIN_PANEL_WIDTH,
+  MIN_SIDEBAR_WIDTH,
+  storedNumber,
+} from './shared'
+
+export function useLayoutController() {
+  const [composerHeight, setComposerHeight] = useState(DEFAULT_COMPOSER_HEIGHT)
+  const [panelOpen, setPanelOpen] = useState(false)
+  const [panelTab, setPanelTab] = useState<WorkbenchPanelTab>(() => {
+    if (typeof window === 'undefined') return 'project'
+    const value = window.localStorage.getItem('ops-agent.panel-tab')
+    return value === 'run' || value === 'files' ? value : 'project'
+  })
+  const [sidebarWidth, setSidebarWidth] = useState(() =>
+    storedNumber('ops-agent.sidebar-width', 252),
+  )
+  const [panelWidth, setPanelWidth] = useState(() =>
+    storedNumber('ops-agent.panel-width', 380),
+  )
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
+
+  const startComposerResize = useCallback(
+    (event: ReactPointerEvent<HTMLDivElement>) => {
+      event.preventDefault()
+      const input = document.getElementById(
+        'composer-input',
+      ) as HTMLTextAreaElement | null
+      const startY = event.clientY
+      const actualHeight = input
+        ? input.getBoundingClientRect().height
+        : composerHeight
+      const startHeight = Math.min(
+        MAX_COMPOSER_HEIGHT,
+        Math.max(MIN_COMPOSER_HEIGHT, actualHeight),
+      )
+      let currentHeight = startHeight
+      document.documentElement.style.setProperty(
+        '--composer-input-height',
+        `${startHeight}px`,
+      )
+      if (input) input.style.height = `${startHeight}px`
+      let frame = 0
+      const applyHeight = () => {
+        frame = 0
+        document.documentElement.style.setProperty(
+          '--composer-input-height',
+          `${currentHeight}px`,
+        )
+        if (input) input.style.height = `${currentHeight}px`
+      }
+      document.body.classList.add('is-resizing-composer')
+      const handleMove = (moveEvent: PointerEvent) => {
+        const maxHeight = Math.min(
+          MAX_COMPOSER_HEIGHT,
+          Math.max(MIN_COMPOSER_HEIGHT, window.innerHeight * 0.45),
+        )
+        currentHeight = Math.min(
+          maxHeight,
+          Math.max(
+            MIN_COMPOSER_HEIGHT,
+            startHeight + startY - moveEvent.clientY,
+          ),
+        )
+        if (!frame) frame = window.requestAnimationFrame(applyHeight)
+      }
+      const handleEnd = () => {
+        if (frame) {
+          window.cancelAnimationFrame(frame)
+          frame = 0
+        }
+        applyHeight()
+        if (input) {
+          input.style.height = 'var(--composer-input-height, 78px)'
+        }
+        setComposerHeight(currentHeight)
+        window.removeEventListener('pointermove', handleMove)
+        window.removeEventListener('pointerup', handleEnd)
+        window.removeEventListener('pointercancel', handleEnd)
+        document.body.classList.remove('is-resizing-composer')
+      }
+      window.addEventListener('pointermove', handleMove)
+      window.addEventListener('pointerup', handleEnd)
+      window.addEventListener('pointercancel', handleEnd)
+    },
+    [composerHeight],
+  )
+
+  const startColumnResize = useCallback(
+    (
+      event: ReactPointerEvent<HTMLDivElement>,
+      side: 'sidebar' | 'panel',
+    ) => {
+      event.preventDefault()
+      const startX = event.clientX
+      const startWidth = side === 'sidebar' ? sidebarWidth : panelWidth
+      document.body.classList.add('is-resizing-column')
+      const handleMove = (moveEvent: PointerEvent) => {
+        const delta = moveEvent.clientX - startX
+        if (side === 'sidebar') {
+          setSidebarWidth(
+            Math.min(MAX_SIDEBAR_WIDTH, Math.max(MIN_SIDEBAR_WIDTH, startWidth + delta)),
+          )
+        } else {
+          setPanelWidth(
+            Math.min(MAX_PANEL_WIDTH, Math.max(MIN_PANEL_WIDTH, startWidth - delta)),
+          )
+        }
+      }
+      const handleEnd = () => {
+        window.removeEventListener('pointermove', handleMove)
+        window.removeEventListener('pointerup', handleEnd)
+        window.removeEventListener('pointercancel', handleEnd)
+        document.body.classList.remove('is-resizing-column')
+      }
+      window.addEventListener('pointermove', handleMove)
+      window.addEventListener('pointerup', handleEnd)
+      window.addEventListener('pointercancel', handleEnd)
+    },
+    [panelWidth, sidebarWidth],
+  )
+
+
+  useEffect(() => {
+    document.documentElement.style.setProperty(
+      '--composer-input-height',
+      `${composerHeight}px`,
+    )
+  }, [composerHeight])
+
+  useEffect(() => {
+    window.localStorage.setItem('ops-agent.sidebar-width', String(sidebarWidth))
+  }, [sidebarWidth])
+
+  useEffect(() => {
+    window.localStorage.setItem('ops-agent.panel-width', String(panelWidth))
+  }, [panelWidth])
+
+  useEffect(() => {
+    window.localStorage.setItem('ops-agent.panel-tab', panelTab)
+  }, [panelTab])
+
+  useEffect(() => {
+    const handleShortcut = (event: KeyboardEvent) => {
+      if (!event.metaKey && !event.ctrlKey) return
+      const key = event.key.toLowerCase()
+      if (key === 'b') {
+        event.preventDefault()
+        setSidebarCollapsed((value) => !value)
+      } else if (key === 'j') {
+        event.preventDefault()
+        setPanelOpen((value) => !value)
+      }
+    }
+    window.addEventListener('keydown', handleShortcut)
+    return () => window.removeEventListener('keydown', handleShortcut)
+  }, [])
+
+  return {
+    panelOpen,
+    setPanelOpen,
+    panelTab,
+    setPanelTab,
+    sidebarWidth,
+    setSidebarWidth,
+    panelWidth,
+    setPanelWidth,
+    sidebarCollapsed,
+    setSidebarCollapsed,
+    composerHeight,
+    setComposerHeight,
+    startComposerResize,
+    startColumnResize,
+  }
+}
