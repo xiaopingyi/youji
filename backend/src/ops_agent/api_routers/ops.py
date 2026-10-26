@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import dataclasses
+import json
+import math
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query
@@ -13,6 +15,8 @@ from core.tools.validation import validate_arguments
 from ops_agent.api_deps import ApiDeps
 from ops_agent.api_models import (
     OpsActionRequest,
+    OpsAlertRuleCreate,
+    OpsAlertRuleUpdate,
     OpsResourceCreateRequest,
     OpsScanRequest,
     OpsWikiNoteRequest,
@@ -22,7 +26,17 @@ from ops_agent.config import Settings
 from ops_agent.ops.actions import execute_manual_action, request_manual_action
 from ops_agent.ops.backup import BackupService
 from ops_agent.ops.jobs import enqueue_scan, enqueue_wiki_refresh
-from ops_agent.ops.scope import project_server_ids
+from ops_agent.ops.monitoring import (
+    CPU_METRIC,
+    DISK_METRIC,
+    FAILED_SERVICES_METRIC,
+    LOAD_METRIC,
+    MEMORY_METRIC,
+    SAMPLE_FAILED_METRIC,
+    ensure_default_alert_rules,
+    sample_project,
+)
+from ops_agent.ops.scope import project_server_ids, resolve_server_scope
 from ops_agent.tools import build_ops_tools
 
 MANUAL_ACTION_TOOLS = {
@@ -69,6 +83,101 @@ def _page_dict(page: Any, *, include_content: bool = True) -> dict[str, Any]:
         result["content_md"] = page.content_md
         result["content_json"] = page.content_json
     return result
+
+
+def _alert_dict(record: Any, rule_name: str | None = None) -> dict[str, Any]:
+    return {
+        "id": record.id,
+        "workspace_id": record.workspace_id,
+        "server_id": record.server_id,
+        "rule_id": record.rule_id,
+        "rule_name": rule_name,
+        "metric": record.metric,
+        "dimensions": record.dimensions,
+        "severity": record.severity,
+        "condition_state": record.condition_state,
+        "workflow_state": record.workflow_state,
+        "value": record.value,
+        "threshold": record.threshold,
+        "first_fired_at": _iso(record.first_fired_at),
+        "last_fired_at": _iso(record.last_fired_at),
+        "last_value_at": _iso(record.last_value_at),
+        "recovered_at": _iso(record.recovered_at),
+        "notification_count": record.notification_count,
+        "diagnostic_run_id": getattr(record, "diagnostic_run_id", None),
+        "last_diagnosed_at": _iso(getattr(record, "last_diagnosed_at", None)),
+    }
+
+
+ALERT_RULE_METRICS = {
+    CPU_METRIC,
+    MEMORY_METRIC,
+    LOAD_METRIC,
+    DISK_METRIC,
+    FAILED_SERVICES_METRIC,
+    SAMPLE_FAILED_METRIC,
+}
+ALERT_RULE_SEVERITIES = {"info", "warning", "critical"}
+
+
+def _alert_rule_dict(record: Any) -> dict[str, Any]:
+    return {
+        "id": record.id,
+        "workspace_id": record.workspace_id,
+        "name": record.name,
+        "metric": record.metric,
+        "comparator": record.comparator,
+        "threshold": record.threshold,
+        "recovery_threshold": record.recovery_threshold,
+        "consecutive": record.consecutive,
+        "severity": record.severity,
+        "enabled": record.enabled,
+        "builtin": record.builtin,
+        "created_at": _iso(record.created_at),
+        "updated_at": _iso(record.updated_at),
+    }
+
+
+def _validate_alert_rule(values: dict[str, Any]) -> dict[str, Any]:
+    metric = str(values.get("metric") or "")
+    if metric not in ALERT_RULE_METRICS:
+        raise HTTPException(status_code=400, detail="不支持的监控指标")
+    try:
+        threshold = float(values.get("threshold"))
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(status_code=400, detail="阈值必须是数字") from exc
+    if not math.isfinite(threshold):
+        raise HTTPException(status_code=400, detail="阈值必须是有限数字")
+    recovery = values.get("recovery_threshold")
+    if recovery is not None:
+        try:
+            recovery = float(recovery)
+        except (TypeError, ValueError) as exc:
+            raise HTTPException(status_code=400, detail="恢复阈值必须是数字") from exc
+        if not math.isfinite(recovery):
+            raise HTTPException(status_code=400, detail="恢复阈值必须是有限数字")
+        if recovery > threshold:
+            raise HTTPException(status_code=400, detail="恢复阈值不能高于触发阈值")
+    comparator = str(values.get("comparator") or ">")
+    if comparator not in {">", ">="}:
+        raise HTTPException(status_code=400, detail="比较符只能是 > 或 >=")
+    try:
+        consecutive = int(values.get("consecutive", 3))
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(status_code=400, detail="连续次数必须是整数") from exc
+    if not 1 <= consecutive <= 30:
+        raise HTTPException(status_code=400, detail="连续次数必须在 1-30 之间")
+    severity = str(values.get("severity") or "warning")
+    if severity not in ALERT_RULE_SEVERITIES:
+        raise HTTPException(status_code=400, detail="级别只能是 info/warning/critical")
+    return {
+        "metric": metric,
+        "threshold": threshold,
+        "recovery_threshold": recovery,
+        "consecutive": consecutive,
+        "comparator": comparator,
+        "severity": severity,
+    }
 
 
 def _backup_dict(record: Any) -> dict[str, Any]:
@@ -266,6 +375,179 @@ def build_ops_router(deps: ApiDeps) -> APIRouter:
             _page_dict(page, include_content=False)
             for page in repo().search_wiki_pages(workspace_id, q)
         ]
+
+    @router.get("/api/ops/projects/{workspace_id}/monitoring")
+    def get_monitoring(workspace_id: str) -> dict[str, Any]:
+        workspace_or_404(workspace_id)
+        settings = operational_settings()
+        allowed = resolve_server_scope(repo(), settings, workspace_id=workspace_id)
+        ensure_default_alert_rules(repo())
+        rules = repo().list_alert_rules(
+            enabled_only=True, workspace_id=workspace_id
+        )
+        rule_names = {
+            rule.id: rule.name
+            for rule in repo().list_alert_rules(enabled_only=False)
+        }
+        servers: list[dict[str, Any]] = []
+        for server_id in allowed:
+            samples = repo().recent_metric_samples(
+                workspace_id=workspace_id, server_id=server_id, limit=300
+            )
+            latest: dict[str, Any] = {}
+            for sample in samples:
+                key = json.dumps(
+                    [sample.metric, sample.dimensions or {}],
+                    sort_keys=True,
+                    ensure_ascii=False,
+                )
+                latest.setdefault(key, sample)
+            alerts = repo().list_alert_instances(
+                workspace_id=workspace_id, server_id=server_id, limit=100
+            )
+            servers.append(
+                {
+                    "server_id": server_id,
+                    "last_sample_at": _iso(samples[0].observed_at) if samples else None,
+                    "metrics": [
+                        {
+                            "metric": item.metric,
+                            "dimensions": item.dimensions,
+                            "value": item.value,
+                            "unit": item.unit,
+                            "observed_at": _iso(item.observed_at),
+                        }
+                        for item in latest.values()
+                    ],
+                    "alerts": [
+                        _alert_dict(item, rule_names.get(item.rule_id))
+                        for item in alerts
+                    ],
+                }
+            )
+        active = repo().list_alert_instances(
+            workspace_id=workspace_id, active_only=True, limit=100
+        )
+        return {
+            "enabled": bool(getattr(settings, "monitoring_enabled", False)),
+            "rules": [
+                {
+                    "id": rule.id,
+                    "name": rule.name,
+                    "metric": rule.metric,
+                    "threshold": rule.threshold,
+                    "recovery_threshold": rule.recovery_threshold,
+                    "consecutive": rule.consecutive,
+                    "severity": rule.severity,
+                }
+                for rule in rules
+            ],
+            "servers": servers,
+            "alerts": [
+                _alert_dict(item, rule_names.get(item.rule_id)) for item in active
+            ],
+        }
+
+    @router.post("/api/ops/projects/{workspace_id}/monitoring/sample")
+    def sample_monitoring(workspace_id: str) -> dict[str, Any]:
+        workspace_or_404(workspace_id)
+        settings = operational_settings()
+        if not getattr(settings, "monitoring_enabled", False):
+            raise HTTPException(status_code=400, detail="监控采样未启用")
+        return sample_project(
+            repo(),
+            settings,
+            workspace_id=workspace_id,
+            notifier=deps.get_notification_service(),
+            settings_service=deps.get_settings_service(),
+        )
+
+    @router.post("/api/ops/alerts/{alert_id}/ack")
+    def acknowledge_alert(alert_id: str) -> dict[str, Any]:
+        record = repo().acknowledge_alert(alert_id)
+        if record is None:
+            raise HTTPException(status_code=404, detail="告警不存在")
+        rule = next(
+            (
+                item
+                for item in repo().list_alert_rules(enabled_only=False)
+                if item.id == record.rule_id
+            ),
+            None,
+        )
+        return _alert_dict(record, rule.name if rule else None)
+
+    @router.get("/api/ops/alert-rules")
+    def list_alert_rules(workspace_id: str | None = None) -> list[dict[str, Any]]:
+        if workspace_id:
+            workspace_or_404(workspace_id)
+        ensure_default_alert_rules(repo())
+        return [
+            _alert_rule_dict(item)
+            for item in repo().list_alert_rules(
+                enabled_only=False, workspace_id=workspace_id
+            )
+        ]
+
+    @router.post("/api/ops/alert-rules", status_code=201)
+    def create_alert_rule(request: OpsAlertRuleCreate) -> dict[str, Any]:
+        if request.workspace_id:
+            workspace_or_404(request.workspace_id)
+        name = request.name.strip()
+        if not name:
+            raise HTTPException(status_code=400, detail="规则名称不能为空")
+        values = _validate_alert_rule(request.model_dump())
+        record = repo().create_alert_rule(
+            workspace_id=request.workspace_id,
+            name=name,
+            builtin=False,
+            enabled=request.enabled,
+            **values,
+        )
+        return _alert_rule_dict(record)
+
+    @router.patch("/api/ops/alert-rules/{rule_id}")
+    def update_alert_rule(
+        rule_id: str, request: OpsAlertRuleUpdate
+    ) -> dict[str, Any]:
+        record = repo().get_alert_rule(rule_id)
+        if record is None:
+            raise HTTPException(status_code=404, detail="规则不存在")
+        updates = request.model_dump(exclude_unset=True)
+        merged = {
+            "metric": record.metric,
+            "threshold": record.threshold,
+            "recovery_threshold": record.recovery_threshold,
+            "consecutive": record.consecutive,
+            "comparator": record.comparator,
+            "severity": record.severity,
+        }
+        merged.update(updates)
+        values = _validate_alert_rule(merged)
+        fields: dict[str, Any] = dict(values)
+        if "name" in updates:
+            name = str(updates["name"]).strip()
+            if not name:
+                raise HTTPException(status_code=400, detail="规则名称不能为空")
+            fields["name"] = name
+        if "enabled" in updates:
+            fields["enabled"] = bool(updates["enabled"])
+        updated = repo().update_alert_rule(rule_id, **fields)
+        if updated is None:
+            raise HTTPException(status_code=404, detail="规则不存在")
+        return _alert_rule_dict(updated)
+
+    @router.delete("/api/ops/alert-rules/{rule_id}")
+    def delete_alert_rule(rule_id: str) -> dict[str, Any]:
+        record = repo().get_alert_rule(rule_id)
+        if record is None:
+            raise HTTPException(status_code=404, detail="规则不存在")
+        if record.builtin:
+            raise HTTPException(
+                status_code=400, detail="内置规则只能停用，不能删除"
+            )
+        repo().delete_alert_rule(rule_id)
+        return {"deleted": True, "rule_id": rule_id}
 
     @router.get("/api/ops/jobs")
     def list_jobs(

@@ -17,6 +17,7 @@ from ops_agent.repositories.command_policy import CommandPolicyRepositoryMixin
 from ops_agent.repositories.knowledge import KnowledgeRepositoryMixin
 from ops_agent.repositories.library import LibraryRepositoryMixin
 from ops_agent.repositories.memory import MemoryRepositoryMixin
+from ops_agent.repositories.monitoring import MonitoringRepositoryMixin
 from ops_agent.repositories.otp import OtpRepositoryMixin
 from ops_agent.repositories.runs import RunRepositoryMixin
 from ops_agent.repositories.sessions import SessionRepositoryMixin
@@ -40,6 +41,7 @@ class SqlRepository(
     OpsRepositoryMixin,
     WikiRepositoryMixin,
     BackupRepositoryMixin,
+    MonitoringRepositoryMixin,
     AuditRepositoryMixin,
     RepositoryBase,
 ):

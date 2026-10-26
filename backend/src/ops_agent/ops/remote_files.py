@@ -37,6 +37,9 @@ class RemoteStat:
 def supports_direct_sftp(target: ServerTarget | None) -> bool:
     if target is None:
         return False
+    # paramiko 不会读取 ssh config 别名，只有显式地址才可能直连 SFTP。
+    if not getattr(target, "address", None):
+        return False
     if getattr(target, "jump_chain", ()):
         return False
     if getattr(target, "otp_secret", None):

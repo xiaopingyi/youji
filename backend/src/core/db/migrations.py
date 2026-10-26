@@ -295,6 +295,21 @@ def init_db(engine: Engine) -> None:
         # 工作流功能已移除；启动时清理历史表（先删子表）
         conn.execute(text("DROP TABLE IF EXISTS workflow_versions"))
         conn.execute(text("DROP TABLE IF EXISTS workflows"))
+    _ensure_column(
+        engine, "runs", "read_only", "read_only BOOLEAN NOT NULL DEFAULT FALSE"
+    )
+    _ensure_column(
+        engine,
+        "alert_instances",
+        "diagnostic_run_id",
+        "diagnostic_run_id VARCHAR(36)",
+    )
+    _ensure_column(
+        engine,
+        "alert_instances",
+        "last_diagnosed_at",
+        f"last_diagnosed_at {last_run_at_type}",
+    )
     from core.extensions.registry import migrate_database
 
     migrate_database(engine)

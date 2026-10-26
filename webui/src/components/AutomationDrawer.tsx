@@ -42,6 +42,7 @@ const { Text, Title } = Typography
 const EVENT_OPTIONS = [
   { value: 'schedule', label: '定时任务报告' },
   { value: 'run_failed', label: '运行失败告警' },
+  { value: 'alert', label: '监控告警' },
 ]
 
 const CRON_PRESETS = [

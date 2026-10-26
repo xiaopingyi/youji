@@ -227,3 +227,15 @@ def test_cleanup_deletes_plan_items(tmp_path) -> None:
     )
     assert len(remaining) == 10
     assert not any(item["backup_id"] in {row.id for row in remaining} for item in deleted)
+
+
+def test_alias_only_target_does_not_claim_sftp() -> None:
+    from ops_agent.config import ServerTarget
+    from ops_agent.ops.remote_files import supports_direct_sftp
+
+    alias_only = ServerTarget(alias="xinjiapo", address=None, ssh_user="ubuntu")
+    assert supports_direct_sftp(alias_only) is False
+    with_address = ServerTarget(
+        alias="host", address="10.0.0.1", ssh_user="root", auth_method="agent"
+    )
+    assert supports_direct_sftp(with_address) is True

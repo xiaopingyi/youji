@@ -18,7 +18,7 @@ import httpx
 from core.redaction import redact_text
 from core.secret_store import SecretBox
 
-SUPPORTED_EVENTS = ("schedule", "run_failed")
+SUPPORTED_EVENTS = ("schedule", "run_failed", "alert")
 SUPPORTED_KINDS = ("dingtalk", "email")
 MASK = "***"
 

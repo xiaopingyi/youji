@@ -26,6 +26,12 @@ from ops_agent.db.models.backup import (
     FileBackupRecord,
     FileOperationRecord,
 )
+from ops_agent.db.models.monitoring import (
+    AlertInstanceRecord,
+    AlertRuleRecord,
+    MetricRollupRecord,
+    MetricSampleRecord,
+)
 
 __all__ = [
     "AccessNodeRecord",
@@ -50,4 +56,8 @@ __all__ = [
     "FileBackupRecord",
     "FileOperationRecord",
     "BackupReservationRecord",
+    "MetricSampleRecord",
+    "MetricRollupRecord",
+    "AlertRuleRecord",
+    "AlertInstanceRecord",
 ]

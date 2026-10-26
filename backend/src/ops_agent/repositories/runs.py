@@ -231,6 +231,7 @@ class RunRepositoryMixin:
         attachment_ids: list[str] | None = None,
         scheduled_task_id: str | None = None,
         auto_continue: bool = False,
+        read_only: bool = False,
         record_user_message: bool = True,
     ) -> RunRecord:
         with self._sf() as session:
@@ -254,6 +255,7 @@ class RunRepositoryMixin:
                 attachment_ids=list(attachment_ids or []),
                 status="queued",
                 auto_continue=auto_continue,
+                read_only=read_only,
             )
             session.add(run)
             session.flush()

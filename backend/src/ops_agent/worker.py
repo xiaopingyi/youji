@@ -5,9 +5,11 @@ from __future__ import annotations
 import atexit
 import dataclasses
 import sys
+import threading
 import time
 import traceback
 from datetime import datetime, timezone
+from typing import Any
 
 from core.checkpointer import open_checkpointer
 from ops_agent.config import Settings, load_settings_env
@@ -193,6 +195,49 @@ def _maybe_auto_continue(
     return continuation
 
 
+def _run_is_read_only(run: Any) -> bool:
+    return bool(
+        getattr(run, "scheduled_task_id", None)
+        or getattr(run, "read_only", False)
+    )
+
+
+def _monitor_loop(settings: Settings) -> None:
+    """独立监控线程：采样不受长时间 Run 影响。"""
+    from core.secret_store import SecretBox
+    from ops_agent.ops.monitoring import sample_all_projects
+    from ops_agent.settings_service import SettingsService
+
+    engine = make_engine(settings)
+    repo = SqlRepository(make_session_factory(engine))
+    settings_service = SettingsService(repo, SecretBox())
+    notifier = NotificationService(repo, SecretBox())
+    interval = max(10, int(settings.monitoring_interval_seconds or 60))
+    while True:
+        started = time.monotonic()
+        try:
+            result = sample_all_projects(
+                repo,
+                settings,
+                settings_service=settings_service,
+                notifier=notifier,
+            )
+            if result["servers"]:
+                print(
+                    f"[monitor] 已采样 {result['servers']} 台服务器，"
+                    f"{result['transitions']} 条告警状态变化，"
+                    f"{len(result['errors'])} 个错误",
+                    flush=True,
+                )
+        except Exception:
+            print(
+                f"[monitor] 采样失败，稍后重试：\n{traceback.format_exc()}",
+                flush=True,
+            )
+        elapsed = time.monotonic() - started
+        time.sleep(max(1.0, interval - elapsed))
+
+
 def run_worker(*, poll_interval: float = 1.0, once: bool = False) -> int:
     install_log_redaction()
     load_settings_env()
@@ -201,6 +246,12 @@ def run_worker(*, poll_interval: float = 1.0, once: bool = False) -> int:
         print(
             "[scheduler] 备份定时清理已启用："
             f"每 {max(1, int(settings.backup_auto_cleanup_interval_hours or 24))} 小时最多一次",
+            flush=True,
+        )
+    if settings.monitoring_enabled:
+        print(
+            "[monitor] 监控采样已启用："
+            f"每 {max(10, int(settings.monitoring_interval_seconds or 60))} 秒一次",
             flush=True,
         )
 
@@ -223,6 +274,13 @@ def run_worker(*, poll_interval: float = 1.0, once: bool = False) -> int:
         )
     settings_service = SettingsService(repo, SecretBox())
     notifier = NotificationService(repo, SecretBox())
+    if settings.monitoring_enabled and not once:
+        threading.Thread(
+            target=_monitor_loop,
+            args=(settings,),
+            name="ops-agent-monitor",
+            daemon=True,
+        ).start()
     custom_tool_service = CustomToolService(repo, SecretBox())
     mcp_manager = McpManager(repo.list_mcp_servers(), SecretBox())
     mcp_manager.start()
@@ -281,6 +339,27 @@ def run_worker(*, poll_interval: float = 1.0, once: bool = False) -> int:
                     except Exception:
                         print(
                             f"[scheduler] 检查备份清理失败，稍后重试：\n{traceback.format_exc()}",
+                            flush=True,
+                        )
+                    try:
+                        from ops_agent.ops.monitoring import maintain_metrics
+
+                        stats = maintain_metrics(repo, settings)
+                        pruned = stats["pruned"]
+                        if (
+                            stats["hourly_rollups"]
+                            or stats["daily_rollups"]
+                            or any(pruned.values())
+                        ):
+                            print(
+                                "[monitor] 指标聚合："
+                                f"小时 {stats['hourly_rollups']}，天 {stats['daily_rollups']}，"
+                                f"清理 原始 {pruned['raw']} / 小时 {pruned['hourly']} / 天 {pruned['daily']}",
+                                flush=True,
+                            )
+                    except Exception:
+                        print(
+                            f"[monitor] 指标聚合失败，稍后重试：\n{traceback.format_exc()}",
                             flush=True,
                         )
                     last_maintenance = time.monotonic()
@@ -414,7 +493,7 @@ def run_worker(*, poll_interval: float = 1.0, once: bool = False) -> int:
                         embedder=embedder,
                         permission_mode=permission_mode,
                         model_locked=bool(provider_id),
-                        read_only_only=bool(getattr(run, "scheduled_task_id", None)),
+                        read_only_only=_run_is_read_only(run),
                         workspace=workspace,
                     )
                     try:

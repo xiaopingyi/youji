@@ -109,6 +109,7 @@ class RunRecord(Base):
     status: Mapped[str] = mapped_column(String(24), index=True)
     cancel_requested: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     auto_continue: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    read_only: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     question: Mapped[str] = mapped_column(Text)
     attachment_ids: Mapped[list[str]] = mapped_column(JSON_TYPE, default=list)
     answer: Mapped[str | None] = mapped_column(Text)

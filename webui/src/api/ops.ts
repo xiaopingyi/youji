@@ -361,6 +361,87 @@ export interface OpsCleanupPlan {
   total_bytes: number
 }
 
+export interface OpsMetricInfo {
+  metric: string
+  dimensions: Record<string, unknown>
+  value: number
+  unit: string | null
+  observed_at: string | null
+}
+
+export interface OpsAlertInfo {
+  id: string
+  workspace_id: string
+  server_id: string
+  rule_id: string
+  rule_name: string | null
+  metric: string
+  dimensions: Record<string, unknown>
+  severity: string
+  condition_state: string
+  workflow_state: string
+  value: number | null
+  threshold: number
+  first_fired_at: string | null
+  last_fired_at: string | null
+  last_value_at: string | null
+  recovered_at: string | null
+  notification_count: number
+  diagnostic_run_id: string | null
+  last_diagnosed_at: string | null
+}
+
+export interface OpsServerMonitoring {
+  server_id: string
+  last_sample_at: string | null
+  metrics: OpsMetricInfo[]
+  alerts: OpsAlertInfo[]
+}
+
+export interface OpsAlertRuleInfo {
+  id: string
+  workspace_id: string | null
+  name: string
+  metric: string
+  comparator: string
+  threshold: number
+  recovery_threshold: number | null
+  consecutive: number
+  severity: string
+  enabled: boolean
+  builtin: boolean
+  created_at: string | null
+  updated_at: string | null
+}
+
+export interface OpsAlertRulePayload {
+  name: string
+  metric: string
+  comparator: '>' | '>='
+  threshold: number
+  recovery_threshold?: number | null
+  consecutive: number
+  severity: 'info' | 'warning' | 'critical'
+  enabled: boolean
+  workspace_id?: string | null
+}
+
+export interface OpsMonitoringInfo {
+  enabled: boolean
+  rules: OpsAlertRuleInfo[]
+  servers: OpsServerMonitoring[]
+  alerts: OpsAlertInfo[]
+}
+
+export interface OpsSampleResult {
+  workspace_id: string
+  servers: string[]
+  sample_count: number
+  transitions: number
+  notifications: number
+  errors: { server_id: string; error: string }[]
+}
+
 const opsP0Api = {
   listProjectResources: (workspaceId: string) =>
     request<OpsResourceInfo[]>(
@@ -455,6 +536,42 @@ const opsP0Api = {
     request<OpsActionResult>(
       `/api/ops/actions/${encodeURIComponent(approvalId)}/execute`,
       { method: 'POST' },
+    ),
+  getMonitoring: (workspaceId: string) =>
+    request<OpsMonitoringInfo>(
+      `/api/ops/projects/${encodeURIComponent(workspaceId)}/monitoring`,
+    ),
+  sampleMonitoring: (workspaceId: string) =>
+    request<OpsSampleResult>(
+      `/api/ops/projects/${encodeURIComponent(workspaceId)}/monitoring/sample`,
+      { method: 'POST' },
+    ),
+  acknowledgeAlert: (alertId: string) =>
+    request<OpsAlertInfo>(`/api/ops/alerts/${encodeURIComponent(alertId)}/ack`, {
+      method: 'POST',
+    }),
+  listAlertRules: (workspaceId?: string) =>
+    request<OpsAlertRuleInfo[]>(
+      `/api/ops/alert-rules${
+        workspaceId
+          ? `?workspace_id=${encodeURIComponent(workspaceId)}`
+          : ''
+      }`,
+    ),
+  createAlertRule: (payload: OpsAlertRulePayload) =>
+    request<OpsAlertRuleInfo>('/api/ops/alert-rules', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  updateAlertRule: (ruleId: string, payload: Partial<OpsAlertRulePayload>) =>
+    request<OpsAlertRuleInfo>(
+      `/api/ops/alert-rules/${encodeURIComponent(ruleId)}`,
+      { method: 'PATCH', body: JSON.stringify(payload) },
+    ),
+  deleteAlertRule: (ruleId: string) =>
+    request<{ deleted: boolean; rule_id: string }>(
+      `/api/ops/alert-rules/${encodeURIComponent(ruleId)}`,
+      { method: 'DELETE' },
     ),
 }
 

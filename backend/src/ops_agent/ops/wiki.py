@@ -268,6 +268,7 @@ def render_project_overview(workspace_name: str, servers: list[dict[str, Any]]) 
     disk_risks = sum(1 for item in servers if item.get("max_disk_percent", 0) >= 85)
     root_login = sum(1 for item in servers if item.get("root_login"))
     unknown = sum(1 for item in servers if not item.get("fact_count"))
+    active_alerts = sum(int(item.get("alert_count") or 0) for item in servers)
     parts = [
         f"# {workspace_name} · 项目概览",
         "",
@@ -282,7 +283,7 @@ def render_project_overview(workspace_name: str, servers: list[dict[str, Any]]) 
         return "\n".join(parts)
     parts.append(
         _table(
-            ["服务器", "角色/环境", "系统", "运行时长", "失败服务", "最高磁盘", "SSH root", "最后采集"],
+            ["服务器", "角色/环境", "系统", "运行时长", "失败服务", "最高磁盘", "活动告警", "SSH root", "最后采集"],
             [
                 [
                     item["server_id"],
@@ -291,6 +292,7 @@ def render_project_overview(workspace_name: str, servers: list[dict[str, Any]]) 
                     item.get("uptime") or "—",
                     item.get("failed_service_count", 0),
                     item.get("max_disk_usage") or "—",
+                    item.get("alert_count", 0),
                     "是" if item.get("root_login") else "否/未知",
                     item.get("last_observed") or "未采集",
                 ]
@@ -305,6 +307,7 @@ def render_project_overview(workspace_name: str, servers: list[dict[str, Any]]) 
             "",
             f"- 失败服务总数：{failed_services}",
             f"- 磁盘使用率 ≥85% 的服务器数：{disk_risks}",
+            f"- 活动告警总数：{active_alerts}",
             f"- SSH 允许/部分允许 root 登录的服务器数：{root_login}",
             f"- 未采集服务器数：{unknown}",
         ]
@@ -320,8 +323,13 @@ def refresh_server_wiki(repo: Any, workspace_id: str, server_id: str) -> list[An
     pages: list[Any] = []
     for category in CATEGORY_ORDER:
         category_facts = grouped.get(category, [])
-        content = render_server_page(server_id, category, category_facts)
-        latest = _latest(category_facts)
+        if category == "monitoring":
+            from ops_agent.ops.monitoring import render_monitoring_page
+
+            content, latest = render_monitoring_page(repo, workspace_id, server_id)
+        else:
+            content = render_server_page(server_id, category, category_facts)
+            latest = _latest(category_facts)
         page, _ = repo.upsert_wiki_page(
             workspace_id=workspace_id,
             scope_type="server",
@@ -368,6 +376,7 @@ def refresh_project_wiki(repo: Any, workspace_id: str, workspace_name: str = "�
                 ),
                 "root_login": str(sshd.get("PermitRootLogin") or "").lower()
                 in {"yes", "prohibit-password"},
+                "alert_count": repo.count_active_alerts(workspace_id, resource.resource_id),
                 "last_observed": _latest(facts).isoformat() if _latest(facts) else None,
                 "fact_count": len(facts),
             }

@@ -683,3 +683,26 @@ class OpsActionRequest(BaseModel):
     action: Literal["restore", "delete", "cleanup"]
     backup_id: str | None = Field(default=None, max_length=36)
     path: str | None = Field(default=None, max_length=1000)
+
+
+class OpsAlertRuleCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    metric: str = Field(min_length=1, max_length=64)
+    comparator: Literal[">", ">="] = ">"
+    threshold: float
+    recovery_threshold: float | None = None
+    consecutive: int = Field(default=3, ge=1, le=30)
+    severity: Literal["info", "warning", "critical"] = "warning"
+    enabled: bool = True
+    workspace_id: str | None = Field(default=None, max_length=36)
+
+
+class OpsAlertRuleUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=100)
+    metric: str | None = Field(default=None, min_length=1, max_length=64)
+    comparator: Literal[">", ">="] | None = None
+    threshold: float | None = None
+    recovery_threshold: float | None = None
+    consecutive: int | None = Field(default=None, ge=1, le=30)
+    severity: Literal["info", "warning", "critical"] | None = None
+    enabled: bool | None = None

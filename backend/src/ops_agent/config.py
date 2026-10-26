@@ -126,6 +126,15 @@ class Settings(CoreSettings):
     command_policy: Any = field(default=None, repr=False, compare=False)
     backup_auto_cleanup: bool = False
     backup_auto_cleanup_interval_hours: int = 24
+    monitoring_enabled: bool = False
+    monitoring_interval_seconds: int = 60
+    monitoring_timeout_seconds: int = 10
+    monitoring_notification_cooldown_minutes: int = 30
+    monitoring_auto_investigate: bool = False
+    monitoring_auto_investigate_cooldown_minutes: int = 30
+    monitoring_raw_retention_hours: int = 24
+    monitoring_hourly_retention_days: int = 30
+    monitoring_daily_retention_days: int = 365
 
     @classmethod
     def from_env(cls, environ: Mapping[str, str] | None = None) -> "Settings":
@@ -148,6 +157,31 @@ class Settings(CoreSettings):
             ),
             backup_auto_cleanup_interval_hours=int_value(
                 source, "OPS_AGENT_BACKUP_AUTO_CLEANUP_INTERVAL_HOURS", 24
+            ),
+            monitoring_enabled=bool_value(source, "OPS_AGENT_MONITORING_ENABLED", False),
+            monitoring_interval_seconds=int_value(
+                source, "OPS_AGENT_MONITORING_INTERVAL_SECONDS", 60
+            ),
+            monitoring_timeout_seconds=int_value(
+                source, "OPS_AGENT_MONITORING_TIMEOUT_SECONDS", 10
+            ),
+            monitoring_notification_cooldown_minutes=int_value(
+                source, "OPS_AGENT_MONITORING_NOTIFICATION_COOLDOWN_MINUTES", 30
+            ),
+            monitoring_auto_investigate=bool_value(
+                source, "OPS_AGENT_MONITORING_AUTO_INVESTIGATE", False
+            ),
+            monitoring_auto_investigate_cooldown_minutes=int_value(
+                source, "OPS_AGENT_MONITORING_AUTO_INVESTIGATE_COOLDOWN_MINUTES", 30
+            ),
+            monitoring_raw_retention_hours=int_value(
+                source, "OPS_AGENT_MONITORING_RAW_RETENTION_HOURS", 24
+            ),
+            monitoring_hourly_retention_days=int_value(
+                source, "OPS_AGENT_MONITORING_HOURLY_RETENTION_DAYS", 30
+            ),
+            monitoring_daily_retention_days=int_value(
+                source, "OPS_AGENT_MONITORING_DAILY_RETENTION_DAYS", 365
             ),
         )
 

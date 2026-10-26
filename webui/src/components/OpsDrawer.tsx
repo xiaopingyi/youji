@@ -5,12 +5,16 @@ import {
   Card,
   Drawer,
   Empty,
+  Form,
   Input,
+  InputNumber,
   List,
   Modal,
+  Popconfirm,
   Select,
   Space,
   Spin,
+  Switch,
   Table,
   Tabs,
   Tag,
@@ -24,9 +28,15 @@ import remarkGfm from 'remark-gfm'
 import {
   api,
   type OpsActionPayload,
+  type OpsAlertInfo,
+  type OpsAlertRuleInfo,
+  type OpsAlertRulePayload,
   type OpsBackupInfo,
   type OpsJobInfo,
+  type OpsMetricInfo,
+  type OpsMonitoringInfo,
   type OpsResourceInfo,
+  type OpsServerMonitoring,
   type OpsWikiPageDetail,
   type OpsWikiPageInfo,
   type ServerTargetInfo,
@@ -52,6 +62,21 @@ function statusColor(status: string) {
   return 'default'
 }
 
+const METRIC_OPTIONS = [
+  { value: 'cpu.percent', label: 'CPU 使用率 (%)' },
+  { value: 'memory.percent', label: '内存使用率 (%)' },
+  { value: 'disk.percent', label: '磁盘使用率 (%)' },
+  { value: 'load.1', label: '负载 1 分钟' },
+  { value: 'services.failed_count', label: '失败服务数' },
+  { value: 'sample.failed', label: '采样失败（不可达）' },
+]
+
+const SEVERITY_OPTIONS = [
+  { value: 'info', label: '提示' },
+  { value: 'warning', label: '警告' },
+  { value: 'critical', label: '严重' },
+]
+
 export function OpsDrawer({
   open,
   onClose,
@@ -70,6 +95,14 @@ export function OpsDrawer({
   const [backupServer, setBackupServer] = useState<string | null>(null)
   const [backupPath, setBackupPath] = useState('')
   const [backups, setBackups] = useState<OpsBackupInfo[]>([])
+  const [monitoring, setMonitoring] = useState<OpsMonitoringInfo | null>(null)
+  const [monitoringLoading, setMonitoringLoading] = useState(false)
+  const [rules, setRules] = useState<OpsAlertRuleInfo[]>([])
+  const [ruleListOpen, setRuleListOpen] = useState(false)
+  const [ruleEditOpen, setRuleEditOpen] = useState(false)
+  const [editingRule, setEditingRule] = useState<OpsAlertRuleInfo | null>(null)
+  const [ruleSaving, setRuleSaving] = useState(false)
+  const [ruleForm] = Form.useForm()
   const [loading, setLoading] = useState(false)
   const [jobLoading, setJobLoading] = useState(false)
   const [actionLoading, setActionLoading] = useState(false)
@@ -118,9 +151,148 @@ export function OpsDrawer({
     }
   }, [workspaceId])
 
+  const loadMonitoring = useCallback(async () => {
+    if (!workspaceId) {
+      setMonitoring(null)
+      return
+    }
+    setMonitoringLoading(true)
+    try {
+      setMonitoring(await api.getMonitoring(workspaceId))
+    } catch (error) {
+      message.error(`加载监控失败：${String(error)}`)
+    } finally {
+      setMonitoringLoading(false)
+    }
+  }, [workspaceId])
+
+  useEffect(() => {
+    if (open && tab === 'monitoring') void loadMonitoring()
+  }, [open, tab, loadMonitoring])
+
   useEffect(() => {
     if (open) void loadWorkspace()
   }, [open, loadWorkspace])
+
+  const sampleMonitoring = async () => {
+    if (!workspaceId) return
+    setMonitoringLoading(true)
+    try {
+      const result = await api.sampleMonitoring(workspaceId)
+      if (result.errors.length) {
+        message.warning(
+          `采样完成，${result.servers.length} 台服务器，${result.errors.length} 个错误`,
+        )
+      } else {
+        message.success(`已采样 ${result.servers.length} 台服务器`)
+      }
+      await loadMonitoring()
+    } catch (error) {
+      message.error(`监控采样失败：${String(error)}`)
+    } finally {
+      setMonitoringLoading(false)
+    }
+  }
+
+  const acknowledgeAlert = async (alertId: string) => {
+    try {
+      await api.acknowledgeAlert(alertId)
+      message.success('已确认告警')
+      await loadMonitoring()
+    } catch (error) {
+      message.error(`确认告警失败：${String(error)}`)
+    }
+  }
+
+  const loadRules = useCallback(async () => {
+    if (!workspaceId) {
+      setRules([])
+      return
+    }
+    try {
+      setRules(await api.listAlertRules(workspaceId))
+    } catch (error) {
+      message.error(`加载告警规则失败：${String(error)}`)
+    }
+  }, [workspaceId])
+
+  const openRules = () => {
+    setRuleListOpen(true)
+    void loadRules()
+  }
+
+  const openCreateRule = () => {
+    setEditingRule(null)
+    ruleForm.resetFields()
+    ruleForm.setFieldsValue({
+      name: '',
+      metric: 'cpu.percent',
+      comparator: '>',
+      threshold: 90,
+      recovery_threshold: 85,
+      consecutive: 3,
+      severity: 'warning',
+      enabled: true,
+    })
+    setRuleEditOpen(true)
+  }
+
+  const openEditRule = (rule: OpsAlertRuleInfo) => {
+    setEditingRule(rule)
+    ruleForm.setFieldsValue({
+      name: rule.name,
+      metric: rule.metric,
+      comparator: rule.comparator,
+      threshold: rule.threshold,
+      recovery_threshold: rule.recovery_threshold,
+      consecutive: rule.consecutive,
+      severity: rule.severity,
+      enabled: rule.enabled,
+    })
+    setRuleEditOpen(true)
+  }
+
+  const saveRule = async () => {
+    if (!workspaceId) return
+    try {
+      const values = (await ruleForm.validateFields()) as OpsAlertRulePayload
+      setRuleSaving(true)
+      if (editingRule) {
+        await api.updateAlertRule(editingRule.id, values)
+        message.success('规则已更新')
+      } else {
+        await api.createAlertRule({ ...values, workspace_id: workspaceId })
+        message.success('规则已创建')
+      }
+      setRuleEditOpen(false)
+      await Promise.all([loadRules(), loadMonitoring()])
+    } catch (error) {
+      if (error instanceof Error) {
+        message.error(`保存规则失败：${error.message}`)
+      }
+    } finally {
+      setRuleSaving(false)
+    }
+  }
+
+  const toggleRule = async (rule: OpsAlertRuleInfo, enabled: boolean) => {
+    try {
+      await api.updateAlertRule(rule.id, { enabled })
+      await Promise.all([loadRules(), loadMonitoring()])
+    } catch (error) {
+      message.error(`更新规则失败：${String(error)}`)
+    }
+  }
+
+  const removeRule = async (rule: OpsAlertRuleInfo) => {
+    try {
+      await api.deleteAlertRule(rule.id)
+      message.success('规则已删除')
+      await Promise.all([loadRules(), loadMonitoring()])
+    } catch (error) {
+      message.error(`删除规则失败：${String(error)}`)
+    }
+  }
 
   useEffect(() => {
     if (!selectedPage) {
@@ -461,6 +633,216 @@ export function OpsDrawer({
     </Space>
   )
 
+  const metricOf = (server: OpsServerMonitoring, name: string) =>
+    server.metrics.find((item: OpsMetricInfo) => item.metric === name)
+
+  const metricText = (
+    server: OpsServerMonitoring,
+    name: string,
+    suffix = '',
+  ) => {
+    const item = metricOf(server, name)
+    return item ? `${Number(item.value).toFixed(1)}${suffix}` : '—'
+  }
+
+  const diskText = (server: OpsServerMonitoring) => {
+    const disks = server.metrics.filter((item) => item.metric === 'disk.percent')
+    return disks.length
+      ? disks
+          .map(
+            (item) =>
+              `${String(item.dimensions.mount || '?')} ${Number(item.value).toFixed(0)}%`,
+          )
+          .join('；')
+      : '—'
+  }
+
+  const monitoringContent = (
+    <Space direction="vertical" size="middle" style={{ width: '100%' }}>
+      {!monitoring ? (
+        <Empty description="暂无监控数据" />
+      ) : (
+        <>
+          {!monitoring.enabled && (
+            <Alert
+              type="warning"
+              showIcon
+              message="监控采样未启用"
+              description="在 .env 设置 OPS_AGENT_MONITORING_ENABLED=1 后重启 Worker。"
+            />
+          )}
+          <Space wrap>
+            <Button
+              icon={<ReloadOutlined />}
+              loading={monitoringLoading}
+              onClick={() => void loadMonitoring()}
+            >
+              刷新
+            </Button>
+            <Button
+              type="primary"
+              disabled={!monitoring.enabled}
+              loading={monitoringLoading}
+              onClick={() => void sampleMonitoring()}
+            >
+              立即采样
+            </Button>
+            <Button onClick={openRules}>规则</Button>
+            <Text type="secondary">
+              阈值：
+              {monitoring.rules
+                .map(
+                  (rule) =>
+                    `${rule.name} ${rule.threshold}${rule.metric.endsWith('.percent') ? '%' : ''} × ${rule.consecutive}`,
+                )
+                .join('；') || '未配置'}
+            </Text>
+          </Space>
+          <Table<OpsServerMonitoring>
+            size="small"
+            rowKey="server_id"
+            dataSource={monitoring.servers}
+            pagination={false}
+            columns={[
+              { title: '服务器', dataIndex: 'server_id', width: 140 },
+              {
+                title: '最后采样',
+                dataIndex: 'last_sample_at',
+                width: 180,
+                render: (value) => (value ? formatTime(value) : '未采样'),
+              },
+              {
+                title: 'CPU',
+                width: 90,
+                render: (_, server) => metricText(server, 'cpu.percent', '%'),
+              },
+              {
+                title: '内存',
+                width: 90,
+                render: (_, server) => metricText(server, 'memory.percent', '%'),
+              },
+              {
+                title: '负载 1m',
+                width: 100,
+                render: (_, server) => metricText(server, 'load.1'),
+              },
+              {
+                title: '失败服务',
+                width: 100,
+                render: (_, server) => metricText(server, 'services.failed_count'),
+              },
+              {
+                title: '磁盘',
+                render: (_, server) => diskText(server),
+              },
+              {
+                title: '活动告警',
+                width: 100,
+                render: (_, server) =>
+                  server.alerts.filter((alert) =>
+                    ['firing', 'unknown'].includes(alert.condition_state),
+                  ).length,
+              },
+            ]}
+          />
+          <Text strong>活动告警</Text>
+          <Table<OpsAlertInfo>
+            size="small"
+            rowKey="id"
+            dataSource={monitoring.alerts}
+            pagination={false}
+            columns={[
+              {
+                title: '级别',
+                dataIndex: 'severity',
+                width: 90,
+                render: (value) => (
+                  <Tag color={value === 'critical' ? 'red' : 'orange'}>{value}</Tag>
+                ),
+              },
+              { title: '服务器', dataIndex: 'server_id', width: 130 },
+              {
+                title: '规则',
+                width: 180,
+                render: (_, alert) => alert.rule_name || alert.metric,
+              },
+              {
+                title: '指标',
+                render: (_, alert) =>
+                  `${alert.metric} ${
+                    Object.keys(alert.dimensions || {}).length
+                      ? JSON.stringify(alert.dimensions)
+                      : ''
+                  }`,
+              },
+              {
+                title: '值/阈值',
+                width: 120,
+                render: (_, alert) =>
+                  `${alert.value ?? '—'} / ${alert.threshold}`,
+              },
+              {
+                title: '状态',
+                width: 150,
+                render: (_, alert) => (
+                  <Space size={4}>
+                    <Tag
+                      color={
+                        alert.condition_state === 'firing'
+                          ? 'red'
+                          : alert.condition_state === 'recovered'
+                            ? 'green'
+                            : 'default'
+                      }
+                    >
+                      {alert.condition_state}
+                    </Tag>
+                    <Tag color={alert.workflow_state === 'open' ? 'blue' : 'default'}>
+                      {alert.workflow_state}
+                    </Tag>
+                  </Space>
+                ),
+              },
+              {
+                title: '最近触发',
+                width: 180,
+                render: (_, alert) =>
+                  alert.last_fired_at ? formatTime(alert.last_fired_at) : '—',
+              },
+              {
+                title: '自动排查',
+                width: 110,
+                render: (_, alert) =>
+                  alert.diagnostic_run_id ? (
+                    <Tag color="purple" title={alert.diagnostic_run_id}>
+                      已启动
+                    </Tag>
+                  ) : (
+                    '—'
+                  ),
+              },
+              {
+                title: '操作',
+                width: 90,
+                render: (_, alert) =>
+                  alert.workflow_state === 'open' ? (
+                    <Button
+                      size="small"
+                      onClick={() => void acknowledgeAlert(alert.id)}
+                    >
+                      确认
+                    </Button>
+                  ) : (
+                    '—'
+                  ),
+              },
+            ]}
+          />
+        </>
+      )}
+    </Space>
+  )
+
   return (
     <Drawer
       title="运维 Wiki 与控制台"
@@ -503,6 +885,7 @@ export function OpsDrawer({
               onChange={setTab}
               items={[
                 { key: 'wiki', label: 'Wiki', children: wikiContent },
+                { key: 'monitoring', label: '监控', children: monitoringContent },
                 { key: 'backups', label: '备份版本', children: backupContent },
                 { key: 'jobs', label: '任务', children: jobsContent },
               ]}
@@ -545,6 +928,162 @@ export function OpsDrawer({
         <Text type="secondary" style={{ display: 'block', marginTop: 12 }}>
           确认后立即执行，结果会写入审计日志。
         </Text>
+      </Modal>
+      <Modal
+        title="告警规则"
+        open={ruleListOpen}
+        onCancel={() => setRuleListOpen(false)}
+        footer={null}
+        width={1000}
+      >
+        <Space direction="vertical" size="middle" style={{ width: '100%' }}>
+          <Button type="primary" icon={<PlusOutlined />} onClick={openCreateRule}>
+            新增规则
+          </Button>
+          <Table<OpsAlertRuleInfo>
+            size="small"
+            rowKey="id"
+            dataSource={rules}
+            pagination={false}
+            columns={[
+              {
+                title: '名称',
+                render: (_, rule) => (
+                  <Space size={4}>
+                    {rule.name}
+                    {rule.builtin && <Tag>内置</Tag>}
+                  </Space>
+                ),
+              },
+              { title: '指标', dataIndex: 'metric', width: 160 },
+              {
+                title: '触发 / 恢复',
+                width: 160,
+                render: (_, rule) =>
+                  `${rule.comparator} ${rule.threshold}${
+                    rule.metric.endsWith('.percent') ? '%' : ''
+                  } / ${rule.recovery_threshold ?? '—'}`,
+              },
+              { title: '连续', dataIndex: 'consecutive', width: 70 },
+              {
+                title: '级别',
+                dataIndex: 'severity',
+                width: 90,
+                render: (value) => (
+                  <Tag
+                    color={
+                      value === 'critical'
+                        ? 'red'
+                        : value === 'warning'
+                          ? 'orange'
+                          : 'blue'
+                    }
+                  >
+                    {value}
+                  </Tag>
+                ),
+              },
+              {
+                title: '范围',
+                width: 80,
+                render: (_, rule) => (rule.workspace_id ? '项目' : '全局'),
+              },
+              {
+                title: '启用',
+                width: 80,
+                render: (_, rule) => (
+                  <Switch
+                    size="small"
+                    checked={rule.enabled}
+                    onChange={(checked) => void toggleRule(rule, checked)}
+                  />
+                ),
+              },
+              {
+                title: '操作',
+                width: 150,
+                render: (_, rule) => (
+                  <Space size={4}>
+                    <Button size="small" onClick={() => openEditRule(rule)}>
+                      编辑
+                    </Button>
+                    {rule.builtin ? (
+                      '—'
+                    ) : (
+                      <Popconfirm
+                        title="删除该规则？"
+                        onConfirm={() => void removeRule(rule)}
+                      >
+                        <Button size="small" danger>
+                          删除
+                        </Button>
+                      </Popconfirm>
+                    )}
+                  </Space>
+                ),
+              },
+            ]}
+          />
+        </Space>
+      </Modal>
+      <Modal
+        title={editingRule ? '编辑告警规则' : '新增告警规则'}
+        open={ruleEditOpen}
+        onCancel={() => setRuleEditOpen(false)}
+        onOk={() => void saveRule()}
+        confirmLoading={ruleSaving}
+        okText="保存"
+        cancelText="取消"
+        width={620}
+      >
+        <Form form={ruleForm} layout="vertical">
+          <Form.Item
+            name="name"
+            label="名称"
+            rules={[{ required: true, message: '请输入规则名称' }]}
+          >
+            <Input maxLength={100} />
+          </Form.Item>
+          <Form.Item name="metric" label="指标" rules={[{ required: true }]}>
+            <Select options={METRIC_OPTIONS} />
+          </Form.Item>
+          <Space wrap>
+            <Form.Item name="comparator" label="比较符">
+              <Select
+                style={{ width: 80 }}
+                options={[
+                  { value: '>', label: '>' },
+                  { value: '>=', label: '>=' },
+                ]}
+              />
+            </Form.Item>
+            <Form.Item
+              name="threshold"
+              label="触发阈值"
+              rules={[{ required: true, message: '请输入阈值' }]}
+            >
+              <InputNumber style={{ width: 120 }} />
+            </Form.Item>
+            <Form.Item name="recovery_threshold" label="恢复阈值">
+              <InputNumber style={{ width: 120 }} />
+            </Form.Item>
+            <Form.Item
+              name="consecutive"
+              label="连续次数"
+              rules={[{ required: true }]}
+            >
+              <InputNumber min={1} max={30} style={{ width: 100 }} />
+            </Form.Item>
+          </Space>
+          <Space wrap>
+            <Form.Item name="severity" label="级别">
+              <Select style={{ width: 120 }} options={SEVERITY_OPTIONS} />
+            </Form.Item>
+            <Form.Item name="enabled" label="启用" valuePropName="checked">
+              <Switch />
+            </Form.Item>
+          </Space>
+        </Form>
       </Modal>
     </Drawer>
   )
