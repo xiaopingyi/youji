@@ -1,7 +1,8 @@
 # 通用 Agent 内核 + 领域扩展分层设计
 
-> 状态：P0–P6、后续四项与列级拆分/打包基建已完成；后端 502 测试通过，dmg 与真实模型/SSH 只读 E2E 通过；签名/公证与 Windows 产物待外部凭据/runner
-> 日期：2026-10-25（初稿）；2026-10-26（列级拆分与打包基建）
+> 状态：P0–P6、后续四项与列级拆分/打包基建已完成；后端 502 测试通过，真实模型/SSH 只读 E2E 通过；GitHub Actions 已同时产出 macOS dmg 与 Windows 安装包；macOS 签名/公证仍待 Apple 凭据
+> 日期：2026-10-25（初稿）；2026-10-26（列级拆分与打包基建、CI 双平台构建）
+> 仓库：https://github.com/xiaopingyi/remote-ops-agent（私有）
 > 范围：后端 `backend/src/ops_agent` 与前端 `webui/src` 的分层与迁移路径
 > 关联文档：`command-policy-design.md`、`project-memory-rag-design.md`
 
@@ -338,7 +339,7 @@ P1–P4 可以在现有目录里完成（只加新模块、改依赖方向），
 | S3 | `api.ts` 拆为 `client/types/core/ops/workspace/extensions`；前端补齐资源选择器与导航入口插槽，四个插槽全部接通 |
 | S4 | PyInstaller sidecar 与 arm64 dmg 构建成功；用冻结 sidecar + 真实模型 + 真实 SSH `xinjiapo` 完成只读 E2E |
 | S5 | 新增通用 `extension_contexts`；`app_settings` 命令策略、`approvals` 策略上下文、`sessions.project_alias` 迁入并按需水合；旧列自动搬迁后删除，新增迁移测试 |
-| S6 | 增加 macOS 签名/公证钩子与 entitlements、sidecar 递归签名脚本；增加 Windows PowerShell 构建脚本与 GitHub Actions mac/windows 工作流；无凭据时 dmg 仍可正常构建 |
+| S6 | 增加 macOS 签名/公证钩子与 entitlements、sidecar 递归签名脚本；增加 Windows PowerShell 构建脚本与 GitHub Actions mac/windows 工作流；CI 双平台构建成功（macOS dmg 约 168MB、Windows 安装包约 124MB），无凭据时签名/公证自动跳过 |
 
 回归结果：**502 个后端测试通过**（1 条 Paramiko 线程清理告警，原有现象）；前端构建通过；dmg 178MB（未签名）；列级拆分后重跑真实模型/SSH 只读 E2E 通过。
 
@@ -347,7 +348,7 @@ P1–P4 可以在现有目录里完成（只加新模块、改依赖方向），
 剩余可选项（不影响当前边界）：
 
 - macOS 签名/公证需要有效的 Developer ID Application 证书与 Apple 公证凭据；本机当前没有有效证书，配置已就绪，`npm run dist:dmg` 在凭据存在时自动签名/公证。
-- Windows 安装包需要 Windows runner（PyInstaller 不能交叉编译 sidecar）；本机未构建，`backend/packaging/build.ps1` 与 `.github/workflows/build-desktop.yml` 已就绪。
+- Windows 安装包已由 GitHub Actions 的 Windows runner 产出（未签名，SmartScreen 会提示）；本地 macOS 仍不能交叉编译 Windows sidecar。
 - `documents`/`scheduled_tasks` 的 `project_alias` 列未在本次范围内，仍留在共享表。
 - 真实 E2E 为只读（模型 + SSH + 工具）；写审批链路与 PostgreSQL 模式未做真实端到端（有测试覆盖）。
 
@@ -359,7 +360,7 @@ P1–P4 可以在现有目录里完成（只加新模块、改依赖方向），
 2. P0–P6 分层重构。
 3. `Settings` 拆分、运维表迁移、前端 api 拆分与四个插槽。
 4. `app_settings`/`approvals`/`sessions` 运维列迁入 `extension_contexts`。
-5. PyInstaller/dmg 构建与真实模型/SSH 只读 E2E；签名/公证/Windows 构建链路已配置。
+5. PyInstaller/dmg 构建、GitHub Actions 双平台构建与真实模型/SSH 只读 E2E；签名/公证链路已配置，待 Apple 凭据。
 
 后续可选：
 
