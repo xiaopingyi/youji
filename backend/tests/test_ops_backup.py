@@ -18,6 +18,8 @@ from ops_agent.repo import SqlRepository
 
 class FakeBackend(BaseBackend):
     supports_sftp = True
+    supports_text_io = True
+    text_limit_bytes = 5 * 1024 * 1024
 
     def __init__(self) -> None:
         self.files: dict[str, bytes] = {}
@@ -239,3 +241,48 @@ def test_alias_only_target_does_not_claim_sftp() -> None:
         alias="host", address="10.0.0.1", ssh_user="root", auth_method="agent"
     )
     assert supports_direct_sftp(with_address) is True
+
+
+class CommandTextFakeBackend(FakeBackend):
+    supports_sftp = False
+    supports_text_io = True
+    text_limit_bytes = 64 * 1024
+
+
+def test_text_backup_and_restore_without_sftp(tmp_path) -> None:
+    backend = CommandTextFakeBackend()
+    repo = _repo()
+    service = BackupService(
+        repo,
+        _settings(),
+        SecretBox(tmp_path / "settings.key"),
+        root=tmp_path / "backups",
+        backend_factory=lambda settings, server: backend,
+    )
+    backend.files["/etc/app.conf"] = b"version=1\n"
+    service.write_text(
+        workspace_id="ws-1",
+        server_id="web-1",
+        path="/etc/app.conf",
+        content="version=2\n",
+    )
+    assert service.read_text("web-1", "/etc/app.conf") == "version=2\n"
+    record = service.backup_file(
+        workspace_id="ws-1", server_id="web-1", path="/etc/app.conf"
+    )
+    assert record.destination == "local"
+    backend.files["/etc/app.conf"] = b"version=3\n"
+    service.restore(
+        workspace_id="ws-1", server_id="web-1", backup_id=record.id
+    )
+    assert backend.files["/etc/app.conf"] == b"version=2\n"
+
+
+def test_command_text_write_limit() -> None:
+    from ops_agent.ops.remote_files import CommandBackend, RemoteUnsupported
+
+    backend = CommandBackend(Settings(target_hosts=("web-1",)), "web-1", None)
+    with pytest.raises(RemoteUnsupported, match="上限"):
+        backend.write_bytes_atomic(
+            "/tmp/test.conf", b"x" * (backend.text_limit_bytes + 1)
+        )

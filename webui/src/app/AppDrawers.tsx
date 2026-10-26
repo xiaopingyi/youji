@@ -219,6 +219,7 @@ export function AppDrawers({ c }: { c: AppController }) {
               workspaces={workspaces}
               defaultWorkspaceId={contextWorkspaceId}
               projects={projects}
+              onOpenSession={openSession}
             />
           )}
           {automationOpen && (

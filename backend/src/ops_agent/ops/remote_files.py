@@ -1,11 +1,13 @@
-"""远程文件后端：直连 SFTP 用于文本读写；制品备份走服务器端命令。
+"""远程文件后端：直连 SFTP 文本读写；其他 transport 使用有上限的命令通道。
 
-P0 只对可验证的直连 SSH 开放 SFTP 文本读写；堡垒机/OTP/tssh
-如果无法验证 SFTP 能力，文件工具明确返回不支持，而不是退化成拼接 Shell。
+直连主机优先 SFTP；堡垒机/OTP/tssh 等只有命令通道时，文本读写走
+base64 分块 + 原子写入，并限制在 64 KiB 内。超过上限明确不支持，
+不退化成无界 Shell 拼接。
 """
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import posixpath
 import shlex
@@ -15,6 +17,9 @@ from typing import Any
 
 from ops_agent.config import ServerTarget, Settings
 from ops_agent.servers import find_target, run_remote
+
+TEXT_COMMAND_LIMIT = 64 * 1024
+TEXT_COMMAND_CHUNK = 16_000
 
 
 class RemoteFileError(RuntimeError):
@@ -51,6 +56,8 @@ def supports_direct_sftp(target: ServerTarget | None) -> bool:
 
 class BaseBackend:
     supports_sftp = False
+    supports_text_io = False
+    text_limit_bytes = 0
 
     def stat(self, path: str) -> RemoteStat:
         raise RemoteUnsupported("当前连接不支持文件操作")
@@ -81,12 +88,79 @@ class BaseBackend:
 
 
 class CommandBackend(BaseBackend):
-    """服务器端命令后端：制品复制、哈希、空间；不支持文本读写。"""
+    """服务器端命令后端：制品复制、哈希、空间与有上限的文本读写。"""
+
+    supports_text_io = True
+    text_limit_bytes = TEXT_COMMAND_LIMIT
 
     def __init__(self, settings: Settings, alias: str, target: ServerTarget | None) -> None:
         self.settings = settings
         self.alias = alias
         self.target = target
+
+    def read_bytes(self, path: str, *, limit: int) -> bytes:
+        stat = self.stat(path)
+        maximum = min(int(limit), self.text_limit_bytes)
+        if stat.size > maximum:
+            raise RemoteUnsupported(
+                f"命令通道文本读取上限为 {self.text_limit_bytes} 字节，"
+                f"当前文件 {stat.size} 字节"
+            )
+        quoted = shlex.quote(path)
+        output = self._run(
+            f"(base64 -w0 -- {quoted} 2>/dev/null || base64 -- {quoted} | tr -d '\\n')"
+        )
+        encoded = output.strip()
+        if not encoded and stat.size:
+            raise RemoteFileError("远端 base64 读取失败或返回为空")
+        try:
+            data = base64.b64decode(encoded, validate=True)
+        except Exception as exc:
+            raise RemoteFileError("远端 base64 解码失败") from exc
+        if len(data) > maximum:
+            raise RemoteUnsupported(
+                f"命令通道文本读取上限为 {self.text_limit_bytes} 字节"
+            )
+        return data
+
+    def write_bytes_atomic(
+        self, path: str, data: bytes, *, mode: int | None = None
+    ) -> None:
+        if len(data) > self.text_limit_bytes:
+            raise RemoteUnsupported(
+                f"命令通道文本写入上限为 {self.text_limit_bytes} 字节，"
+                f"当前内容 {len(data)} 字节"
+            )
+        directory = posixpath.dirname(path) or "/"
+        temporary = posixpath.join(
+            directory, f".{posixpath.basename(path)}.ops-tmp-{uuid.uuid4().hex}"
+        )
+        quoted_tmp = shlex.quote(temporary)
+        encoded = base64.b64encode(data).decode("ascii")
+        chunks = [
+            encoded[index : index + TEXT_COMMAND_CHUNK]
+            for index in range(0, len(encoded), TEXT_COMMAND_CHUNK)
+        ] or [""]
+        try:
+            for index, chunk in enumerate(chunks):
+                operator = ">" if index == 0 else ">>"
+                self._run_checked(
+                    f"printf '%s' {shlex.quote(chunk)} | base64 -d {operator} {quoted_tmp}"
+                )
+            expected = hashlib.sha256(data).hexdigest()
+            if self.sha256(temporary) != expected:
+                raise RemoteFileError("文本写入校验失败：哈希不一致")
+            if mode is not None:
+                self._run_checked(
+                    f"chmod {int(mode) & 0o7777:o} -- {quoted_tmp}"
+                )
+            self._run_checked(f"mv -f -- {quoted_tmp} {shlex.quote(path)}")
+        except Exception:
+            try:
+                self._run(f"rm -f -- {quoted_tmp}")
+            except Exception:
+                pass
+            raise
 
     def _run(self, command: str, *, timeout: int = 30) -> str:
         return run_remote(
@@ -171,6 +245,7 @@ class CommandBackend(BaseBackend):
 
 class SftpBackend(CommandBackend):
     supports_sftp = True
+    text_limit_bytes = 5 * 1024 * 1024
 
     def __init__(self, settings: Settings, alias: str, target: ServerTarget | None) -> None:
         super().__init__(settings, alias, target)

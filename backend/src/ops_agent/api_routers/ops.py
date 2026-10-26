@@ -5,6 +5,7 @@ from __future__ import annotations
 import dataclasses
 import json
 import math
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query
@@ -16,10 +17,16 @@ from ops_agent.api_deps import ApiDeps
 from ops_agent.api_models import (
     OpsActionRequest,
     OpsAlertRuleCreate,
+    OpsAlertRuleImport,
     OpsAlertRuleUpdate,
+    OpsAlertWorkflowRequest,
+    OpsBackupPinRequest,
+    OpsBackupRuleCreate,
+    OpsBackupRuleUpdate,
     OpsResourceCreateRequest,
     OpsScanRequest,
     OpsWikiNoteRequest,
+    OpsWikiVersionPinRequest,
 )
 from ops_agent.api_views import _approval_dict
 from ops_agent.config import Settings
@@ -40,6 +47,7 @@ from ops_agent.ops.scope import project_server_ids, resolve_server_scope
 from ops_agent.tools import build_ops_tools
 
 MANUAL_ACTION_TOOLS = {
+    "file_backup_create",
     "file_backup_restore",
     "file_backup_delete",
     "file_backup_cleanup",
@@ -124,6 +132,8 @@ def _alert_rule_dict(record: Any) -> dict[str, Any]:
     return {
         "id": record.id,
         "workspace_id": record.workspace_id,
+        "server_id": record.server_id,
+        "path_glob": record.path_glob,
         "name": record.name,
         "metric": record.metric,
         "comparator": record.comparator,
@@ -180,6 +190,34 @@ def _validate_alert_rule(values: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _backup_rule_dict(record: Any) -> dict[str, Any]:
+    return {
+        "id": record.id,
+        "scope": record.scope,
+        "workspace_id": record.workspace_id,
+        "server_id": record.server_id,
+        "path_glob": record.path_glob,
+        "kind": record.kind,
+        "destination": record.destination,
+        "name_pattern": record.name_pattern,
+        "max_size_bytes": record.max_size_bytes,
+        "retention_versions": record.retention_versions,
+        "retention_days": record.retention_days,
+        "priority": record.priority,
+        "enabled": record.enabled,
+        "created_at": _iso(record.created_at),
+        "updated_at": _iso(record.updated_at),
+    }
+
+
+def _backup_rule_scope(values: dict[str, Any]) -> str:
+    if values.get("workspace_id") and values.get("server_id") and values.get("path_glob"):
+        return "path"
+    if values.get("workspace_id"):
+        return "project"
+    return "global"
+
+
 def _backup_dict(record: Any) -> dict[str, Any]:
     return {
         "id": record.id,
@@ -220,6 +258,18 @@ def build_ops_router(deps: ApiDeps) -> APIRouter:
         if workspace is None:
             raise HTTPException(status_code=404, detail="项目不存在")
         return workspace
+
+    def ensure_rule_scope(
+        workspace_id: str | None, server_id: str | None, path_glob: str | None
+    ) -> None:
+        if path_glob and not server_id:
+            raise HTTPException(status_code=400, detail="路径规则必须指定服务器")
+        if server_id and not workspace_id:
+            raise HTTPException(status_code=400, detail="服务器级规则必须绑定项目")
+        if server_id:
+            workspace_or_404(str(workspace_id))
+            if server_id not in project_server_ids(repo(), str(workspace_id)):
+                raise HTTPException(status_code=403, detail="服务器不在项目范围")
 
     @router.get("/api/ops/projects/{workspace_id}/resources")
     def list_project_resources(workspace_id: str) -> list[dict[str, Any]]:
@@ -341,10 +391,79 @@ def build_ops_router(deps: ApiDeps) -> APIRouter:
                     "version": item.version,
                     "content_hash": item.content_hash,
                     "change_kind": item.change_kind,
+                    "pinned": item.pinned,
                     "created_at": _iso(item.created_at),
                 }
                 for item in versions
             ],
+        }
+
+    @router.get("/api/ops/wiki/pages/{page_id}/versions/{version}")
+    def get_wiki_version(page_id: str, version: int) -> dict[str, Any]:
+        page = repo().get_wiki_page_by_id(page_id)
+        if page is None:
+            raise HTTPException(status_code=404, detail="Wiki 页面不存在")
+        record = repo().get_wiki_version(page_id, version)
+        if record is None:
+            raise HTTPException(status_code=404, detail="Wiki 版本不存在")
+        return {
+            "page_id": page_id,
+            "version": record.version,
+            "content_md": record.content_md,
+            "content_hash": record.content_hash,
+            "change_kind": record.change_kind,
+            "pinned": record.pinned,
+            "created_at": _iso(record.created_at),
+        }
+
+    @router.post("/api/ops/wiki/pages/{page_id}/versions/{version}/rollback")
+    def rollback_wiki_version(page_id: str, version: int) -> dict[str, Any]:
+        page = repo().rollback_wiki_page(page_id, version)
+        if page is None:
+            raise HTTPException(status_code=404, detail="Wiki 页面或版本不存在")
+        repo().record_audit(
+            category="ops",
+            action="wiki.version_rollback",
+            outcome="succeeded",
+            summary=f"Wiki 页面 {page.title} 恢复到 v{version}",
+            resource_type="wiki_page",
+            resource_id=page.id,
+            metadata={
+                "workspace_id": page.workspace_id,
+                "category": page.category,
+                "version": version,
+            },
+        )
+        return _page_dict(page)
+
+    @router.post("/api/ops/wiki/pages/{page_id}/versions/{version}/pin")
+    def pin_wiki_version(
+        page_id: str, version: int, request: OpsWikiVersionPinRequest
+    ) -> dict[str, Any]:
+        record = repo().set_wiki_version_pinned(page_id, version, request.pinned)
+        if record is None:
+            raise HTTPException(status_code=404, detail="Wiki 版本不存在")
+        page = repo().get_wiki_page_by_id(page_id)
+        if page is not None:
+            repo().record_audit(
+                category="ops",
+                action="wiki.version_pin",
+                outcome="succeeded",
+                summary=(
+                    f"{'Pin' if request.pinned else '取消 Pin'} Wiki 页面 "
+                    f"{page.title} v{version}"
+                ),
+                resource_type="wiki_version",
+                resource_id=f"{page_id}:{version}",
+                metadata={
+                    "workspace_id": page.workspace_id,
+                    "pinned": request.pinned,
+                },
+            )
+        return {
+            "page_id": page_id,
+            "version": record.version,
+            "pinned": record.pinned,
         }
 
     @router.put("/api/ops/wiki/pages/{page_id}/note")
@@ -375,6 +494,66 @@ def build_ops_router(deps: ApiDeps) -> APIRouter:
             _page_dict(page, include_content=False)
             for page in repo().search_wiki_pages(workspace_id, q)
         ]
+
+    @router.get("/api/ops/projects/{workspace_id}/metrics")
+    def metric_trend(
+        workspace_id: str,
+        server_id: str,
+        metric: str,
+        bucket: str = "hour",
+        hours: int = 24,
+    ) -> dict[str, Any]:
+        workspace_or_404(workspace_id)
+        if metric not in ALERT_RULE_METRICS:
+            raise HTTPException(status_code=400, detail="不支持的监控指标")
+        if bucket not in {"hour", "day"}:
+            raise HTTPException(status_code=400, detail="bucket 只能是 hour 或 day")
+        if not 1 <= hours <= 8760:
+            raise HTTPException(status_code=400, detail="hours 必须在 1-8760 之间")
+        settings = operational_settings()
+        if server_id not in resolve_server_scope(
+            repo(), settings, workspace_id=workspace_id
+        ):
+            raise HTTPException(status_code=403, detail="服务器不在项目范围")
+        current = datetime.now(timezone.utc)
+        start = current - timedelta(hours=hours)
+        rows = repo().query_metric_rollups(
+            workspace_id=workspace_id,
+            server_id=server_id,
+            metric=metric,
+            bucket=bucket,
+            start=start,
+            end=current,
+        )
+        last = repo().latest_sample_at(workspace_id, server_id)
+        interval = max(10, int(getattr(settings, "monitoring_interval_seconds", 60) or 60))
+        if last is None:
+            gap_seconds = None
+            stale = True
+        else:
+            gap_seconds = max(0.0, (current - last).total_seconds())
+            stale = gap_seconds > interval * 2
+        return {
+            "workspace_id": workspace_id,
+            "server_id": server_id,
+            "metric": metric,
+            "bucket": bucket,
+            "hours": hours,
+            "last_sample_at": _iso(last),
+            "gap_seconds": gap_seconds,
+            "stale": stale,
+            "sample_interval_seconds": interval,
+            "points": [
+                {
+                    "bucket_start": _iso(item.bucket_start),
+                    "value_avg": item.value_avg,
+                    "value_min": item.value_min,
+                    "value_max": item.value_max,
+                    "sample_count": item.sample_count,
+                }
+                for item in rows
+            ],
+        }
 
     @router.get("/api/ops/projects/{workspace_id}/monitoring")
     def get_monitoring(workspace_id: str) -> dict[str, Any]:
@@ -462,6 +641,51 @@ def build_ops_router(deps: ApiDeps) -> APIRouter:
             settings_service=deps.get_settings_service(),
         )
 
+    @router.get("/api/ops/alerts/{alert_id}")
+    def get_alert(alert_id: str) -> dict[str, Any]:
+        record = repo().get_alert_instance(alert_id)
+        if record is None:
+            raise HTTPException(status_code=404, detail="告警不存在")
+        rule = repo().get_alert_rule(record.rule_id)
+        diagnostic = None
+        if record.diagnostic_run_id:
+            run = repo().get_run(record.diagnostic_run_id)
+            if run is not None:
+                diagnostic = {
+                    "run_id": run.id,
+                    "session_id": run.session_id,
+                    "status": run.status,
+                    "answer_preview": (run.answer or "")[:1200],
+                    "error": run.error,
+                    "finished_at": _iso(run.finished_at),
+                }
+        return {
+            **_alert_dict(record, rule.name if rule else None),
+            "diagnostic": diagnostic,
+        }
+
+    @router.post("/api/ops/alerts/{alert_id}/workflow")
+    def update_alert_workflow(
+        alert_id: str, request: OpsAlertWorkflowRequest
+    ) -> dict[str, Any]:
+        record = repo().update_alert_workflow(alert_id, request.state)
+        if record is None:
+            raise HTTPException(status_code=404, detail="告警不存在")
+        repo().record_audit(
+            category="ops",
+            action="alert.workflow",
+            outcome="succeeded",
+            summary=f"告警 {record.server_id} {record.metric} 状态改为 {request.state}",
+            resource_type="alert",
+            resource_id=alert_id,
+            metadata={
+                "workspace_id": record.workspace_id,
+                "state": request.state,
+            },
+        )
+        rule = repo().get_alert_rule(record.rule_id)
+        return _alert_dict(record, rule.name if rule else None)
+
     @router.post("/api/ops/alerts/{alert_id}/ack")
     def acknowledge_alert(alert_id: str) -> dict[str, Any]:
         record = repo().acknowledge_alert(alert_id)
@@ -493,12 +717,17 @@ def build_ops_router(deps: ApiDeps) -> APIRouter:
     def create_alert_rule(request: OpsAlertRuleCreate) -> dict[str, Any]:
         if request.workspace_id:
             workspace_or_404(request.workspace_id)
+        ensure_rule_scope(
+            request.workspace_id, request.server_id, request.path_glob
+        )
         name = request.name.strip()
         if not name:
             raise HTTPException(status_code=400, detail="规则名称不能为空")
         values = _validate_alert_rule(request.model_dump())
         record = repo().create_alert_rule(
             workspace_id=request.workspace_id,
+            server_id=request.server_id,
+            path_glob=request.path_glob,
             name=name,
             builtin=False,
             enabled=request.enabled,
@@ -523,6 +752,9 @@ def build_ops_router(deps: ApiDeps) -> APIRouter:
             "severity": record.severity,
         }
         merged.update(updates)
+        server_id = merged.get("server_id", record.server_id)
+        path_glob = merged.get("path_glob", record.path_glob)
+        ensure_rule_scope(record.workspace_id, server_id, path_glob)
         values = _validate_alert_rule(merged)
         fields: dict[str, Any] = dict(values)
         if "name" in updates:
@@ -532,10 +764,86 @@ def build_ops_router(deps: ApiDeps) -> APIRouter:
             fields["name"] = name
         if "enabled" in updates:
             fields["enabled"] = bool(updates["enabled"])
+        if "server_id" in updates:
+            fields["server_id"] = updates["server_id"]
+        if "path_glob" in updates:
+            fields["path_glob"] = updates["path_glob"]
         updated = repo().update_alert_rule(rule_id, **fields)
         if updated is None:
             raise HTTPException(status_code=404, detail="规则不存在")
         return _alert_rule_dict(updated)
+
+    @router.get("/api/ops/alert-rules/export")
+    def export_alert_rules(workspace_id: str | None = None) -> dict[str, Any]:
+        if workspace_id:
+            workspace_or_404(workspace_id)
+        rules = repo().list_alert_rules(
+            enabled_only=False, workspace_id=workspace_id
+        )
+        return {
+            "rules": [
+                {
+                    "name": item.name,
+                    "metric": item.metric,
+                    "comparator": item.comparator,
+                    "threshold": item.threshold,
+                    "recovery_threshold": item.recovery_threshold,
+                    "consecutive": item.consecutive,
+                    "severity": item.severity,
+                    "enabled": item.enabled,
+                    "workspace_id": item.workspace_id,
+                    "server_id": item.server_id,
+                    "path_glob": item.path_glob,
+                }
+                for item in rules
+            ]
+        }
+
+    @router.post("/api/ops/alert-rules/import")
+    def import_alert_rules(request: OpsAlertRuleImport) -> dict[str, Any]:
+        if request.workspace_id:
+            workspace_or_404(request.workspace_id)
+        if request.replace:
+            repo().delete_alert_rules(
+                workspace_id=request.workspace_id, builtin=False
+            )
+        created = []
+        for item in request.rules:
+            payload = item.model_dump()
+            workspace_id = payload.get("workspace_id") or request.workspace_id
+            server_id = payload.get("server_id")
+            path_glob = payload.get("path_glob")
+            ensure_rule_scope(workspace_id, server_id, path_glob)
+            values = _validate_alert_rule(payload)
+            name = str(payload.get("name") or "").strip()
+            if not name:
+                raise HTTPException(status_code=400, detail="规则名称不能为空")
+            record = repo().create_alert_rule(
+                workspace_id=workspace_id,
+                server_id=server_id,
+                path_glob=path_glob,
+                name=name,
+                builtin=False,
+                enabled=bool(payload.get("enabled", True)),
+                **values,
+            )
+            created.append(_alert_rule_dict(record))
+        return {"created": len(created), "rules": created}
+
+    @router.post("/api/ops/alert-rules/reset")
+    def reset_alert_rules(workspace_id: str) -> dict[str, Any]:
+        workspace_or_404(workspace_id)
+        deleted = repo().delete_alert_rules(
+            workspace_id=workspace_id, builtin=False
+        )
+        ensure_default_alert_rules(repo(), only_missing=True)
+        rules = repo().list_alert_rules(
+            enabled_only=False, workspace_id=workspace_id
+        )
+        return {
+            "deleted": deleted,
+            "rules": [_alert_rule_dict(item) for item in rules],
+        }
 
     @router.delete("/api/ops/alert-rules/{rule_id}")
     def delete_alert_rule(rule_id: str) -> dict[str, Any]:
@@ -581,6 +889,20 @@ def build_ops_router(deps: ApiDeps) -> APIRouter:
             )
         ]
 
+    @router.get("/api/ops/backups/cleanup-plan")
+    def cleanup_plan(workspace_id: str, server_id: str, path: str) -> dict[str, Any]:
+        workspace_or_404(workspace_id)
+        if server_id not in project_server_ids(repo(), workspace_id):
+            raise HTTPException(status_code=403, detail="服务器不在项目范围")
+        plan = BackupService(
+            repo(), operational_settings_for(workspace_id), deps.get_secret_box()
+        ).cleanup_plan(
+            workspace_id=workspace_id,
+            server_id=server_id,
+            source_path=path,
+        )
+        return {"items": plan, "total_bytes": sum(item["size_bytes"] for item in plan)}
+
     @router.get("/api/ops/backups/{backup_id}")
     def get_backup(backup_id: str) -> dict[str, Any]:
         record = repo().get_file_backup(backup_id)
@@ -604,19 +926,103 @@ def build_ops_router(deps: ApiDeps) -> APIRouter:
         except Exception as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-    @router.get("/api/ops/backups/cleanup-plan")
-    def cleanup_plan(workspace_id: str, server_id: str, path: str) -> dict[str, Any]:
-        workspace_or_404(workspace_id)
-        if server_id not in project_server_ids(repo(), workspace_id):
-            raise HTTPException(status_code=403, detail="服务器不在项目范围")
-        plan = BackupService(
-            repo(), operational_settings(), deps.get_secret_box()
-        ).cleanup_plan(
-            workspace_id=workspace_id,
-            server_id=server_id,
-            source_path=path,
+    @router.post("/api/ops/backups/{backup_id}/pin")
+    def pin_backup(
+        backup_id: str, request: OpsBackupPinRequest
+    ) -> dict[str, Any]:
+        record = repo().get_file_backup(backup_id)
+        if record is None:
+            raise HTTPException(status_code=404, detail="备份不存在")
+        workspace_or_404(record.workspace_id)
+        repo().set_backup_pinned(backup_id, request.pinned)
+        updated = repo().get_file_backup(backup_id)
+        repo().record_audit(
+            category="ops",
+            action="backup.pin",
+            outcome="succeeded",
+            summary=f"{'Pin' if request.pinned else '取消 Pin'} 备份 {record.source_path} v{record.version}",
+            resource_type="file_backup",
+            resource_id=backup_id,
+            metadata={
+                "workspace_id": record.workspace_id,
+                "server_id": record.server_id,
+                "pinned": request.pinned,
+            },
         )
-        return {"items": plan, "total_bytes": sum(item["size_bytes"] for item in plan)}
+        return _backup_dict(updated)
+
+    @router.get("/api/ops/backup-rules")
+    def list_backup_rules(workspace_id: str | None = None) -> list[dict[str, Any]]:
+        if workspace_id:
+            workspace_or_404(workspace_id)
+        rules = repo().list_backup_rules(enabled_only=False)
+        return [
+            _backup_rule_dict(item)
+            for item in rules
+            if workspace_id is None
+            or item.workspace_id is None
+            or item.workspace_id == workspace_id
+        ]
+
+    @router.post("/api/ops/backup-rules", status_code=201)
+    def create_backup_rule(request: OpsBackupRuleCreate) -> dict[str, Any]:
+        values = request.model_dump()
+        if values.get("workspace_id"):
+            workspace_or_404(values["workspace_id"])
+        if values.get("server_id") and not values.get("workspace_id"):
+            raise HTTPException(status_code=400, detail="服务器级规则必须绑定项目")
+        if values.get("path_glob") and not values.get("server_id"):
+            raise HTTPException(status_code=400, detail="路径规则必须指定服务器")
+        if values.get("server_id"):
+            if values["server_id"] not in project_server_ids(
+                repo(), values["workspace_id"]
+            ):
+                raise HTTPException(status_code=403, detail="服务器不在项目范围")
+        pattern = str(values.get("name_pattern") or "")
+        if "/" in pattern or "\\" in pattern:
+            raise HTTPException(status_code=400, detail="备份命名模板不能包含路径分隔符")
+        values["scope"] = _backup_rule_scope(values)
+        record = repo().create_backup_rule(**values)
+        return _backup_rule_dict(record)
+
+    @router.patch("/api/ops/backup-rules/{rule_id}")
+    def update_backup_rule(
+        rule_id: str, request: OpsBackupRuleUpdate
+    ) -> dict[str, Any]:
+        record = repo().get_backup_rule(rule_id)
+        if record is None:
+            raise HTTPException(status_code=404, detail="规则不存在")
+        updates = request.model_dump(exclude_unset=True)
+        merged = {
+            "workspace_id": record.workspace_id,
+            "server_id": record.server_id,
+            "path_glob": record.path_glob,
+            "name_pattern": record.name_pattern,
+        }
+        merged.update(updates)
+        if merged.get("server_id") and not merged.get("workspace_id"):
+            raise HTTPException(status_code=400, detail="服务器级规则必须绑定项目")
+        if merged.get("path_glob") and not merged.get("server_id"):
+            raise HTTPException(status_code=400, detail="路径规则必须指定服务器")
+        if merged.get("server_id"):
+            if merged["server_id"] not in project_server_ids(
+                repo(), str(merged["workspace_id"])
+            ):
+                raise HTTPException(status_code=403, detail="服务器不在项目范围")
+        pattern = str(merged.get("name_pattern") or "")
+        if "/" in pattern or "\\" in pattern:
+            raise HTTPException(status_code=400, detail="备份命名模板不能包含路径分隔符")
+        updates["scope"] = _backup_rule_scope(merged)
+        updated = repo().update_backup_rule(rule_id, **updates)
+        if updated is None:
+            raise HTTPException(status_code=404, detail="规则不存在")
+        return _backup_rule_dict(updated)
+
+    @router.delete("/api/ops/backup-rules/{rule_id}")
+    def delete_backup_rule(rule_id: str) -> dict[str, Any]:
+        if not repo().delete_backup_rule(rule_id):
+            raise HTTPException(status_code=404, detail="规则不存在")
+        return {"deleted": True, "rule_id": rule_id}
 
     @router.post("/api/ops/actions")
     def request_ops_action(request: OpsActionRequest) -> dict[str, Any]:
@@ -625,7 +1031,19 @@ def build_ops_router(deps: ApiDeps) -> APIRouter:
             raise HTTPException(status_code=403, detail="服务器不在项目范围")
         settings = operational_settings_for(workspace.id)
         tools = build_ops_tools(repo=repo())
-        if request.action in {"restore", "delete"}:
+        if request.action == "backup":
+            path = (request.path or "").strip()
+            if not path:
+                raise HTTPException(status_code=400, detail="创建备份需要远程文件路径")
+            tool_name = "file_backup_create"
+            arguments = {
+                "host": request.server_id,
+                "path": path,
+                "workspace_id": workspace.id,
+            }
+            summary = f"创建备份 {request.server_id}:{path}"
+            resource_id = path
+        elif request.action in {"restore", "delete"}:
             backup = repo().get_file_backup(request.backup_id or "")
             if (
                 backup is None

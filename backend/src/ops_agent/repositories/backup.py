@@ -50,6 +50,19 @@ class BackupRepositoryMixin:
             session.refresh(record)
             return record
 
+    def get_backup_rule(self, rule_id: str) -> BackupRuleRecord | None:
+        with self._sf() as session:
+            return session.get(BackupRuleRecord, rule_id)
+
+    def delete_backup_rule(self, rule_id: str) -> bool:
+        with self._sf() as session:
+            record = session.get(BackupRuleRecord, rule_id)
+            if record is None:
+                return False
+            session.delete(record)
+            session.commit()
+            return True
+
     def select_backup_rule(
         self,
         *,

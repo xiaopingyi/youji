@@ -160,6 +160,66 @@ class WikiRepositoryMixin:
                 )
             )
 
+    def get_wiki_version(
+        self, page_id: str, version: int
+    ) -> WikiVersionRecord | None:
+        with self._sf() as session:
+            return session.scalar(
+                select(WikiVersionRecord).where(
+                    WikiVersionRecord.page_id == page_id,
+                    WikiVersionRecord.version == version,
+                )
+            )
+
+    def rollback_wiki_page(
+        self, page_id: str, version: int
+    ) -> WikiPageRecord | None:
+        with self._sf() as session:
+            page = session.get(WikiPageRecord, page_id)
+            target = session.scalar(
+                select(WikiVersionRecord).where(
+                    WikiVersionRecord.page_id == page_id,
+                    WikiVersionRecord.version == version,
+                )
+            )
+            if page is None or target is None:
+                return None
+            if page.content_hash != target.content_hash:
+                page.content_md = target.content_md
+                page.content_hash = target.content_hash
+                page.current_version += 1
+                session.add(
+                    WikiVersionRecord(
+                        id=str(uuid.uuid4()),
+                        page_id=page.id,
+                        version=page.current_version,
+                        content_md=target.content_md,
+                        content_hash=target.content_hash,
+                        change_kind="rollback",
+                    )
+                )
+                page.updated_at = _now()
+                session.commit()
+            session.refresh(page)
+            return page
+
+    def set_wiki_version_pinned(
+        self, page_id: str, version: int, pinned: bool
+    ) -> WikiVersionRecord | None:
+        with self._sf() as session:
+            record = session.scalar(
+                select(WikiVersionRecord).where(
+                    WikiVersionRecord.page_id == page_id,
+                    WikiVersionRecord.version == version,
+                )
+            )
+            if record is None:
+                return None
+            record.pinned = bool(pinned)
+            session.commit()
+            session.refresh(record)
+            return record
+
     def get_wiki_note(self, page_id: str) -> WikiNoteRecord | None:
         with self._sf() as session:
             return session.scalar(

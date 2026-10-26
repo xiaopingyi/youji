@@ -135,6 +135,11 @@ class Settings(CoreSettings):
     monitoring_raw_retention_hours: int = 24
     monitoring_hourly_retention_days: int = 30
     monitoring_daily_retention_days: int = 365
+    wiki_version_retention_versions: int = 20
+    wiki_version_retention_days: int = 90
+    evidence_retention_days: int = 30
+    evidence_max_bytes: int = 512 * 1024 * 1024
+    ops_event_retention_days: int = 90
 
     @classmethod
     def from_env(cls, environ: Mapping[str, str] | None = None) -> "Settings":
@@ -182,6 +187,21 @@ class Settings(CoreSettings):
             ),
             monitoring_daily_retention_days=int_value(
                 source, "OPS_AGENT_MONITORING_DAILY_RETENTION_DAYS", 365
+            ),
+            wiki_version_retention_versions=int_value(
+                source, "OPS_AGENT_WIKI_VERSION_RETENTION_VERSIONS", 20
+            ),
+            wiki_version_retention_days=int_value(
+                source, "OPS_AGENT_WIKI_VERSION_RETENTION_DAYS", 90
+            ),
+            evidence_retention_days=int_value(
+                source, "OPS_AGENT_EVIDENCE_RETENTION_DAYS", 30
+            ),
+            evidence_max_bytes=int_value(
+                source, "OPS_AGENT_EVIDENCE_MAX_BYTES", 512 * 1024 * 1024
+            ),
+            ops_event_retention_days=int_value(
+                source, "OPS_AGENT_EVENT_RETENTION_DAYS", 90
             ),
         )
 

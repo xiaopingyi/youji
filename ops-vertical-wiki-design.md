@@ -1,6 +1,6 @@
 # 运维垂直整体设计：资产、Server Wiki、观测与安全变更
 
-> 状态：整体设计 v4；P0-A～D 已实现，P0-E 已完成 SQLite/真实 SSH/网页走查，PostgreSQL 与堡垒机文件能力待补；备份定时清理已实现（默认关闭）；P1 监控最小闭环已实现（SSH 轻采样 + 阈值告警 + 通知 + 监控页，默认关闭）；指标聚合/保留、告警只读自动排查与告警规则编辑已实现（自动排查默认关闭）
+> 状态：整体设计 v4；P0 已完成（含堡垒机/OTP/tssh 命令通道文本能力、PG CI、macOS dmg；Windows 包待 CI runner）；P0 备份/Wiki 前端闭环已完成；备份定时清理已实现（默认关闭）；P1 监控最小闭环、指标聚合/保留、告警只读自动排查、规则编辑/导入导出/维度、告警工作流与趋势、Wiki/证据/事件保留清理已实现；外部连接器、通知路由/投递与真实自动排查 E2E 待补
 > 分支：vertical/ops
 > 日期：2026-10-26
 > 范围：全部运维领域模块、数据归属、交互契约、权限、生命周期及分期验收
@@ -745,7 +745,7 @@ P0 包含多服务器成员和批量任务的数据模型及项目汇总；组�
 
 ### 24.4 下一步建议
 
-指标聚合/保留、告警只读自动排查与规则编辑已完成；下一步按优先级：外部监控连接器（Prometheus/Zabbix）、巡检规则库、堡垒机/OTP/tssh 文本能力与重新打包。
+P0 已完成；Windows 安装包需在 CI Windows runner 上产出。P1 剩余：Prometheus/Zabbix/云监控连接器与 monitor_profiles、通知路由/投递记录/重试/Webhook 与更多 IM、自动排查真实模型 E2E。
 
 ### 24.5 PostgreSQL 真实 E2E（2026-10-26）
 
@@ -809,3 +809,28 @@ P0 包含多服务器成员和批量任务的数据模型及项目汇总；组�
 - **发现并修复**：`supports_direct_sftp` 过去只检查认证/跳板/OTP，没有要求显式地址，导致仅有 SSH config 别名的主机被误判支持 SFTP，paramiko 报 `nodename nor servname`。现在无显式地址时一律使用命令后端：制品备份/恢复/清理可正常走 SSH 命令通道，文本 SFTP 明确不支持；新增能力判断测试。
 - **已知现象**：测试浏览器在后台时 AntD 离场动画会被暂停，操作成功、状态已清空后弹窗 DOM 可能短暂残留（同 24.6）；前台浏览器不受影响。
 - **清理与回归**：临时项目、扫描/清理任务、告警、规则、备份记录、审批和远端 `/tmp` 测试文件均已删除；原“nas”项目与 4 条历史会话不变；后端全量 **542 passed**，前端构建通过。
+
+### 24.12 P0 备份/Wiki 前端闭环（2026-10-26）
+
+- **备份**：新增“创建备份”审批入口；备份表支持 pin/取消 pin、查看 diff、清理计划预览后再发起审批；新增备份规则 API 与前端增删改启停，支持项目级/服务器级/路径级、类型/位置/保留版本/天数。
+- **Wiki**：新增关键词搜索、Markdown 导出、版本历史弹窗（查看内容、pin、恢复指定版本）；`wiki_versions` 增加 pinned 列并做幂等升级；版本恢复生成新的 `rollback` 版本，不覆盖历史。
+- **修复**：`/api/ops/backups/cleanup-plan` 曾被 `/backups/{backup_id}` 抢先匹配导致 404，已调整路由顺序；清理计划现在使用项目级备份规则（此前只用全局设置）；补充对应 API 测试。
+- **验证**：当前工作区后端 **570 passed / 31 skipped**（eval 默认跳过），前端构建通过；浏览器用临时项目验证了备份创建审批、pin、diff、清理计划预览、备份规则增删，以及 Wiki 搜索、版本查看/pin/恢复；临时项目、备份、审批、任务、Wiki 数据和远端 `/tmp` 文件均已清理，原“nas”项目与 4 条会话不变。
+- **边界**：文本 SFTP 仍要求显式地址；堡垒机/OTP/tssh 文本、桌面打包与正式 PG CI 未完成。
+
+### 24.13 P0 文本能力、PG CI 与打包（2026-10-26）
+
+- **堡垒机/OTP/tssh 文本能力**：`CommandBackend` 增加有上限的文本读写；不再要求 SFTP。读取用 base64 输出，写入按 16 KB base64 分块解码到同目录临时文件，校验 sha256、保留权限后原子 `mv`，失败清理临时文件。命令通道文本上限 **64 KiB**，超过明确不支持；直连 SFTP 仍支持最长 5 MiB。
+- **验证**：真实别名主机 `xinjiapo` 完成 写入 → 读取 → 文本本地备份 → 修改 → 恢复 全链路；`kaizhou` 的 tailscale 地址当前不可达，未做真实 tssh 验证，但同属命令通道并已覆盖单元测试。
+- **PG CI**：新增 `.github/workflows/ops-postgres-e2e.yml`（pgvector/pg16 service）与 `tests/test_ops_pg_smoke.py`；冒烟覆盖 schema 初始化、JSONB、timestamptz、任务幂等唯一约束、观测/Wiki/备份最小链路。远程 PG 用隔离 schema 结构复制后实测通过（约 2 分钟），public 未改动。
+- **打包**：macOS arm64 dmg 已构建：`webui/release/Ops Agent Studio-0.1.0-arm64.dmg`（约 178 MB，未签名/未公证）。Windows 安装包需在 CI Windows runner 上执行 `dist:win`，本机未产出。
+- **回归**：当前工作区后端 **583 passed / 35 skipped**（含并行加入的 eval 套件），前端构建通过。注意工作区还有并行会话的未提交改动（eval/CI/core 等），提交时需按文件范围拆分。
+
+### 24.14 P1 保留清理、告警工作流、趋势与规则维度（2026-10-26）
+
+- **保留清理**：Worker 每小时执行 Wiki 版本（默认 20 版/90 天，pin 保护）、证据附件（30 天/512 MiB）、告警与任务事件（90 天，未解决/运行中不清理）；配置项 `OPS_AGENT_WIKI_VERSION_*`、`OPS_AGENT_EVIDENCE_*`、`OPS_AGENT_EVENT_RETENTION_DAYS`。
+- **告警工作流**：新增 `GET /api/ops/alerts/{id}` 详情和 `POST /api/ops/alerts/{id}/workflow`，支持 open/acknowledged/investigating/resolved/suppressed；详情返回自动排查 Run 状态、结论预览和会话 ID，前端可从告警直接打开排查会话。
+- **指标趋势**：新增 `GET /api/ops/projects/{id}/metrics`，读取小时/天聚合，返回采样缺口（stale、gap_seconds）；前端监控页“趋势”弹窗用内联 SVG 展示均值曲线，支持 24h/7d/30d。
+- **规则维度与导入导出**：告警规则增加 `server_id`、`path_glob`；按 path > server > project > global 选择最具体规则，path_glob 匹配磁盘按挂载点过滤。新增规则导出/导入/恢复默认 API 与前端入口。
+- **验证**：后端 **589 passed / 35 skipped**，前端构建通过；浏览器抽检趋势图、采样缺口、告警详情/状态更新、规则导入弹窗均正常；临时项目、告警、指标和审批数据已清理，原项目/会话不变。
+- **仍待补**：Prometheus/Zabbix/云监控连接器与 monitor_profiles、通知路由/投递记录/重试/Webhook/更多 IM、自动排查真实模型 E2E。

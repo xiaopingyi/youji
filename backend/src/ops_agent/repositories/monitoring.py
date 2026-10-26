@@ -74,6 +74,19 @@ class MonitoringRepositoryMixin:
             session.commit()
             return True
 
+    def delete_alert_rules(
+        self, *, workspace_id: str | None, builtin: bool = False
+    ) -> int:
+        with self._sf() as session:
+            query = delete(AlertRuleRecord).where(
+                AlertRuleRecord.workspace_id == workspace_id
+            )
+            if builtin is False:
+                query = query.where(AlertRuleRecord.builtin.is_(False))
+            result = session.execute(query)
+            session.commit()
+            return max(0, int(result.rowcount or 0))
+
     # ---------- samples ----------
 
     def add_metric_samples(self, samples: list[dict[str, Any]]) -> None:
@@ -201,6 +214,34 @@ class MonitoringRepositoryMixin:
                 )
             )
 
+    def query_metric_rollups(
+        self,
+        *,
+        workspace_id: str,
+        server_id: str,
+        metric: str,
+        bucket: str,
+        start: datetime,
+        end: datetime,
+        limit: int = 5000,
+    ) -> list[MetricRollupRecord]:
+        with self._sf() as session:
+            return list(
+                session.scalars(
+                    select(MetricRollupRecord)
+                    .where(
+                        MetricRollupRecord.workspace_id == workspace_id,
+                        MetricRollupRecord.server_id == server_id,
+                        MetricRollupRecord.metric == metric,
+                        MetricRollupRecord.bucket == bucket,
+                        MetricRollupRecord.bucket_start >= start,
+                        MetricRollupRecord.bucket_start < end,
+                    )
+                    .order_by(MetricRollupRecord.bucket_start)
+                    .limit(max(1, limit))
+                )
+            )
+
     def prune_metric_data(
         self,
         *,
@@ -306,6 +347,18 @@ class MonitoringRepositoryMixin:
             if record is None:
                 return None
             record.workflow_state = "acknowledged"
+            session.commit()
+            session.refresh(record)
+            return record
+
+    def update_alert_workflow(
+        self, alert_id: str, state: str
+    ) -> AlertInstanceRecord | None:
+        with self._sf() as session:
+            record = session.get(AlertInstanceRecord, alert_id)
+            if record is None:
+                return None
+            record.workflow_state = state
             session.commit()
             session.refresh(record)
             return record

@@ -28,12 +28,17 @@ import remarkGfm from 'remark-gfm'
 import {
   api,
   type OpsActionPayload,
+  type OpsAlertDetail,
   type OpsAlertInfo,
   type OpsAlertRuleInfo,
   type OpsAlertRulePayload,
   type OpsBackupInfo,
+  type OpsBackupRuleInfo,
+  type OpsBackupRulePayload,
+  type OpsCleanupPlan,
   type OpsJobInfo,
   type OpsMetricInfo,
+  type OpsMetricTrend,
   type OpsMonitoringInfo,
   type OpsResourceInfo,
   type OpsServerMonitoring,
@@ -52,6 +57,7 @@ interface Props {
   workspaces: WorkspaceInfo[]
   defaultWorkspaceId: string | null
   projects: ServerTargetInfo[]
+  onOpenSession?: (sessionId: string) => void | Promise<void>
 }
 
 function statusColor(status: string) {
@@ -71,11 +77,23 @@ const METRIC_OPTIONS = [
   { value: 'sample.failed', label: '采样失败（不可达）' },
 ]
 
+const TREND_METRIC_OPTIONS = METRIC_OPTIONS.filter(
+  (item) => item.value !== 'disk.percent',
+)
+
 const SEVERITY_OPTIONS = [
   { value: 'info', label: '提示' },
   { value: 'warning', label: '警告' },
   { value: 'critical', label: '严重' },
 ]
+
+async function fetchText(url: string): Promise<string> {
+  const response = await fetch(url)
+  if (!response.ok) {
+    throw new Error((await response.text()) || `HTTP ${response.status}`)
+  }
+  return response.text()
+}
 
 export function OpsDrawer({
   open,
@@ -83,6 +101,7 @@ export function OpsDrawer({
   workspaces,
   defaultWorkspaceId,
   projects,
+  onOpenSession,
 }: Props) {
   const [workspaceId, setWorkspaceId] = useState<string | null>(null)
   const [tab, setTab] = useState('wiki')
@@ -95,13 +114,41 @@ export function OpsDrawer({
   const [backupServer, setBackupServer] = useState<string | null>(null)
   const [backupPath, setBackupPath] = useState('')
   const [backups, setBackups] = useState<OpsBackupInfo[]>([])
+  const [backupRules, setBackupRules] = useState<OpsBackupRuleInfo[]>([])
+  const [backupRuleListOpen, setBackupRuleListOpen] = useState(false)
+  const [backupRuleEditOpen, setBackupRuleEditOpen] = useState(false)
+  const [editingBackupRule, setEditingBackupRule] =
+    useState<OpsBackupRuleInfo | null>(null)
+  const [backupRuleSaving, setBackupRuleSaving] = useState(false)
+  const [backupRuleForm] = Form.useForm()
+  const [diffOpen, setDiffOpen] = useState(false)
+  const [diffText, setDiffText] = useState('')
+  const [cleanupPlan, setCleanupPlan] = useState<OpsCleanupPlan | null>(null)
+  const [cleanupPlanOpen, setCleanupPlanOpen] = useState(false)
+  const [wikiSearch, setWikiSearch] = useState('')
+  const [wikiResults, setWikiResults] = useState<OpsWikiPageInfo[] | null>(null)
+  const [versionOpen, setVersionOpen] = useState(false)
+  const [versionContent, setVersionContent] = useState<string | null>(null)
   const [monitoring, setMonitoring] = useState<OpsMonitoringInfo | null>(null)
   const [monitoringLoading, setMonitoringLoading] = useState(false)
+  const [alertDetail, setAlertDetail] = useState<OpsAlertDetail | null>(null)
+  const [alertDetailOpen, setAlertDetailOpen] = useState(false)
+  const [trendOpen, setTrendOpen] = useState(false)
+  const [trendServer, setTrendServer] = useState<string | null>(null)
+  const [trendMetric, setTrendMetric] = useState('cpu.percent')
+  const [trendBucket, setTrendBucket] = useState<'hour' | 'day'>('hour')
+  const [trendHours, setTrendHours] = useState(24)
+  const [trendData, setTrendData] = useState<OpsMetricTrend | null>(null)
+  const [trendLoading, setTrendLoading] = useState(false)
   const [rules, setRules] = useState<OpsAlertRuleInfo[]>([])
   const [ruleListOpen, setRuleListOpen] = useState(false)
   const [ruleEditOpen, setRuleEditOpen] = useState(false)
   const [editingRule, setEditingRule] = useState<OpsAlertRuleInfo | null>(null)
   const [ruleSaving, setRuleSaving] = useState(false)
+  const [ruleImportOpen, setRuleImportOpen] = useState(false)
+  const [ruleImportText, setRuleImportText] = useState('')
+  const [ruleImportReplace, setRuleImportReplace] = useState(false)
+  const [ruleImporting, setRuleImporting] = useState(false)
   const [ruleForm] = Form.useForm()
   const [loading, setLoading] = useState(false)
   const [jobLoading, setJobLoading] = useState(false)
@@ -204,6 +251,57 @@ export function OpsDrawer({
     }
   }
 
+  const openAlertDetail = async (alertId: string) => {
+    try {
+      setAlertDetail(await api.getAlert(alertId))
+      setAlertDetailOpen(true)
+    } catch (error) {
+      message.error(`读取告警详情失败：${String(error)}`)
+    }
+  }
+
+  const setAlertWorkflow = async (
+    state: 'open' | 'acknowledged' | 'investigating' | 'resolved' | 'suppressed',
+  ) => {
+    if (!alertDetail) return
+    try {
+      await api.updateAlertWorkflow(alertDetail.id, state)
+      setAlertDetail(await api.getAlert(alertDetail.id))
+      await loadMonitoring()
+      message.success(`告警状态已更新为 ${state}`)
+    } catch (error) {
+      message.error(`更新告警状态失败：${String(error)}`)
+    }
+  }
+
+  const loadTrend = async (
+    serverId: string,
+    metric: string,
+    bucket: 'hour' | 'day',
+    hours: number,
+  ) => {
+    if (!workspaceId) return
+    setTrendLoading(true)
+    try {
+      setTrendData(
+        await api.getMetricTrend(workspaceId, serverId, metric, bucket, hours),
+      )
+    } catch (error) {
+      message.error(`加载趋势失败：${String(error)}`)
+    } finally {
+      setTrendLoading(false)
+    }
+  }
+
+  const openTrend = (serverId: string) => {
+    setTrendServer(serverId)
+    setTrendMetric('cpu.percent')
+    setTrendBucket('hour')
+    setTrendHours(24)
+    setTrendOpen(true)
+    void loadTrend(serverId, 'cpu.percent', 'hour', 24)
+  }
+
   const loadRules = useCallback(async () => {
     if (!workspaceId) {
       setRules([])
@@ -233,6 +331,8 @@ export function OpsDrawer({
       consecutive: 3,
       severity: 'warning',
       enabled: true,
+      server_id: null,
+      path_glob: '',
     })
     setRuleEditOpen(true)
   }
@@ -248,6 +348,8 @@ export function OpsDrawer({
       consecutive: rule.consecutive,
       severity: rule.severity,
       enabled: rule.enabled,
+      server_id: rule.server_id,
+      path_glob: rule.path_glob,
     })
     setRuleEditOpen(true)
   }
@@ -291,6 +393,59 @@ export function OpsDrawer({
       await Promise.all([loadRules(), loadMonitoring()])
     } catch (error) {
       message.error(`删除规则失败：${String(error)}`)
+    }
+  }
+
+  const exportRules = async () => {
+    try {
+      const data = await api.exportAlertRules(workspaceId || undefined)
+      const blob = new Blob([JSON.stringify(data, null, 2)], {
+        type: 'application/json;charset=utf-8',
+      })
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = 'alert-rules.json'
+      link.click()
+      URL.revokeObjectURL(url)
+    } catch (error) {
+      message.error(`导出规则失败：${String(error)}`)
+    }
+  }
+
+  const importRules = async () => {
+    if (!workspaceId) return
+    try {
+      const parsed = JSON.parse(ruleImportText)
+      const list = Array.isArray(parsed) ? parsed : parsed.rules
+      if (!Array.isArray(list)) {
+        throw new Error('JSON 需要是规则数组或 { rules: [...] }')
+      }
+      setRuleImporting(true)
+      const result = await api.importAlertRules({
+        workspace_id: workspaceId,
+        replace: ruleImportReplace,
+        rules: list,
+      })
+      message.success(`已导入 ${result.created} 条规则`)
+      setRuleImportOpen(false)
+      setRuleImportText('')
+      await Promise.all([loadRules(), loadMonitoring()])
+    } catch (error) {
+      message.error(`导入规则失败：${String(error)}`)
+    } finally {
+      setRuleImporting(false)
+    }
+  }
+
+  const resetRules = async () => {
+    if (!workspaceId) return
+    try {
+      const result = await api.resetAlertRules(workspaceId)
+      message.success(`已恢复默认规则，删除 ${result.deleted} 条自定义规则`)
+      await Promise.all([loadRules(), loadMonitoring()])
+    } catch (error) {
+      message.error(`恢复默认规则失败：${String(error)}`)
     }
   }
 
@@ -377,6 +532,209 @@ export function OpsDrawer({
     }
   }
 
+  const createBackup = () => {
+    if (!backupPath.trim()) {
+      message.warning('请先填写远程文件路径')
+      return
+    }
+    void requestAction({ action: 'backup', path: backupPath.trim() })
+  }
+
+  const toggleBackupPin = async (record: OpsBackupInfo) => {
+    try {
+      await api.pinBackup(record.id, !record.pinned)
+      message.success(record.pinned ? '已取消 pin' : '已 pin 备份')
+      await loadBackups()
+    } catch (error) {
+      message.error(`更新 pin 失败：${String(error)}`)
+    }
+  }
+
+  const openBackupDiff = async (record: OpsBackupInfo) => {
+    try {
+      setDiffText(
+        await fetchText(`/api/ops/backups/${encodeURIComponent(record.id)}/diff`),
+      )
+      setDiffOpen(true)
+    } catch (error) {
+      message.error(`读取 diff 失败：${String(error)}`)
+    }
+  }
+
+  const openCleanupPlan = async () => {
+    if (!workspaceId || !backupServer || !backupPath.trim()) {
+      message.warning('请先选择服务器并填写路径')
+      return
+    }
+    try {
+      setCleanupPlan(
+        await api.getBackupCleanupPlan(
+          workspaceId,
+          backupServer,
+          backupPath.trim(),
+        ),
+      )
+      setCleanupPlanOpen(true)
+    } catch (error) {
+      message.error(`读取清理计划失败：${String(error)}`)
+    }
+  }
+
+  const loadBackupRules = async () => {
+    try {
+      setBackupRules(await api.listBackupRules(workspaceId || undefined))
+    } catch (error) {
+      message.error(`加载备份规则失败：${String(error)}`)
+    }
+  }
+
+  const openBackupRules = () => {
+    setBackupRuleListOpen(true)
+    void loadBackupRules()
+  }
+
+  const openCreateBackupRule = () => {
+    setEditingBackupRule(null)
+    backupRuleForm.resetFields()
+    backupRuleForm.setFieldsValue({
+      kind: 'auto',
+      destination: 'auto',
+      retention_versions: 10,
+      retention_days: 30,
+      priority: 100,
+      enabled: true,
+    })
+    setBackupRuleEditOpen(true)
+  }
+
+  const openEditBackupRule = (rule: OpsBackupRuleInfo) => {
+    setEditingBackupRule(rule)
+    backupRuleForm.setFieldsValue({
+      server_id: rule.server_id,
+      path_glob: rule.path_glob,
+      kind: rule.kind,
+      destination: rule.destination,
+      retention_versions: rule.retention_versions,
+      retention_days: rule.retention_days,
+      priority: rule.priority,
+      enabled: rule.enabled,
+    })
+    setBackupRuleEditOpen(true)
+  }
+
+  const saveBackupRule = async () => {
+    try {
+      const values = (await backupRuleForm.validateFields()) as OpsBackupRulePayload
+      setBackupRuleSaving(true)
+      if (editingBackupRule) {
+        await api.updateBackupRule(editingBackupRule.id, values)
+        message.success('备份规则已更新')
+      } else {
+        await api.createBackupRule({ ...values, workspace_id: workspaceId })
+        message.success('备份规则已创建')
+      }
+      setBackupRuleEditOpen(false)
+      await loadBackupRules()
+    } catch (error) {
+      if (error instanceof Error) {
+        message.error(`保存备份规则失败：${error.message}`)
+      }
+    } finally {
+      setBackupRuleSaving(false)
+    }
+  }
+
+  const toggleBackupRule = async (rule: OpsBackupRuleInfo, enabled: boolean) => {
+    try {
+      await api.updateBackupRule(rule.id, { enabled })
+      await loadBackupRules()
+    } catch (error) {
+      message.error(`更新备份规则失败：${String(error)}`)
+    }
+  }
+
+  const removeBackupRule = async (rule: OpsBackupRuleInfo) => {
+    try {
+      await api.deleteBackupRule(rule.id)
+      message.success('备份规则已删除')
+      await loadBackupRules()
+    } catch (error) {
+      message.error(`删除备份规则失败：${String(error)}`)
+    }
+  }
+
+  const searchWiki = async () => {
+    if (!workspaceId || !wikiSearch.trim()) {
+      setWikiResults(null)
+      return
+    }
+    try {
+      setWikiResults(await api.searchWiki(workspaceId, wikiSearch.trim()))
+    } catch (error) {
+      message.error(`搜索 Wiki 失败：${String(error)}`)
+    }
+  }
+
+  const exportWiki = async () => {
+    if (!pageDetail) return
+    try {
+      const content = await fetchText(
+        `/api/ops/wiki/pages/${encodeURIComponent(pageDetail.id)}/export`,
+      )
+      const blob = new Blob([content], { type: 'text/markdown;charset=utf-8' })
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = `${pageDetail.title.replace(/[\\/:*?"<>|]/g, ' ')}.md`
+      link.click()
+      URL.revokeObjectURL(url)
+    } catch (error) {
+      message.error(`导出失败：${String(error)}`)
+    }
+  }
+
+  const reloadPageDetail = async () => {
+    if (!pageDetail) return
+    try {
+      setPageDetail(await api.getWikiPage(pageDetail.id))
+    } catch (error) {
+      message.error(`刷新 Wiki 页面失败：${String(error)}`)
+    }
+  }
+
+  const viewVersion = async (version: number) => {
+    if (!pageDetail) return
+    try {
+      const detail = await api.getWikiVersion(pageDetail.id, version)
+      setVersionContent(detail.content_md)
+    } catch (error) {
+      message.error(`读取版本失败：${String(error)}`)
+    }
+  }
+
+  const rollbackVersion = async (version: number) => {
+    if (!pageDetail) return
+    try {
+      await api.rollbackWikiVersion(pageDetail.id, version)
+      message.success(`已恢复到 v${version}`)
+      setVersionContent(null)
+      await reloadPageDetail()
+      await loadWorkspace()
+    } catch (error) {
+      message.error(`恢复版本失败：${String(error)}`)
+    }
+  }
+
+  const pinVersion = async (version: number, pinned: boolean) => {
+    if (!pageDetail) return
+    try {
+      await api.pinWikiVersion(pageDetail.id, version, pinned)
+      await reloadPageDetail()
+    } catch (error) {
+      message.error(`更新版本 pin 失败：${String(error)}`)
+    }
+  }
+
   const requestAction = async (
     payload: Pick<OpsActionPayload, 'action' | 'backup_id' | 'path'>,
   ) => {
@@ -432,11 +790,13 @@ export function OpsDrawer({
   }
 
   const actionTitle =
-    pendingAction?.action === 'restore'
-      ? '确认恢复备份'
-      : pendingAction?.action === 'delete'
-        ? '确认删除备份'
-        : '确认清理过期备份'
+    pendingAction?.action === 'backup'
+      ? '确认创建备份'
+      : pendingAction?.action === 'restore'
+        ? '确认恢复备份'
+        : pendingAction?.action === 'delete'
+          ? '确认删除备份'
+          : '确认清理过期备份'
 
   const availableProjects = projects.filter(
     (item) =>
@@ -449,6 +809,36 @@ export function OpsDrawer({
     <div style={{ display: 'flex', gap: 16, minHeight: 420 }}>
       <div style={{ width: 260, borderRight: '1px solid #f0f0f0', paddingRight: 12 }}>
         <Space direction="vertical" size="small" style={{ width: '100%' }}>
+          <Input.Search
+            placeholder="搜索 Wiki"
+            allowClear
+            value={wikiSearch}
+            onChange={(event) => setWikiSearch(event.target.value)}
+            onSearch={() => void searchWiki()}
+          />
+          {wikiResults ? (
+            <>
+              <Space>
+                <Text type="secondary">搜索结果（{wikiResults.length}）</Text>
+                <Button size="small" type="link" onClick={() => setWikiResults(null)}>
+                  清除
+                </Button>
+              </Space>
+              <List
+                size="small"
+                dataSource={wikiResults}
+                locale={{ emptyText: '没有匹配页面' }}
+                renderItem={(item) => (
+                  <List.Item
+                    style={{ cursor: 'pointer' }}
+                    onClick={() => setSelectedPage(item.id)}
+                  >
+                    <Text strong={selectedPage === item.id}>{item.title}</Text>
+                  </List.Item>
+                )}
+              />
+            </>
+          ) : null}
           <Text type="secondary">项目页</Text>
           <List
             size="small"
@@ -489,7 +879,17 @@ export function OpsDrawer({
           <Card
             size="small"
             title={pageDetail.title}
-            extra={<Tag>v{pageDetail.current_version}</Tag>}
+            extra={
+              <Space size={4}>
+                <Tag>v{pageDetail.current_version}</Tag>
+                <Button size="small" onClick={() => void exportWiki()}>
+                  导出 Markdown
+                </Button>
+                <Button size="small" onClick={() => setVersionOpen(true)}>
+                  版本历史
+                </Button>
+              </Space>
+            }
           >
             <ReactMarkdown remarkPlugins={[remarkGfm]}>{pageDetail.content_md}</ReactMarkdown>
             <Card size="small" title="人工备注" style={{ marginTop: 16 }}>
@@ -541,14 +941,13 @@ export function OpsDrawer({
           onChange={(event) => setBackupPath(event.target.value)}
         />
         <Button onClick={() => void loadBackups()}>查询版本</Button>
-        <Button
-          disabled={!backupPath.trim()}
-          onClick={() =>
-            void requestAction({ action: 'cleanup', path: backupPath.trim() })
-          }
-        >
-          清理过期版本
+        <Button type="primary" disabled={!backupPath.trim()} onClick={createBackup}>
+          创建备份
         </Button>
+        <Button disabled={!backupPath.trim()} onClick={() => void openCleanupPlan()}>
+          预览清理
+        </Button>
+        <Button onClick={openBackupRules}>备份规则</Button>
       </Space>
       <Table<OpsBackupInfo>
         size="small"
@@ -566,9 +965,23 @@ export function OpsDrawer({
           {
             title: '操作',
             key: 'actions',
-            width: 120,
+            width: 260,
             render: (_value, record) => (
               <Space size={0}>
+                <Button
+                  type="link"
+                  size="small"
+                  onClick={() => void openBackupDiff(record)}
+                >
+                  差异
+                </Button>
+                <Button
+                  type="link"
+                  size="small"
+                  onClick={() => void toggleBackupPin(record)}
+                >
+                  {record.pinned ? '取消 pin' : 'Pin'}
+                </Button>
                 <Button
                   type="link"
                   size="small"
@@ -736,6 +1149,15 @@ export function OpsDrawer({
                 render: (_, server) => diskText(server),
               },
               {
+                title: '趋势',
+                width: 80,
+                render: (_, server) => (
+                  <Button size="small" onClick={() => openTrend(server.server_id)}>
+                    趋势
+                  </Button>
+                ),
+              },
+              {
                 title: '活动告警',
                 width: 100,
                 render: (_, server) =>
@@ -823,18 +1245,25 @@ export function OpsDrawer({
               },
               {
                 title: '操作',
-                width: 90,
-                render: (_, alert) =>
-                  alert.workflow_state === 'open' ? (
+                width: 150,
+                render: (_, alert) => (
+                  <Space size={4}>
                     <Button
                       size="small"
-                      onClick={() => void acknowledgeAlert(alert.id)}
+                      onClick={() => void openAlertDetail(alert.id)}
                     >
-                      确认
+                      详情
                     </Button>
-                  ) : (
-                    '—'
-                  ),
+                    {alert.workflow_state === 'open' ? (
+                      <Button
+                        size="small"
+                        onClick={() => void acknowledgeAlert(alert.id)}
+                      >
+                        确认
+                      </Button>
+                    ) : null}
+                  </Space>
+                ),
               },
             ]}
           />
@@ -842,6 +1271,26 @@ export function OpsDrawer({
       )}
     </Space>
   )
+
+  const trendValues = (trendData?.points || []).map((item) => item.value_avg)
+  const trendMin = trendValues.length ? Math.min(...trendValues) : 0
+  const trendMax = trendValues.length ? Math.max(...trendValues) : 0
+  const trendRange = trendMax - trendMin || 1
+  const trendWidth = 760
+  const trendHeight = 220
+  const trendPad = 28
+  const trendCoords = trendValues.map((value, index) => ({
+    x:
+      trendPad +
+      (trendValues.length > 1
+        ? (index * (trendWidth - 2 * trendPad)) / (trendValues.length - 1)
+        : 0),
+    y:
+      trendHeight -
+      trendPad -
+      ((value - trendMin) / trendRange) * (trendHeight - 2 * trendPad),
+  }))
+  const trendPolyline = trendCoords.map((item) => `${item.x},${item.y}`).join(' ')
 
   return (
     <Drawer
@@ -937,9 +1386,19 @@ export function OpsDrawer({
         width={1000}
       >
         <Space direction="vertical" size="middle" style={{ width: '100%' }}>
-          <Button type="primary" icon={<PlusOutlined />} onClick={openCreateRule}>
-            新增规则
-          </Button>
+          <Space wrap>
+            <Button type="primary" icon={<PlusOutlined />} onClick={openCreateRule}>
+              新增规则
+            </Button>
+            <Button onClick={() => void exportRules()}>导出</Button>
+            <Button onClick={() => setRuleImportOpen(true)}>导入</Button>
+            <Popconfirm
+              title="删除所有自定义规则并恢复内置默认？"
+              onConfirm={() => void resetRules()}
+            >
+              <Button danger>恢复默认</Button>
+            </Popconfirm>
+          </Space>
           <Table<OpsAlertRuleInfo>
             size="small"
             rowKey="id"
@@ -985,8 +1444,15 @@ export function OpsDrawer({
               },
               {
                 title: '范围',
-                width: 80,
-                render: (_, rule) => (rule.workspace_id ? '项目' : '全局'),
+                width: 150,
+                render: (_, rule) =>
+                  rule.workspace_id
+                    ? rule.path_glob
+                      ? `路径 ${rule.path_glob}`
+                      : rule.server_id
+                        ? `服务器 ${rule.server_id}`
+                        : '项目'
+                    : '全局',
               },
               {
                 title: '启用',
@@ -1048,6 +1514,21 @@ export function OpsDrawer({
             <Select options={METRIC_OPTIONS} />
           </Form.Item>
           <Space wrap>
+            <Form.Item name="server_id" label="服务器（可选）">
+              <Select
+                allowClear
+                style={{ width: 200 }}
+                options={resources.map((item) => ({
+                  value: item.resource_id,
+                  label: item.resource_id,
+                }))}
+              />
+            </Form.Item>
+            <Form.Item name="path_glob" label="路径匹配（可选，匹配磁盘挂载点）">
+              <Input style={{ width: 260 }} maxLength={500} placeholder="/data*" />
+            </Form.Item>
+          </Space>
+          <Space wrap>
             <Form.Item name="comparator" label="比较符">
               <Select
                 style={{ width: 80 }}
@@ -1084,6 +1565,506 @@ export function OpsDrawer({
             </Form.Item>
           </Space>
         </Form>
+      </Modal>
+      <Modal
+        title="导入告警规则"
+        open={ruleImportOpen}
+        onCancel={() => setRuleImportOpen(false)}
+        onOk={() => void importRules()}
+        confirmLoading={ruleImporting}
+        okText="导入"
+        cancelText="取消"
+        width={720}
+      >
+        <Space direction="vertical" size="middle" style={{ width: '100%' }}>
+          <Text type="secondary">
+            支持规则数组或 {`{ "rules": [...] }`}；字段与导出一致。
+          </Text>
+          <Input.TextArea
+            rows={12}
+            value={ruleImportText}
+            onChange={(event) => setRuleImportText(event.target.value)}
+            placeholder='[{"name":"CPU 高","metric":"cpu.percent","threshold":90,"consecutive":3,"severity":"warning","enabled":true}]'
+          />
+          <Space>
+            <Switch
+              checked={ruleImportReplace}
+              onChange={setRuleImportReplace}
+            />
+            <Text>替换当前项目的自定义规则</Text>
+          </Space>
+        </Space>
+      </Modal>
+      <Modal
+        title="备份差异"
+        open={diffOpen}
+        onCancel={() => setDiffOpen(false)}
+        footer={null}
+        width={900}
+      >
+        <pre style={{ maxHeight: 480, overflow: 'auto', whiteSpace: 'pre-wrap' }}>
+          {diffText || '暂无差异'}
+        </pre>
+      </Modal>
+      <Modal
+        title="清理计划"
+        open={cleanupPlanOpen}
+        onCancel={() => setCleanupPlanOpen(false)}
+        onOk={() => {
+          setCleanupPlanOpen(false)
+          void requestAction({ action: 'cleanup', path: backupPath.trim() })
+        }}
+        okText="发起清理审批"
+        cancelText="取消"
+        width={760}
+      >
+        {cleanupPlan && cleanupPlan.items.length ? (
+          <Space direction="vertical" style={{ width: '100%' }}>
+            <Text>
+              将删除 {cleanupPlan.items.length} 个版本，预计释放{' '}
+              {Math.round(cleanupPlan.total_bytes / 1024)} KB
+            </Text>
+            <Table
+              size="small"
+              rowKey="backup_id"
+              dataSource={cleanupPlan.items}
+              pagination={false}
+              columns={[
+                { title: '版本', dataIndex: 'version', width: 80 },
+                { title: '原因', dataIndex: 'reason', width: 100 },
+                { title: '路径', dataIndex: 'path', ellipsis: true },
+                {
+                  title: '大小',
+                  dataIndex: 'size_bytes',
+                  width: 100,
+                  render: (value) => `${Math.round(Number(value) / 1024)} KB`,
+                },
+              ]}
+            />
+          </Space>
+        ) : (
+          <Empty description="没有可清理的版本" />
+        )}
+      </Modal>
+      <Modal
+        title="备份规则"
+        open={backupRuleListOpen}
+        onCancel={() => setBackupRuleListOpen(false)}
+        footer={null}
+        width={1050}
+      >
+        <Space direction="vertical" size="middle" style={{ width: '100%' }}>
+          <Button type="primary" icon={<PlusOutlined />} onClick={openCreateBackupRule}>
+            新增规则
+          </Button>
+          <Table<OpsBackupRuleInfo>
+            size="small"
+            rowKey="id"
+            dataSource={backupRules}
+            pagination={false}
+            columns={[
+              {
+                title: '范围',
+                width: 80,
+                render: (_, rule) =>
+                  rule.scope === 'path'
+                    ? '路径'
+                    : rule.scope === 'project'
+                      ? '项目'
+                      : '全局',
+              },
+              {
+                title: '服务器 / 路径',
+                render: (_, rule) =>
+                  `${rule.server_id || '—'} ${rule.path_glob || ''}`.trim(),
+              },
+              { title: '类型', dataIndex: 'kind', width: 90 },
+              { title: '位置', dataIndex: 'destination', width: 100 },
+              {
+                title: '保留',
+                width: 140,
+                render: (_, rule) =>
+                  `${rule.retention_versions} 版 / ${rule.retention_days} 天`,
+              },
+              {
+                title: '启用',
+                width: 80,
+                render: (_, rule) => (
+                  <Switch
+                    size="small"
+                    checked={rule.enabled}
+                    onChange={(checked) => void toggleBackupRule(rule, checked)}
+                  />
+                ),
+              },
+              {
+                title: '操作',
+                width: 150,
+                render: (_, rule) => (
+                  <Space size={4}>
+                    <Button size="small" onClick={() => openEditBackupRule(rule)}>
+                      编辑
+                    </Button>
+                    <Popconfirm
+                      title="删除该备份规则？"
+                      onConfirm={() => void removeBackupRule(rule)}
+                    >
+                      <Button size="small" danger>
+                        删除
+                      </Button>
+                    </Popconfirm>
+                  </Space>
+                ),
+              },
+            ]}
+          />
+        </Space>
+      </Modal>
+      <Modal
+        title={editingBackupRule ? '编辑备份规则' : '新增备份规则'}
+        open={backupRuleEditOpen}
+        onCancel={() => setBackupRuleEditOpen(false)}
+        onOk={() => void saveBackupRule()}
+        confirmLoading={backupRuleSaving}
+        okText="保存"
+        cancelText="取消"
+        width={620}
+      >
+        <Form form={backupRuleForm} layout="vertical">
+          <Form.Item name="server_id" label="服务器（留空为项目级）">
+            <Select
+              allowClear
+              options={resources.map((item) => ({
+                value: item.resource_id,
+                label: item.resource_id,
+              }))}
+            />
+          </Form.Item>
+          <Form.Item name="path_glob" label="路径匹配（可选，例如 /opt/*.jar）">
+            <Input maxLength={500} />
+          </Form.Item>
+          <Space wrap>
+            <Form.Item name="kind" label="类型">
+              <Select
+                style={{ width: 120 }}
+                options={[
+                  { value: 'auto', label: '自动' },
+                  { value: 'text', label: '文本' },
+                  { value: 'artifact', label: '制品' },
+                ]}
+              />
+            </Form.Item>
+            <Form.Item name="destination" label="位置">
+              <Select
+                style={{ width: 130 }}
+                options={[
+                  { value: 'auto', label: '自动' },
+                  { value: 'local', label: '本地加密' },
+                  { value: 'same_dir', label: '同目录' },
+                ]}
+              />
+            </Form.Item>
+            <Form.Item name="retention_versions" label="保留版本">
+              <InputNumber min={1} max={1000} style={{ width: 100 }} />
+            </Form.Item>
+            <Form.Item name="retention_days" label="保留天数">
+              <InputNumber min={1} max={3650} style={{ width: 100 }} />
+            </Form.Item>
+            <Form.Item name="priority" label="优先级">
+              <InputNumber min={0} max={10000} style={{ width: 100 }} />
+            </Form.Item>
+          </Space>
+          <Form.Item name="enabled" label="启用" valuePropName="checked">
+            <Switch />
+          </Form.Item>
+        </Form>
+      </Modal>
+      <Modal
+        title="Wiki 版本历史"
+        open={versionOpen}
+        onCancel={() => {
+          setVersionOpen(false)
+          setVersionContent(null)
+        }}
+        footer={null}
+        width={900}
+      >
+        <Table
+          size="small"
+          rowKey="version"
+          dataSource={pageDetail?.versions || []}
+          pagination={false}
+          columns={[
+            { title: '版本', dataIndex: 'version', width: 80 },
+            { title: '变更', dataIndex: 'change_kind', width: 100 },
+            {
+              title: 'Pin',
+              width: 80,
+              render: (_, record) => (
+                <Switch
+                  size="small"
+                  checked={record.pinned}
+                  onChange={(checked) =>
+                    void pinVersion(record.version, checked)
+                  }
+                />
+              ),
+            },
+            {
+              title: '时间',
+              dataIndex: 'created_at',
+              width: 180,
+              render: (value) => (value ? formatTime(value) : '—'),
+            },
+            {
+              title: '操作',
+              width: 160,
+              render: (_, record) => (
+                <Space size={4}>
+                  <Button size="small" onClick={() => void viewVersion(record.version)}>
+                    查看
+                  </Button>
+                  <Popconfirm
+                    title={`恢复 v${record.version}？`}
+                    onConfirm={() => void rollbackVersion(record.version)}
+                  >
+                    <Button size="small" danger>
+                      恢复
+                    </Button>
+                  </Popconfirm>
+                </Space>
+              ),
+            },
+          ]}
+        />
+        {versionContent !== null && (
+          <pre
+            style={{
+              marginTop: 12,
+              maxHeight: 360,
+              overflow: 'auto',
+              whiteSpace: 'pre-wrap',
+              background: '#fafafa',
+              padding: 12,
+            }}
+          >
+            {versionContent}
+          </pre>
+        )}
+      </Modal>
+      <Modal
+        title="告警详情"
+        open={alertDetailOpen}
+        onCancel={() => setAlertDetailOpen(false)}
+        footer={null}
+        width={820}
+      >
+        {alertDetail ? (
+          <Space direction="vertical" size="middle" style={{ width: '100%' }}>
+            <Space wrap>
+              <Tag color={alertDetail.severity === 'critical' ? 'red' : 'orange'}>
+                {alertDetail.severity}
+              </Tag>
+              <Text strong>{alertDetail.rule_name || alertDetail.metric}</Text>
+              <Tag>{alertDetail.condition_state}</Tag>
+              <Tag>{alertDetail.workflow_state}</Tag>
+            </Space>
+            <Text>
+              服务器：{alertDetail.server_id}；指标：{alertDetail.metric}{' '}
+              {JSON.stringify(alertDetail.dimensions || {})}
+            </Text>
+            <Text>
+              当前值：{alertDetail.value ?? '—'} / 阈值 {alertDetail.threshold}
+            </Text>
+            <Text type="secondary">
+              首次触发：
+              {alertDetail.first_fired_at ? formatTime(alertDetail.first_fired_at) : '—'}
+              ；最近触发：
+              {alertDetail.last_fired_at ? formatTime(alertDetail.last_fired_at) : '—'}
+              ；恢复：
+              {alertDetail.recovered_at ? formatTime(alertDetail.recovered_at) : '—'}
+            </Text>
+            <Space wrap>
+              <Button size="small" onClick={() => void setAlertWorkflow('acknowledged')}>
+                确认
+              </Button>
+              <Button size="small" onClick={() => void setAlertWorkflow('investigating')}>
+                处理中
+              </Button>
+              <Button size="small" onClick={() => void setAlertWorkflow('resolved')}>
+                已解决
+              </Button>
+              <Button size="small" onClick={() => void setAlertWorkflow('suppressed')}>
+                抑制
+              </Button>
+              <Button size="small" onClick={() => void setAlertWorkflow('open')}>
+                重新打开
+              </Button>
+            </Space>
+            <Card size="small" title="自动排查">
+              {alertDetail.diagnostic ? (
+                <Space direction="vertical" style={{ width: '100%' }}>
+                  <Text>
+                    Run：{alertDetail.diagnostic.run_id}；状态：
+                    {alertDetail.diagnostic.status}
+                    {alertDetail.diagnostic.finished_at
+                      ? `；完成于 ${formatTime(alertDetail.diagnostic.finished_at)}`
+                      : ''}
+                  </Text>
+                  {alertDetail.diagnostic.error ? (
+                    <Alert type="error" showIcon message={alertDetail.diagnostic.error} />
+                  ) : null}
+                  {alertDetail.diagnostic.answer_preview ? (
+                    <pre
+                      style={{
+                        whiteSpace: 'pre-wrap',
+                        maxHeight: 260,
+                        overflow: 'auto',
+                        background: '#fafafa',
+                        padding: 8,
+                      }}
+                    >
+                      {alertDetail.diagnostic.answer_preview}
+                    </pre>
+                  ) : null}
+                  <Button
+                    size="small"
+                    disabled={!onOpenSession}
+                    onClick={() => {
+                      if (alertDetail.diagnostic && onOpenSession) {
+                        void onOpenSession(alertDetail.diagnostic.session_id)
+                        onClose()
+                      }
+                    }}
+                  >
+                    打开排查会话
+                  </Button>
+                </Space>
+              ) : (
+                <Text type="secondary">未启动自动排查（开关关闭或模型未配置）。</Text>
+              )}
+            </Card>
+          </Space>
+        ) : null}
+      </Modal>
+      <Modal
+        title={`指标趋势 · ${trendServer || ''}`}
+        open={trendOpen}
+        onCancel={() => setTrendOpen(false)}
+        footer={null}
+        width={860}
+      >
+        <Space direction="vertical" size="middle" style={{ width: '100%' }}>
+          <Space wrap>
+            <Select
+              style={{ width: 180 }}
+              value={trendMetric}
+              options={TREND_METRIC_OPTIONS}
+              onChange={(value) => {
+                setTrendMetric(value)
+                if (trendServer) {
+                  void loadTrend(trendServer, value, trendBucket, trendHours)
+                }
+              }}
+            />
+            <Select
+              style={{ width: 110 }}
+              value={trendBucket}
+              options={[
+                { value: 'hour', label: '按小时' },
+                { value: 'day', label: '按天' },
+              ]}
+              onChange={(value) => {
+                setTrendBucket(value as 'hour' | 'day')
+                if (trendServer) {
+                  void loadTrend(trendServer, trendMetric, value as 'hour' | 'day', trendHours)
+                }
+              }}
+            />
+            <Select
+              style={{ width: 120 }}
+              value={trendHours}
+              options={[
+                { value: 24, label: '最近 24h' },
+                { value: 168, label: '最近 7 天' },
+                { value: 720, label: '最近 30 天' },
+              ]}
+              onChange={(value) => {
+                setTrendHours(value as number)
+                if (trendServer) {
+                  void loadTrend(trendServer, trendMetric, trendBucket, value as number)
+                }
+              }}
+            />
+          </Space>
+          {trendData?.stale && (
+            <Alert
+              type="warning"
+              showIcon
+              message="采样缺口"
+              description={`最后采样 ${
+                trendData.last_sample_at ? formatTime(trendData.last_sample_at) : '未知'
+              }，已超过 2 个采样间隔（${trendData.sample_interval_seconds}s）。`}
+            />
+          )}
+          <Text type="secondary">
+            最后采样：
+            {trendData?.last_sample_at ? formatTime(trendData.last_sample_at) : '—'}
+            ；数据点：{trendValues.length}
+            {trendValues.length
+              ? `；最小 ${trendMin.toFixed(1)} / 最大 ${trendMax.toFixed(1)}`
+              : ''}
+          </Text>
+          {trendLoading ? (
+            <Spin />
+          ) : trendValues.length ? (
+            <div style={{ overflowX: 'auto' }}>
+              <svg width={trendWidth} height={trendHeight}>
+                <line
+                  x1={trendPad}
+                  y1={trendHeight - trendPad}
+                  x2={trendWidth - trendPad}
+                  y2={trendHeight - trendPad}
+                  stroke="#d9d9d9"
+                />
+                <line
+                  x1={trendPad}
+                  y1={trendPad}
+                  x2={trendPad}
+                  y2={trendHeight - trendPad}
+                  stroke="#d9d9d9"
+                />
+                <polyline
+                  points={trendPolyline}
+                  fill="none"
+                  stroke="#1677ff"
+                  strokeWidth={2}
+                />
+                {trendCoords.map((point, index) => (
+                  <circle
+                    key={index}
+                    cx={point.x}
+                    cy={point.y}
+                    r={2.5}
+                    fill="#1677ff"
+                  />
+                ))}
+                <text x={trendPad} y={trendPad - 8} fontSize={11}>
+                  {trendMax.toFixed(1)}
+                </text>
+                <text
+                  x={trendPad}
+                  y={trendHeight - trendPad + 16}
+                  fontSize={11}
+                >
+                  {trendMin.toFixed(1)}
+                </text>
+              </svg>
+            </div>
+          ) : (
+            <Empty description="暂无聚合数据（小时/天聚合由 Worker 定期生成）" />
+          )}
+        </Space>
       </Modal>
     </Drawer>
   )

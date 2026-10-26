@@ -743,6 +743,7 @@ export function ProviderModelsModal({
         open={fetchOpen}
         onCancel={() => setFetchOpen(false)}
         width={860}
+        zIndex={1100}
         title={`获取模型 · ${provider?.name || ''}`}
         footer={
           <Space>
@@ -805,7 +806,9 @@ export function ProviderModelsModal({
         okText="保存"
         cancelText="取消"
         width={760}
+        zIndex={1100}
         title={`编辑模型 · ${editing?.model_id || ''}`}
+        styles={{ body: { maxHeight: 'calc(100vh - 260px)', overflowY: 'auto' } }}
         forceRender
       >
         <Form form={form} layout="vertical" className="settings-form">
@@ -902,6 +905,7 @@ export function ProviderModelsModal({
         footer={<Button onClick={() => setTestResult(null)}>关闭</Button>}
         title={`模型测试 · ${testResult?.model.display_name || ''}`}
         width={560}
+        zIndex={1100}
       >
         {testResult && (
           <Space direction="vertical" size={12} style={{ width: '100%' }}>

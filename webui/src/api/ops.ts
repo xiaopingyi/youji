@@ -306,8 +306,19 @@ export interface OpsWikiPageDetail extends OpsWikiPageInfo {
     version: number
     content_hash: string
     change_kind: string
+    pinned: boolean
     created_at: string | null
   }[]
+}
+
+export interface OpsWikiVersionDetail {
+  page_id: string
+  version: number
+  content_md: string
+  content_hash: string
+  change_kind: string
+  pinned: boolean
+  created_at: string | null
 }
 
 export interface OpsBackupInfo {
@@ -327,10 +338,42 @@ export interface OpsBackupInfo {
   expires_at: string | null
 }
 
+export interface OpsBackupRuleInfo {
+  id: string
+  scope: string
+  workspace_id: string | null
+  server_id: string | null
+  path_glob: string | null
+  kind: string
+  destination: string
+  name_pattern: string
+  max_size_bytes: number
+  retention_versions: number
+  retention_days: number
+  priority: number
+  enabled: boolean
+  created_at: string | null
+  updated_at: string | null
+}
+
+export interface OpsBackupRulePayload {
+  workspace_id?: string | null
+  server_id?: string | null
+  path_glob?: string | null
+  kind: 'auto' | 'text' | 'artifact'
+  destination: 'auto' | 'local' | 'same_dir'
+  name_pattern?: string
+  max_size_bytes?: number
+  retention_versions: number
+  retention_days: number
+  priority?: number
+  enabled: boolean
+}
+
 export interface OpsActionPayload {
   workspace_id: string
   server_id: string
-  action: 'restore' | 'delete' | 'cleanup'
+  action: 'backup' | 'restore' | 'delete' | 'cleanup'
   backup_id?: string
   path?: string
 }
@@ -391,6 +434,19 @@ export interface OpsAlertInfo {
   last_diagnosed_at: string | null
 }
 
+export interface OpsAlertDiagnostic {
+  run_id: string
+  session_id: string
+  status: string
+  answer_preview: string | null
+  error: string | null
+  finished_at: string | null
+}
+
+export interface OpsAlertDetail extends OpsAlertInfo {
+  diagnostic: OpsAlertDiagnostic | null
+}
+
 export interface OpsServerMonitoring {
   server_id: string
   last_sample_at: string | null
@@ -401,6 +457,8 @@ export interface OpsServerMonitoring {
 export interface OpsAlertRuleInfo {
   id: string
   workspace_id: string | null
+  server_id: string | null
+  path_glob: string | null
   name: string
   metric: string
   comparator: string
@@ -424,6 +482,8 @@ export interface OpsAlertRulePayload {
   severity: 'info' | 'warning' | 'critical'
   enabled: boolean
   workspace_id?: string | null
+  server_id?: string | null
+  path_glob?: string | null
 }
 
 export interface OpsMonitoringInfo {
@@ -431,6 +491,27 @@ export interface OpsMonitoringInfo {
   rules: OpsAlertRuleInfo[]
   servers: OpsServerMonitoring[]
   alerts: OpsAlertInfo[]
+}
+
+export interface OpsMetricTrendPoint {
+  bucket_start: string | null
+  value_avg: number
+  value_min: number
+  value_max: number
+  sample_count: number
+}
+
+export interface OpsMetricTrend {
+  workspace_id: string
+  server_id: string
+  metric: string
+  bucket: string
+  hours: number
+  last_sample_at: string | null
+  gap_seconds: number | null
+  stale: boolean
+  sample_interval_seconds: number
+  points: OpsMetricTrendPoint[]
 }
 
 export interface OpsSampleResult {
@@ -500,6 +581,20 @@ const opsP0Api = {
     request<OpsWikiPageInfo[]>(
       `/api/ops/wiki/search?workspace_id=${encodeURIComponent(workspaceId)}&q=${encodeURIComponent(query)}`,
     ),
+  getWikiVersion: (pageId: string, version: number) =>
+    request<OpsWikiVersionDetail>(
+      `/api/ops/wiki/pages/${encodeURIComponent(pageId)}/versions/${version}`,
+    ),
+  rollbackWikiVersion: (pageId: string, version: number) =>
+    request<OpsWikiPageInfo>(
+      `/api/ops/wiki/pages/${encodeURIComponent(pageId)}/versions/${version}/rollback`,
+      { method: 'POST' },
+    ),
+  pinWikiVersion: (pageId: string, version: number, pinned: boolean) =>
+    request<{ page_id: string; version: number; pinned: boolean }>(
+      `/api/ops/wiki/pages/${encodeURIComponent(pageId)}/versions/${version}/pin`,
+      { method: 'POST', body: JSON.stringify({ pinned }) },
+    ),
   listJobs: (workspaceId?: string, limit = 30) =>
     request<OpsJobInfo[]>(
       `/api/ops/jobs?${new URLSearchParams({
@@ -527,6 +622,37 @@ const opsP0Api = {
         path,
       }).toString()}`,
     ),
+  pinBackup: (backupId: string, pinned: boolean) =>
+    request<OpsBackupInfo>(
+      `/api/ops/backups/${encodeURIComponent(backupId)}/pin`,
+      { method: 'POST', body: JSON.stringify({ pinned }) },
+    ),
+  listBackupRules: (workspaceId?: string) =>
+    request<OpsBackupRuleInfo[]>(
+      `/api/ops/backup-rules${
+        workspaceId
+          ? `?workspace_id=${encodeURIComponent(workspaceId)}`
+          : ''
+      }`,
+    ),
+  createBackupRule: (payload: OpsBackupRulePayload) =>
+    request<OpsBackupRuleInfo>('/api/ops/backup-rules', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  updateBackupRule: (
+    ruleId: string,
+    payload: Partial<OpsBackupRulePayload>,
+  ) =>
+    request<OpsBackupRuleInfo>(
+      `/api/ops/backup-rules/${encodeURIComponent(ruleId)}`,
+      { method: 'PATCH', body: JSON.stringify(payload) },
+    ),
+  deleteBackupRule: (ruleId: string) =>
+    request<{ deleted: boolean; rule_id: string }>(
+      `/api/ops/backup-rules/${encodeURIComponent(ruleId)}`,
+      { method: 'DELETE' },
+    ),
   requestOpsAction: (payload: OpsActionPayload) =>
     request<OpsActionRequestResult>('/api/ops/actions', {
       method: 'POST',
@@ -541,6 +667,23 @@ const opsP0Api = {
     request<OpsMonitoringInfo>(
       `/api/ops/projects/${encodeURIComponent(workspaceId)}/monitoring`,
     ),
+  getMetricTrend: (
+    workspaceId: string,
+    serverId: string,
+    metric: string,
+    bucket: 'hour' | 'day',
+    hours: number,
+  ) =>
+    request<OpsMetricTrend>(
+      `/api/ops/projects/${encodeURIComponent(workspaceId)}/metrics?${new URLSearchParams(
+        {
+          server_id: serverId,
+          metric,
+          bucket,
+          hours: String(hours),
+        },
+      ).toString()}`,
+    ),
   sampleMonitoring: (workspaceId: string) =>
     request<OpsSampleResult>(
       `/api/ops/projects/${encodeURIComponent(workspaceId)}/monitoring/sample`,
@@ -550,6 +693,16 @@ const opsP0Api = {
     request<OpsAlertInfo>(`/api/ops/alerts/${encodeURIComponent(alertId)}/ack`, {
       method: 'POST',
     }),
+  getAlert: (alertId: string) =>
+    request<OpsAlertDetail>(`/api/ops/alerts/${encodeURIComponent(alertId)}`),
+  updateAlertWorkflow: (
+    alertId: string,
+    state: 'open' | 'acknowledged' | 'investigating' | 'resolved' | 'suppressed',
+  ) =>
+    request<OpsAlertInfo>(
+      `/api/ops/alerts/${encodeURIComponent(alertId)}/workflow`,
+      { method: 'POST', body: JSON.stringify({ state }) },
+    ),
   listAlertRules: (workspaceId?: string) =>
     request<OpsAlertRuleInfo[]>(
       `/api/ops/alert-rules${
@@ -572,6 +725,28 @@ const opsP0Api = {
     request<{ deleted: boolean; rule_id: string }>(
       `/api/ops/alert-rules/${encodeURIComponent(ruleId)}`,
       { method: 'DELETE' },
+    ),
+  exportAlertRules: (workspaceId?: string) =>
+    request<{ rules: OpsAlertRulePayload[] }>(
+      `/api/ops/alert-rules/export${
+        workspaceId
+          ? `?workspace_id=${encodeURIComponent(workspaceId)}`
+          : ''
+      }`,
+    ),
+  importAlertRules: (payload: {
+    workspace_id?: string | null
+    replace: boolean
+    rules: OpsAlertRulePayload[]
+  }) =>
+    request<{ created: number; rules: OpsAlertRuleInfo[] }>(
+      '/api/ops/alert-rules/import',
+      { method: 'POST', body: JSON.stringify(payload) },
+    ),
+  resetAlertRules: (workspaceId: string) =>
+    request<{ deleted: number; rules: OpsAlertRuleInfo[] }>(
+      `/api/ops/alert-rules/reset?workspace_id=${encodeURIComponent(workspaceId)}`,
+      { method: 'POST' },
     ),
 }
 

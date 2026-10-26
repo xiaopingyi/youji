@@ -677,12 +677,55 @@ class OpsWikiNoteRequest(BaseModel):
     content_md: str = Field(default="", max_length=200_000)
 
 
+class OpsAlertWorkflowRequest(BaseModel):
+    state: Literal[
+        "open", "acknowledged", "investigating", "resolved", "suppressed"
+    ]
+
+
+class OpsWikiVersionPinRequest(BaseModel):
+    pinned: bool
+
+
 class OpsActionRequest(BaseModel):
     workspace_id: str = Field(min_length=1, max_length=36)
     server_id: str = Field(min_length=1, max_length=64)
-    action: Literal["restore", "delete", "cleanup"]
+    action: Literal["backup", "restore", "delete", "cleanup"]
     backup_id: str | None = Field(default=None, max_length=36)
     path: str | None = Field(default=None, max_length=1000)
+
+
+class OpsBackupPinRequest(BaseModel):
+    pinned: bool
+
+
+class OpsBackupRuleCreate(BaseModel):
+    workspace_id: str | None = Field(default=None, max_length=36)
+    server_id: str | None = Field(default=None, max_length=64)
+    path_glob: str | None = Field(default=None, max_length=500)
+    kind: Literal["auto", "text", "artifact"] = "auto"
+    destination: Literal["auto", "local", "same_dir"] = "auto"
+    name_pattern: str = Field(
+        default="{filename}_bak{date}_v{version}", min_length=1, max_length=200
+    )
+    max_size_bytes: int = Field(default=200 * 1024 * 1024, ge=1)
+    retention_versions: int = Field(default=10, ge=1, le=1000)
+    retention_days: int = Field(default=30, ge=1, le=3650)
+    priority: int = Field(default=100, ge=0, le=10000)
+    enabled: bool = True
+
+
+class OpsBackupRuleUpdate(BaseModel):
+    server_id: str | None = Field(default=None, max_length=64)
+    path_glob: str | None = Field(default=None, max_length=500)
+    kind: Literal["auto", "text", "artifact"] | None = None
+    destination: Literal["auto", "local", "same_dir"] | None = None
+    name_pattern: str | None = Field(default=None, min_length=1, max_length=200)
+    max_size_bytes: int | None = Field(default=None, ge=1)
+    retention_versions: int | None = Field(default=None, ge=1, le=1000)
+    retention_days: int | None = Field(default=None, ge=1, le=3650)
+    priority: int | None = Field(default=None, ge=0, le=10000)
+    enabled: bool | None = None
 
 
 class OpsAlertRuleCreate(BaseModel):
@@ -695,6 +738,8 @@ class OpsAlertRuleCreate(BaseModel):
     severity: Literal["info", "warning", "critical"] = "warning"
     enabled: bool = True
     workspace_id: str | None = Field(default=None, max_length=36)
+    server_id: str | None = Field(default=None, max_length=64)
+    path_glob: str | None = Field(default=None, max_length=500)
 
 
 class OpsAlertRuleUpdate(BaseModel):
@@ -706,3 +751,11 @@ class OpsAlertRuleUpdate(BaseModel):
     consecutive: int | None = Field(default=None, ge=1, le=30)
     severity: Literal["info", "warning", "critical"] | None = None
     enabled: bool | None = None
+    server_id: str | None = Field(default=None, max_length=64)
+    path_glob: str | None = Field(default=None, max_length=500)
+
+
+class OpsAlertRuleImport(BaseModel):
+    workspace_id: str | None = Field(default=None, max_length=36)
+    replace: bool = False
+    rules: list[OpsAlertRuleCreate] = Field(default_factory=list, max_length=200)

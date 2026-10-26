@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import Index, Integer, String, Text, UniqueConstraint, func
+from sqlalchemy import Boolean, Index, Integer, String, Text, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from core.db.base import JSON_TYPE, Base, UTCDateTime
@@ -53,6 +53,7 @@ class WikiVersionRecord(Base):
     content_md: Mapped[str] = mapped_column(Text, default="", nullable=False)
     content_hash: Mapped[str] = mapped_column(String(64), nullable=False)
     change_kind: Mapped[str] = mapped_column(String(16), default="refresh", nullable=False)
+    pinned: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         UTCDateTime(), server_default=func.now(), nullable=False
     )

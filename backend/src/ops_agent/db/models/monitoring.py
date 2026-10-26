@@ -89,6 +89,8 @@ class AlertRuleRecord(Base):
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
     workspace_id: Mapped[str | None] = mapped_column(String(36))
+    server_id: Mapped[str | None] = mapped_column(String(64))
+    path_glob: Mapped[str | None] = mapped_column(String(500))
     name: Mapped[str] = mapped_column(String(100), nullable=False)
     metric: Mapped[str] = mapped_column(String(64), nullable=False)
     comparator: Mapped[str] = mapped_column(String(8), default=">", nullable=False)

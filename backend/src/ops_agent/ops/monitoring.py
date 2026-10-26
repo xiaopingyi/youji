@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import fnmatch
 import hashlib
 import json
 from datetime import datetime, timedelta, timezone
@@ -76,10 +77,14 @@ def _now() -> datetime:
     return datetime.now(timezone.utc)
 
 
-def ensure_default_alert_rules(repo: Any) -> None:
-    if repo.list_alert_rules(enabled_only=False):
+def ensure_default_alert_rules(repo: Any, *, only_missing: bool = False) -> None:
+    existing = repo.list_alert_rules(enabled_only=False)
+    if existing and not only_missing:
         return
+    names = {rule.name for rule in existing}
     for rule in DEFAULT_RULES:
+        if only_missing and rule["name"] in names:
+            continue
         repo.create_alert_rule(builtin=True, enabled=True, workspace_id=None, **rule)
 
 
@@ -273,6 +278,16 @@ def _latest_by_series(
     return latest
 
 
+def _rule_specificity(rule: Any) -> int:
+    if getattr(rule, "path_glob", None):
+        return 3
+    if getattr(rule, "server_id", None):
+        return 2
+    if getattr(rule, "workspace_id", None):
+        return 1
+    return 0
+
+
 def evaluate_alerts(
     repo: Any,
     *,
@@ -284,16 +299,21 @@ def evaluate_alerts(
     """按连续阈值更新告警状态；返回状态变化列表。"""
     ensure_default_alert_rules(repo)
     active_rules = rules or repo.list_alert_rules(enabled_only=True)
-    project_metrics = {
-        rule.metric
-        for rule in active_rules
-        if rule.workspace_id == workspace_id
-    }
-    effective_rules = [
+    applicable = [
         rule
         for rule in active_rules
-        if rule.workspace_id == workspace_id or rule.metric not in project_metrics
+        if (not rule.workspace_id or rule.workspace_id == workspace_id)
+        and (not getattr(rule, "server_id", None) or rule.server_id == server_id)
     ]
+    by_metric: dict[str, list[Any]] = {}
+    for rule in applicable:
+        by_metric.setdefault(rule.metric, []).append(rule)
+    effective_rules: list[Any] = []
+    for group in by_metric.values():
+        top = max(_rule_specificity(rule) for rule in group)
+        effective_rules.extend(
+            rule for rule in group if _rule_specificity(rule) == top
+        )
     current = now or _now()
     transitions: list[dict[str, Any]] = []
     for rule in effective_rules:
@@ -316,6 +336,11 @@ def evaluate_alerts(
             if len(window) < consecutive:
                 continue
             dimensions = dict(series[0].dimensions or {})
+            path_glob = getattr(rule, "path_glob", None)
+            if path_glob and not fnmatch.fnmatch(
+                str(dimensions.get("mount") or ""), path_glob
+            ):
+                continue
             fingerprint = _fingerprint(workspace_id, server_id, rule.id, dimensions)
             instance = repo.get_alert_by_fingerprint(workspace_id, fingerprint)
             firing = all(_breached(float(item.value), rule) for item in window)

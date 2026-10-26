@@ -362,6 +362,28 @@ def run_worker(*, poll_interval: float = 1.0, once: bool = False) -> int:
                             f"[monitor] 指标聚合失败，稍后重试：\n{traceback.format_exc()}",
                             flush=True,
                         )
+                    try:
+                        from ops_agent.ops.retention import maintain_retention
+
+                        stats = maintain_retention(repo, settings)
+                        if (
+                            stats["wiki_versions"]
+                            or stats["evidence"]["expired"]
+                            or stats["evidence"]["capacity"]
+                            or any(stats["events"].values())
+                        ):
+                            print(
+                                "[retention] 清理："
+                                f"Wiki 版本 {stats['wiki_versions']}，"
+                                f"证据 {stats['evidence']['expired']}+{stats['evidence']['capacity']}，"
+                                f"事件 {stats['events']}",
+                                flush=True,
+                            )
+                    except Exception:
+                        print(
+                            f"[retention] 保留清理失败，稍后重试：\n{traceback.format_exc()}",
+                            flush=True,
+                        )
                     last_maintenance = time.monotonic()
                 try:
                     run = repo.claim_next_run()

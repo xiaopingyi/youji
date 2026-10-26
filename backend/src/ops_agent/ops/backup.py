@@ -195,9 +195,13 @@ class BackupService:
     ) -> str:
         _ensure_not_sensitive(path)
         backend = self._backend(server_id)
-        if not getattr(backend, "supports_sftp", False):
-            raise RemoteUnsupported("当前连接不支持 SFTP 文本读取")
-        data = backend.read_bytes(path, limit=max_bytes)
+        if not getattr(backend, "supports_text_io", False):
+            raise RemoteUnsupported("当前连接不支持文本读取")
+        limit = max_bytes
+        text_limit = int(getattr(backend, "text_limit_bytes", 0) or 0)
+        if text_limit:
+            limit = min(limit, text_limit)
+        data = backend.read_bytes(path, limit=limit)
         return data.decode("utf-8", errors="replace")
 
     def backup_file(
@@ -225,8 +229,8 @@ class BackupService:
         expires_at = _now() + timedelta(days=int(rule.retention_days))
         destination = str(rule.destination or ("local" if kind == "text" else "same_dir"))
         if kind == "text":
-            if not getattr(backend, "supports_sftp", False):
-                raise RemoteUnsupported("当前连接不支持 SFTP，不能创建本地文本备份")
+            if not getattr(backend, "supports_text_io", False):
+                raise RemoteUnsupported("当前连接不支持文本备份")
             data = backend.read_bytes(path, limit=int(rule.max_size_bytes))
             local_path = self._local_path(workspace_id, server_id, path, version)
             token = self.secret_box.encrypt(base64.b64encode(data).decode("ascii"))
@@ -293,9 +297,15 @@ class BackupService:
     ) -> dict[str, Any]:
         _ensure_not_sensitive(path)
         backend = self._backend(server_id)
-        if not getattr(backend, "supports_sftp", False):
-            raise RemoteUnsupported("当前连接不支持 SFTP 文本写入")
+        if not getattr(backend, "supports_text_io", False):
+            raise RemoteUnsupported("当前连接不支持文本写入")
         data = content.encode("utf-8")
+        text_limit = int(getattr(backend, "text_limit_bytes", 0) or 0)
+        if text_limit and len(data) > text_limit:
+            raise RemoteUnsupported(
+                f"当前连接文本写入上限为 {text_limit} 字节，"
+                f"当前内容 {len(data)} 字节"
+            )
         owner = f"{server_id}:{path}"
         if not self.repo.acquire_resource_lock(owner, owner, ttl_seconds=120):
             raise RemoteFileError("文件正在被其他操作占用")
@@ -424,8 +434,8 @@ class BackupService:
                     run_id=run_id,
                 )
             if backup.destination == "local":
-                if not getattr(backend, "supports_sftp", False):
-                    raise RemoteUnsupported("当前连接不支持 SFTP 文本恢复")
+                if not getattr(backend, "supports_text_io", False):
+                    raise RemoteUnsupported("当前连接不支持文本恢复")
                 try:
                     with open(backup.backup_path, "r", encoding="ascii") as handle:
                         token = handle.read()

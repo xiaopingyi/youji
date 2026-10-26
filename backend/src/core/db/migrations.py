@@ -310,6 +310,14 @@ def init_db(engine: Engine) -> None:
         "last_diagnosed_at",
         f"last_diagnosed_at {last_run_at_type}",
     )
+    _ensure_column(
+        engine,
+        "wiki_versions",
+        "pinned",
+        "pinned BOOLEAN NOT NULL DEFAULT FALSE",
+    )
+    _ensure_column(engine, "alert_rules", "server_id", "server_id VARCHAR(64)")
+    _ensure_column(engine, "alert_rules", "path_glob", "path_glob VARCHAR(500)")
     from core.extensions.registry import migrate_database
 
     migrate_database(engine)
