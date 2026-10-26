@@ -1,6 +1,6 @@
 # 运维垂直整体设计：资产、Server Wiki、观测与安全变更
 
-> 状态：整体设计 v4；P0 已完成（含堡垒机/OTP/tssh 命令通道文本能力、PG CI、macOS dmg；Windows 包待 CI runner）；P0 备份/Wiki 前端闭环已完成；备份定时清理已实现（默认关闭）；P1 监控最小闭环、指标聚合/保留、告警只读自动排查、规则编辑/导入导出/维度、告警工作流与趋势、Wiki/证据/事件保留清理、通知渠道支持钉钉/企业微信/飞书/邮件/通用 Webhook，含投递记录/退避重试与按项目/服务器/级别的路由；P1 已接 Prometheus 外部数据源（Zabbix/云监控、真实自动排查 E2E 待补）
+> 状态：整体设计 v4；P0 已完成（含堡垒机/OTP/tssh 命令通道文本能力、PG CI、macOS dmg；Windows 包待 CI runner）；P0 备份/Wiki 前端闭环已完成；备份定时清理已实现（默认关闭）；P1 监控最小闭环、指标聚合/保留、告警只读自动排查、规则编辑/导入导出/维度、告警工作流与趋势、Wiki/证据/事件保留清理、通知渠道支持钉钉/企业微信/飞书/邮件/通用 Webhook，含投递记录/退避重试与按项目/服务器/级别的路由；P1 已接 Prometheus 外部数据源，自动排查真实模型 E2E 已跑通（Zabbix/云监控待补）
 > 分支：vertical/ops
 > 日期：2026-10-26
 > 范围：全部运维领域模块、数据归属、交互契约、权限、生命周期及分期验收
@@ -745,7 +745,7 @@ P0 包含多服务器成员和批量任务的数据模型及项目汇总；组�
 
 ### 24.4 下一步建议
 
-P0 已完成；Windows 安装包需在 CI Windows runner 上产出。P1 剩余：Zabbix/云监控等其他连接器、Slack 等其他 IM、自动排查真实模型 E2E。
+P0 已完成；Windows 安装包需在 CI Windows runner 上产出。P1 剩余：Zabbix/云监控等其他连接器、Slack 等其他 IM、诊断项超时治理。
 
 ### 24.5 PostgreSQL 真实 E2E（2026-10-26）
 
@@ -879,3 +879,15 @@ P0 已完成；Windows 安装包需在 CI Windows runner 上产出。P1 剩余�
 - **前端**：监控页新增“数据源”入口，弹窗里可新增/编辑（名称、地址、Token、每行 `metric=PromQL`、每行 `instance=别名`）、测试、同步、删除，并显示最近状态与时间。
 - **验证**：后端 **666 passed / 1 skipped / 36 deselected**（新增 `tests/test_ops_connectors.py` 6 条）；前端 `tsc` + `vite build` 通过；真实 HTTP 端到端（本地假 Prometheus + 本地 webhook 接收端）跑通：2 条样本入库 `source=prometheus` → CPU 95% 触发 critical 告警 → webhook 收到 `event=alert` → 数据源状态 ok。
 - **边界**：只支持 Prometheus 即时查询（不做 range、不做 Prometheus 自身告警同步）；Zabbix/云监控未实现；拉取周期跟随监控间隔，暂不支持按数据源单独设周期；同一 instance 多 job 会按 instance 合并成一条序列。
+
+### 24.19 自动排查真实模型 E2E（2026-10-26）
+
+- **脚本**：`backend/scripts/live_diagnostic.py`，默认用临时 data dir + 临时 SQLite，不碰本机数据；真 SSH 采样一台服务器 → 触发一次告警 → 模型真实执行只读排查 Run。参数：`--alias`（必填）、`--metric`、`--threshold`、`--cooldown`、`--keep`。
+- **前置**：`.env` 里有可用模型（`OPS_AGENT_BASE_URL/API_KEY/MODEL`），`--alias` 在本机 SSH 可连通；脚本会在临时库里登记这条服务器、项目、告警规则和一个 default provider。
+- **实测结果（xinjiapo，Qwen3.8-27B）**：
+  - 第一次：SSH 采样 2.8s，9 条样本，`memory.percent=20.28` 触发 critical；Run 执行 **175s**、5 步、12 次工具调用、**0 审批**，结论 1088 字，判定「误报——阈值设置过低，系统实际健康」。
+  - 第二次（脚本化后）：采样 2.8s，Run 执行 **135.7s**、7 次工具调用、1 次拒绝、0 审批，结论 1155 字，引用实测「总内存 23 GiB / used 4.8 GiB≈20.3%」佐证。
+- **只读边界被真实验证**：模型主动调用了 `docker_ps`，先被命令策略拒绝（`缺少结构化资源标识`），再被权限层拒绝（`无人值守运行不允许需要审批的操作`），最终 0 审批记录；证明无人值守 + 只读链路在真实模型行为下仍然收得住。
+- **错误模型也在真实链路生效**：`run_diagnostic` 超时返回 `[tool_error:transient/timeout]` + 处置建议，`docker_ps` 返回 `[tool_error:policy/unattended_approval]` + 「不要绕过权限」提示，模型据此重试或换路并继续推进。
+- **发现但不修的问题**：`run_diagnostic` 部分诊断项会 10s 级超时（两次运行共 3 次超时），模型靠重试与 `run_command` 兜底；后续可考虑按诊断项设置超时或拆分诊断项。
+- **定位**：这是本地验证脚本，不进 CI（依赖真实 SSH、真实模型与 token 消耗）。
