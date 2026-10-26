@@ -1,2 +1,0 @@
-[console_scripts]
-ops-agent = ops_agent.cli:main
