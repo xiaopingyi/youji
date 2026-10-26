@@ -10,7 +10,7 @@ DMG="release/${APP_NAME}-${VERSION}-arm64.dmg"
 STAGING="release/dmg-staging"
 
 if [ ! -d "$APP" ]; then
-  echo "未找到 $APP，请先执行 npm run dist:app" >&2
+  echo "未找到 ${APP}，请先执行 npm run dist:app" >&2
   exit 1
 fi
 

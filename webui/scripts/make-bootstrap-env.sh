@@ -11,4 +11,4 @@ cat > "$TARGET" <<'EOF'
 OPS_AGENT_STORAGE=local
 EOF
 
-echo "已生成 $TARGET（本地 SQLite，无数据库/Redis/模型凭据）"
+echo "已生成 ${TARGET}（本地 SQLite，无数据库/Redis/模型凭据）"
