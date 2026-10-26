@@ -32,6 +32,13 @@ def float_value(environ: Mapping[str, str], name: str, default: float) -> float:
         return default
 
 
+def bool_value(environ: Mapping[str, str], name: str, default: bool = False) -> bool:
+    value = environ.get(name, "").strip().lower()
+    if not value:
+        return default
+    return value in {"1", "true", "yes", "on"}
+
+
 def csv_values(
     environ: Mapping[str, str], name: str, default: tuple[str, ...]
 ) -> tuple[str, ...]:

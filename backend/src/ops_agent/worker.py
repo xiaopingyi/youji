@@ -197,6 +197,12 @@ def run_worker(*, poll_interval: float = 1.0, once: bool = False) -> int:
     install_log_redaction()
     load_settings_env()
     settings = ensure_database_url(Settings.from_env())
+    if settings.backup_auto_cleanup:
+        print(
+            "[scheduler] 备份定时清理已启用："
+            f"每 {max(1, int(settings.backup_auto_cleanup_interval_hours or 24))} 小时最多一次",
+            flush=True,
+        )
 
     engine = make_engine(settings)
     init_db(engine)
@@ -261,6 +267,20 @@ def run_worker(*, poll_interval: float = 1.0, once: bool = False) -> int:
                     except Exception:
                         print(
                             f"[worker] 清理上下文引用失败，稍后重试：\n{traceback.format_exc()}",
+                            flush=True,
+                        )
+                    try:
+                        from ops_agent.ops.jobs import maybe_enqueue_backup_cleanup
+
+                        enqueued = maybe_enqueue_backup_cleanup(repo, settings=settings)
+                        if enqueued:
+                            print(
+                                f"[scheduler] 已入队 {len(enqueued)} 个备份清理任务",
+                                flush=True,
+                            )
+                    except Exception:
+                        print(
+                            f"[scheduler] 检查备份清理失败，稍后重试：\n{traceback.format_exc()}",
                             flush=True,
                         )
                     last_maintenance = time.monotonic()

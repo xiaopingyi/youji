@@ -157,6 +157,25 @@ class BackupRepositoryMixin:
                 session.scalars(query.order_by(FileBackupRecord.version.desc()))
             )
 
+    def list_file_backup_sources(
+        self, *, workspace_id: str | None = None
+    ) -> list[tuple[str, str, str]]:
+        """返回 (workspace_id, server_id, source_path) 去重列表。"""
+        with self._sf() as session:
+            query = select(
+                FileBackupRecord.workspace_id,
+                FileBackupRecord.server_id,
+                FileBackupRecord.source_path,
+            ).distinct()
+            if workspace_id is not None:
+                query = query.where(FileBackupRecord.workspace_id == workspace_id)
+            query = query.order_by(
+                FileBackupRecord.workspace_id,
+                FileBackupRecord.server_id,
+                FileBackupRecord.source_path,
+            )
+            return [tuple(row) for row in session.execute(query)]
+
     def get_file_backup(self, backup_id: str) -> FileBackupRecord | None:
         with self._sf() as session:
             return session.get(FileBackupRecord, backup_id)

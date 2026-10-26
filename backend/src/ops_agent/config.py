@@ -13,7 +13,9 @@ from typing import Any
 
 from core.config import (
     CoreSettings,
+    bool_value,
     csv_values,
+    int_value,
     load_settings_env,
     optional_value,
 )
@@ -122,6 +124,8 @@ class Settings(CoreSettings):
     command_allowed_roots: tuple[str, ...] = ("/opt", "/var/log", "/srv")
     server_targets: tuple[ServerTarget, ...] = ()
     command_policy: Any = field(default=None, repr=False, compare=False)
+    backup_auto_cleanup: bool = False
+    backup_auto_cleanup_interval_hours: int = 24
 
     @classmethod
     def from_env(cls, environ: Mapping[str, str] | None = None) -> "Settings":
@@ -138,6 +142,12 @@ class Settings(CoreSettings):
             ),
             command_allowed_roots=csv_values(
                 source, "OPS_AGENT_COMMAND_ROOTS", ("/opt", "/var/log", "/srv")
+            ),
+            backup_auto_cleanup=bool_value(
+                source, "OPS_AGENT_BACKUP_AUTO_CLEANUP", False
+            ),
+            backup_auto_cleanup_interval_hours=int_value(
+                source, "OPS_AGENT_BACKUP_AUTO_CLEANUP_INTERVAL_HOURS", 24
             ),
         )
 

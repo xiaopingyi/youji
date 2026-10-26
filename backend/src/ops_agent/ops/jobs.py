@@ -1,9 +1,12 @@
-"""运维后台任务：扫描、Wiki 刷新与项目概览。"""
+"""运维后台任务：扫描、Wiki 刷新、备份清理与项目概览。"""
 
 from __future__ import annotations
 
+import dataclasses
+from datetime import datetime, timezone
 from typing import Any
 
+from ops_agent.ops.backup import BackupService
 from ops_agent.ops.collectors import collect_server
 from ops_agent.ops.observations import ingest_scan
 from ops_agent.ops.scope import project_server_ids, resolve_server_scope
@@ -52,6 +55,181 @@ def enqueue_wiki_refresh(
         payload={"servers": sorted(set(server_ids or []))},
         created_by=created_by,
     )
+
+
+def maybe_enqueue_backup_cleanup(
+    repo: Any,
+    *,
+    settings: Any,
+    now: datetime | None = None,
+) -> list[str]:
+    """定时为有备份的项目入队清理任务；默认关闭，需显式开启。"""
+    if not bool(getattr(settings, "backup_auto_cleanup", False)):
+        return []
+    try:
+        interval = int(
+            getattr(settings, "backup_auto_cleanup_interval_hours", 24) or 24
+        )
+    except (TypeError, ValueError):
+        interval = 24
+    interval = max(1, interval)
+    current = now or datetime.now(timezone.utc)
+    bucket = int(current.timestamp() // (interval * 3600))
+    created: list[str] = []
+    for workspace in repo.list_workspaces():
+        if getattr(workspace, "archived_at", None) is not None:
+            continue
+        if not getattr(workspace, "enabled", True):
+            continue
+        if not repo.list_file_backup_sources(workspace_id=workspace.id):
+            continue
+        key = f"backup_cleanup:{bucket}"
+        if repo.find_ops_job_by_key(workspace.id, key) is not None:
+            continue
+        job = repo.create_ops_job(
+            job_type="backup_cleanup",
+            workspace_id=workspace.id,
+            scope_type="project",
+            scope_id=workspace.id,
+            payload={"trigger": "schedule"},
+            idempotency_key=key,
+            created_by="scheduler",
+        )
+        created.append(job.id)
+    return created
+
+
+def _backup_cleanup_job(repo: Any, settings: Any, job: Any) -> dict[str, Any]:
+    """按保留策略删除过期备份；只处理项目范围内已登记的版本。"""
+    workspace_id = str(job.workspace_id or "")
+    allowed = set(resolve_server_scope(repo, settings, workspace_id=workspace_id))
+    sources = repo.list_file_backup_sources(workspace_id=workspace_id)
+    service = BackupService(
+        repo,
+        dataclasses.replace(settings, knowledge_workspace_id=workspace_id),
+    )
+    results: list[dict[str, Any]] = []
+    deleted_total = 0
+    freed_total = 0
+    succeeded = 0
+    failed = 0
+    skipped = 0
+    for index, (_workspace, server_id, source_path) in enumerate(sources, start=1):
+        base = {"server_id": server_id, "path": source_path}
+        if server_id not in allowed:
+            skipped += 1
+            results.append({**base, "status": "skipped", "reason": "server_not_authorized"})
+        else:
+            lock_key = f"{server_id}:{source_path}"
+            owner = f"backup_cleanup:{job.id}"
+            if not repo.acquire_resource_lock(lock_key, owner, ttl_seconds=120):
+                skipped += 1
+                results.append({**base, "status": "skipped", "reason": "busy"})
+            else:
+                try:
+                    plan = service.cleanup_plan(
+                        workspace_id=workspace_id,
+                        server_id=server_id,
+                        source_path=source_path,
+                    )
+                    removed: list[dict[str, Any]] = []
+                    for item in plan:
+                        service.delete_backup(
+                            workspace_id=workspace_id,
+                            server_id=server_id,
+                            backup_id=str(item["backup_id"]),
+                        )
+                        removed.append(item)
+                    freed = sum(int(item.get("size_bytes") or 0) for item in removed)
+                    deleted_total += len(removed)
+                    freed_total += freed
+                    succeeded += 1
+                    if removed:
+                        repo.record_audit(
+                            category="ops",
+                            action="backup.cleanup",
+                            outcome="succeeded",
+                            summary=(
+                                f"定时清理备份 {source_path}：删除 {len(removed)} 个版本，"
+                                f"释放 {freed} 字节"
+                            ),
+                            resource_type="file_backup",
+                            resource_id=source_path,
+                            source="scheduler",
+                            actor_type="system",
+                            actor_id="scheduler",
+                            metadata={
+                                "job_id": job.id,
+                                "workspace_id": workspace_id,
+                                "server_id": server_id,
+                                "versions": [item.get("version") for item in removed],
+                                "backup_ids": [item.get("backup_id") for item in removed],
+                                "freed_bytes": freed,
+                            },
+                        )
+                    results.append(
+                        {
+                            **base,
+                            "status": "succeeded",
+                            "deleted": len(removed),
+                            "freed_bytes": freed,
+                        }
+                    )
+                except Exception as exc:
+                    failed += 1
+                    error = f"{type(exc).__name__}: {exc}"[:500]
+                    results.append({**base, "status": "failed", "error": error})
+                    try:
+                        repo.record_audit(
+                            category="ops",
+                            action="backup.cleanup",
+                            outcome="failed",
+                            severity="warning",
+                            summary=f"定时清理备份失败 {source_path}：{error}",
+                            resource_type="file_backup",
+                            resource_id=source_path,
+                            source="scheduler",
+                            actor_type="system",
+                            actor_id="scheduler",
+                            error_code=type(exc).__name__,
+                            metadata={
+                                "job_id": job.id,
+                                "workspace_id": workspace_id,
+                                "server_id": server_id,
+                            },
+                        )
+                    except Exception:
+                        pass
+                finally:
+                    repo.release_resource_lock(lock_key, owner)
+        repo.update_ops_job(
+            job.id,
+            progress={
+                "done": index,
+                "planned": len(sources),
+                "deleted": deleted_total,
+                "freed_bytes": freed_total,
+                "succeeded": succeeded,
+                "failed": failed,
+                "skipped": skipped,
+                "sources": results,
+            },
+        )
+    status = "succeeded"
+    if failed and not succeeded and not skipped:
+        status = "failed"
+    elif failed or skipped:
+        status = "partial"
+    return {
+        "status": status,
+        "planned": len(sources),
+        "deleted": deleted_total,
+        "freed_bytes": freed_total,
+        "succeeded": succeeded,
+        "failed": failed,
+        "skipped": skipped,
+        "sources": results,
+    }
 
 
 def _scan_job(repo: Any, settings: Any, job: Any) -> dict[str, Any]:
@@ -163,6 +341,14 @@ def process_next_ops_job(
                 job.id,
                 status="succeeded",
                 result={"servers": servers},
+                finished=True,
+            )
+        elif job.job_type == "backup_cleanup":
+            result = _backup_cleanup_job(repo, operational, job)
+            repo.update_ops_job(
+                job.id,
+                status=result["status"],
+                result=result,
                 finished=True,
             )
         else:
