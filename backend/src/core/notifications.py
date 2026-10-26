@@ -20,7 +20,7 @@ from core.redaction import redact_text
 from core.secret_store import SecretBox
 
 SUPPORTED_EVENTS = ("schedule", "run_failed", "alert")
-SUPPORTED_KINDS = ("dingtalk", "wecom", "feishu", "email", "webhook")
+SUPPORTED_KINDS = ("dingtalk", "wecom", "feishu", "slack", "email", "webhook")
 SUPPORTED_SEVERITIES = ("info", "warning", "critical")
 SEVERITY_ORDER = {"info": 0, "warning": 1, "critical": 2}
 MASK = "***"
@@ -122,6 +122,18 @@ def _feishu_webhook(value: Any) -> str:
     return webhook
 
 
+def _slack_webhook(value: Any) -> str:
+    webhook = str(value or "").strip()
+    parsed = urlparse(webhook)
+    if parsed.scheme != "https" or parsed.hostname != "hooks.slack.com":
+        raise NotificationError(
+            "Slack Webhook 必须是 https://hooks.slack.com/services/... 地址"
+        )
+    if not parsed.path.startswith("/services/"):
+        raise NotificationError("Slack Webhook 路径必须是 /services/{T}/{B}/{token}")
+    return webhook
+
+
 def _webhook_url(value: Any) -> str:
     """通用 Webhook 允许任意 http/https 目标，但不允许带用户信息的 URL。"""
     url = str(value or "").strip()
@@ -192,6 +204,8 @@ def validate_config(kind: str, config: dict[str, Any] | None) -> dict[str, Any]:
         return {"webhook": webhook, "secret": secret}
     if kind == "wecom":
         return {"webhook": _wecom_webhook(values.get("webhook"))}
+    if kind == "slack":
+        return {"webhook": _slack_webhook(values.get("webhook"))}
     if kind == "feishu":
         return {
             "webhook": _feishu_webhook(values.get("webhook")),
@@ -232,7 +246,7 @@ def validate_config(kind: str, config: dict[str, Any] | None) -> dict[str, Any]:
             "mail_to": _normalize_recipients(values.get("mail_to")),
             "security": security,
         }
-    raise NotificationError("只支持钉钉、邮件与 Webhook 通知")
+    raise NotificationError("只支持钉钉、企业微信、飞书、Slack、邮件与 Webhook 通知")
 
 
 def _mask_webhook(webhook: str) -> str:
@@ -248,7 +262,7 @@ def mask_config(kind: str, config: dict[str, Any]) -> dict[str, Any]:
         if config.get("secret"):
             masked["secret"] = MASK
         return masked
-    if kind == "wecom" or kind == "feishu":
+    if kind in ("wecom", "feishu", "slack"):
         masked = {
             "webhook": _mask_webhook(str(config.get("webhook") or "")),
             "secret_set": bool(config.get("secret")),
@@ -290,7 +304,7 @@ def merge_config(
         secret = str(values.get("secret") or "")
         if not secret or secret == MASK:
             values["secret"] = existing.get("secret")
-    elif kind == "wecom" or kind == "feishu":
+    elif kind in ("wecom", "feishu", "slack"):
         webhook = str(values.get("webhook") or "")
         if not webhook or MASK in webhook:
             values["webhook"] = existing.get("webhook")
@@ -507,6 +521,26 @@ def send_feishu(config: dict[str, Any], title: str, content: str) -> int:
     return response.status_code
 
 
+def send_slack(config: dict[str, Any], title: str, content: str) -> int:
+    """Slack Incoming Webhook：mrkdwn 文本，单条上限约 4000 字符。"""
+    body = f"*{title}*\n{content}"
+    if len(body) > 3500:
+        body = body[:3500] + "\n…（已截断）"
+    try:
+        response = httpx.post(
+            str(config["webhook"]), json={"text": body}, timeout=10.0
+        )
+    except httpx.HTTPError as exc:
+        raise NotificationError(f"Slack 请求失败：{exc}") from exc
+    if response.status_code >= 400:
+        detail = (response.text or "").strip()[:200]
+        raise NotificationError(
+            f"Slack 返回 HTTP {response.status_code}：{detail or '无响应体'}",
+            response_code=response.status_code,
+        )
+    return response.status_code
+
+
 def _send(
     kind: str,
     config: dict[str, Any],
@@ -524,6 +558,8 @@ def _send(
         return {"response_code": send_wecom(config, safe_title, safe_content)}
     if kind == "feishu":
         return {"response_code": send_feishu(config, safe_title, safe_content)}
+    if kind == "slack":
+        return {"response_code": send_slack(config, safe_title, safe_content)}
     if kind == "email":
         send_email(config, safe_title, safe_content)
         return {"response_code": None}

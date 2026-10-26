@@ -62,12 +62,13 @@ const KIND_LABELS: Record<string, { text: string; color: string }> = {
   dingtalk: { text: '钉钉', color: 'blue' },
   wecom: { text: '企业微信', color: 'green' },
   feishu: { text: '飞书', color: 'cyan' },
+  slack: { text: 'Slack', color: 'gold' },
   email: { text: '邮件', color: 'purple' },
   webhook: { text: 'Webhook', color: 'geekblue' },
 }
 
 // 钉钉/企业微信/飞书共用「机器人 Webhook + 可选密钥」两个字段
-const BOT_KINDS = ['dingtalk', 'wecom', 'feishu'] as const
+const BOT_KINDS = ['dingtalk', 'wecom', 'feishu', 'slack'] as const
 
 const DELIVERY_STATUS: Record<string, { text: string; color: string }> = {
   sent: { text: '已送达', color: 'green' },
@@ -132,7 +133,7 @@ export function AutomationDrawer({
 
   const [channelName, setChannelName] = useState('')
   const [channelKind, setChannelKind] = useState<
-    'dingtalk' | 'wecom' | 'feishu' | 'email' | 'webhook'
+    'dingtalk' | 'wecom' | 'feishu' | 'slack' | 'email' | 'webhook'
   >('dingtalk')
   const [channelEvents, setChannelEvents] = useState<string[]>([
     'schedule',
@@ -417,7 +418,7 @@ export function AutomationDrawer({
     }
     setSavingChannel(true)
     const config =
-      channelKind === 'dingtalk' || channelKind === 'wecom' || channelKind === 'feishu'
+      (BOT_KINDS as readonly string[]).includes(channelKind)
         ? { webhook: botWebhook, secret: botSecret }
         : channelKind === 'webhook'
           ? {
@@ -861,6 +862,7 @@ export function AutomationDrawer({
             { value: 'dingtalk', label: '钉钉机器人' },
             { value: 'wecom', label: '企业微信机器人' },
             { value: 'feishu', label: '飞书机器人' },
+            { value: 'slack', label: 'Slack Webhook' },
             { value: 'email', label: 'SMTP 邮件' },
             { value: 'webhook', label: '通用 Webhook' },
           ]}
@@ -886,12 +888,14 @@ export function AutomationDrawer({
                 ? 'Webhook：https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=...'
                 : channelKind === 'feishu'
                   ? 'Webhook：https://open.feishu.cn/open-apis/bot/v2/hook/...'
-                  : 'Webhook：https://oapi.dingtalk.com/robot/send?access_token=...'
+                  : channelKind === 'slack'
+                    ? 'Webhook：https://hooks.slack.com/services/T.../B.../...'
+                    : 'Webhook：https://oapi.dingtalk.com/robot/send?access_token=...'
             }
             value={botWebhook}
             onChange={(event) => setBotWebhook(event.target.value)}
           />
-          {channelKind !== 'wecom' && (
+          {channelKind !== 'wecom' && channelKind !== 'slack' && (
             <Input.Password
               placeholder={
                 channelKind === 'feishu'
@@ -907,7 +911,9 @@ export function AutomationDrawer({
               ? '企业微信群机器人：只填 Webhook（含 key），消息以 markdown 发送。'
               : channelKind === 'feishu'
                 ? '飞书自定义机器人：填 Webhook；开启签名校验时再填密钥。'
-                : '钉钉群机器人：填 Webhook；开启加签时再填密钥。'}
+                : channelKind === 'slack'
+                  ? 'Slack Incoming Webhook：只填 Webhook，消息以 mrkdwn 文本发送。'
+                  : '钉钉群机器人：填 Webhook；开启加签时再填密钥。'}
             配置会加密保存，已保存渠道显示掩码，直接保存即沿用原配置。
           </Text>
         </Space>

@@ -263,7 +263,7 @@ export const coreApi = {
     request<NotificationChannelInfo[]>('/api/notifications/channels'),
     createNotificationChannel: (payload: {
     name: string
-    kind: 'dingtalk' | 'wecom' | 'feishu' | 'email' | 'webhook'
+    kind: 'dingtalk' | 'wecom' | 'feishu' | 'slack' | 'email' | 'webhook'
     config: Record<string, unknown>
     events: string[]
     enabled: boolean
@@ -276,7 +276,7 @@ export const coreApi = {
     channelId: string,
     payload: {
       name?: string
-      kind?: 'dingtalk' | 'wecom' | 'feishu' | 'email' | 'webhook'
+      kind?: 'dingtalk' | 'wecom' | 'feishu' | 'slack' | 'email' | 'webhook'
       config?: Record<string, unknown>
       events?: string[]
       enabled?: boolean

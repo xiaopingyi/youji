@@ -542,3 +542,38 @@ def test_delivery_api_lists_and_retries(monkeypatch, tmp_path) -> None:
 
     missing = client.post("/api/notifications/deliveries/not-exist/retry")
     assert missing.status_code == 404
+
+def test_slack_config_and_send(monkeypatch) -> None:
+    url = "https://hooks.slack.com/services/T000/B000/abcdef"
+    config = validate_config("slack", {"webhook": url})
+    assert config == {"webhook": url}
+
+    for bad in (
+        "http://hooks.slack.com/services/T000/B000/abcdef",
+        "https://example.com/services/T000/B000/abcdef",
+        "https://hooks.slack.com/other/T000/B000/abcdef",
+    ):
+        with pytest.raises(NotificationError):
+            validate_config("slack", {"webhook": bad})
+
+    calls: list[dict[str, Any]] = []
+
+    def fake_post(target: str, **kwargs: Any) -> httpx.Response:
+        calls.append({"url": target, **kwargs})
+        return httpx.Response(200, text="ok", request=httpx.Request("POST", target))
+
+    monkeypatch.setattr(httpx, "post", fake_post)
+    _send("slack", config, "CPU 告警", "CPU 95%")
+    assert calls[0]["url"] == url
+    assert calls[0]["json"]["text"].startswith("*CPU 告警*")
+
+    def failing(target: str, **kwargs: Any) -> httpx.Response:
+        return httpx.Response(
+            400, text="invalid_payload", request=httpx.Request("POST", target)
+        )
+
+    monkeypatch.setattr(httpx, "post", failing)
+    with pytest.raises(NotificationError) as excinfo:
+        _send("slack", config, "CPU 告警", "CPU 95%")
+    assert "invalid_payload" in str(excinfo.value)
+    assert excinfo.value.response_code == 400
