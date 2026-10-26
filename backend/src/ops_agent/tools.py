@@ -337,7 +337,7 @@ def _run_shell_validator(
 # ---------- 工具目录 ----------
 
 
-def build_ops_tools() -> dict[str, Tool]:
+def build_ops_tools(*, repo: Any = None) -> dict[str, Tool]:
     from ops_agent.container_tools import build_container_tools
 
     tools = {
@@ -491,6 +491,10 @@ def build_ops_tools() -> dict[str, Tool]:
         ),
     }
     tools.update(build_container_tools())
+    if repo is not None:
+        from ops_agent.ops_toolkit import build_ops_repo_tools
+
+        tools.update(build_ops_repo_tools(repo))
     return tools
 
 

@@ -30,8 +30,7 @@ def normalize_folders(values: list[str] | None) -> list[str]:
         text = str(resolved)
         if text not in folders:
             folders.append(text)
-    if not folders:
-        raise WorkspaceError("至少选择一个本地文件夹")
+    # 允许纯远程项目：没有本地文件夹时仍可绑定服务器并使用运维能力。
     if len(folders) > MAX_WORKSPACE_FOLDERS:
         raise WorkspaceError(f"一个工作区最多关联 {MAX_WORKSPACE_FOLDERS} 个文件夹")
     return folders

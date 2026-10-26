@@ -43,6 +43,13 @@ registerNavEntry({
 })
 
 registerNavEntry({
+  id: 'ops-wiki',
+  extensionId: 'ops',
+  label: '运维 Wiki',
+  page: 'ops',
+})
+
+registerNavEntry({
   id: 'ops-command-policy',
   extensionId: 'ops',
   label: '命令执行策略',

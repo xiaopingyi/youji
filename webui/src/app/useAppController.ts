@@ -202,6 +202,7 @@ export function useAppController() {
   const [sessionContext, setSessionContext] = useState<SessionContextInfo | null>(null)
   const [contextCompacting, setContextCompacting] = useState(false)
   const [dashboardOpen, setDashboardOpen] = useState(false)
+  const [opsOpen, setOpsOpen] = useState(false)
   const [externalTools, setExternalTools] = useState<ExternalToolsConfig | null>(null)
   const [launchingExternal, setLaunchingExternal] = useState(false)
   const [continuingBudget, setContinuingBudget] = useState(false)
@@ -1116,6 +1117,8 @@ export function useAppController() {
     setContextCompacting,
     dashboardOpen,
     setDashboardOpen,
+    opsOpen,
+    setOpsOpen,
     externalTools,
     setExternalTools,
     launchingExternal,

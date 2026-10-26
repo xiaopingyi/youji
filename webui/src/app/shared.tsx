@@ -121,6 +121,11 @@ export const WorkshopDrawer = lazy(() =>
     default: module.WorkshopDrawer,
   })),
 )
+export const OpsDrawer = lazy(() =>
+  import('../components/OpsDrawer').then((module) => ({
+    default: module.OpsDrawer,
+  })),
+)
 export const DashboardDrawer = lazy(() =>
   import('../components/DashboardDrawer').then((module) => ({
     default: module.DashboardDrawer,

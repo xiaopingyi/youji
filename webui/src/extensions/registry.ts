@@ -14,7 +14,8 @@ export interface UiNavEntry {
   id: string
   extensionId: string
   label: string
-  settingsSection: string
+  settingsSection?: string
+  page?: 'ops'
 }
 
 export interface ResourceItem {

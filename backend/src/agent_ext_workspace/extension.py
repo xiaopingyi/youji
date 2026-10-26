@@ -27,7 +27,7 @@ class WorkspaceExtension(BaseExtension):
         return {}
 
     def run_tools(self, ctx: RunExtensionContext) -> dict:
-        if ctx.workspace is None:
+        if ctx.workspace is None or not getattr(ctx.workspace, "folders", None):
             return {}
         from agent_ext_workspace.tools import build_workspace_tools
 

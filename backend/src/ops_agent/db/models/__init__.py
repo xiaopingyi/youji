@@ -8,6 +8,24 @@ from ops_agent.db.models.connections import (
 )
 from ops_agent.db.models.otp import OtpCredentialRecord
 from ops_agent.db.models.policy import CommandPolicyRuleRecord
+from ops_agent.db.models.ops import (
+    OpsEvidenceRecord,
+    OpsFactRecord,
+    OpsJobEffectRecord,
+    OpsJobRecord,
+    OpsObservationBatchRecord,
+    OpsObservationRecord,
+    OpsOutboxRecord,
+    OpsResourceLockRecord,
+    ProjectResourceRecord,
+)
+from ops_agent.db.models.wiki import WikiNoteRecord, WikiPageRecord, WikiVersionRecord
+from ops_agent.db.models.backup import (
+    BackupReservationRecord,
+    BackupRuleRecord,
+    FileBackupRecord,
+    FileOperationRecord,
+)
 
 __all__ = [
     "AccessNodeRecord",
@@ -16,4 +34,20 @@ __all__ = [
     "ServerTargetRecord",
     "OtpCredentialRecord",
     "CommandPolicyRuleRecord",
+    "ProjectResourceRecord",
+    "OpsJobRecord",
+    "OpsObservationBatchRecord",
+    "OpsObservationRecord",
+    "OpsFactRecord",
+    "OpsEvidenceRecord",
+    "OpsOutboxRecord",
+    "OpsJobEffectRecord",
+    "OpsResourceLockRecord",
+    "WikiPageRecord",
+    "WikiVersionRecord",
+    "WikiNoteRecord",
+    "BackupRuleRecord",
+    "FileBackupRecord",
+    "FileOperationRecord",
+    "BackupReservationRecord",
 ]

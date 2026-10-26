@@ -113,6 +113,7 @@ import { useAppController, type AppController } from './useAppController'
 import {
   KnowledgeDrawer,
   WorkshopDrawer,
+  OpsDrawer,
   DashboardDrawer,
   AutomationDrawer,
   WorkspaceDrawer,
@@ -167,6 +168,8 @@ export function AppDrawers({ c }: { c: AppController }) {
     setContextOpen,
     dashboardOpen,
     setDashboardOpen,
+    opsOpen,
+    setOpsOpen,
     workspaces,
     agents,
     projects,
@@ -208,6 +211,15 @@ export function AppDrawers({ c }: { c: AppController }) {
           )}
           {dashboardOpen && (
             <DashboardDrawer open onClose={() => setDashboardOpen(false)} />
+          )}
+          {opsOpen && (
+            <OpsDrawer
+              open
+              onClose={() => setOpsOpen(false)}
+              workspaces={workspaces}
+              defaultWorkspaceId={contextWorkspaceId}
+              projects={projects}
+            />
           )}
           {automationOpen && (
             <AutomationDrawer

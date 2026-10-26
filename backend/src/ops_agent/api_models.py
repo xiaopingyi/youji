@@ -414,7 +414,7 @@ class ConnectionGroupDeleteRequest(BaseModel):
 class WorkspaceCreateRequest(BaseModel):
     name: str = Field(min_length=1, max_length=200)
     description: str | None = Field(default=None, max_length=500)
-    folders: list[str] = Field(min_length=1, max_length=12)
+    folders: list[str] = Field(default_factory=list, max_length=12)
     instructions: str | None = Field(default=None, max_length=20_000)
     enabled: bool = True
 
@@ -660,3 +660,18 @@ class CommandPolicyTestRequest(BaseModel):
     tool: str = Field(default="run_command", max_length=64)
     mode: Literal["full", "auto", "always_ask"] = "auto"
     unattended: bool = False
+
+
+class OpsResourceCreateRequest(BaseModel):
+    server_id: str = Field(min_length=1, max_length=64)
+    environment: str | None = Field(default=None, max_length=64)
+    role: str | None = Field(default=None, max_length=64)
+
+
+class OpsScanRequest(BaseModel):
+    servers: list[str] = Field(default_factory=list, max_length=50)
+    mode: Literal["quick", "full"] = "quick"
+
+
+class OpsWikiNoteRequest(BaseModel):
+    content_md: str = Field(default="", max_length=200_000)

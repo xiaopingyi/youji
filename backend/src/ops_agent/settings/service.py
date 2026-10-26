@@ -40,3 +40,21 @@ class SettingsService(
         except ConfigurationError:
             resolved = base
         return namespaced_settings(resolved)
+
+    def resolve_operational_settings(self, base: Settings) -> Settings:
+        """只解析服务器资产，不要求已配置模型。
+
+        采集/扫描任务不需要模型；不能因为它们没有对话模型而失败。
+        """
+        import dataclasses
+
+        pairs = self._resolved_targets()
+        servers = [target for record, target in pairs if record.enabled]
+        hosts = tuple(
+            server.alias for server in servers if not server.jump_only
+        )
+        return dataclasses.replace(
+            base,
+            server_targets=tuple(servers),
+            target_hosts=hosts or tuple(getattr(base, "target_hosts", ()) or ()),
+        )

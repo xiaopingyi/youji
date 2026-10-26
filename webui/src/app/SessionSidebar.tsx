@@ -186,6 +186,7 @@ export function SessionSidebar({ c }: { c: AppController }) {
     collapsedGroups,
     setCollapsedGroups,
     openSettings,
+    setOpsOpen,
     startColumnResize,
     openSession,
     createSession,
@@ -668,7 +669,9 @@ export function SessionSidebar({ c }: { c: AppController }) {
                     const extensionEntry = extensionNav.find(
                       (entry) => entry.id === key,
                     )
-                    if (extensionEntry) {
+                    if (extensionEntry?.page === 'ops') {
+                      setOpsOpen(true)
+                    } else if (extensionEntry?.settingsSection) {
                       openSettings(
                         false,
                         extensionEntry.settingsSection as SectionKey,

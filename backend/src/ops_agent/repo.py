@@ -10,6 +10,9 @@ from ops_agent.repositories.base import (
 )
 from ops_agent.repositories.audit import AuditRepositoryMixin
 from ops_agent.repositories.automation import AutomationRepositoryMixin
+from ops_agent.repositories.backup import BackupRepositoryMixin
+from ops_agent.repositories.ops import OpsRepositoryMixin
+from ops_agent.repositories.wiki import WikiRepositoryMixin
 from ops_agent.repositories.command_policy import CommandPolicyRepositoryMixin
 from ops_agent.repositories.knowledge import KnowledgeRepositoryMixin
 from ops_agent.repositories.library import LibraryRepositoryMixin
@@ -34,6 +37,9 @@ class SqlRepository(
     WorkspaceRepositoryMixin,
     MemoryRepositoryMixin,
     OtpRepositoryMixin,
+    OpsRepositoryMixin,
+    WikiRepositoryMixin,
+    BackupRepositoryMixin,
     AuditRepositoryMixin,
     RepositoryBase,
 ):

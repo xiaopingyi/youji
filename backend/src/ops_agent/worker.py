@@ -290,6 +290,21 @@ def run_worker(*, poll_interval: float = 1.0, once: bool = False) -> int:
                             f"{traceback.format_exc()}",
                             flush=True,
                         )
+                    try:
+                        from ops_agent.ops.jobs import process_next_ops_job
+
+                        if process_next_ops_job(
+                            repo,
+                            settings=settings,
+                            settings_service=settings_service,
+                        ):
+                            continue
+                    except Exception:
+                        print(
+                            "[worker] 运维任务执行失败，稍后重试：\n"
+                            f"{traceback.format_exc()}",
+                            flush=True,
+                        )
                     if once:
                         return 0
                     time.sleep(poll_interval)
@@ -318,10 +333,11 @@ def run_worker(*, poll_interval: float = 1.0, once: bool = False) -> int:
                                 raise ConfigurationError("会话绑定的工作区已归档")
                             if not workspace.enabled:
                                 raise ConfigurationError("会话绑定的工作区已停用")
-                            try:
-                                workspace_folders(workspace)
-                            except WorkspaceError as exc:
-                                raise ConfigurationError(str(exc)) from exc
+                            if getattr(workspace, "folders", None):
+                                try:
+                                    workspace_folders(workspace)
+                                except WorkspaceError as exc:
+                                    raise ConfigurationError(str(exc)) from exc
                             runtime_settings = dataclasses.replace(
                                 runtime_settings,
                                 knowledge_workspace_id=workspace_id,

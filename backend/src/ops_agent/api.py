@@ -15,6 +15,7 @@ from ops_agent.api_routers.automation import build_automation_router
 from ops_agent.api_routers.extensions import build_extensions_router
 from ops_agent.api_routers.knowledge import build_knowledge_router
 from ops_agent.api_routers.memory import build_memory_router
+from ops_agent.api_routers.ops import build_ops_router
 from ops_agent.api_routers.runs import build_runs_router
 from ops_agent.api_routers.sessions import build_sessions_router
 from ops_agent.api_routers.settings import build_settings_router
@@ -203,6 +204,7 @@ def create_app(
     app.include_router(build_automation_router(deps))
     app.include_router(build_workspaces_router(deps))
     app.include_router(build_memory_router(deps))
+    app.include_router(build_ops_router(deps))
     app.include_router(build_external_tools_router(deps))
 
     @app.get("/api/health")

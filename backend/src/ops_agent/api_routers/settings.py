@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import time
+
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -43,6 +45,31 @@ from ops_agent.command_policy_service import CommandPolicyService
 from core.custom_tools import CustomToolService
 from core.mcp_service import McpSettingsService
 from ops_agent.settings_service import SettingsService
+
+
+def _enqueue_auto_scan(deps: ApiDeps, target_id: str) -> None:
+    """连接测试成功后才触发快扫；外部终端启动不会走到这里。"""
+    try:
+        from ops_agent.ops.jobs import enqueue_scan
+
+        repo = deps.get_repo()
+        record = repo.get_server_target(target_id)
+        if record is None:
+            return
+        bucket = int(time.time() // 1800)
+        for workspace_id in repo.projects_for_resource(record.alias):
+            enqueue_scan(
+                repo,
+                workspace_id=workspace_id,
+                server_ids=[record.alias],
+                mode="quick",
+                idempotency_key=(
+                    f"auto-quick:{workspace_id}:{record.alias}:{bucket}"
+                ),
+            )
+    except Exception:
+        # 连接测试本身已成功；快扫入队失败不能把测试结果改成失败。
+        return
 
 
 def build_settings_router(deps: ApiDeps) -> APIRouter:
@@ -267,7 +294,10 @@ def build_settings_router(deps: ApiDeps) -> APIRouter:
     def test_server_target(
         target_id: str, service: SettingsService = Depends(deps.get_settings_service)
     ) -> dict[str, Any]:
-        return service.test_server(target_id)
+        result = service.test_server(target_id)
+        if result.get("ok"):
+            _enqueue_auto_scan(deps, target_id)
+        return result
 
     @router.post("/api/settings/servers/test-all")
     def test_all_server_targets(

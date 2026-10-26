@@ -1,7 +1,7 @@
 import { request } from './client'
 import type { AccessNodeInfo, AccessNodePayload, CommandPolicyObservability, CommandPolicyPayload, CommandPolicyRuleInfo, CommandPolicyRulePayload, CommandPolicyTestResult, ConnectSessionSpec, ConnectionGroupInfo, ConnectionLinkInfo, ConnectionLinkPayload, ExternalToolAction, ExternalToolAvailability, ExternalToolCategory, ExternalToolDefinition, ExternalToolLaunchResult, ExternalToolPreset, ExternalToolsConfig, InteractionProfileInfo, InteractionProfilePayload, InteractionRecording, InteractionRecordingStart, OtpCredentialInfo, OtpCredentialPayload, OtpImportResult, ServerTargetInfo, ServerTargetPayload, ServerTestBatchResult, ServerTestResult, SshConfigHostList, SshConfigImportResult } from './types'
 
-export const opsApi = {
+const legacyOpsApi = {
     getExternalToolsConfig: () =>
     request<ExternalToolsConfig>('/api/external-tools/config'),
     selectExternalToolPath: () =>
@@ -257,4 +257,156 @@ export const opsApi = {
       method: 'POST',
       body: JSON.stringify({ name }),
     })
+}
+
+export interface OpsResourceInfo {
+  id: string
+  workspace_id: string
+  resource_type: string
+  resource_id: string
+  environment: string | null
+  role: string | null
+  enabled: boolean
+  created_at: string | null
+}
+
+export interface OpsJobInfo {
+  id: string
+  workspace_id: string | null
+  job_type: string
+  scope_type: string
+  scope_id: string | null
+  status: string
+  progress: Record<string, unknown>
+  result: Record<string, unknown> | null
+  error: string | null
+  created_at: string | null
+  started_at: string | null
+  finished_at: string | null
+}
+
+export interface OpsWikiPageInfo {
+  id: string
+  workspace_id: string
+  scope_type: string
+  scope_id: string
+  category: string
+  title: string
+  current_version: number
+  freshness_at: string | null
+  updated_at: string | null
+  content_md?: string
+  content_json?: Record<string, unknown>
+}
+
+export interface OpsWikiPageDetail extends OpsWikiPageInfo {
+  content_md: string
+  note_md: string
+  versions: {
+    version: number
+    content_hash: string
+    change_kind: string
+    created_at: string | null
+  }[]
+}
+
+export interface OpsBackupInfo {
+  id: string
+  workspace_id: string
+  server_id: string
+  source_path: string
+  backup_path: string
+  kind: string
+  destination: string
+  size_bytes: number
+  sha256: string
+  version: number
+  pinned: boolean
+  status: string
+  created_at: string | null
+  expires_at: string | null
+}
+
+const opsP0Api = {
+  listProjectResources: (workspaceId: string) =>
+    request<OpsResourceInfo[]>(
+      `/api/ops/projects/${encodeURIComponent(workspaceId)}/resources`,
+    ),
+  addProjectResource: (
+    workspaceId: string,
+    payload: { server_id: string; environment?: string | null; role?: string | null },
+  ) =>
+    request<{ resource: OpsResourceInfo; job_id: string | null }>(
+      `/api/ops/projects/${encodeURIComponent(workspaceId)}/resources`,
+      { method: 'POST', body: JSON.stringify(payload) },
+    ),
+  removeProjectResource: (workspaceId: string, serverId: string) =>
+    request<{ removed: boolean; server_id: string }>(
+      `/api/ops/projects/${encodeURIComponent(workspaceId)}/resources/${encodeURIComponent(serverId)}`,
+      { method: 'DELETE' },
+    ),
+  scanProject: (
+    workspaceId: string,
+    payload: { servers?: string[]; mode?: 'quick' | 'full' },
+  ) =>
+    request<OpsJobInfo>(
+      `/api/ops/projects/${encodeURIComponent(workspaceId)}/scan`,
+      { method: 'POST', body: JSON.stringify(payload) },
+    ),
+  refreshWiki: (
+    workspaceId: string,
+    payload: { servers?: string[]; mode?: 'quick' | 'full' } = {},
+  ) =>
+    request<OpsJobInfo>(
+      `/api/ops/projects/${encodeURIComponent(workspaceId)}/wiki/refresh`,
+      { method: 'POST', body: JSON.stringify(payload) },
+    ),
+  listWikiPages: (
+    workspaceId: string,
+    scopeType?: string,
+    scopeId?: string,
+  ) => {
+    const params = new URLSearchParams()
+    if (scopeType) params.set('scope_type', scopeType)
+    if (scopeId) params.set('scope_id', scopeId)
+    const suffix = params.toString() ? `?${params.toString()}` : ''
+    return request<OpsWikiPageInfo[]>(
+      `/api/ops/projects/${encodeURIComponent(workspaceId)}/wiki/pages${suffix}`,
+    )
+  },
+  getWikiPage: (pageId: string) =>
+    request<OpsWikiPageDetail>(`/api/ops/wiki/pages/${encodeURIComponent(pageId)}`),
+  updateWikiNote: (pageId: string, contentMd: string) =>
+    request<{ page_id: string; note_md: string; updated_at: string | null }>(
+      `/api/ops/wiki/pages/${encodeURIComponent(pageId)}/note`,
+      { method: 'PUT', body: JSON.stringify({ content_md: contentMd }) },
+    ),
+  searchWiki: (workspaceId: string, query: string) =>
+    request<OpsWikiPageInfo[]>(
+      `/api/ops/wiki/search?workspace_id=${encodeURIComponent(workspaceId)}&q=${encodeURIComponent(query)}`,
+    ),
+  listJobs: (workspaceId?: string, limit = 30) =>
+    request<OpsJobInfo[]>(
+      `/api/ops/jobs?${new URLSearchParams({
+        ...(workspaceId ? { workspace_id: workspaceId } : {}),
+        limit: String(limit),
+      }).toString()}`,
+    ),
+  getJob: (jobId: string) =>
+    request<OpsJobInfo>(`/api/ops/jobs/${encodeURIComponent(jobId)}`),
+  listBackups: (workspaceId: string, serverId: string, path: string) =>
+    request<OpsBackupInfo[]>(
+      `/api/ops/backups?${new URLSearchParams({
+        workspace_id: workspaceId,
+        server_id: serverId,
+        path,
+      }).toString()}`,
+    ),
+  getBackup: (backupId: string) =>
+    request<OpsBackupInfo>(`/api/ops/backups/${encodeURIComponent(backupId)}`),
+}
+
+export const opsApi = {
+  ...legacyOpsApi,
+  ...opsP0Api,
 }

@@ -19,10 +19,9 @@ class OpsExtension(BaseExtension):
     )
 
     def tools(self, ctx: ExtensionContext) -> dict:
-        del ctx
         from ops_agent.tools import build_ops_tools
 
-        return build_ops_tools()
+        return build_ops_tools(repo=ctx.repo)
 
     def run_tools(self, ctx: RunExtensionContext) -> dict:
         if ctx.permission_mode != "full" or ctx.read_only:
@@ -103,6 +102,7 @@ class OpsExtension(BaseExtension):
             "/api/settings/interaction-recordings",
             "/api/settings/command-policy",
             "/api/settings/otp-credentials",
+            "/api/ops",
         )
 
     def repository_modules(self) -> tuple[str, ...]:
