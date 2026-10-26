@@ -515,7 +515,14 @@ def _notify_transition(
     if diagnostic_run_id:
         content += f"已启动只读排查 Run：{diagnostic_run_id}\n"
     try:
-        results = notifier.notify("alert", title=title, content=content)
+        results = notifier.notify(
+            "alert",
+            title=title,
+            content=content,
+            workspace_id=workspace_id,
+            server_id=alert.server_id,
+            severity=getattr(alert, "severity", None),
+        )
     except Exception:
         return False
     ok = any(item.get("ok") for item in results)

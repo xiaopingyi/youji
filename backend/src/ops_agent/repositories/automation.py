@@ -11,6 +11,7 @@ from sqlalchemy import delete, func, select
 from core.db import (
     NotificationChannelRecord,
     NotificationDeliveryRecord,
+    NotificationRouteRecord,
     RunRecord,
     ScheduledTaskRecord,
 )
@@ -199,6 +200,72 @@ class AutomationRepositoryMixin:
                     ).rowcount or 0
             session.commit()
             return int(deleted)
+
+    # ---------- notification routes ----------
+
+    def create_notification_route(
+        self,
+        *,
+        name: str,
+        workspace_id: str | None,
+        server_id: str | None,
+        events: list[str],
+        min_severity: str,
+        channel_ids: list[str],
+        enabled: bool = True,
+    ) -> NotificationRouteRecord:
+        with self._sf() as session:
+            record = NotificationRouteRecord(
+                id=str(uuid.uuid4()),
+                name=name,
+                workspace_id=workspace_id,
+                server_id=server_id,
+                events=list(events),
+                min_severity=min_severity,
+                channel_ids=list(channel_ids),
+                enabled=enabled,
+            )
+            session.add(record)
+            session.commit()
+            return record
+
+    def list_notification_routes(self) -> list[NotificationRouteRecord]:
+        with self._sf() as session:
+            return list(
+                session.scalars(
+                    select(NotificationRouteRecord).order_by(
+                        NotificationRouteRecord.created_at
+                    )
+                )
+            )
+
+    def get_notification_route(
+        self, route_id: str
+    ) -> NotificationRouteRecord | None:
+        with self._sf() as session:
+            return session.get(NotificationRouteRecord, route_id)
+
+    def update_notification_route(
+        self, route_id: str, **fields: Any
+    ) -> NotificationRouteRecord | None:
+        with self._sf() as session:
+            record = session.get(NotificationRouteRecord, route_id)
+            if record is None:
+                return None
+            for key, value in fields.items():
+                setattr(record, key, value)
+            record.updated_at = _now()
+            session.commit()
+            return record
+
+    def delete_notification_route(self, route_id: str) -> bool:
+        with self._sf() as session:
+            record = session.get(NotificationRouteRecord, route_id)
+            if record is None:
+                return False
+            session.delete(record)
+            session.commit()
+            return True
 
     # ---------- scheduled tasks ----------
 

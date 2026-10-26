@@ -256,6 +256,179 @@ def test_prune_deliveries_keeps_latest(tmp_path) -> None:
     assert {item.title for item in remaining} <= {"告警 0", "告警 1", "告警 2"}
 
 
+def _webhook_channel(service, repo, name: str, events=("alert",)) -> str:
+    record = service.create_channel(
+        name=name,
+        kind="webhook",
+        config=webhook_config(),
+        events=list(events),
+        enabled=True,
+    )
+    return record.id
+
+
+def test_no_route_notifies_all_subscribed_channels(monkeypatch, tmp_path) -> None:
+    service, repo, _ = _service(tmp_path)
+    _webhook_channel(service, repo, "值班群")
+    _webhook_channel(service, repo, "老板群")
+    _webhook_channel(service, repo, "只收报告", events=("schedule",))
+    monkeypatch.setattr(httpx, "post", _PostRecorder())
+
+    results = service.notify(
+        "alert", title="CPU 告警", content="95%", workspace_id="p1", server_id="s1"
+    )
+    assert {item["name"] for item in results} == {"值班群", "老板群"}
+
+
+def test_route_limits_channels_and_server_beats_project(monkeypatch, tmp_path) -> None:
+    service, repo, _ = _service(tmp_path)
+    project_channel = _webhook_channel(service, repo, "项目群")
+    server_channel = _webhook_channel(service, repo, "服务器群")
+    other_channel = _webhook_channel(service, repo, "其他群")
+    repo.create_notification_route(
+        name="项目级",
+        workspace_id="p1",
+        server_id=None,
+        events=["alert"],
+        min_severity="info",
+        channel_ids=[project_channel],
+    )
+    repo.create_notification_route(
+        name="服务器级",
+        workspace_id="p1",
+        server_id="s1",
+        events=["alert"],
+        min_severity="info",
+        channel_ids=[server_channel],
+    )
+    monkeypatch.setattr(httpx, "post", _PostRecorder())
+
+    results = service.notify(
+        "alert", title="CPU 告警", content="95%", workspace_id="p1", server_id="s1"
+    )
+    assert [item["name"] for item in results] == ["服务器群"]
+
+    # 同项目另一台服务器走项目级路由
+    results = service.notify(
+        "alert", title="CPU 告警", content="95%", workspace_id="p1", server_id="s2"
+    )
+    assert [item["name"] for item in results] == ["项目群"]
+
+    # 无路由覆盖的项目仍按默认全发（不含被路由独占的渠道）
+    results = service.notify(
+        "alert", title="CPU 告警", content="95%", workspace_id="p2", server_id="s9"
+    )
+    assert {item["name"] for item in results} == {"项目群", "服务器群", "其他群"}
+
+
+def test_route_severity_filters_alerts_without_falling_back(monkeypatch, tmp_path) -> None:
+    service, repo, _ = _service(tmp_path)
+    critical_channel = _webhook_channel(service, repo, "紧急群")
+    repo.create_notification_route(
+        name="只发 critical",
+        workspace_id=None,
+        server_id=None,
+        events=["alert"],
+        min_severity="critical",
+        channel_ids=[critical_channel],
+    )
+    monkeypatch.setattr(httpx, "post", _PostRecorder())
+
+    warning = service.notify(
+        "alert",
+        title="CPU 告警",
+        content="95%",
+        workspace_id="p1",
+        server_id="s1",
+        severity="warning",
+    )
+    assert warning == []
+
+    critical = service.notify(
+        "alert",
+        title="CPU 告警",
+        content="99%",
+        workspace_id="p1",
+        server_id="s1",
+        severity="critical",
+    )
+    assert [item["name"] for item in critical] == ["紧急群"]
+
+
+def test_route_api_crud(tmp_path) -> None:
+    service, repo, secret_box = _service(tmp_path)
+    channel = _webhook_channel(service, repo, "值班群")
+    workspace = repo.create_workspace(
+        name="演示项目",
+        description=None,
+        folders=[],
+        instructions=None,
+        enabled=True,
+    )
+    repo.create_server_target(
+        alias="web-1",
+        name="Web 1",
+        address="127.0.0.1",
+        ssh_user="root",
+        auth_method="agent",
+        enabled=True,
+        restartable_services=[],
+    )
+    client = TestClient(create_app(repo=repo, secret_box=secret_box))
+
+    created = client.post(
+        "/api/notifications/routes",
+        json={
+            "name": "项目告警",
+            "workspace_id": workspace.id,
+            "server_id": "web-1",
+            "events": ["alert", "run_failed"],
+            "min_severity": "warning",
+            "channel_ids": [channel],
+        },
+    )
+    assert created.status_code == 201
+    payload = created.json()
+    assert payload["scope"] == "server"
+    assert payload["events"] == ["alert", "run_failed"]
+
+    listed = client.get("/api/notifications/routes")
+    assert [item["id"] for item in listed.json()] == [payload["id"]]
+
+    updated = client.patch(
+        f"/api/notifications/routes/{payload['id']}",
+        json={"min_severity": "critical", "enabled": False},
+    )
+    assert updated.status_code == 200
+    assert updated.json()["min_severity"] == "critical"
+    assert updated.json()["enabled"] is False
+
+    bad = client.post(
+        "/api/notifications/routes",
+        json={"name": "空渠道", "events": ["alert"], "channel_ids": []},
+    )
+    assert bad.status_code == 400
+    unknown_event = client.post(
+        "/api/notifications/routes",
+        json={"name": "怪事件", "events": ["nope"], "channel_ids": [channel]},
+    )
+    assert unknown_event.status_code == 400
+    missing_server = client.post(
+        "/api/notifications/routes",
+        json={
+            "name": "没这台机器",
+            "server_id": "nope",
+            "events": ["alert"],
+            "channel_ids": [channel],
+        },
+    )
+    assert missing_server.status_code == 400
+
+    deleted = client.delete(f"/api/notifications/routes/{payload['id']}")
+    assert deleted.status_code == 200
+    assert client.get("/api/notifications/routes").json() == []
+
+
 def test_delivery_api_lists_and_retries(monkeypatch, tmp_path) -> None:
     service, repo, secret_box = _service(tmp_path)
     service.create_channel(

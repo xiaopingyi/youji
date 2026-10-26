@@ -10,11 +10,17 @@ from ops_agent.api_deps import ApiDeps
 from ops_agent.api_models import (
     NotificationChannelCreateRequest,
     NotificationChannelUpdateRequest,
+    NotificationRouteCreateRequest,
+    NotificationRouteUpdateRequest,
     ScheduledTaskCreateRequest,
     ScheduledTaskUpdateRequest,
 )
 from ops_agent.api_views import _iso
-from core.notifications import NotificationError
+from core.notifications import (
+    SUPPORTED_EVENTS,
+    SUPPORTED_SEVERITIES,
+    NotificationError,
+)
 from core.redaction import redact_text
 from core.scheduled_tasks import (
     CronError,
@@ -142,6 +148,49 @@ def _run_summary(run: Any) -> dict[str, Any]:
     }
 
 
+def _route_dict(service: Any, record: Any) -> dict[str, Any]:
+    payload = service.serialize_route(record)
+    payload["created_at"] = _iso(payload.get("created_at"))
+    payload["updated_at"] = _iso(payload.get("updated_at"))
+    return payload
+
+
+def _validate_route(repo: Any, values: dict[str, Any]) -> dict[str, Any]:
+    events = [str(item) for item in (values.get("events") or [])]
+    unknown = [item for item in events if item not in SUPPORTED_EVENTS]
+    if unknown:
+        raise HTTPException(
+            status_code=400, detail=f"不支持的通知事件：{', '.join(unknown)}"
+        )
+    if not events:
+        raise HTTPException(status_code=400, detail="至少选择一个通知事件")
+    severity = str(values.get("min_severity") or "info")
+    if severity not in SUPPORTED_SEVERITIES:
+        raise HTTPException(status_code=400, detail="级别只能是 info/warning/critical")
+    channel_ids = list(dict.fromkeys(str(item) for item in (values.get("channel_ids") or [])))
+    if not channel_ids:
+        raise HTTPException(status_code=400, detail="至少选择一个通知渠道")
+    known = {channel.id for channel in repo.list_notification_channels()}
+    missing = [item for item in channel_ids if item not in known]
+    if missing:
+        raise HTTPException(
+            status_code=400, detail=f"通知渠道不存在：{', '.join(missing)}"
+        )
+    workspace_id = (values.get("workspace_id") or "").strip() or None
+    if workspace_id and repo.get_workspace(workspace_id) is None:
+        raise HTTPException(status_code=404, detail="项目不存在")
+    server_id = (values.get("server_id") or "").strip() or None
+    if server_id and repo.get_server_target_by_alias(server_id) is None:
+        raise HTTPException(status_code=400, detail=f"服务器 {server_id} 未配置")
+    return {
+        "events": events,
+        "min_severity": severity,
+        "channel_ids": channel_ids,
+        "workspace_id": workspace_id,
+        "server_id": server_id,
+    }
+
+
 def build_automation_router(deps: ApiDeps) -> APIRouter:
     router = APIRouter(tags=["automation"])
 
@@ -258,6 +307,69 @@ def build_automation_router(deps: ApiDeps) -> APIRouter:
                 detail=item.get("error") or "重发失败",
             )
         return item
+
+    # ---------- 路由规则 ----------
+
+    @router.get("/api/notifications/routes")
+    def list_routes(
+        service: Any = Depends(deps.get_notification_service),
+    ) -> list[dict[str, Any]]:
+        return [_route_dict(service, record) for record in service.list_routes()]
+
+    @router.post("/api/notifications/routes", status_code=201)
+    def create_route(
+        request: NotificationRouteCreateRequest,
+        repo: Any = Depends(deps.get_repo),
+        service: Any = Depends(deps.get_notification_service),
+    ) -> dict[str, Any]:
+        values = _validate_route(repo, request.model_dump())
+        record = repo.create_notification_route(
+            name=request.name.strip(),
+            enabled=request.enabled,
+            **values,
+        )
+        return _route_dict(service, record)
+
+    @router.patch("/api/notifications/routes/{route_id}")
+    def update_route(
+        route_id: str,
+        request: NotificationRouteUpdateRequest,
+        repo: Any = Depends(deps.get_repo),
+        service: Any = Depends(deps.get_notification_service),
+    ) -> dict[str, Any]:
+        record = service.get_route(route_id)
+        if record is None:
+            raise HTTPException(status_code=404, detail="路由规则不存在")
+        updates = request.model_dump(exclude_unset=True)
+        merged = {
+            "events": list(record.events or []),
+            "min_severity": record.min_severity,
+            "channel_ids": list(record.channel_ids or []),
+            "workspace_id": record.workspace_id,
+            "server_id": record.server_id,
+        }
+        merged.update({key: value for key, value in updates.items() if key in merged})
+        fields = _validate_route(repo, merged)
+        if "name" in updates:
+            name = str(updates["name"]).strip()
+            if not name:
+                raise HTTPException(status_code=400, detail="规则名称不能为空")
+            fields["name"] = name
+        if "enabled" in updates:
+            fields["enabled"] = bool(updates["enabled"])
+        updated = repo.update_notification_route(route_id, **fields)
+        if updated is None:
+            raise HTTPException(status_code=404, detail="路由规则不存在")
+        return _route_dict(service, updated)
+
+    @router.delete("/api/notifications/routes/{route_id}")
+    def delete_route(
+        route_id: str,
+        repo: Any = Depends(deps.get_repo),
+    ) -> dict[str, Any]:
+        if not repo.delete_notification_route(route_id):
+            raise HTTPException(status_code=404, detail="路由规则不存在")
+        return {"id": route_id, "deleted": True}
 
     # ---------- scheduled tasks ----------
 

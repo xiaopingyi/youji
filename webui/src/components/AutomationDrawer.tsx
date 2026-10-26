@@ -31,6 +31,7 @@ import {
   type AgentInfo,
   type NotificationChannelInfo,
   type NotificationDeliveryInfo,
+  type NotificationRouteInfo,
   type ScheduledRunInfo,
   type ScheduledTaskInfo,
   type ServerTargetInfo,
@@ -153,6 +154,17 @@ export function AutomationDrawer({
   const [deliveries, setDeliveries] = useState<NotificationDeliveryInfo[]>([])
   const [deliveriesLoading, setDeliveriesLoading] = useState(false)
   const [retryingDeliveryId, setRetryingDeliveryId] = useState<string | null>(null)
+  const [routes, setRoutes] = useState<NotificationRouteInfo[]>([])
+  const [routeOpen, setRouteOpen] = useState(false)
+  const [editingRouteId, setEditingRouteId] = useState<string | null>(null)
+  const [routeName, setRouteName] = useState('')
+  const [routeScope, setRouteScope] = useState<'global' | 'project' | 'server'>('global')
+  const [routeWorkspaceId, setRouteWorkspaceId] = useState('')
+  const [routeServerId, setRouteServerId] = useState('')
+  const [routeEvents, setRouteEvents] = useState<string[]>(['alert'])
+  const [routeSeverity, setRouteSeverity] = useState<'info' | 'warning' | 'critical'>('info')
+  const [routeChannelIds, setRouteChannelIds] = useState<string[]>([])
+  const [savingRoute, setSavingRoute] = useState(false)
 
   const loadDeliveries = useCallback(async () => {
     setDeliveriesLoading(true)
@@ -167,12 +179,14 @@ export function AutomationDrawer({
   }, [])
 
   const refresh = useCallback(async () => {
-    const [taskList, channelList] = await Promise.all([
+    const [taskList, channelList, routeList] = await Promise.all([
       api.listScheduledTasks(),
       api.listNotificationChannels(),
+      api.listNotificationRoutes(),
     ])
     setTasks(taskList)
     setChannels(channelList)
+    setRoutes(routeList)
     await loadDeliveries()
   }, [loadDeliveries])
 
@@ -510,6 +524,107 @@ export function AutomationDrawer({
       }
     },
     [loadDeliveries],
+  )
+
+  const resetRouteForm = () => {
+    setEditingRouteId(null)
+    setRouteName('')
+    setRouteScope('global')
+    setRouteWorkspaceId('')
+    setRouteServerId('')
+    setRouteEvents(['alert'])
+    setRouteSeverity('info')
+    setRouteChannelIds([])
+  }
+
+  const openRouteModal = (route?: NotificationRouteInfo) => {
+    if (route) {
+      setEditingRouteId(route.id)
+      setRouteName(route.name)
+      setRouteScope(route.scope)
+      setRouteWorkspaceId(route.workspace_id ?? '')
+      setRouteServerId(route.server_id ?? '')
+      setRouteEvents(route.events)
+      setRouteSeverity(route.min_severity)
+      setRouteChannelIds(route.channel_ids)
+    } else {
+      resetRouteForm()
+    }
+    setRouteOpen(true)
+  }
+
+  const submitRoute = useCallback(async () => {
+    if (!routeName.trim()) {
+      message.warning('请填写规则名称')
+      return
+    }
+    if (routeEvents.length === 0) {
+      message.warning('至少选择一个通知事件')
+      return
+    }
+    if (routeChannelIds.length === 0) {
+      message.warning('至少选择一个通知渠道')
+      return
+    }
+    if (routeScope !== 'global' && !routeWorkspaceId) {
+      message.warning('请选择项目')
+      return
+    }
+    if (routeScope === 'server' && !routeServerId) {
+      message.warning('请选择服务器')
+      return
+    }
+    setSavingRoute(true)
+    const payload = {
+      name: routeName.trim(),
+      workspace_id: routeScope === 'global' ? null : routeWorkspaceId,
+      server_id: routeScope === 'server' ? routeServerId : null,
+      events: routeEvents,
+      min_severity: routeSeverity,
+      channel_ids: routeChannelIds,
+      enabled: true,
+    }
+    try {
+      if (editingRouteId) {
+        await api.updateNotificationRoute(editingRouteId, payload)
+        message.success('路由规则已保存')
+      } else {
+        await api.createNotificationRoute(payload)
+        message.success('路由规则已创建')
+      }
+      setRouteOpen(false)
+      resetRouteForm()
+      await refresh()
+    } catch (error) {
+      console.error(error)
+      message.error(`保存失败：${errorDetail(error)}`)
+    } finally {
+      setSavingRoute(false)
+    }
+  }, [
+    routeName,
+    routeEvents,
+    routeChannelIds,
+    routeScope,
+    routeWorkspaceId,
+    routeServerId,
+    routeSeverity,
+    editingRouteId,
+    refresh,
+  ])
+
+  const removeRoute = useCallback(
+    async (routeId: string) => {
+      try {
+        await api.deleteNotificationRoute(routeId)
+        await refresh()
+        message.success('路由规则已删除')
+      } catch (error) {
+        console.error(error)
+        message.error('删除失败')
+      }
+    },
+    [refresh],
   )
 
   const cronPreset = CRON_PRESETS.some((item) => item.value === cron)
@@ -970,6 +1085,92 @@ export function AutomationDrawer({
       <Divider />
       <Space>
         <Title level={5} style={{ margin: 0 }}>
+          路由规则（{routes.length}）
+        </Title>
+        <Button size="small" type="primary" onClick={() => openRouteModal()}>
+          新增规则
+        </Button>
+      </Space>
+      <Text type="secondary">
+        配置后按「服务器 &gt; 项目 &gt; 全局」最具体的规则选渠道；未被任何规则覆盖的事件仍发给全部订阅渠道。
+      </Text>
+      {routes.length === 0 ? (
+        <Empty description="还没有路由规则，所有订阅渠道都会收到通知" />
+      ) : (
+        <List
+          size="small"
+          dataSource={routes}
+          renderItem={(route) => (
+            <List.Item
+              actions={[
+                <Button
+                  key="edit"
+                  size="small"
+                  type="link"
+                  onClick={() => openRouteModal(route)}
+                >
+                  编辑
+                </Button>,
+                <Popconfirm
+                  key="delete"
+                  title="删除路由规则"
+                  description={`确定删除「${route.name}」？`}
+                  okText="删除"
+                  cancelText="取消"
+                  okButtonProps={{ danger: true }}
+                  onConfirm={() => void removeRoute(route.id)}
+                >
+                  <Button size="small" type="link" danger>
+                    删除
+                  </Button>
+                </Popconfirm>,
+              ]}
+            >
+              <List.Item.Meta
+                title={
+                  <Space wrap>
+                    <Text strong>{route.name}</Text>
+                    <Tag color={route.scope === 'global' ? 'default' : route.scope === 'project' ? 'blue' : 'geekblue'}>
+                      {route.scope === 'global'
+                        ? '全局'
+                        : route.scope === 'project'
+                          ? `项目 · ${workspaceLabel(route.workspace_id ?? '')}`
+                          : `服务器 · ${route.server_id}`}
+                    </Tag>
+                    {route.min_severity !== 'info' && (
+                      <Tag color={route.min_severity === 'critical' ? 'red' : 'orange'}>
+                        ≥ {route.min_severity}
+                      </Tag>
+                    )}
+                    {!route.enabled && <Tag>已停用</Tag>}
+                  </Space>
+                }
+                description={
+                  <Space wrap size={4}>
+                    {route.events.map((event) => (
+                      <Tag key={event} color="cyan">
+                        {EVENT_OPTIONS.find((item) => item.value === event)?.label ?? event}
+                      </Tag>
+                    ))}
+                    <Text type="secondary">
+                      →{' '}
+                      {route.channel_ids
+                        .map(
+                          (id) =>
+                            channels.find((channel) => channel.id === id)?.name ?? id,
+                        )
+                        .join('、')}
+                    </Text>
+                  </Space>
+                }
+              />
+            </List.Item>
+          )}
+        />
+      )}
+      <Divider />
+      <Space>
+        <Title level={5} style={{ margin: 0 }}>
           最近投递（{deliveries.length}）
         </Title>
         <Button size="small" onClick={() => void loadDeliveries()} loading={deliveriesLoading}>
@@ -1115,6 +1316,105 @@ export function AutomationDrawer({
             </List.Item>
           )}
         />
+      </Modal>
+
+      <Modal
+        open={routeOpen}
+        onCancel={() => {
+          setRouteOpen(false)
+          resetRouteForm()
+        }}
+        onOk={() => void submitRoute()}
+        okText={editingRouteId ? '保存' : '创建'}
+        cancelText="取消"
+        confirmLoading={savingRoute}
+        width={660}
+        title={editingRouteId ? '编辑路由规则' : '新建路由规则'}
+      >
+        <Space direction="vertical" size={12} style={{ width: '100%' }}>
+          <Input
+            placeholder="规则名称，例如：核心服务器告警只发应急群"
+            value={routeName}
+            onChange={(event) => setRouteName(event.target.value)}
+          />
+          <Space wrap>
+            <Select
+              value={routeScope}
+              onChange={(value) => {
+                setRouteScope(value)
+                if (value === 'global') {
+                  setRouteWorkspaceId('')
+                  setRouteServerId('')
+                }
+              }}
+              style={{ width: 150 }}
+              options={[
+                { value: 'global', label: '全局' },
+                { value: 'project', label: '按项目' },
+                { value: 'server', label: '按服务器' },
+              ]}
+            />
+            {routeScope !== 'global' && (
+              <Select
+                value={routeWorkspaceId || undefined}
+                onChange={(value) => setRouteWorkspaceId(value ?? '')}
+                placeholder="选择项目"
+                style={{ width: 260 }}
+                options={workspaces.map((workspace) => ({
+                  value: workspace.id,
+                  label: workspace.name,
+                }))}
+              />
+            )}
+            {routeScope === 'server' && (
+              <Select
+                value={routeServerId || undefined}
+                onChange={(value) => setRouteServerId(value ?? '')}
+                placeholder="选择服务器"
+                style={{ width: 220 }}
+                options={projects.map((project) => ({
+                  value: project.alias,
+                  label: projectLabel(project.alias),
+                }))}
+              />
+            )}
+          </Space>
+          <div>
+            <Text type="secondary">通知事件：</Text>
+            <Checkbox.Group
+              options={EVENT_OPTIONS}
+              value={routeEvents}
+              onChange={(values) => setRouteEvents(values.map(String))}
+            />
+          </div>
+          <Space wrap>
+            <Text type="secondary">最低级别：</Text>
+            <Select
+              value={routeSeverity}
+              onChange={(value) => setRouteSeverity(value)}
+              style={{ width: 160 }}
+              options={[
+                { value: 'info', label: '不过滤（全部）' },
+                { value: 'warning', label: 'warning 及以上' },
+                { value: 'critical', label: '仅 critical' },
+              ]}
+            />
+          </Space>
+          <Select
+            mode="multiple"
+            value={routeChannelIds}
+            onChange={(values) => setRouteChannelIds(values)}
+            placeholder="选择通知渠道"
+            style={{ width: '100%' }}
+            options={channels.map((channel) => ({
+              value: channel.id,
+              label: `${(KIND_LABELS[channel.kind] ?? { text: channel.kind }).text} · ${channel.name}`,
+            }))}
+          />
+          <Text type="secondary">
+            级别过滤只对监控告警生效；命中规则但级别不够的告警不会退回全量发送。
+          </Text>
+        </Space>
       </Modal>
     </Drawer>
   )

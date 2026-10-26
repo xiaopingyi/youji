@@ -21,6 +21,8 @@ from core.secret_store import SecretBox
 
 SUPPORTED_EVENTS = ("schedule", "run_failed", "alert")
 SUPPORTED_KINDS = ("dingtalk", "email", "webhook")
+SUPPORTED_SEVERITIES = ("info", "warning", "critical")
+SEVERITY_ORDER = {"info": 0, "warning": 1, "critical": 2}
 MASK = "***"
 
 # 投递失败后的重试策略：1 分钟起，指数退避，最多 5 次尝试（首次 + 4 次重试）
@@ -501,6 +503,86 @@ class NotificationService:
             "如果你收到这条消息，说明通知链路已打通。",
         )
 
+    # ---------- 路由规则 ----------
+
+    def list_routes(self) -> list[Any]:
+        lister = getattr(self.repo, "list_notification_routes", None)
+        return lister() if lister is not None else []
+
+    def get_route(self, route_id: str) -> Any | None:
+        getter = getattr(self.repo, "get_notification_route", None)
+        return getter(route_id) if getter is not None else None
+
+    @staticmethod
+    def serialize_route(record: Any) -> dict[str, Any]:
+        return {
+            "id": record.id,
+            "name": record.name,
+            "scope": "server" if record.server_id else (
+                "project" if record.workspace_id else "global"
+            ),
+            "workspace_id": record.workspace_id,
+            "server_id": record.server_id,
+            "events": list(record.events or []),
+            "min_severity": record.min_severity,
+            "channel_ids": list(record.channel_ids or []),
+            "enabled": record.enabled,
+            "created_at": record.created_at,
+            "updated_at": record.updated_at,
+        }
+
+    def _resolve_channel_ids(
+        self,
+        event: str,
+        *,
+        workspace_id: str | None,
+        server_id: str | None,
+        severity: str | None,
+    ) -> set[str] | None:
+        """返回命中的渠道集合；没有路由覆盖该事件/作用域时返回 None（走默认全发）。
+
+        只要存在覆盖该事件与作用域的路由，就以路由为准；级别不够时返回空集合
+        （即"静默"），不会回退成全部渠道，避免用户按级别收敛后仍被低级别噪音刷屏。
+        """
+        routes = self.list_routes()
+        if not routes:
+            return None
+        actual_rank = SEVERITY_ORDER.get(str(severity or "info"), 0)
+        best_tier = 0
+        selected: set[str] = set()
+        scope_hit = False
+        for route in routes:
+            if not getattr(route, "enabled", True):
+                continue
+            if event not in (route.events or []):
+                continue
+            if route.server_id:
+                if not server_id or route.server_id != server_id:
+                    continue
+                tier = 3
+            elif route.workspace_id:
+                if not workspace_id or route.workspace_id != workspace_id:
+                    continue
+                tier = 2
+            else:
+                tier = 1
+            scope_hit = True
+            if event == "alert":
+                min_rank = SEVERITY_ORDER.get(
+                    str(route.min_severity or "info"), 0
+                )
+                if actual_rank < min_rank:
+                    continue
+            channels = set(route.channel_ids or [])
+            if tier > best_tier:
+                best_tier = tier
+                selected = channels
+            elif tier == best_tier:
+                selected |= channels
+        if not scope_hit:
+            return None
+        return selected
+
     # ---------- 投递记录与重试 ----------
 
     @staticmethod
@@ -582,13 +664,26 @@ class NotificationService:
         title: str,
         content: str,
         channel_ids: list[str] | None = None,
+        workspace_id: str | None = None,
+        server_id: str | None = None,
+        severity: str | None = None,
     ) -> list[dict[str, Any]]:
         if event not in SUPPORTED_EVENTS:
             return []
         records = self.list_channels()
         if channel_ids is not None:
+            # 显式指定渠道（如定时任务绑定）优先，不受路由影响
             allowed = set(channel_ids)
             records = [record for record in records if record.id in allowed]
+        else:
+            routed = self._resolve_channel_ids(
+                event,
+                workspace_id=workspace_id,
+                server_id=server_id,
+                severity=severity,
+            )
+            if routed is not None:
+                records = [record for record in records if record.id in routed]
         results: list[dict[str, Any]] = []
         now = datetime.now(timezone.utc)
         for record in records:

@@ -208,9 +208,24 @@ class _Notifier:
         self.events: list[str] = []
         self.contents: list[str] = []
 
-    def notify(self, event: str, *, title: str, content: str, channel_ids=None):
+    def notify(
+        self,
+        event: str,
+        *,
+        title: str,
+        content: str,
+        channel_ids=None,
+        workspace_id=None,
+        server_id=None,
+        severity=None,
+    ):
         self.events.append(event)
         self.contents.append(content)
+        self.last_routing = {
+            "workspace_id": workspace_id,
+            "server_id": server_id,
+            "severity": severity,
+        }
         return [{"ok": True}]
 
 
@@ -248,6 +263,10 @@ __OPS_FAILED__
         )
         assert result["errors"] == []
     assert notifier.events == ["alert"]
+    # 告警通知必须带上路由上下文，否则路由规则无从匹配
+    assert notifier.last_routing["workspace_id"] == workspace_id
+    assert notifier.last_routing["server_id"] == "web-1"
+    assert notifier.last_routing["severity"] in ("info", "warning", "critical")
     alert = repo.list_alert_instances(workspace_id=workspace_id, active_only=True)[0]
     assert alert.rule_id == _rule(repo, CPU_METRIC).id
     assert alert.condition_state == "firing"

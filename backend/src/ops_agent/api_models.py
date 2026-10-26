@@ -443,6 +443,28 @@ class NotificationChannelUpdateRequest(BaseModel):
     enabled: bool | None = None
 
 
+class NotificationRouteCreateRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    workspace_id: str | None = Field(default=None, max_length=36)
+    server_id: str | None = Field(default=None, max_length=64)
+    events: list[str] = Field(default_factory=lambda: ["alert"])
+    min_severity: str = Field(default="info", pattern="^(info|warning|critical)$")
+    channel_ids: list[str] = Field(default_factory=list)
+    enabled: bool = True
+
+
+class NotificationRouteUpdateRequest(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=100)
+    workspace_id: str | None = Field(default=None, max_length=36)
+    server_id: str | None = Field(default=None, max_length=64)
+    events: list[str] | None = None
+    min_severity: str | None = Field(
+        default=None, pattern="^(info|warning|critical)$"
+    )
+    channel_ids: list[str] | None = None
+    enabled: bool | None = None
+
+
 class ScheduledTaskCreateRequest(BaseModel):
     name: str = Field(min_length=1, max_length=200)
     prompt: str = Field(min_length=1, max_length=4000)

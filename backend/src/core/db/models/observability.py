@@ -77,6 +77,36 @@ class NotificationDeliveryRecord(Base):
     )
 
 
+class NotificationRouteRecord(Base):
+    """通知路由：按事件/项目/服务器/级别把通知限定到指定渠道。
+
+    作用域优先级：server（server_id 非空）> project（workspace_id 非空）> 全局。
+    没有命中的路由时回退到"所有订阅该事件的启用渠道"。
+    """
+
+    __tablename__ = "notification_routes"
+    __table_args__ = (
+        Index("ix_notification_routes_scope", "workspace_id", "server_id"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    name: Mapped[str] = mapped_column(String(100))
+    workspace_id: Mapped[str | None] = mapped_column(String(36))
+    server_id: Mapped[str | None] = mapped_column(String(64))
+    events: Mapped[list[str]] = mapped_column(JSON_TYPE, default=list)
+    min_severity: Mapped[str] = mapped_column(
+        String(16), default="info", nullable=False
+    )
+    channel_ids: Mapped[list[str]] = mapped_column(JSON_TYPE, default=list)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        UTCDateTime(), server_default=func.now(), nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        UTCDateTime(), server_default=func.now(), onupdate=func.now(), nullable=False
+    )
+
+
 class ScheduledTaskRecord(Base):
     __tablename__ = "scheduled_tasks"
 

@@ -1,5 +1,5 @@
 import { auditQuery, request, withBase } from './client'
-import type { AgentInfo, AgentVersionInfo, ApprovalInfo, AttachmentInfo, AuditLogFilters, AuditLogInfo, AuditLogPage, AvailableModelInfo, ClientToolCallInfo, ContextCompactResult, ContextRefInfo, CustomToolInfo, CustomToolPayload, CustomToolTestResult, DocumentInfo, EmbeddingSettingsInfo, EmbeddingSettingsPayload, EmbeddingTestResult, EvalResultInfo, EvalRunInfo, KnowledgeHit, LeaseInfo, LibraryItemInfo, LibraryVersionInfo, McpPresetInfo, McpServerInfo, McpServerPayload, McpToolInfo, MemoryInfo, MemoryListInfo, MemoryStatusInfo, MessageFeedbackInfo, MessageFeedbackInput, MessageInfo, ModelProviderInfo, ModelProviderPayload, NotificationChannelInfo, NotificationDeliveryInfo, ProjectContextResult, ProviderModelFetchResult, ProviderModelInfo, ProviderModelPayload, ProviderModelTestResult, ProviderTestResult, RunEventInfo, RunInfo, ScheduledRunInfo, ScheduledTaskInfo, ScheduledTaskPayload, SessionContextInfo, SessionInfo, SettingsDefaults, SettingsStatus, ToolCatalogInfo, UsageAlerts, UsageSummary } from './types'
+import type { AgentInfo, AgentVersionInfo, ApprovalInfo, AttachmentInfo, AuditLogFilters, AuditLogInfo, AuditLogPage, AvailableModelInfo, ClientToolCallInfo, ContextCompactResult, ContextRefInfo, CustomToolInfo, CustomToolPayload, CustomToolTestResult, DocumentInfo, EmbeddingSettingsInfo, EmbeddingSettingsPayload, EmbeddingTestResult, EvalResultInfo, EvalRunInfo, KnowledgeHit, LeaseInfo, LibraryItemInfo, LibraryVersionInfo, McpPresetInfo, McpServerInfo, McpServerPayload, McpToolInfo, MemoryInfo, MemoryListInfo, MemoryStatusInfo, MessageFeedbackInfo, MessageFeedbackInput, MessageInfo, ModelProviderInfo, ModelProviderPayload, NotificationChannelInfo, NotificationDeliveryInfo, NotificationRouteInfo, ProjectContextResult, ProviderModelFetchResult, ProviderModelInfo, ProviderModelPayload, ProviderModelTestResult, ProviderTestResult, RunEventInfo, RunInfo, ScheduledRunInfo, ScheduledTaskInfo, ScheduledTaskPayload, SessionContextInfo, SessionInfo, SettingsDefaults, SettingsStatus, ToolCatalogInfo, UsageAlerts, UsageSummary } from './types'
 
 export const coreApi = {
     listSessionLeases: (sessionId: string) =>
@@ -295,6 +295,42 @@ export const coreApi = {
     request<{ ok: boolean; message: string }>(
       `/api/notifications/channels/${channelId}/test`,
       { method: 'POST' },
+    ),
+    listNotificationRoutes: () =>
+    request<NotificationRouteInfo[]>('/api/notifications/routes'),
+    createNotificationRoute: (payload: {
+    name: string
+    workspace_id?: string | null
+    server_id?: string | null
+    events: string[]
+    min_severity: 'info' | 'warning' | 'critical'
+    channel_ids: string[]
+    enabled: boolean
+  }) =>
+    request<NotificationRouteInfo>('/api/notifications/routes', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+    updateNotificationRoute: (
+    routeId: string,
+    payload: {
+      name?: string
+      workspace_id?: string | null
+      server_id?: string | null
+      events?: string[]
+      min_severity?: 'info' | 'warning' | 'critical'
+      channel_ids?: string[]
+      enabled?: boolean
+    },
+  ) =>
+    request<NotificationRouteInfo>(`/api/notifications/routes/${routeId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+    deleteNotificationRoute: (routeId: string) =>
+    request<{ id: string; deleted: boolean }>(
+      `/api/notifications/routes/${routeId}`,
+      { method: 'DELETE' },
     ),
     listNotificationDeliveries: (params?: { limit?: number; event?: string }) => {
       const query = new URLSearchParams()

@@ -422,6 +422,20 @@ export interface NotificationChannelInfo {
   updated_at: string | null
 }
 
+export interface NotificationRouteInfo {
+  id: string
+  name: string
+  scope: 'global' | 'project' | 'server'
+  workspace_id: string | null
+  server_id: string | null
+  events: string[]
+  min_severity: 'info' | 'warning' | 'critical'
+  channel_ids: string[]
+  enabled: boolean
+  created_at: string | null
+  updated_at: string | null
+}
+
 export interface NotificationDeliveryInfo {
   id: string
   channel_id: string

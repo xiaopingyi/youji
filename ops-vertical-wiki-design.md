@@ -1,6 +1,6 @@
 # 运维垂直整体设计：资产、Server Wiki、观测与安全变更
 
-> 状态：整体设计 v4；P0 已完成（含堡垒机/OTP/tssh 命令通道文本能力、PG CI、macOS dmg；Windows 包待 CI runner）；P0 备份/Wiki 前端闭环已完成；备份定时清理已实现（默认关闭）；P1 监控最小闭环、指标聚合/保留、告警只读自动排查、规则编辑/导入导出/维度、告警工作流与趋势、Wiki/证据/事件保留清理、通用 Webhook 渠道与投递记录/退避重试已实现；外部连接器、按级别路由与真实自动排查 E2E 待补
+> 状态：整体设计 v4；P0 已完成（含堡垒机/OTP/tssh 命令通道文本能力、PG CI、macOS dmg；Windows 包待 CI runner）；P0 备份/Wiki 前端闭环已完成；备份定时清理已实现（默认关闭）；P1 监控最小闭环、指标聚合/保留、告警只读自动排查、规则编辑/导入导出/维度、告警工作流与趋势、Wiki/证据/事件保留清理、通用 Webhook 渠道、投递记录/退避重试与按项目/服务器/级别的通知路由已实现；外部连接器、更多 IM 与真实自动排查 E2E 待补
 > 分支：vertical/ops
 > 日期：2026-10-26
 > 范围：全部运维领域模块、数据归属、交互契约、权限、生命周期及分期验收
@@ -745,7 +745,7 @@ P0 包含多服务器成员和批量任务的数据模型及项目汇总；组�
 
 ### 24.4 下一步建议
 
-P0 已完成；Windows 安装包需在 CI Windows runner 上产出。P1 剩余：Prometheus/Zabbix/云监控连接器与 monitor_profiles、按项目/服务器/级别的通知路由规则与更多 IM（企微/飞书/Slack）、自动排查真实模型 E2E。
+P0 已完成；Windows 安装包需在 CI Windows runner 上产出。P1 剩余：Prometheus/Zabbix/云监控连接器与 monitor_profiles、更多 IM（企微/飞书/Slack）、自动排查真实模型 E2E。
 
 ### 24.5 PostgreSQL 真实 E2E（2026-10-26）
 
@@ -845,3 +845,15 @@ P0 已完成；Windows 安装包需在 CI Windows runner 上产出。P1 剩余�
 - **接口**：`GET /api/notifications/deliveries?limit=&event=`、`POST /api/notifications/deliveries/{id}/retry`。
 - **验证**：后端 **651 passed / 1 skipped / 36 deselected**（含新增 `tests/test_notifications_webhook.py` 8 条）；前端 `tsc` 与 `vite build` 通过。
 - **边界**：尚未做按项目/服务器/级别的路由规则；钉钉/邮件保持原样，企微/飞书/Slack 后续按需增加。
+
+### 24.16 通知路由规则（2026-10-26）
+
+- **数据**：新增 `notification_routes`（name、workspace_id、server_id、events、min_severity、channel_ids、enabled）。
+- **作用域优先级**：服务器（`server_id`）> 项目（`workspace_id`）> 全局；同级多条规则取渠道并集。显式传入的 `channel_ids`（定时任务绑定）优先于路由，不受规则影响。
+- **级别过滤**：只对 `alert` 生效，按 info < warning < critical 比较 `min_severity`；`schedule`/`run_failed` 不参与级别过滤。
+- **静默语义**：只要存在覆盖该事件与作用域的路由，就以路由为准；命中作用域但级别不够时**不发**，不回退成"全部渠道"，避免用户按级别收敛后仍被低级别噪音刷屏。没有路由覆盖时才按原有行为发给全部订阅渠道。
+- **告警接线**：`_notify_transition` 把 `workspace_id`、`server_id`、`severity` 一并传给 `notify()`，保证路由能匹配到具体告警。
+- **接口**：`GET/POST /api/notifications/routes`、`PATCH/DELETE /api/notifications/routes/{id}`；校验事件白名单、级别、渠道存在性、项目/服务器存在性。
+- **前端**：通知渠道页新增“路由规则”区与弹窗（作用域、项目、服务器、事件、最低级别、渠道多选），列表展示作用域与目标渠道。
+- **验证**：后端 **658 passed / 1 skipped / 36 deselected**（新增路由用例 4 条）；前端 `tsc` 与 `vite build` 通过。
+- **边界**：一个事件只按最具体作用域路由；暂不支持按指标名/标签路由，也不支持告警升级（第 N 次未确认升级到另一渠道）。
