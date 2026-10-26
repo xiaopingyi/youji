@@ -60,9 +60,14 @@ const CRON_LABELS: Record<string, string> = Object.fromEntries(
 
 const KIND_LABELS: Record<string, { text: string; color: string }> = {
   dingtalk: { text: '钉钉', color: 'blue' },
+  wecom: { text: '企业微信', color: 'green' },
+  feishu: { text: '飞书', color: 'cyan' },
   email: { text: '邮件', color: 'purple' },
   webhook: { text: 'Webhook', color: 'geekblue' },
 }
+
+// 钉钉/企业微信/飞书共用「机器人 Webhook + 可选密钥」两个字段
+const BOT_KINDS = ['dingtalk', 'wecom', 'feishu'] as const
 
 const DELIVERY_STATUS: Record<string, { text: string; color: string }> = {
   sent: { text: '已送达', color: 'green' },
@@ -127,7 +132,7 @@ export function AutomationDrawer({
 
   const [channelName, setChannelName] = useState('')
   const [channelKind, setChannelKind] = useState<
-    'dingtalk' | 'email' | 'webhook'
+    'dingtalk' | 'wecom' | 'feishu' | 'email' | 'webhook'
   >('dingtalk')
   const [channelEvents, setChannelEvents] = useState<string[]>([
     'schedule',
@@ -138,8 +143,8 @@ export function AutomationDrawer({
   const [savingChannel, setSavingChannel] = useState(false)
   const [testingChannelId, setTestingChannelId] = useState<string | null>(null)
 
-  const [dingWebhook, setDingWebhook] = useState('')
-  const [dingSecret, setDingSecret] = useState('')
+  const [botWebhook, setBotWebhook] = useState('')
+  const [botSecret, setBotSecret] = useState('')
   const [smtpHost, setSmtpHost] = useState('')
   const [smtpPort, setSmtpPort] = useState(465)
   const [smtpUser, setSmtpUser] = useState('')
@@ -355,8 +360,8 @@ export function AutomationDrawer({
     setChannelKind('dingtalk')
     setChannelEvents(['schedule', 'run_failed'])
     setChannelEnabled(true)
-    setDingWebhook('')
-    setDingSecret('')
+    setBotWebhook('')
+    setBotSecret('')
     setSmtpHost('')
     setSmtpPort(465)
     setSmtpUser('')
@@ -377,8 +382,8 @@ export function AutomationDrawer({
     setChannelEvents(channel.events)
     setChannelEnabled(channel.enabled)
     const config = channel.config || {}
-    setDingWebhook(String(config.webhook ?? ''))
-    setDingSecret(String(config.secret ?? ''))
+    setBotWebhook(String(config.webhook ?? ''))
+    setBotSecret(String(config.secret ?? ''))
     setSmtpHost(String(config.smtp_host ?? ''))
     setSmtpPort(Number(config.smtp_port ?? 465))
     setSmtpUser(String(config.smtp_user ?? ''))
@@ -412,8 +417,8 @@ export function AutomationDrawer({
     }
     setSavingChannel(true)
     const config =
-      channelKind === 'dingtalk'
-        ? { webhook: dingWebhook, secret: dingSecret }
+      channelKind === 'dingtalk' || channelKind === 'wecom' || channelKind === 'feishu'
+        ? { webhook: botWebhook, secret: botSecret }
         : channelKind === 'webhook'
           ? {
               url: webhookUrl,
@@ -463,8 +468,8 @@ export function AutomationDrawer({
     channelKind,
     channelEvents,
     channelEnabled,
-    dingWebhook,
-    dingSecret,
+    botWebhook,
+    botSecret,
     smtpHost,
     smtpPort,
     smtpUser,
@@ -854,6 +859,8 @@ export function AutomationDrawer({
           style={{ width: 150 }}
           options={[
             { value: 'dingtalk', label: '钉钉机器人' },
+            { value: 'wecom', label: '企业微信机器人' },
+            { value: 'feishu', label: '飞书机器人' },
             { value: 'email', label: 'SMTP 邮件' },
             { value: 'webhook', label: '通用 Webhook' },
           ]}
@@ -871,20 +878,37 @@ export function AutomationDrawer({
           onChange={(values) => setChannelEvents(values.map(String))}
         />
       </div>
-      {channelKind === 'dingtalk' ? (
+      {(BOT_KINDS as readonly string[]).includes(channelKind) ? (
         <Space direction="vertical" style={{ width: '100%' }}>
           <Input
-            placeholder="Webhook：https://oapi.dingtalk.com/robot/send?access_token=..."
-            value={dingWebhook}
-            onChange={(event) => setDingWebhook(event.target.value)}
+            placeholder={
+              channelKind === 'wecom'
+                ? 'Webhook：https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=...'
+                : channelKind === 'feishu'
+                  ? 'Webhook：https://open.feishu.cn/open-apis/bot/v2/hook/...'
+                  : 'Webhook：https://oapi.dingtalk.com/robot/send?access_token=...'
+            }
+            value={botWebhook}
+            onChange={(event) => setBotWebhook(event.target.value)}
           />
-          <Input.Password
-            placeholder="加签密钥（可选，填写后使用钉钉加签）"
-            value={dingSecret}
-            onChange={(event) => setDingSecret(event.target.value)}
-          />
+          {channelKind !== 'wecom' && (
+            <Input.Password
+              placeholder={
+                channelKind === 'feishu'
+                  ? '签名校验密钥（可选，飞书机器人「签名校验」）'
+                  : '加签密钥（可选，填写后使用钉钉加签）'
+              }
+              value={botSecret}
+              onChange={(event) => setBotSecret(event.target.value)}
+            />
+          )}
           <Text type="secondary">
-            Webhook 与密钥会加密保存；已保存的渠道会显示掩码，直接保存即沿用原配置。
+            {channelKind === 'wecom'
+              ? '企业微信群机器人：只填 Webhook（含 key），消息以 markdown 发送。'
+              : channelKind === 'feishu'
+                ? '飞书自定义机器人：填 Webhook；开启签名校验时再填密钥。'
+                : '钉钉群机器人：填 Webhook；开启加签时再填密钥。'}
+            配置会加密保存，已保存渠道显示掩码，直接保存即沿用原配置。
           </Text>
         </Space>
       ) : channelKind === 'webhook' ? (
@@ -1003,7 +1027,7 @@ export function AutomationDrawer({
         已配置渠道（{channels.length}）
       </Title>
       {channels.length === 0 ? (
-        <Empty description="还没有通知渠道，先配置钉钉机器人、SMTP 邮件或通用 Webhook" />
+        <Empty description="还没有通知渠道，先配置钉钉/企业微信/飞书机器人、SMTP 邮件或通用 Webhook" />
       ) : (
         <List
           size="small"
@@ -1066,7 +1090,7 @@ export function AutomationDrawer({
                         收件人 {channel.config.mail_to.length} 个
                       </Text>
                     )}
-                    {channel.kind === 'dingtalk' && (
+                    {(BOT_KINDS as readonly string[]).includes(channel.kind) && (
                       <Text type="secondary">Webhook 已加密保存</Text>
                     )}
                     {channel.kind === 'webhook' && (

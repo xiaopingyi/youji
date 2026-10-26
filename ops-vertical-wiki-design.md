@@ -1,6 +1,6 @@
 # 运维垂直整体设计：资产、Server Wiki、观测与安全变更
 
-> 状态：整体设计 v4；P0 已完成（含堡垒机/OTP/tssh 命令通道文本能力、PG CI、macOS dmg；Windows 包待 CI runner）；P0 备份/Wiki 前端闭环已完成；备份定时清理已实现（默认关闭）；P1 监控最小闭环、指标聚合/保留、告警只读自动排查、规则编辑/导入导出/维度、告警工作流与趋势、Wiki/证据/事件保留清理、通用 Webhook 渠道、投递记录/退避重试与按项目/服务器/级别的通知路由已实现；外部连接器、更多 IM 与真实自动排查 E2E 待补
+> 状态：整体设计 v4；P0 已完成（含堡垒机/OTP/tssh 命令通道文本能力、PG CI、macOS dmg；Windows 包待 CI runner）；P0 备份/Wiki 前端闭环已完成；备份定时清理已实现（默认关闭）；P1 监控最小闭环、指标聚合/保留、告警只读自动排查、规则编辑/导入导出/维度、告警工作流与趋势、Wiki/证据/事件保留清理、通知渠道支持钉钉/企业微信/飞书/邮件/通用 Webhook，含投递记录/退避重试与按项目/服务器/级别的路由；外部连接器与真实自动排查 E2E 待补
 > 分支：vertical/ops
 > 日期：2026-10-26
 > 范围：全部运维领域模块、数据归属、交互契约、权限、生命周期及分期验收
@@ -745,7 +745,7 @@ P0 包含多服务器成员和批量任务的数据模型及项目汇总；组�
 
 ### 24.4 下一步建议
 
-P0 已完成；Windows 安装包需在 CI Windows runner 上产出。P1 剩余：Prometheus/Zabbix/云监控连接器与 monitor_profiles、更多 IM（企微/飞书/Slack）、自动排查真实模型 E2E。
+P0 已完成；Windows 安装包需在 CI Windows runner 上产出。P1 剩余：Prometheus/Zabbix/云监控连接器与 monitor_profiles、Slack 等其他 IM、自动排查真实模型 E2E。
 
 ### 24.5 PostgreSQL 真实 E2E（2026-10-26）
 
@@ -857,3 +857,12 @@ P0 已完成；Windows 安装包需在 CI Windows runner 上产出。P1 剩余�
 - **前端**：通知渠道页新增“路由规则”区与弹窗（作用域、项目、服务器、事件、最低级别、渠道多选），列表展示作用域与目标渠道。
 - **验证**：后端 **658 passed / 1 skipped / 36 deselected**（新增路由用例 4 条）；前端 `tsc` 与 `vite build` 通过。
 - **边界**：一个事件只按最具体作用域路由；暂不支持按指标名/标签路由，也不支持告警升级（第 N 次未确认升级到另一渠道）。
+
+### 24.17 企业微信与飞书渠道（2026-10-26）
+
+- **企业微信（`kind=wecom`）**：只接群机器人 Webhook，强制 `https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=...`（校验 host、路径与 key 参数）；消息用 markdown，正文按 4000 字节截断（官方上限 4096）；`errcode != 0` 视为失败并带出 `errmsg`。
+- **飞书（`kind=feishu`）**：Webhook 限 `open.feishu.cn` / `open.larksuite.com` 的 `/open-apis/bot/v2/hook/{token}`；发送文本消息；开启签名校验时按飞书算法生成 `sign = base64(HMAC-SHA256(key="时间戳\n密钥", data=""))` 并附带 `timestamp`；返回体兼容新 `code` 与旧 `StatusCode`。
+- **共用行为**：两类渠道都走同一套掩码/合并（Webhook 里 `key`、`access_token`、`token` 查询参数与密钥显示 `***`，留空或掩码即沿用旧值）、同一套投递记录与退避重试、同一套路由规则。
+- **前端**：渠道类型新增“企业微信机器人 / 飞书机器人”，复用机器人表单（Webhook + 可选密钥）；企业微信不显示密钥输入框，占位符与说明按类型切换。
+- **验证**：后端 **660 passed / 1 skipped / 36 deselected**（新增企业微信/飞书用例 2 条，覆盖 URL 校验、载荷、签名、errcode/code 失败）；前端 `tsc` 与 `vite build` 通过。
+- **边界**：企业微信只做 markdown（未做图文/文件卡片）；飞书只做纯文本（未做 interactive 卡片与 @人）；Slack 未实现。

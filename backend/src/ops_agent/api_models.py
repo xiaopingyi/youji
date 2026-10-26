@@ -429,7 +429,7 @@ class WorkspaceUpdateRequest(BaseModel):
 
 class NotificationChannelCreateRequest(BaseModel):
     name: str = Field(min_length=1, max_length=100)
-    kind: str = Field(pattern="^(dingtalk|email|webhook)$")
+    kind: str = Field(pattern="^(dingtalk|wecom|feishu|email|webhook)$")
     config: dict[str, Any] = Field(default_factory=dict)
     events: list[str] = Field(default_factory=lambda: ["schedule", "run_failed"])
     enabled: bool = True
@@ -437,7 +437,7 @@ class NotificationChannelCreateRequest(BaseModel):
 
 class NotificationChannelUpdateRequest(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=100)
-    kind: str | None = Field(default=None, pattern="^(dingtalk|email|webhook)$")
+    kind: str | None = Field(default=None, pattern="^(dingtalk|wecom|feishu|email|webhook)$")
     config: dict[str, Any] | None = None
     events: list[str] | None = None
     enabled: bool | None = None

@@ -414,7 +414,7 @@ export interface AgentVersionInfo {
 export interface NotificationChannelInfo {
   id: string
   name: string
-  kind: 'dingtalk' | 'email' | 'webhook'
+  kind: 'dingtalk' | 'wecom' | 'feishu' | 'email' | 'webhook'
   enabled: boolean
   events: string[]
   config: Record<string, unknown>
@@ -440,7 +440,7 @@ export interface NotificationDeliveryInfo {
   id: string
   channel_id: string
   channel_name: string
-  kind: 'dingtalk' | 'email' | 'webhook'
+  kind: 'dingtalk' | 'wecom' | 'feishu' | 'email' | 'webhook'
   event: string
   title: string
   status: 'sent' | 'failed' | 'dropped' | 'pending'

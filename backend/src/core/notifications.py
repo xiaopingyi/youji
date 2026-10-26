@@ -20,7 +20,7 @@ from core.redaction import redact_text
 from core.secret_store import SecretBox
 
 SUPPORTED_EVENTS = ("schedule", "run_failed", "alert")
-SUPPORTED_KINDS = ("dingtalk", "email", "webhook")
+SUPPORTED_KINDS = ("dingtalk", "wecom", "feishu", "email", "webhook")
 SUPPORTED_SEVERITIES = ("info", "warning", "critical")
 SEVERITY_ORDER = {"info": 0, "warning": 1, "critical": 2}
 MASK = "***"
@@ -87,6 +87,38 @@ def _dingtalk_webhook(value: Any) -> str:
         raise NotificationError("钉钉 Webhook 必须是 https://oapi.dingtalk.com 地址")
     if not parsed.path.startswith("/robot/send"):
         raise NotificationError("钉钉 Webhook 路径必须是 /robot/send")
+    return webhook
+
+
+def _wecom_webhook(value: Any) -> str:
+    webhook = str(value or "").strip()
+    parsed = urlparse(webhook)
+    if parsed.scheme != "https" or parsed.hostname != "qyapi.weixin.qq.com":
+        raise NotificationError(
+            "企业微信 Webhook 必须是 https://qyapi.weixin.qq.com 地址"
+        )
+    if not parsed.path.startswith("/cgi-bin/webhook/send"):
+        raise NotificationError(
+            "企业微信 Webhook 路径必须是 /cgi-bin/webhook/send"
+        )
+    if not dict(parse_qsl(parsed.query)).get("key"):
+        raise NotificationError("企业微信 Webhook 缺少 key 参数")
+    return webhook
+
+
+def _feishu_webhook(value: Any) -> str:
+    webhook = str(value or "").strip()
+    parsed = urlparse(webhook)
+    hosts = {"open.feishu.cn", "open.larksuite.com"}
+    if parsed.scheme != "https" or parsed.hostname not in hosts:
+        raise NotificationError(
+            "飞书 Webhook 必须是 https://open.feishu.cn 或 "
+            "https://open.larksuite.com 地址"
+        )
+    if not parsed.path.startswith("/open-apis/bot/v2/hook/"):
+        raise NotificationError(
+            "飞书 Webhook 路径必须是 /open-apis/bot/v2/hook/{token}"
+        )
     return webhook
 
 
@@ -158,6 +190,13 @@ def validate_config(kind: str, config: dict[str, Any] | None) -> dict[str, Any]:
         webhook = _dingtalk_webhook(values.get("webhook"))
         secret = str(values.get("secret") or "").strip()
         return {"webhook": webhook, "secret": secret}
+    if kind == "wecom":
+        return {"webhook": _wecom_webhook(values.get("webhook"))}
+    if kind == "feishu":
+        return {
+            "webhook": _feishu_webhook(values.get("webhook")),
+            "secret": str(values.get("secret") or "").strip(),
+        }
     if kind == "webhook":
         payload_format = str(values.get("format") or "json").strip().lower()
         if payload_format not in ("json", "text"):
@@ -209,6 +248,14 @@ def mask_config(kind: str, config: dict[str, Any]) -> dict[str, Any]:
         if config.get("secret"):
             masked["secret"] = MASK
         return masked
+    if kind == "wecom" or kind == "feishu":
+        masked = {
+            "webhook": _mask_webhook(str(config.get("webhook") or "")),
+            "secret_set": bool(config.get("secret")),
+        }
+        if config.get("secret"):
+            masked["secret"] = MASK
+        return masked
     if kind == "webhook":
         headers = config.get("headers") or {}
         masked = {
@@ -237,6 +284,13 @@ def merge_config(
     """更新时保留未重新输入的密钥：掩码值或空值视为沿用原配置。"""
     values = dict(incoming)
     if kind == "dingtalk":
+        webhook = str(values.get("webhook") or "")
+        if not webhook or MASK in webhook:
+            values["webhook"] = existing.get("webhook")
+        secret = str(values.get("secret") or "")
+        if not secret or secret == MASK:
+            values["secret"] = existing.get("secret")
+    elif kind == "wecom" or kind == "feishu":
         webhook = str(values.get("webhook") or "")
         if not webhook or MASK in webhook:
             values["webhook"] = existing.get("webhook")
@@ -390,6 +444,69 @@ def send_webhook(
     return response.status_code
 
 
+def _truncate_utf8(text: str, max_bytes: int) -> str:
+    """按 UTF-8 字节截断，避免把多字节字符切坏。"""
+    raw = text.encode("utf-8")
+    if len(raw) <= max_bytes:
+        return text
+    return raw[:max_bytes].decode("utf-8", errors="ignore")
+
+
+def send_wecom(config: dict[str, Any], title: str, content: str) -> int:
+    """企业微信群机器人：markdown 消息，正文上限 4096 字节。"""
+    body = _truncate_utf8(f"**{title}**\n{content}", 4000)
+    payload = {"msgtype": "markdown", "markdown": {"content": body}}
+    try:
+        response = httpx.post(str(config["webhook"]), json=payload, timeout=10.0)
+        data = response.json()
+    except httpx.HTTPError as exc:
+        raise NotificationError(f"企业微信请求失败：{exc}") from exc
+    except ValueError as exc:
+        raise NotificationError("企业微信返回了无法解析的响应") from exc
+    if int(data.get("errcode") or 0) != 0:
+        raise NotificationError(
+            f"企业微信返回错误：{data.get('errmsg') or data}",
+            response_code=response.status_code,
+        )
+    return response.status_code
+
+
+def _feishu_signature(timestamp: str, secret: str) -> str:
+    string_to_sign = f"{timestamp}\n{secret}"
+    digest = hmac.new(
+        string_to_sign.encode("utf-8"), b"", hashlib.sha256
+    ).digest()
+    return base64.b64encode(digest).decode("utf-8")
+
+
+def send_feishu(config: dict[str, Any], title: str, content: str) -> int:
+    """飞书自定义机器人：文本消息，开启签名时带 timestamp/sign。"""
+    body = _truncate_utf8(f"{title}\n{content}", 20_000)
+    payload: dict[str, Any] = {
+        "msg_type": "text",
+        "content": {"text": body},
+    }
+    secret = str(config.get("secret") or "")
+    if secret:
+        timestamp = str(int(time.time()))
+        payload["timestamp"] = timestamp
+        payload["sign"] = _feishu_signature(timestamp, secret)
+    try:
+        response = httpx.post(str(config["webhook"]), json=payload, timeout=10.0)
+        data = response.json()
+    except httpx.HTTPError as exc:
+        raise NotificationError(f"飞书请求失败：{exc}") from exc
+    except ValueError as exc:
+        raise NotificationError("飞书返回了无法解析的响应") from exc
+    code = data.get("code", data.get("StatusCode"))
+    if code not in (None, 0):
+        message = data.get("msg") or data.get("StatusMessage") or data
+        raise NotificationError(
+            f"飞书返回错误：{message}", response_code=response.status_code
+        )
+    return response.status_code
+
+
 def _send(
     kind: str,
     config: dict[str, Any],
@@ -403,6 +520,10 @@ def _send(
     if kind == "dingtalk":
         send_dingtalk(config, safe_title, safe_content)
         return {"response_code": None}
+    if kind == "wecom":
+        return {"response_code": send_wecom(config, safe_title, safe_content)}
+    if kind == "feishu":
+        return {"response_code": send_feishu(config, safe_title, safe_content)}
     if kind == "email":
         send_email(config, safe_title, safe_content)
         return {"response_code": None}

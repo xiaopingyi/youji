@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import hmac
 import json
@@ -18,6 +19,7 @@ from core.notifications import (
     MASK,
     NotificationError,
     NotificationService,
+    _send,
     mask_config,
     merge_config,
     send_webhook,
@@ -102,16 +104,98 @@ def test_mask_and_merge_webhook_keep_secrets() -> None:
 
 
 class _PostRecorder:
-    def __init__(self, status_code: int = 200) -> None:
+    def __init__(self, status_code: int = 200, response: dict | None = None) -> None:
         self.calls: list[dict[str, Any]] = []
         self.status_code = status_code
+        self.response = {"errcode": 0, "errmsg": "ok"} if response is None else response
 
     def __call__(self, url: str, **kwargs: Any) -> httpx.Response:
         self.calls.append({"url": url, **kwargs})
         return httpx.Response(
             self.status_code,
+            json=self.response,
             request=httpx.Request("POST", url),
         )
+
+
+def test_wecom_config_and_send(monkeypatch) -> None:
+    webhook = "https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=real-key"
+    config = validate_config("wecom", {"webhook": webhook})
+    assert config == {"webhook": webhook}
+
+    for bad in (
+        "http://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=x",
+        "https://evil.example.com/cgi-bin/webhook/send?key=x",
+        "https://qyapi.weixin.qq.com/robot/send?key=x",
+        "https://qyapi.weixin.qq.com/cgi-bin/webhook/send",
+    ):
+        with pytest.raises(NotificationError):
+            validate_config("wecom", {"webhook": bad})
+
+    recorder = _PostRecorder()
+    monkeypatch.setattr(httpx, "post", recorder)
+    _send("wecom", config, "CPU 告警", "CPU 95%")
+    payload = recorder.calls[0]["json"]
+    assert payload["msgtype"] == "markdown"
+    assert payload["markdown"]["content"].startswith("**CPU 告警**")
+
+    failing = _PostRecorder(response={"errcode": 93000, "errmsg": "invalid webhook url"})
+    monkeypatch.setattr(httpx, "post", failing)
+    with pytest.raises(NotificationError) as excinfo:
+        _send("wecom", config, "CPU 告警", "CPU 95%")
+    assert "invalid webhook url" in str(excinfo.value)
+
+
+def test_feishu_config_mask_merge_and_send(monkeypatch) -> None:
+    webhook = "https://open.feishu.cn/open-apis/bot/v2/hook/real-token"
+    config = validate_config("feishu", {"webhook": webhook, "secret": "SECreal"})
+    assert config["secret"] == "SECreal"
+
+    masked = mask_config("feishu", config)
+    assert masked["secret"] == MASK
+    assert masked["secret_set"] is True
+    assert "real-token" in masked["webhook"]  # 路径里的 token 不脱敏，便于识别
+    merged = merge_config("feishu", config, {"webhook": masked["webhook"], "secret": MASK})
+    assert merged["webhook"] == webhook
+    assert merged["secret"] == "SECreal"
+
+    for bad in (
+        "https://example.com/open-apis/bot/v2/hook/x",
+        "http://open.feishu.cn/open-apis/bot/v2/hook/x",
+        "https://open.feishu.cn/hook/x",
+    ):
+        with pytest.raises(NotificationError):
+            validate_config("feishu", {"webhook": bad})
+
+    recorder = _PostRecorder(response={"code": 0, "msg": "success"})
+    monkeypatch.setattr(httpx, "post", recorder)
+    _send("feishu", config, "磁盘告警", "磁盘 95%")
+    payload = recorder.calls[0]["json"]
+    assert payload["msg_type"] == "text"
+    assert payload["content"]["text"].startswith("磁盘告警")
+    expected = base64.b64encode(
+        hmac.new(
+            f"{payload['timestamp']}\nSECreal".encode("utf-8"), b"", hashlib.sha256
+        ).digest()
+    ).decode("utf-8")
+    assert payload["sign"] == expected
+
+    # 旧版返回体用 StatusCode
+    legacy = _PostRecorder(response={"StatusCode": 0, "StatusMessage": "success"})
+    monkeypatch.setattr(httpx, "post", legacy)
+    _send("feishu", config, "磁盘告警", "磁盘 95%")
+
+    failing = _PostRecorder(response={"code": 19021, "msg": "sign match fail"})
+    monkeypatch.setattr(httpx, "post", failing)
+    with pytest.raises(NotificationError) as excinfo:
+        _send("feishu", config, "磁盘告警", "磁盘 95%")
+    assert "sign match fail" in str(excinfo.value)
+
+    unsigned = validate_config("feishu", {"webhook": webhook})
+    recorder = _PostRecorder(response={"code": 0})
+    monkeypatch.setattr(httpx, "post", recorder)
+    _send("feishu", unsigned, "无签名", "内容")
+    assert "sign" not in recorder.calls[0]["json"]
 
 
 def test_send_webhook_json_payload_and_signature(monkeypatch) -> None:
