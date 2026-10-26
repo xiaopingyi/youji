@@ -1,6 +1,6 @@
 # 运维垂直整体设计：资产、Server Wiki、观测与安全变更
 
-> 状态：整体设计 v4；P0 已完成（含堡垒机/OTP/tssh 命令通道文本能力、PG CI、macOS dmg；Windows 包待 CI runner）；P0 备份/Wiki 前端闭环已完成；备份定时清理已实现（默认关闭）；P1 监控最小闭环、指标聚合/保留、告警只读自动排查、规则编辑/导入导出/维度、告警工作流与趋势、Wiki/证据/事件保留清理、通知渠道支持钉钉/企业微信/飞书/邮件/通用 Webhook，含投递记录/退避重试与按项目/服务器/级别的路由；外部连接器与真实自动排查 E2E 待补
+> 状态：整体设计 v4；P0 已完成（含堡垒机/OTP/tssh 命令通道文本能力、PG CI、macOS dmg；Windows 包待 CI runner）；P0 备份/Wiki 前端闭环已完成；备份定时清理已实现（默认关闭）；P1 监控最小闭环、指标聚合/保留、告警只读自动排查、规则编辑/导入导出/维度、告警工作流与趋势、Wiki/证据/事件保留清理、通知渠道支持钉钉/企业微信/飞书/邮件/通用 Webhook，含投递记录/退避重试与按项目/服务器/级别的路由；P1 已接 Prometheus 外部数据源（Zabbix/云监控、真实自动排查 E2E 待补）
 > 分支：vertical/ops
 > 日期：2026-10-26
 > 范围：全部运维领域模块、数据归属、交互契约、权限、生命周期及分期验收
@@ -745,7 +745,7 @@ P0 包含多服务器成员和批量任务的数据模型及项目汇总；组�
 
 ### 24.4 下一步建议
 
-P0 已完成；Windows 安装包需在 CI Windows runner 上产出。P1 剩余：Prometheus/Zabbix/云监控连接器与 monitor_profiles、Slack 等其他 IM、自动排查真实模型 E2E。
+P0 已完成；Windows 安装包需在 CI Windows runner 上产出。P1 剩余：Zabbix/云监控等其他连接器、Slack 等其他 IM、自动排查真实模型 E2E。
 
 ### 24.5 PostgreSQL 真实 E2E（2026-10-26）
 
@@ -866,3 +866,16 @@ P0 已完成；Windows 安装包需在 CI Windows runner 上产出。P1 剩余�
 - **前端**：渠道类型新增“企业微信机器人 / 飞书机器人”，复用机器人表单（Webhook + 可选密钥）；企业微信不显示密钥输入框，占位符与说明按类型切换。
 - **验证**：后端 **660 passed / 1 skipped / 36 deselected**（新增企业微信/飞书用例 2 条，覆盖 URL 校验、载荷、签名、errcode/code 失败）；前端 `tsc` 与 `vite build` 通过。
 - **边界**：企业微信只做 markdown（未做图文/文件卡片）；飞书只做纯文本（未做 interactive 卡片与 @人）；Slack 未实现。
+
+### 24.18 Prometheus 外部数据源（2026-10-26）
+
+- **数据**：新增 `monitor_sources`（name、kind=prometheus、base_url、token 密文、workspace_id、queries、instance_map、enabled、last_status/last_error/last_checked_at）。数据源按项目归属。
+- **拉取**：`GET {base_url}/api/v1/query?query=<PromQL>`，可选 `Authorization: Bearer <token>`；`queries` 是 `metric key → PromQL` 的映射，metric key 与告警规则的 `metric` 对齐，默认给 node_exporter 的 CPU/内存/磁盘三条查询。
+- **实例映射**：先用 `instance_map`（完整 instance 或纯主机名），再按 `server_targets.address` 的主机名匹配（`10.0.0.5:9100` 与 `10.0.0.5` 等价）；匹配不到的实例不落库，计入本次同步错误，不会静默丢数据。
+- **写入**：样本 `source="prometheus"`，`dimensions` 带 instance / mountpoint / device / job，与 SSH 采样同表同结构，所以趋势、聚合、保留、Wiki 投影全部自动复用。
+- **告警复用**：把 `sample_project` 里的告警后处理抽成 `_apply_transitions`，连接器与 SSH 采样共用——阈值、连续次数、去重、通知路由、只读自动排查一条链路只有一个实现。
+- **调度**：监控线程每轮 SSH 采样后同步全部启用数据源；也支持手动 `POST /api/ops/monitor-sources/{id}/sync`。单个数据源失败不影响其他数据源与 SSH 采样。
+- **接口**：`GET/POST /api/ops/monitor-sources`、`PATCH/DELETE /api/ops/monitor-sources/{id}`、`POST .../{id}/test`（只查询不落库，返回序列数与样本）、`POST .../{id}/sync`。token 只写不回显，接口仅返回 `token_set`。
+- **前端**：监控页新增“数据源”入口，弹窗里可新增/编辑（名称、地址、Token、每行 `metric=PromQL`、每行 `instance=别名`）、测试、同步、删除，并显示最近状态与时间。
+- **验证**：后端 **666 passed / 1 skipped / 36 deselected**（新增 `tests/test_ops_connectors.py` 6 条）；前端 `tsc` + `vite build` 通过；真实 HTTP 端到端（本地假 Prometheus + 本地 webhook 接收端）跑通：2 条样本入库 `source=prometheus` → CPU 95% 触发 critical 告警 → webhook 收到 `event=alert` → 数据源状态 ok。
+- **边界**：只支持 Prometheus 即时查询（不做 range、不做 Prometheus 自身告警同步）；Zabbix/云监控未实现；拉取周期跟随监控间隔，暂不支持按数据源单独设周期；同一 instance 多 job 会按 instance 合并成一条序列。

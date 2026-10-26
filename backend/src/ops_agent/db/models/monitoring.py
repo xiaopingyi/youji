@@ -5,7 +5,16 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import Boolean, Float, Index, Integer, String, UniqueConstraint, func
+from sqlalchemy import (
+    Boolean,
+    Float,
+    Index,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    func,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from core.db.base import JSON_TYPE, Base, UTCDateTime
@@ -143,6 +152,34 @@ class AlertInstanceRecord(Base):
     )
     diagnostic_run_id: Mapped[str | None] = mapped_column(String(36))
     last_diagnosed_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    created_at: Mapped[datetime] = mapped_column(
+        UTCDateTime(), server_default=func.now(), nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        UTCDateTime(), server_default=func.now(), onupdate=func.now(), nullable=False
+    )
+
+
+class MonitorSourceRecord(Base):
+    """外部监控数据源（当前支持 Prometheus 即时查询）。"""
+
+    __tablename__ = "monitor_sources"
+    __table_args__ = (Index("ix_monitor_sources_workspace", "workspace_id"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    name: Mapped[str] = mapped_column(String(100), nullable=False)
+    kind: Mapped[str] = mapped_column(String(16), default="prometheus", nullable=False)
+    base_url: Mapped[str] = mapped_column(String(500), nullable=False)
+    token_ciphertext: Mapped[str | None] = mapped_column(Text)
+    workspace_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    # metric key -> PromQL，指标 key 与告警规则里的 metric 对齐
+    queries: Mapped[dict[str, Any]] = mapped_column(JSON_TYPE, default=dict)
+    # Prometheus instance 标签 -> 服务器别名；为空时按服务器地址匹配
+    instance_map: Mapped[dict[str, Any]] = mapped_column(JSON_TYPE, default=dict)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    last_status: Mapped[str | None] = mapped_column(String(16))
+    last_error: Mapped[str | None] = mapped_column(Text)
+    last_checked_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
     created_at: Mapped[datetime] = mapped_column(
         UTCDateTime(), server_default=func.now(), nullable=False
     )

@@ -39,6 +39,7 @@ import {
   type OpsJobInfo,
   type OpsMetricInfo,
   type OpsMetricTrend,
+  type OpsMonitorSourceInfo,
   type OpsMonitoringInfo,
   type OpsResourceInfo,
   type OpsServerMonitoring,
@@ -104,6 +105,17 @@ export function OpsDrawer({
   onOpenSession,
 }: Props) {
   const [workspaceId, setWorkspaceId] = useState<string | null>(null)
+  const [sources, setSources] = useState<OpsMonitorSourceInfo[]>([])
+  const [sourcesOpen, setSourcesOpen] = useState(false)
+  const [editingSourceId, setEditingSourceId] = useState<string | null>(null)
+  const [sourceName, setSourceName] = useState('')
+  const [sourceUrl, setSourceUrl] = useState('')
+  const [sourceToken, setSourceToken] = useState('')
+  const [sourceQueries, setSourceQueries] = useState('')
+  const [sourceInstanceMap, setSourceInstanceMap] = useState('')
+  const [savingSource, setSavingSource] = useState(false)
+  const [busySourceId, setBusySourceId] = useState<string | null>(null)
+  const [sourceTestText, setSourceTestText] = useState('')
   const [tab, setTab] = useState('wiki')
   const [resources, setResources] = useState<OpsResourceInfo[]>([])
   const [pages, setPages] = useState<OpsWikiPageInfo[]>([])
@@ -220,6 +232,154 @@ export function OpsDrawer({
   useEffect(() => {
     if (open) void loadWorkspace()
   }, [open, loadWorkspace])
+
+
+  const parsePairs = (text: string): Record<string, string> => {
+    const result: Record<string, string> = {}
+    for (const line of text.split('\n')) {
+      const trimmed = line.trim()
+      if (!trimmed) continue
+      const index = trimmed.indexOf('=')
+      if (index <= 0) continue
+      const key = trimmed.slice(0, index).trim()
+      const value = trimmed.slice(index + 1).trim()
+      if (key && value) result[key] = value
+    }
+    return result
+  }
+
+  const formatPairs = (pairs: Record<string, string> | undefined) =>
+    Object.entries(pairs ?? {})
+      .map(([key, value]) => `${key}=${value}`)
+      .join('\n')
+
+  const loadSources = useCallback(async () => {
+    if (!workspaceId) {
+      setSources([])
+      return
+    }
+    try {
+      setSources(await api.listMonitorSources(workspaceId))
+    } catch (error) {
+      message.error(`加载数据源失败：${String(error)}`)
+      setSources([])
+    }
+  }, [workspaceId])
+
+  const openSources = async () => {
+    setSourceTestText('')
+    resetSourceForm()
+    setSourcesOpen(true)
+    await loadSources()
+  }
+
+  const resetSourceForm = () => {
+    setEditingSourceId(null)
+    setSourceName('')
+    setSourceUrl('')
+    setSourceToken('')
+    setSourceQueries(
+      'cpu.percent=100 - (avg by(instance) (rate(node_cpu_seconds_total{mode="idle"}[5m])) * 100)\nmem.percent=(1 - (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)) * 100',
+    )
+    setSourceInstanceMap('')
+    setSourceTestText('')
+  }
+
+  const editSource = (source: OpsMonitorSourceInfo) => {
+    setEditingSourceId(source.id)
+    setSourceName(source.name)
+    setSourceUrl(source.base_url)
+    setSourceToken('')
+    setSourceQueries(formatPairs(source.queries))
+    setSourceInstanceMap(formatPairs(source.instance_map))
+    setSourceTestText('')
+  }
+
+  const submitSource = async () => {
+    if (!workspaceId) return
+    if (!sourceName.trim() || !sourceUrl.trim()) {
+      message.warning('请填写名称和数据源地址')
+      return
+    }
+    const queries = parsePairs(sourceQueries)
+    if (Object.keys(queries).length === 0) {
+      message.warning('至少配置一条 PromQL（metric=查询）')
+      return
+    }
+    setSavingSource(true)
+    const payload = {
+      name: sourceName.trim(),
+      workspace_id: workspaceId,
+      base_url: sourceUrl.trim(),
+      token: sourceToken.trim() || null,
+      queries,
+      instance_map: parsePairs(sourceInstanceMap),
+      enabled: true,
+    }
+    try {
+      if (editingSourceId) {
+        await api.updateMonitorSource(editingSourceId, payload)
+        message.success('数据源已保存')
+      } else {
+        await api.createMonitorSource(payload)
+        message.success('数据源已创建')
+      }
+      resetSourceForm()
+      await loadSources()
+    } catch (error) {
+      message.error(`保存失败：${String(error)}`)
+    } finally {
+      setSavingSource(false)
+    }
+  }
+
+  const testSource = async (sourceId: string) => {
+    setBusySourceId(sourceId)
+    try {
+      const result = await api.testMonitorSource(sourceId)
+      setSourceTestText(
+        result.checks
+          .map((item) =>
+            item.ok
+              ? `${item.metric}：OK，${item.series ?? 0} 条序列`
+              : `${item.metric}：失败 ${item.error ?? ''}`,
+          )
+          .join('\n'),
+      )
+      if (result.ok) message.success('查询成功')
+      else message.warning('部分查询失败，见下方结果')
+    } catch (error) {
+      message.error(`测试失败：${String(error)}`)
+    } finally {
+      setBusySourceId(null)
+    }
+  }
+
+  const syncSource = async (sourceId: string) => {
+    setBusySourceId(sourceId)
+    try {
+      const result = await api.syncMonitorSource(sourceId)
+      message.success(
+        `已同步 ${result.sample_count} 条样本，${result.transitions} 条状态变化`,
+      )
+      await loadSources()
+      await loadMonitoring()
+    } catch (error) {
+      message.error(`同步失败：${String(error)}`)
+    } finally {
+      setBusySourceId(null)
+    }
+  }
+
+  const removeSource = async (sourceId: string) => {
+    try {
+      await api.deleteMonitorSource(sourceId)
+      message.success('数据源已删除')
+      await loadSources()
+    } catch (error) {
+      message.error(`删除失败：${String(error)}`)
+    }
+  }
 
   const sampleMonitoring = async () => {
     if (!workspaceId) return
@@ -1101,6 +1261,7 @@ export function OpsDrawer({
               立即采样
             </Button>
             <Button onClick={openRules}>规则</Button>
+            <Button onClick={() => void openSources()}>数据源</Button>
             <Text type="secondary">
               阈值：
               {monitoring.rules
@@ -1377,6 +1538,159 @@ export function OpsDrawer({
         <Text type="secondary" style={{ display: 'block', marginTop: 12 }}>
           确认后立即执行，结果会写入审计日志。
         </Text>
+      </Modal>
+      <Modal
+        title="监控数据源（Prometheus）"
+        open={sourcesOpen}
+        onCancel={() => setSourcesOpen(false)}
+        footer={null}
+        width={1000}
+      >
+        <Space direction="vertical" size="middle" style={{ width: '100%' }}>
+          <Alert
+            type="info"
+            showIcon
+            message="按 PromQL 拉取即时值，写入与 SSH 采样同一套指标表"
+            description="实例地址（10.0.0.5:9100）会自动匹配服务器地址；匹配不到时用下面的实例映射显式指定。同步后与 SSH 采样共用阈值、去重、通知与路由。"
+          />
+          <Space wrap>
+            <Input
+              placeholder="名称，例如 生产 Prometheus"
+              style={{ width: 220 }}
+              value={sourceName}
+              onChange={(event) => setSourceName(event.target.value)}
+            />
+            <Input
+              placeholder="http://prom.example.com:9090"
+              style={{ width: 300 }}
+              value={sourceUrl}
+              onChange={(event) => setSourceUrl(event.target.value)}
+            />
+            <Input.Password
+              placeholder="Bearer Token（可选）"
+              style={{ width: 220 }}
+              value={sourceToken}
+              onChange={(event) => setSourceToken(event.target.value)}
+            />
+          </Space>
+          <Input.TextArea
+            rows={4}
+            placeholder={'PromQL，每行一条：metric=查询\ncpu.percent=100 - avg by(instance)(rate(node_cpu_seconds_total{mode="idle"}[5m])) * 100'}
+            value={sourceQueries}
+            onChange={(event) => setSourceQueries(event.target.value)}
+          />
+          <Input.TextArea
+            rows={2}
+            placeholder={'实例映射（可选），每行 instance=服务器别名\n10.0.0.5:9100=web-1'}
+            value={sourceInstanceMap}
+            onChange={(event) => setSourceInstanceMap(event.target.value)}
+          />
+          <Space>
+            <Button
+              type="primary"
+              loading={savingSource}
+              onClick={() => void submitSource()}
+            >
+              {editingSourceId ? '保存数据源' : '新增数据源'}
+            </Button>
+            {editingSourceId && (
+              <Button onClick={resetSourceForm}>取消编辑</Button>
+            )}
+          </Space>
+          {sourceTestText && (
+            <Input.TextArea
+              readOnly
+              rows={Math.min(8, sourceTestText.split('\n').length + 1)}
+              value={sourceTestText}
+            />
+          )}
+          <Table<OpsMonitorSourceInfo>
+            size="small"
+            rowKey="id"
+            dataSource={sources}
+            pagination={false}
+            locale={{ emptyText: '还没有数据源' }}
+            columns={[
+              {
+                title: '名称',
+                render: (_, source) => (
+                  <Space size={4}>
+                    {source.name}
+                    {!source.enabled && <Tag>停用</Tag>}
+                  </Space>
+                ),
+              },
+              { title: '地址', dataIndex: 'base_url', ellipsis: true },
+              {
+                title: '查询',
+                width: 120,
+                render: (_, source) => `${Object.keys(source.queries).length} 条`,
+              },
+              {
+                title: '状态',
+                width: 180,
+                render: (_, source) =>
+                  source.last_status ? (
+                    <Space size={4}>
+                      <Tag color={source.last_status === 'ok' ? 'green' : 'red'}>
+                        {source.last_status}
+                      </Tag>
+                      <Text type="secondary">
+                        {source.last_checked_at
+                          ? formatTime(source.last_checked_at)
+                          : ''}
+                      </Text>
+                    </Space>
+                  ) : (
+                    <Text type="secondary">未同步</Text>
+                  ),
+              },
+              {
+                title: '操作',
+                width: 240,
+                render: (_, source) => (
+                  <Space size={0}>
+                    <Button
+                      size="small"
+                      type="link"
+                      loading={busySourceId === source.id}
+                      onClick={() => void testSource(source.id)}
+                    >
+                      测试
+                    </Button>
+                    <Button
+                      size="small"
+                      type="link"
+                      loading={busySourceId === source.id}
+                      onClick={() => void syncSource(source.id)}
+                    >
+                      同步
+                    </Button>
+                    <Button
+                      size="small"
+                      type="link"
+                      onClick={() => editSource(source)}
+                    >
+                      编辑
+                    </Button>
+                    <Popconfirm
+                      title="删除数据源"
+                      description={`确定删除「${source.name}」？`}
+                      okText="删除"
+                      cancelText="取消"
+                      okButtonProps={{ danger: true }}
+                      onConfirm={() => void removeSource(source.id)}
+                    >
+                      <Button size="small" type="link" danger>
+                        删除
+                      </Button>
+                    </Popconfirm>
+                  </Space>
+                ),
+              },
+            ]}
+          />
+        </Space>
       </Modal>
       <Modal
         title="告警规则"

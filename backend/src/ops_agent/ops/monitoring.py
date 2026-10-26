@@ -625,6 +625,59 @@ def maybe_start_diagnostic(
     return run.id
 
 
+def _apply_transitions(
+    repo: Any,
+    settings: Any,
+    settings_service: Any,
+    notifier: Any,
+    *,
+    workspace_id: str,
+    server_id: str,
+    transitions: list[dict[str, Any]],
+    rule_names: dict[str, str],
+    now: datetime,
+) -> tuple[int, list[dict[str, str]]]:
+    """告警状态变化：按需启动只读排查并发送通知；返回（通知数, 错误）。"""
+    notifications = 0
+    errors: list[dict[str, str]] = []
+    for transition in transitions:
+        diagnostic_run_id = None
+        if transition["event"] == "firing":
+            try:
+                diagnostic_run_id = maybe_start_diagnostic(
+                    repo,
+                    settings,
+                    settings_service,
+                    alert=transition["alert"],
+                    rule_name=rule_names.get(
+                        transition["alert"].rule_id,
+                        transition["alert"].metric,
+                    ),
+                    workspace_id=workspace_id,
+                    now=now,
+                )
+            except Exception as exc:
+                errors.append(
+                    {
+                        "server_id": server_id,
+                        "error": f"启动自动排查失败：{type(exc).__name__}: {exc}",
+                    }
+                )
+        if _notify_transition(
+            repo,
+            notifier,
+            transition,
+            workspace_id=workspace_id,
+            cooldown_minutes=int(
+                getattr(settings, "monitoring_notification_cooldown_minutes", 30) or 30
+            ),
+            now=now,
+            diagnostic_run_id=diagnostic_run_id,
+        ):
+            notifications += 1
+    return notifications, errors
+
+
 def sample_project(
     repo: Any,
     settings: Settings,
@@ -685,41 +738,19 @@ def sample_project(
             )
             transitions = []
         transitions_count += len(transitions)
-        for transition in transitions:
-            diagnostic_run_id = None
-            if transition["event"] == "firing":
-                try:
-                    diagnostic_run_id = maybe_start_diagnostic(
-                        repo,
-                        settings,
-                        settings_service,
-                        alert=transition["alert"],
-                        rule_name=rule_names.get(
-                            transition["alert"].rule_id,
-                            transition["alert"].metric,
-                        ),
-                        workspace_id=workspace_id,
-                        now=current,
-                    )
-                except Exception as exc:
-                    errors.append(
-                        {
-                            "server_id": server_id,
-                            "error": f"启动自动排查失败：{type(exc).__name__}: {exc}",
-                        }
-                    )
-            if _notify_transition(
-                repo,
-                notifier,
-                transition,
-                workspace_id=workspace_id,
-                cooldown_minutes=int(
-                    getattr(settings, "monitoring_notification_cooldown_minutes", 30) or 30
-                ),
-                now=current,
-                diagnostic_run_id=diagnostic_run_id,
-            ):
-                notifications += 1
+        notified, transition_errors = _apply_transitions(
+            repo,
+            settings,
+            settings_service,
+            notifier,
+            workspace_id=workspace_id,
+            server_id=server_id,
+            transitions=transitions,
+            rule_names=rule_names,
+            now=current,
+        )
+        notifications += notified
+        errors.extend(transition_errors)
         if transitions or not had_samples:
             try:
                 refresh_server_wiki(repo, workspace_id, server_id)

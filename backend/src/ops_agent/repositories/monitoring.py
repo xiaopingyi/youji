@@ -13,6 +13,7 @@ from ops_agent.db.models import (
     AlertRuleRecord,
     MetricRollupRecord,
     MetricSampleRecord,
+    MonitorSourceRecord,
 )
 from ops_agent.repositories.base import _now
 
@@ -384,6 +385,98 @@ class MonitoringRepositoryMixin:
                 .values(
                     last_notified_at=_now(),
                     notification_count=AlertInstanceRecord.notification_count + 1,
+                )
+            )
+            session.commit()
+
+    # ---------- monitor sources ----------
+
+    def create_monitor_source(
+        self,
+        *,
+        name: str,
+        kind: str,
+        base_url: str,
+        workspace_id: str,
+        token_ciphertext: str | None,
+        queries: dict[str, Any],
+        instance_map: dict[str, Any],
+        enabled: bool = True,
+    ) -> MonitorSourceRecord:
+        with self._sf() as session:
+            record = MonitorSourceRecord(
+                id=str(uuid.uuid4()),
+                name=name,
+                kind=kind,
+                base_url=base_url,
+                workspace_id=workspace_id,
+                token_ciphertext=token_ciphertext,
+                queries=dict(queries),
+                instance_map=dict(instance_map),
+                enabled=enabled,
+            )
+            session.add(record)
+            session.commit()
+            return record
+
+    def list_monitor_sources(
+        self, *, workspace_id: str | None = None, enabled_only: bool = False
+    ) -> list[MonitorSourceRecord]:
+        with self._sf() as session:
+            statement = select(MonitorSourceRecord).order_by(
+                MonitorSourceRecord.created_at
+            )
+            if workspace_id:
+                statement = statement.where(
+                    MonitorSourceRecord.workspace_id == workspace_id
+                )
+            if enabled_only:
+                statement = statement.where(MonitorSourceRecord.enabled.is_(True))
+            return list(session.scalars(statement))
+
+    def get_monitor_source(self, source_id: str) -> MonitorSourceRecord | None:
+        with self._sf() as session:
+            return session.get(MonitorSourceRecord, source_id)
+
+    def update_monitor_source(
+        self, source_id: str, **fields: Any
+    ) -> MonitorSourceRecord | None:
+        with self._sf() as session:
+            record = session.get(MonitorSourceRecord, source_id)
+            if record is None:
+                return None
+            for key, value in fields.items():
+                setattr(record, key, value)
+            record.updated_at = _now()
+            session.commit()
+            return record
+
+    def delete_monitor_source(self, source_id: str) -> bool:
+        with self._sf() as session:
+            record = session.get(MonitorSourceRecord, source_id)
+            if record is None:
+                return False
+            session.delete(record)
+            session.commit()
+            return True
+
+    def mark_monitor_source(
+        self,
+        source_id: str,
+        *,
+        status: str,
+        error: str | None = None,
+        checked_at: Any = None,
+    ) -> None:
+        with self._sf() as session:
+            session.execute(
+                update(MonitorSourceRecord)
+                .where(MonitorSourceRecord.id == source_id)
+                .values(
+                    last_status=status,
+                    last_error=error,
+                    last_checked_at=checked_at or _now(),
+                    updated_at=_now(),
                 )
             )
             session.commit()

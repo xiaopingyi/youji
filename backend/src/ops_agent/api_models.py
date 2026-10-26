@@ -750,6 +750,26 @@ class OpsBackupRuleUpdate(BaseModel):
     enabled: bool | None = None
 
 
+class OpsMonitorSourceCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    workspace_id: str = Field(min_length=1, max_length=36)
+    kind: Literal["prometheus"] = "prometheus"
+    base_url: str = Field(min_length=1, max_length=500)
+    token: str | None = Field(default=None, max_length=500)
+    queries: dict[str, str] = Field(default_factory=dict)
+    instance_map: dict[str, str] = Field(default_factory=dict)
+    enabled: bool = True
+
+
+class OpsMonitorSourceUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=100)
+    base_url: str | None = Field(default=None, min_length=1, max_length=500)
+    token: str | None = Field(default=None, max_length=500)
+    queries: dict[str, str] | None = None
+    instance_map: dict[str, str] | None = None
+    enabled: bool | None = None
+
+
 class OpsAlertRuleCreate(BaseModel):
     name: str = Field(min_length=1, max_length=100)
     metric: str = Field(min_length=1, max_length=64)

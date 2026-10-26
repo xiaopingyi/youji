@@ -523,6 +523,45 @@ export interface OpsSampleResult {
   errors: { server_id: string; error: string }[]
 }
 
+export interface OpsMonitorSourceInfo {
+  id: string
+  name: string
+  kind: 'prometheus'
+  base_url: string
+  workspace_id: string
+  queries: Record<string, string>
+  instance_map: Record<string, string>
+  enabled: boolean
+  token_set: boolean
+  last_status: string | null
+  last_error: string | null
+  last_checked_at: string | null
+  created_at: string | null
+  updated_at: string | null
+}
+
+export interface OpsMonitorSourceTestResult {
+  ok: boolean
+  checks: {
+    metric: string
+    ok: boolean
+    series?: number
+    error?: string
+    sample?: { instance: string; value: number; labels: Record<string, string> }[]
+  }[]
+}
+
+export interface OpsMonitorSourcePayload {
+  name: string
+  workspace_id: string
+  kind?: 'prometheus'
+  base_url: string
+  token?: string | null
+  queries: Record<string, string>
+  instance_map: Record<string, string>
+  enabled?: boolean
+}
+
 const opsP0Api = {
   listProjectResources: (workspaceId: string) =>
     request<OpsResourceInfo[]>(
@@ -684,6 +723,43 @@ const opsP0Api = {
         },
       ).toString()}`,
     ),
+  listMonitorSources: (workspaceId: string) =>
+    request<OpsMonitorSourceInfo[]>(
+      `/api/ops/monitor-sources?workspace_id=${encodeURIComponent(workspaceId)}`,
+    ),
+  createMonitorSource: (payload: OpsMonitorSourcePayload) =>
+    request<OpsMonitorSourceInfo>('/api/ops/monitor-sources', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  updateMonitorSource: (
+    sourceId: string,
+    payload: Partial<OpsMonitorSourcePayload>,
+  ) =>
+    request<OpsMonitorSourceInfo>(
+      `/api/ops/monitor-sources/${encodeURIComponent(sourceId)}`,
+      { method: 'PATCH', body: JSON.stringify(payload) },
+    ),
+  deleteMonitorSource: (sourceId: string) =>
+    request<{ id: string; deleted: boolean }>(
+      `/api/ops/monitor-sources/${encodeURIComponent(sourceId)}`,
+      { method: 'DELETE' },
+    ),
+  testMonitorSource: (sourceId: string) =>
+    request<OpsMonitorSourceTestResult>(
+      `/api/ops/monitor-sources/${encodeURIComponent(sourceId)}/test`,
+      { method: 'POST' },
+    ),
+  syncMonitorSource: (sourceId: string) =>
+    request<{
+      source_id: string
+      sample_count: number
+      transitions: number
+      notifications: number
+      errors: { error: string }[]
+    }>(`/api/ops/monitor-sources/${encodeURIComponent(sourceId)}/sync`, {
+      method: 'POST',
+    }),
   sampleMonitoring: (workspaceId: string) =>
     request<OpsSampleResult>(
       `/api/ops/projects/${encodeURIComponent(workspaceId)}/monitoring/sample`,

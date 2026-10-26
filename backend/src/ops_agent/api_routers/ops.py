@@ -6,6 +6,7 @@ import dataclasses
 import json
 import math
 from datetime import datetime, timedelta, timezone
+from urllib.parse import urlparse
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query
@@ -16,6 +17,8 @@ from core.tools.validation import validate_arguments
 from ops_agent.api_deps import ApiDeps
 from ops_agent.api_models import (
     OpsActionRequest,
+    OpsMonitorSourceCreate,
+    OpsMonitorSourceUpdate,
     OpsAlertRuleCreate,
     OpsAlertRuleImport,
     OpsAlertRuleUpdate,
@@ -43,6 +46,7 @@ from ops_agent.ops.monitoring import (
     ensure_default_alert_rules,
     sample_project,
 )
+from ops_agent.ops.connectors import ConnectorError, prometheus_instant, sync_source
 from ops_agent.ops.scope import project_server_ids, resolve_server_scope
 from ops_agent.tools import build_ops_tools
 
@@ -640,6 +644,141 @@ def build_ops_router(deps: ApiDeps) -> APIRouter:
             notifier=deps.get_notification_service(),
             settings_service=deps.get_settings_service(),
         )
+
+    # ---------- 外部监控数据源 ----------
+
+    def _source_dict(record: Any) -> dict[str, Any]:
+        return {
+            "id": record.id,
+            "name": record.name,
+            "kind": record.kind,
+            "base_url": record.base_url,
+            "workspace_id": record.workspace_id,
+            "queries": dict(record.queries or {}),
+            "instance_map": dict(record.instance_map or {}),
+            "enabled": record.enabled,
+            "token_set": bool(record.token_ciphertext),
+            "last_status": record.last_status,
+            "last_error": record.last_error,
+            "last_checked_at": _iso(record.last_checked_at),
+            "created_at": _iso(record.created_at),
+            "updated_at": _iso(record.updated_at),
+        }
+
+    def _validate_source_url(base_url: str) -> str:
+        parsed = urlparse(base_url.strip())
+        if parsed.scheme not in ("http", "https") or not parsed.hostname:
+            raise HTTPException(
+                status_code=400, detail="数据源地址必须是 http:// 或 https://"
+            )
+        return base_url.strip().rstrip("/")
+
+    @router.get("/api/ops/monitor-sources")
+    def list_monitor_sources(
+        workspace_id: str | None = Query(default=None)
+    ) -> list[dict[str, Any]]:
+        return [
+            _source_dict(record)
+            for record in repo().list_monitor_sources(workspace_id=workspace_id)
+        ]
+
+    @router.post("/api/ops/monitor-sources", status_code=201)
+    def create_monitor_source(request: OpsMonitorSourceCreate) -> dict[str, Any]:
+        workspace_or_404(request.workspace_id)
+        base_url = _validate_source_url(request.base_url)
+        token = request.token or None
+        record = repo().create_monitor_source(
+            name=request.name.strip(),
+            kind=request.kind,
+            base_url=base_url,
+            workspace_id=request.workspace_id,
+            token_ciphertext=deps.get_secret_box().encrypt(token) if token else None,
+            queries=request.queries,
+            instance_map=request.instance_map,
+            enabled=request.enabled,
+        )
+        return _source_dict(record)
+
+    @router.patch("/api/ops/monitor-sources/{source_id}")
+    def update_monitor_source(
+        source_id: str, request: OpsMonitorSourceUpdate
+    ) -> dict[str, Any]:
+        record = repo().get_monitor_source(source_id)
+        if record is None:
+            raise HTTPException(status_code=404, detail="数据源不存在")
+        updates = request.model_dump(exclude_unset=True)
+        fields: dict[str, Any] = {}
+        if updates.get("name") is not None:
+            name = str(updates["name"]).strip()
+            if not name:
+                raise HTTPException(status_code=400, detail="数据源名称不能为空")
+            fields["name"] = name
+        if updates.get("base_url") is not None:
+            fields["base_url"] = _validate_source_url(updates["base_url"])
+        if "token" in updates:
+            token = str(updates["token"] or "").strip()
+            fields["token_ciphertext"] = (
+                deps.get_secret_box().encrypt(token) if token else None
+            )
+        if updates.get("queries") is not None:
+            fields["queries"] = dict(updates["queries"])
+        if updates.get("instance_map") is not None:
+            fields["instance_map"] = dict(updates["instance_map"])
+        if updates.get("enabled") is not None:
+            fields["enabled"] = bool(updates["enabled"])
+        updated = repo().update_monitor_source(source_id, **fields)
+        if updated is None:
+            raise HTTPException(status_code=404, detail="数据源不存在")
+        return _source_dict(updated)
+
+    @router.delete("/api/ops/monitor-sources/{source_id}")
+    def delete_monitor_source(source_id: str) -> dict[str, Any]:
+        if not repo().delete_monitor_source(source_id):
+            raise HTTPException(status_code=404, detail="数据源不存在")
+        return {"id": source_id, "deleted": True}
+
+    @router.post("/api/ops/monitor-sources/{source_id}/sync")
+    def sync_monitor_source(source_id: str) -> dict[str, Any]:
+        record = repo().get_monitor_source(source_id)
+        if record is None:
+            raise HTTPException(status_code=404, detail="数据源不存在")
+        settings = operational_settings_for(record.workspace_id)
+        return sync_source(
+            repo(),
+            settings,
+            record,
+            secret_box=deps.get_secret_box(),
+            notifier=deps.get_notification_service(),
+            settings_service=deps.get_settings_service(),
+        )
+
+    @router.post("/api/ops/monitor-sources/{source_id}/test")
+    def test_monitor_source(source_id: str) -> dict[str, Any]:
+        record = repo().get_monitor_source(source_id)
+        if record is None:
+            raise HTTPException(status_code=404, detail="数据源不存在")
+        token = (
+            deps.get_secret_box().decrypt(record.token_ciphertext)
+            if record.token_ciphertext
+            else None
+        )
+        checks: list[dict[str, Any]] = []
+        for metric, promql in (record.queries or {}).items():
+            try:
+                rows = prometheus_instant(record.base_url, str(promql), token=token)
+                checks.append(
+                    {
+                        "metric": metric,
+                        "ok": True,
+                        "series": len(rows),
+                        "sample": rows[:3],
+                    }
+                )
+            except ConnectorError as exc:
+                checks.append({"metric": metric, "ok": False, "error": str(exc)})
+        if not checks:
+            raise HTTPException(status_code=400, detail="数据源还没有配置 PromQL")
+        return {"ok": all(item["ok"] for item in checks), "checks": checks}
 
     @router.get("/api/ops/alerts/{alert_id}")
     def get_alert(alert_id: str) -> dict[str, Any]:

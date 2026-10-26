@@ -205,13 +205,15 @@ def _run_is_read_only(run: Any) -> bool:
 def _monitor_loop(settings: Settings) -> None:
     """独立监控线程：采样不受长时间 Run 影响。"""
     from core.secret_store import SecretBox
+    from ops_agent.ops.connectors import sync_all_sources
     from ops_agent.ops.monitoring import sample_all_projects
     from ops_agent.settings_service import SettingsService
 
     engine = make_engine(settings)
     repo = SqlRepository(make_session_factory(engine))
-    settings_service = SettingsService(repo, SecretBox())
-    notifier = NotificationService(repo, SecretBox())
+    secret_box = SecretBox()
+    settings_service = SettingsService(repo, secret_box)
+    notifier = NotificationService(repo, secret_box)
     interval = max(10, int(settings.monitoring_interval_seconds or 60))
     while True:
         started = time.monotonic()
@@ -232,6 +234,27 @@ def _monitor_loop(settings: Settings) -> None:
         except Exception:
             print(
                 f"[monitor] 采样失败，稍后重试：\n{traceback.format_exc()}",
+                flush=True,
+            )
+        try:
+            synced = sync_all_sources(
+                repo,
+                settings,
+                secret_box,
+                notifier=notifier,
+                settings_service=settings_service,
+            )
+            if synced["sources"]:
+                print(
+                    f"[monitor] 外部数据源 {synced['sources']} 个，"
+                    f"样本 {synced['sample_count']}，"
+                    f"告警变化 {synced['transitions']}，"
+                    f"{len(synced['errors'])} 个错误",
+                    flush=True,
+                )
+        except Exception:
+            print(
+                f"[monitor] 同步外部数据源失败，稍后重试：\n{traceback.format_exc()}",
                 flush=True,
             )
         elapsed = time.monotonic() - started

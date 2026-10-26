@@ -31,6 +31,7 @@ from ops_agent.db.models.monitoring import (
     AlertRuleRecord,
     MetricRollupRecord,
     MetricSampleRecord,
+    MonitorSourceRecord,
 )
 
 __all__ = [
@@ -60,4 +61,5 @@ __all__ = [
     "MetricRollupRecord",
     "AlertRuleRecord",
     "AlertInstanceRecord",
+    "MonitorSourceRecord",
 ]
