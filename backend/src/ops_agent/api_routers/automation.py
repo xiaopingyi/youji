@@ -224,6 +224,41 @@ def build_automation_router(deps: ApiDeps) -> APIRouter:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         return {"ok": True, "message": "测试消息已发送"}
 
+    @router.get("/api/notifications/deliveries")
+    def list_deliveries(
+        limit: int = 50,
+        event: str | None = None,
+        service: Any = Depends(deps.get_notification_service),
+    ) -> list[dict[str, Any]]:
+        records = service.list_deliveries(limit=limit, event=event or None)
+        payload: list[dict[str, Any]] = []
+        for record in records:
+            item = service.serialize_delivery(record)
+            item["created_at"] = _iso(item.get("created_at"))
+            item["updated_at"] = _iso(item.get("updated_at"))
+            item["next_retry_at"] = _iso(item.get("next_retry_at"))
+            payload.append(item)
+        return payload
+
+    @router.post("/api/notifications/deliveries/{delivery_id}/retry")
+    def retry_delivery(
+        delivery_id: str,
+        service: Any = Depends(deps.get_notification_service),
+    ) -> dict[str, Any]:
+        record = service.retry_delivery(delivery_id)
+        if record is None:
+            raise HTTPException(status_code=404, detail="投递记录不存在")
+        item = service.serialize_delivery(record)
+        item["created_at"] = _iso(item.get("created_at"))
+        item["updated_at"] = _iso(item.get("updated_at"))
+        item["next_retry_at"] = _iso(item.get("next_retry_at"))
+        if item["status"] != "sent":
+            raise HTTPException(
+                status_code=400,
+                detail=item.get("error") or "重发失败",
+            )
+        return item
+
     # ---------- scheduled tasks ----------
 
     @router.get("/api/scheduled-tasks")

@@ -48,6 +48,7 @@ from core.db.models.tooling import (
 
 from core.db.models.observability import (
     NotificationChannelRecord,
+    NotificationDeliveryRecord,
     ScheduledTaskRecord,
     UsageRecord,
     AuditLogRecord,
@@ -87,6 +88,7 @@ __all__ = [
     "CustomToolRecord",
     "McpServerRecord",
     "NotificationChannelRecord",
+    "NotificationDeliveryRecord",
     "ScheduledTaskRecord",
     "UsageRecord",
     "AuditLogRecord",

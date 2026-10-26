@@ -414,10 +414,26 @@ export interface AgentVersionInfo {
 export interface NotificationChannelInfo {
   id: string
   name: string
-  kind: 'dingtalk' | 'email'
+  kind: 'dingtalk' | 'email' | 'webhook'
   enabled: boolean
   events: string[]
   config: Record<string, unknown>
+  created_at: string | null
+  updated_at: string | null
+}
+
+export interface NotificationDeliveryInfo {
+  id: string
+  channel_id: string
+  channel_name: string
+  kind: 'dingtalk' | 'email' | 'webhook'
+  event: string
+  title: string
+  status: 'sent' | 'failed' | 'dropped' | 'pending'
+  attempts: number
+  response_code: number | null
+  error: string | null
+  next_retry_at: string | null
   created_at: string | null
   updated_at: string | null
 }

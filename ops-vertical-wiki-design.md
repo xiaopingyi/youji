@@ -1,6 +1,6 @@
 # 运维垂直整体设计：资产、Server Wiki、观测与安全变更
 
-> 状态：整体设计 v4；P0 已完成（含堡垒机/OTP/tssh 命令通道文本能力、PG CI、macOS dmg；Windows 包待 CI runner）；P0 备份/Wiki 前端闭环已完成；备份定时清理已实现（默认关闭）；P1 监控最小闭环、指标聚合/保留、告警只读自动排查、规则编辑/导入导出/维度、告警工作流与趋势、Wiki/证据/事件保留清理已实现；外部连接器、通知路由/投递与真实自动排查 E2E 待补
+> 状态：整体设计 v4；P0 已完成（含堡垒机/OTP/tssh 命令通道文本能力、PG CI、macOS dmg；Windows 包待 CI runner）；P0 备份/Wiki 前端闭环已完成；备份定时清理已实现（默认关闭）；P1 监控最小闭环、指标聚合/保留、告警只读自动排查、规则编辑/导入导出/维度、告警工作流与趋势、Wiki/证据/事件保留清理、通用 Webhook 渠道与投递记录/退避重试已实现；外部连接器、按级别路由与真实自动排查 E2E 待补
 > 分支：vertical/ops
 > 日期：2026-10-26
 > 范围：全部运维领域模块、数据归属、交互契约、权限、生命周期及分期验收
@@ -745,7 +745,7 @@ P0 包含多服务器成员和批量任务的数据模型及项目汇总；组�
 
 ### 24.4 下一步建议
 
-P0 已完成；Windows 安装包需在 CI Windows runner 上产出。P1 剩余：Prometheus/Zabbix/云监控连接器与 monitor_profiles、通知路由/投递记录/重试/Webhook 与更多 IM、自动排查真实模型 E2E。
+P0 已完成；Windows 安装包需在 CI Windows runner 上产出。P1 剩余：Prometheus/Zabbix/云监控连接器与 monitor_profiles、按项目/服务器/级别的通知路由规则与更多 IM（企微/飞书/Slack）、自动排查真实模型 E2E。
 
 ### 24.5 PostgreSQL 真实 E2E（2026-10-26）
 
@@ -834,3 +834,14 @@ P0 已完成；Windows 安装包需在 CI Windows runner 上产出。P1 剩余�
 - **规则维度与导入导出**：告警规则增加 `server_id`、`path_glob`；按 path > server > project > global 选择最具体规则，path_glob 匹配磁盘按挂载点过滤。新增规则导出/导入/恢复默认 API 与前端入口。
 - **验证**：后端 **589 passed / 35 skipped**，前端构建通过；浏览器抽检趋势图、采样缺口、告警详情/状态更新、规则导入弹窗均正常；临时项目、告警、指标和审批数据已清理，原项目/会话不变。
 - **仍待补**：Prometheus/Zabbix/云监控连接器与 monitor_profiles、通知路由/投递记录/重试/Webhook/更多 IM、自动排查真实模型 E2E。
+
+### 24.15 通用 Webhook 渠道与投递记录（2026-10-26）
+
+- **通用 Webhook（`kind=webhook`）**：`url` 支持 http/https（禁止内嵌用户名密码），可选 `secret` 做 HMAC-SHA256 签名（`X-Ops-Signature: sha256=HMAC(时间戳.请求体)`、`X-Ops-Timestamp`），可选自定义 `headers`（最多 20 个，禁止覆盖 Content-Type/Host 与 `X-Ops-*` 保留头），`format=json|text` 决定载荷是结构化 JSON（含 event/title/content/timestamp/source）还是 Markdown 文本。
+- **脱敏与合并**：URL 中的 `access_token`/`token`/`key`/`secret` 查询参数与自定义头值在接口层一律显示为 `***`；编辑时留空或提交掩码即沿用原值，请求头按 key 合并、删掉行即删除。
+- **投递记录**：新增 `notification_deliveries` 表（渠道、事件、标题、脱敏正文、状态、尝试次数、HTTP 状态码、错误、下次重试时间）。每次通知投递落一条，成功 `sent`、失败 `failed`、渠道删除/停用后 `dropped`。
+- **退避重试**：失败后按 1/2/4/8 分钟退避，最多 5 次尝试；Worker 每 30 秒扫一次到期记录自动重发。前端通知渠道页新增“最近投递”列表与“重发”按钮，可直接看 HTTP 状态码和错误原因。
+- **保留**：投递记录保留 30 天、最多 500 条，随 Worker 每小时保留清理一起裁剪。
+- **接口**：`GET /api/notifications/deliveries?limit=&event=`、`POST /api/notifications/deliveries/{id}/retry`。
+- **验证**：后端 **651 passed / 1 skipped / 36 deselected**（含新增 `tests/test_notifications_webhook.py` 8 条）；前端 `tsc` 与 `vite build` 通过。
+- **边界**：尚未做按项目/服务器/级别的路由规则；钉钉/邮件保持原样，企微/飞书/Slack 后续按需增加。

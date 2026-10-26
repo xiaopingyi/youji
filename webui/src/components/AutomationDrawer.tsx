@@ -30,6 +30,7 @@ import {
   api,
   type AgentInfo,
   type NotificationChannelInfo,
+  type NotificationDeliveryInfo,
   type ScheduledRunInfo,
   type ScheduledTaskInfo,
   type ServerTargetInfo,
@@ -55,6 +56,19 @@ const CRON_PRESETS = [
 const CRON_LABELS: Record<string, string> = Object.fromEntries(
   CRON_PRESETS.map((item) => [item.value, item.label]),
 )
+
+const KIND_LABELS: Record<string, { text: string; color: string }> = {
+  dingtalk: { text: '钉钉', color: 'blue' },
+  email: { text: '邮件', color: 'purple' },
+  webhook: { text: 'Webhook', color: 'geekblue' },
+}
+
+const DELIVERY_STATUS: Record<string, { text: string; color: string }> = {
+  sent: { text: '已送达', color: 'green' },
+  failed: { text: '失败待重试', color: 'orange' },
+  dropped: { text: '已放弃', color: 'default' },
+  pending: { text: '排队中', color: 'blue' },
+}
 
 function errorDetail(error: unknown) {
   const text = error instanceof Error ? error.message : String(error)
@@ -111,7 +125,9 @@ export function AutomationDrawer({
   const [historyLoading, setHistoryLoading] = useState(false)
 
   const [channelName, setChannelName] = useState('')
-  const [channelKind, setChannelKind] = useState<'dingtalk' | 'email'>('dingtalk')
+  const [channelKind, setChannelKind] = useState<
+    'dingtalk' | 'email' | 'webhook'
+  >('dingtalk')
   const [channelEvents, setChannelEvents] = useState<string[]>([
     'schedule',
     'run_failed',
@@ -130,6 +146,25 @@ export function AutomationDrawer({
   const [mailFrom, setMailFrom] = useState('')
   const [mailTo, setMailTo] = useState('')
   const [smtpSecurity, setSmtpSecurity] = useState<'ssl' | 'starttls' | 'none'>('ssl')
+  const [webhookUrl, setWebhookUrl] = useState('')
+  const [webhookSecret, setWebhookSecret] = useState('')
+  const [webhookFormat, setWebhookFormat] = useState<'json' | 'text'>('json')
+  const [webhookHeaders, setWebhookHeaders] = useState('')
+  const [deliveries, setDeliveries] = useState<NotificationDeliveryInfo[]>([])
+  const [deliveriesLoading, setDeliveriesLoading] = useState(false)
+  const [retryingDeliveryId, setRetryingDeliveryId] = useState<string | null>(null)
+
+  const loadDeliveries = useCallback(async () => {
+    setDeliveriesLoading(true)
+    try {
+      setDeliveries(await api.listNotificationDeliveries({ limit: 30 }))
+    } catch (error) {
+      console.error(error)
+      setDeliveries([])
+    } finally {
+      setDeliveriesLoading(false)
+    }
+  }, [])
 
   const refresh = useCallback(async () => {
     const [taskList, channelList] = await Promise.all([
@@ -138,7 +173,8 @@ export function AutomationDrawer({
     ])
     setTasks(taskList)
     setChannels(channelList)
-  }, [])
+    await loadDeliveries()
+  }, [loadDeliveries])
 
   useEffect(() => {
     if (open) void refresh()
@@ -314,6 +350,10 @@ export function AutomationDrawer({
     setMailFrom('')
     setMailTo('')
     setSmtpSecurity('ssl')
+    setWebhookUrl('')
+    setWebhookSecret('')
+    setWebhookFormat('json')
+    setWebhookHeaders('')
   }
 
   const editChannel = (channel: NotificationChannelInfo) => {
@@ -339,6 +379,15 @@ export function AutomationDrawer({
     setSmtpSecurity(
       security === 'starttls' ? 'starttls' : security === 'none' ? 'none' : 'ssl',
     )
+    setWebhookUrl(String(config.url ?? ''))
+    setWebhookSecret(String(config.secret ?? ''))
+    setWebhookFormat(config.format === 'text' ? 'text' : 'json')
+    const headers = (config.headers ?? {}) as Record<string, unknown>
+    setWebhookHeaders(
+      Object.entries(headers)
+        .map(([key, value]) => `${key}: ${String(value)}`)
+        .join('\n'),
+    )
   }
 
   const submitChannel = useCallback(async () => {
@@ -351,15 +400,22 @@ export function AutomationDrawer({
     const config =
       channelKind === 'dingtalk'
         ? { webhook: dingWebhook, secret: dingSecret }
-        : {
-            smtp_host: smtpHost,
-            smtp_port: smtpPort,
-            smtp_user: smtpUser,
-            smtp_password: smtpPassword,
-            mail_from: mailFrom,
-            mail_to: mailTo,
-            security: smtpSecurity,
-          }
+        : channelKind === 'webhook'
+          ? {
+              url: webhookUrl,
+              secret: webhookSecret,
+              format: webhookFormat,
+              headers: webhookHeaders,
+            }
+          : {
+              smtp_host: smtpHost,
+              smtp_port: smtpPort,
+              smtp_user: smtpUser,
+              smtp_password: smtpPassword,
+              mail_from: mailFrom,
+              mail_to: mailTo,
+              security: smtpSecurity,
+            }
     try {
       if (editingChannelId) {
         await api.updateNotificationChannel(editingChannelId, {
@@ -402,6 +458,10 @@ export function AutomationDrawer({
     mailFrom,
     mailTo,
     smtpSecurity,
+    webhookUrl,
+    webhookSecret,
+    webhookFormat,
+    webhookHeaders,
     editingChannelId,
     refresh,
   ])
@@ -432,6 +492,24 @@ export function AutomationDrawer({
       }
     },
     [editingChannelId, refresh],
+  )
+
+  const retryDelivery = useCallback(
+    async (deliveryId: string) => {
+      setRetryingDeliveryId(deliveryId)
+      try {
+        await api.retryNotificationDelivery(deliveryId)
+        message.success('已重发')
+        await loadDeliveries()
+      } catch (error) {
+        console.error(error)
+        message.error(`重发失败：${errorDetail(error)}`)
+        await loadDeliveries()
+      } finally {
+        setRetryingDeliveryId(null)
+      }
+    },
+    [loadDeliveries],
   )
 
   const cronPreset = CRON_PRESETS.some((item) => item.value === cron)
@@ -521,7 +599,7 @@ export function AutomationDrawer({
             .filter((channel) => channel.enabled)
             .map((channel) => ({
               value: channel.id,
-              label: `${channel.kind === 'dingtalk' ? '钉钉' : '邮件'} · ${channel.name}`,
+              label: `${(KIND_LABELS[channel.kind] ?? { text: channel.kind }).text} · ${channel.name}`,
             }))}
         />
         <span>
@@ -662,6 +740,7 @@ export function AutomationDrawer({
           options={[
             { value: 'dingtalk', label: '钉钉机器人' },
             { value: 'email', label: 'SMTP 邮件' },
+            { value: 'webhook', label: '通用 Webhook' },
           ]}
         />
         <span>
@@ -691,6 +770,41 @@ export function AutomationDrawer({
           />
           <Text type="secondary">
             Webhook 与密钥会加密保存；已保存的渠道会显示掩码，直接保存即沿用原配置。
+          </Text>
+        </Space>
+      ) : channelKind === 'webhook' ? (
+        <Space direction="vertical" style={{ width: '100%' }}>
+          <Input
+            placeholder="Webhook 地址：https://example.com/hooks/ops"
+            value={webhookUrl}
+            onChange={(event) => setWebhookUrl(event.target.value)}
+          />
+          <Space wrap>
+            <Select
+              value={webhookFormat}
+              onChange={(value) => setWebhookFormat(value)}
+              style={{ width: 200 }}
+              options={[
+                { value: 'json', label: 'JSON 载荷（推荐）' },
+                { value: 'text', label: 'Markdown 文本' },
+              ]}
+            />
+            <Input.Password
+              placeholder="签名密钥（可选，HMAC-SHA256）"
+              style={{ width: 300 }}
+              value={webhookSecret}
+              onChange={(event) => setWebhookSecret(event.target.value)}
+            />
+          </Space>
+          <Input.TextArea
+            rows={3}
+            placeholder={'自定义请求头，每行一个，例如：\nAuthorization: Bearer xxx'}
+            value={webhookHeaders}
+            onChange={(event) => setWebhookHeaders(event.target.value)}
+          />
+          <Text type="secondary">
+            JSON 载荷包含 event/title/content/timestamp；配置密钥后附带
+            X-Ops-Signature: sha256=HMAC(时间戳.请求体)。失败会自动退避重试 4 次。
           </Text>
         </Space>
       ) : (
@@ -774,7 +888,7 @@ export function AutomationDrawer({
         已配置渠道（{channels.length}）
       </Title>
       {channels.length === 0 ? (
-        <Empty description="还没有通知渠道，先配置钉钉机器人或 SMTP 邮件" />
+        <Empty description="还没有通知渠道，先配置钉钉机器人、SMTP 邮件或通用 Webhook" />
       ) : (
         <List
           size="small"
@@ -813,8 +927,12 @@ export function AutomationDrawer({
                 title={
                   <Space wrap>
                     <Text strong>{channel.name}</Text>
-                    <Tag color={channel.kind === 'dingtalk' ? 'blue' : 'purple'}>
-                      {channel.kind === 'dingtalk' ? '钉钉' : '邮件'}
+                    <Tag
+                      color={
+                        (KIND_LABELS[channel.kind] ?? KIND_LABELS.dingtalk).color
+                      }
+                    >
+                      {(KIND_LABELS[channel.kind] ?? { text: channel.kind }).text}
                     </Tag>
                     <Tag color={channel.enabled ? 'green' : 'default'}>
                       {channel.enabled ? '启用' : '停用'}
@@ -836,11 +954,89 @@ export function AutomationDrawer({
                     {channel.kind === 'dingtalk' && (
                       <Text type="secondary">Webhook 已加密保存</Text>
                     )}
+                    {channel.kind === 'webhook' && (
+                      <Text type="secondary">
+                        {channel.config.format === 'text' ? 'Markdown 文本' : 'JSON 载荷'}
+                        {channel.config.secret_set ? ' · 已启用签名' : ''}
+                      </Text>
+                    )}
                   </Space>
                 }
               />
             </List.Item>
           )}
+        />
+      )}
+      <Divider />
+      <Space>
+        <Title level={5} style={{ margin: 0 }}>
+          最近投递（{deliveries.length}）
+        </Title>
+        <Button size="small" onClick={() => void loadDeliveries()} loading={deliveriesLoading}>
+          刷新
+        </Button>
+      </Space>
+      <Text type="secondary">
+        失败投递按 1/2/4/8 分钟退避自动重试，最多 5 次；渠道被删除或停用则放弃。
+      </Text>
+      {deliveries.length === 0 ? (
+        <Empty description="还没有投递记录" />
+      ) : (
+        <List
+          size="small"
+          dataSource={deliveries}
+          renderItem={(item) => {
+            const state = DELIVERY_STATUS[item.status] ?? {
+              text: item.status,
+              color: 'default',
+            }
+            return (
+              <List.Item
+                actions={[
+                  <Button
+                    key="retry"
+                    size="small"
+                    type="link"
+                    loading={retryingDeliveryId === item.id}
+                    onClick={() => void retryDelivery(item.id)}
+                  >
+                    重发
+                  </Button>,
+                ]}
+              >
+                <List.Item.Meta
+                  title={
+                    <Space wrap>
+                      <Tag color={state.color}>{state.text}</Tag>
+                      <Text strong>{item.title}</Text>
+                      <Text type="secondary">
+                        {item.channel_name} ·{' '}
+                        {(KIND_LABELS[item.kind] ?? { text: item.kind }).text} ·{' '}
+                        {EVENT_OPTIONS.find((option) => option.value === item.event)
+                          ?.label ?? item.event}
+                      </Text>
+                    </Space>
+                  }
+                  description={
+                    <Space wrap size={4}>
+                      <Text type="secondary">
+                        尝试 {item.attempts} 次 · {formatTime(item.created_at)}
+                      </Text>
+                      {item.response_code !== null && (
+                        <Text type="secondary">HTTP {item.response_code}</Text>
+                      )}
+                      {item.next_retry_at && (
+                        <Text type="secondary">
+                          下次重试 {formatTime(item.next_retry_at)}
+                        </Text>
+                      )}
+                      {item.error && <Text type="danger">{item.error}</Text>}
+                    </Space>
+                  }
+                />
+              </List.Item>
+            )
+          }}
         />
       )}
     </Space>

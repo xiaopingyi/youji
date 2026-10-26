@@ -294,6 +294,7 @@ def run_worker(*, poll_interval: float = 1.0, once: bool = False) -> int:
     )
     last_maintenance = 0.0
     last_scheduler_tick = 0.0
+    last_notify_retry = 0.0
 
     # checkpoint 与业务数据使用同一存储模式：SQLite 或 PostgreSQL
     try:
@@ -313,6 +314,20 @@ def run_worker(*, poll_interval: float = 1.0, once: bool = False) -> int:
                             flush=True,
                         )
                     last_scheduler_tick = time.monotonic()
+                if time.monotonic() - last_notify_retry >= 30:
+                    try:
+                        retried = notifier.retry_pending_deliveries()
+                        if retried:
+                            print(
+                                f"[notify] 已重试 {retried} 条失败投递",
+                                flush=True,
+                            )
+                    except Exception:
+                        print(
+                            f"[notify] 重试失败投递出错，稍后重试：\n{traceback.format_exc()}",
+                            flush=True,
+                        )
+                    last_notify_retry = time.monotonic()
                 if time.monotonic() - last_maintenance >= 3600:
                     try:
                         removed = context_store.cleanup_expired()
@@ -370,13 +385,15 @@ def run_worker(*, poll_interval: float = 1.0, once: bool = False) -> int:
                             stats["wiki_versions"]
                             or stats["evidence"]["expired"]
                             or stats["evidence"]["capacity"]
+                            or stats["deliveries"]
                             or any(stats["events"].values())
                         ):
                             print(
                                 "[retention] 清理："
                                 f"Wiki 版本 {stats['wiki_versions']}，"
                                 f"证据 {stats['evidence']['expired']}+{stats['evidence']['capacity']}，"
-                                f"事件 {stats['events']}",
+                                f"事件 {stats['events']}，"
+                                f"投递记录 {stats['deliveries']}",
                                 flush=True,
                             )
                     except Exception:

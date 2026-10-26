@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import uuid
+from datetime import timedelta
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import delete, func, select
 
 from core.db import (
     NotificationChannelRecord,
+    NotificationDeliveryRecord,
     RunRecord,
     ScheduledTaskRecord,
 )
@@ -77,6 +79,126 @@ class AutomationRepositoryMixin:
             session.delete(record)
             session.commit()
             return True
+
+    # ---------- notification deliveries ----------
+
+    def create_notification_delivery(
+        self,
+        *,
+        channel_id: str,
+        channel_name: str,
+        kind: str,
+        event: str,
+        title: str,
+        content: str = "",
+        status: str,
+        attempts: int,
+        response_code: int | None = None,
+        error: str | None = None,
+        next_retry_at: Any = None,
+    ) -> NotificationDeliveryRecord:
+        with self._sf() as session:
+            record = NotificationDeliveryRecord(
+                id=str(uuid.uuid4()),
+                channel_id=channel_id,
+                channel_name=channel_name,
+                kind=kind,
+                event=event,
+                title=title,
+                content=content,
+                status=status,
+                attempts=attempts,
+                response_code=response_code,
+                error=error,
+                next_retry_at=next_retry_at,
+            )
+            session.add(record)
+            session.commit()
+            return record
+
+    def update_notification_delivery(
+        self, delivery_id: str, **fields: Any
+    ) -> NotificationDeliveryRecord | None:
+        with self._sf() as session:
+            record = session.get(NotificationDeliveryRecord, delivery_id)
+            if record is None:
+                return None
+            for key, value in fields.items():
+                setattr(record, key, value)
+            record.updated_at = _now()
+            session.commit()
+            return record
+
+    def get_notification_delivery(
+        self, delivery_id: str
+    ) -> NotificationDeliveryRecord | None:
+        with self._sf() as session:
+            return session.get(NotificationDeliveryRecord, delivery_id)
+
+    def list_notification_deliveries(
+        self, *, limit: int = 50, event: str | None = None
+    ) -> list[NotificationDeliveryRecord]:
+        with self._sf() as session:
+            statement = select(NotificationDeliveryRecord)
+            if event:
+                statement = statement.where(
+                    NotificationDeliveryRecord.event == event
+                )
+            statement = statement.order_by(
+                NotificationDeliveryRecord.created_at.desc()
+            ).limit(max(1, min(int(limit), 200)))
+            return list(session.scalars(statement))
+
+    def list_retryable_notification_deliveries(
+        self, *, now: Any, limit: int = 20
+    ) -> list[NotificationDeliveryRecord]:
+        with self._sf() as session:
+            statement = (
+                select(NotificationDeliveryRecord)
+                .where(NotificationDeliveryRecord.status == "failed")
+                .where(NotificationDeliveryRecord.next_retry_at.is_not(None))
+                .where(NotificationDeliveryRecord.next_retry_at <= now)
+                .order_by(NotificationDeliveryRecord.next_retry_at)
+                .limit(max(1, min(int(limit), 100)))
+            )
+            return list(session.scalars(statement))
+
+    def prune_notification_deliveries(
+        self,
+        *,
+        retention_days: int = 30,
+        max_records: int = 500,
+        now: Any = None,
+    ) -> int:
+        """投递记录保留：先按天数过期，再按条数截断（保留最新）。"""
+        moment = now or _now()
+        cutoff = moment - timedelta(days=max(1, int(retention_days)))
+        with self._sf() as session:
+            deleted = session.execute(
+                delete(NotificationDeliveryRecord).where(
+                    NotificationDeliveryRecord.created_at < cutoff
+                )
+            ).rowcount or 0
+            total = session.scalar(
+                select(func.count()).select_from(NotificationDeliveryRecord)
+            ) or 0
+            excess = int(total) - max(1, int(max_records))
+            if excess > 0:
+                stale_ids = list(
+                    session.scalars(
+                        select(NotificationDeliveryRecord.id)
+                        .order_by(NotificationDeliveryRecord.created_at)
+                        .limit(excess)
+                    )
+                )
+                if stale_ids:
+                    deleted += session.execute(
+                        delete(NotificationDeliveryRecord).where(
+                            NotificationDeliveryRecord.id.in_(stale_ids)
+                        )
+                    ).rowcount or 0
+            session.commit()
+            return int(deleted)
 
     # ---------- scheduled tasks ----------
 

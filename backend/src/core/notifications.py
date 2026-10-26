@@ -1,4 +1,4 @@
-"""通知渠道：钉钉机器人与 SMTP 邮件。配置整体加密，接口只返回脱敏视图。"""
+"""通知渠道：钉钉机器人、SMTP 邮件与通用 Webhook。配置整体加密，接口只返回脱敏视图。"""
 
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ import json
 import smtplib
 import ssl
 import time
+from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
 from typing import Any
 from urllib.parse import parse_qsl, quote_plus, urlencode, urlparse, urlunparse
@@ -19,12 +20,27 @@ from core.redaction import redact_text
 from core.secret_store import SecretBox
 
 SUPPORTED_EVENTS = ("schedule", "run_failed", "alert")
-SUPPORTED_KINDS = ("dingtalk", "email")
+SUPPORTED_KINDS = ("dingtalk", "email", "webhook")
 MASK = "***"
+
+# 投递失败后的重试策略：1 分钟起，指数退避，最多 5 次尝试（首次 + 4 次重试）
+MAX_DELIVERY_ATTEMPTS = 5
+DELIVERY_BACKOFF_BASE_SECONDS = 60
+DELIVERY_BACKOFF_CAP_SECONDS = 3600
+WEBHOOK_TIMEOUT_SECONDS = 10.0
+_WEBHOOK_RESERVED_HEADERS = {
+    "content-type",
+    "content-length",
+    "host",
+    "transfer-encoding",
+}
 
 
 class NotificationError(RuntimeError):
-    pass
+    def __init__(self, message: str, *, response_code: int | None = None) -> None:
+        super().__init__(message)
+        self.response_code = response_code
+
 
 
 def _normalize_events(events: list[str] | None) -> list[str]:
@@ -72,12 +88,84 @@ def _dingtalk_webhook(value: Any) -> str:
     return webhook
 
 
+def _webhook_url(value: Any) -> str:
+    """通用 Webhook 允许任意 http/https 目标，但不允许带用户信息的 URL。"""
+    url = str(value or "").strip()
+    if not url:
+        raise NotificationError("Webhook 地址不能为空")
+    if len(url) > 2000:
+        raise NotificationError("Webhook 地址过长")
+    parsed = urlparse(url)
+    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+        raise NotificationError("Webhook 必须是 http:// 或 https:// 地址")
+    if parsed.username or parsed.password:
+        raise NotificationError("Webhook 地址不要内嵌用户名密码，请改用请求头")
+    try:
+        parsed.port
+    except ValueError as exc:
+        raise NotificationError("Webhook 端口不合法") from exc
+    return url
+
+
+def _webhook_headers(value: Any) -> dict[str, str]:
+    """额外请求头：接受 dict 或 "Key: Value" 多行文本。"""
+    items: list[tuple[str, str]] = []
+    if isinstance(value, dict):
+        items = [(str(key), str(item)) for key, item in value.items()]
+    elif isinstance(value, str):
+        for line in value.splitlines():
+            if not line.strip():
+                continue
+            if ":" not in line:
+                raise NotificationError("请求头格式应为 Key: Value")
+            key, _, item = line.partition(":")
+            items.append((key.strip(), item.strip()))
+    elif value:
+        raise NotificationError("请求头必须是对象或 Key: Value 文本")
+    if len(items) > 20:
+        raise NotificationError("自定义请求头最多 20 个")
+    headers: dict[str, str] = {}
+    for key, item in items:
+        if not key or len(key) > 64:
+            raise NotificationError("请求头名称不合法")
+        if any(ch.isspace() for ch in key) or any(ch in key for ch in ":：,;"):
+            raise NotificationError(f"请求头名称不合法：{key}")
+        if "\n" in item or "\r" in item or len(item) > 500:
+            raise NotificationError(f"请求头 {key} 的值不合法")
+        lowered = key.lower()
+        if lowered in _WEBHOOK_RESERVED_HEADERS or lowered.startswith("x-ops-"):
+            raise NotificationError(f"请求头 {key} 由系统保留，不能自定义")
+        headers[key] = item
+    return headers
+
+
+def _mask_url(url: str) -> str:
+    parsed = urlparse(url)
+    query = [
+        (key, MASK if key.lower() in {"access_token", "token", "key", "secret"} else value)
+        for key, value in parse_qsl(parsed.query, keep_blank_values=True)
+    ]
+    return urlunparse(parsed._replace(query=urlencode(query))).replace(
+        "%2A%2A%2A", MASK
+    )
+
+
 def validate_config(kind: str, config: dict[str, Any] | None) -> dict[str, Any]:
     values = dict(config or {})
     if kind == "dingtalk":
         webhook = _dingtalk_webhook(values.get("webhook"))
         secret = str(values.get("secret") or "").strip()
         return {"webhook": webhook, "secret": secret}
+    if kind == "webhook":
+        payload_format = str(values.get("format") or "json").strip().lower()
+        if payload_format not in ("json", "text"):
+            raise NotificationError("Webhook 载荷格式只能是 json 或 text")
+        return {
+            "url": _webhook_url(values.get("url")),
+            "secret": str(values.get("secret") or "").strip(),
+            "format": payload_format,
+            "headers": _webhook_headers(values.get("headers")),
+        }
     if kind == "email":
         host = str(values.get("smtp_host") or "").strip()
         if not host:
@@ -103,18 +191,11 @@ def validate_config(kind: str, config: dict[str, Any] | None) -> dict[str, Any]:
             "mail_to": _normalize_recipients(values.get("mail_to")),
             "security": security,
         }
-    raise NotificationError("只支持钉钉与邮件通知")
+    raise NotificationError("只支持钉钉、邮件与 Webhook 通知")
 
 
 def _mask_webhook(webhook: str) -> str:
-    parsed = urlparse(webhook)
-    query = [
-        (key, MASK if key.lower() in {"access_token", "token"} else value)
-        for key, value in parse_qsl(parsed.query, keep_blank_values=True)
-    ]
-    return urlunparse(parsed._replace(query=urlencode(query))).replace(
-        "%2A%2A%2A", MASK
-    )
+    return _mask_url(webhook)
 
 
 def mask_config(kind: str, config: dict[str, Any]) -> dict[str, Any]:
@@ -122,6 +203,17 @@ def mask_config(kind: str, config: dict[str, Any]) -> dict[str, Any]:
         masked = {
             "webhook": _mask_webhook(str(config.get("webhook") or "")),
             "secret_set": bool(config.get("secret")),
+        }
+        if config.get("secret"):
+            masked["secret"] = MASK
+        return masked
+    if kind == "webhook":
+        headers = config.get("headers") or {}
+        masked = {
+            "url": _mask_url(str(config.get("url") or "")),
+            "format": config.get("format") or "json",
+            "secret_set": bool(config.get("secret")),
+            "headers": {str(key): MASK for key in headers},
         }
         if config.get("secret"):
             masked["secret"] = MASK
@@ -149,6 +241,23 @@ def merge_config(
         secret = str(values.get("secret") or "")
         if not secret or secret == MASK:
             values["secret"] = existing.get("secret")
+    elif kind == "webhook":
+        url = str(values.get("url") or "")
+        if not url or MASK in url:
+            values["url"] = existing.get("url")
+        secret = str(values.get("secret") or "")
+        if not secret or secret == MASK:
+            values["secret"] = existing.get("secret")
+        incoming_headers = _webhook_headers(values.get("headers"))
+        previous = existing.get("headers") or {}
+        merged_headers: dict[str, str] = {}
+        for key, item in incoming_headers.items():
+            if item == MASK:
+                if key in previous:
+                    merged_headers[key] = str(previous[key])
+            else:
+                merged_headers[key] = item
+        values["headers"] = merged_headers
     elif kind == "email":
         password = str(values.get("smtp_password") or "")
         if not password or password == MASK:
@@ -219,15 +328,89 @@ def send_email(config: dict[str, Any], title: str, content: str) -> None:
         raise NotificationError(f"邮件发送失败：{exc}") from exc
 
 
-def _send(kind: str, config: dict[str, Any], title: str, content: str) -> None:
+def send_webhook(
+    config: dict[str, Any],
+    title: str,
+    content: str,
+    *,
+    event: str | None = None,
+) -> int:
+    """通用 Webhook：POST 到用户配置的地址，返回 HTTP 状态码。
+
+    载荷默认是结构化 JSON；`format=text` 时发送 Markdown 文本。
+    配置了 secret 时用 HMAC-SHA256 对 `时间戳.请求体` 签名，放在
+    `X-Ops-Signature: sha256=<hex>`，配合 `X-Ops-Timestamp` 校验。
+    """
+    payload_format = str(config.get("format") or "json")
+    timestamp = str(int(time.time()))
+    if payload_format == "text":
+        body = f"### {title}\n\n{content}"
+        content_type = "text/plain; charset=utf-8"
+    else:
+        body = json.dumps(
+            {
+                "source": "ops-agent",
+                "event": event or "",
+                "title": title,
+                "content": content,
+                "timestamp": timestamp,
+            },
+            ensure_ascii=False,
+        )
+        content_type = "application/json; charset=utf-8"
+    headers = dict(config.get("headers") or {})
+    headers["Content-Type"] = content_type
+    if event:
+        headers["X-Ops-Event"] = event
+    headers["X-Ops-Timestamp"] = timestamp
+    secret = str(config.get("secret") or "")
+    if secret:
+        signature = hmac.new(
+            secret.encode("utf-8"),
+            f"{timestamp}.{body}".encode("utf-8"),
+            hashlib.sha256,
+        ).hexdigest()
+        headers["X-Ops-Signature"] = f"sha256={signature}"
+    try:
+        response = httpx.post(
+            str(config["url"]),
+            content=body.encode("utf-8"),
+            headers=headers,
+            timeout=WEBHOOK_TIMEOUT_SECONDS,
+        )
+    except httpx.HTTPError as exc:
+        raise NotificationError(f"Webhook 请求失败：{exc}") from exc
+    if response.status_code >= 400:
+        raise NotificationError(
+            f"Webhook 返回 HTTP {response.status_code}",
+            response_code=response.status_code,
+        )
+    return response.status_code
+
+
+def _send(
+    kind: str,
+    config: dict[str, Any],
+    title: str,
+    content: str,
+    *,
+    event: str | None = None,
+) -> dict[str, Any]:
     safe_title = redact_text(title)[:200]
     safe_content = redact_text(content)[:8000]
     if kind == "dingtalk":
         send_dingtalk(config, safe_title, safe_content)
-    elif kind == "email":
+        return {"response_code": None}
+    if kind == "email":
         send_email(config, safe_title, safe_content)
-    else:
-        raise NotificationError(f"不支持的通知类型：{kind}")
+        return {"response_code": None}
+    if kind == "webhook":
+        return {
+            "response_code": send_webhook(
+                config, safe_title, safe_content, event=event
+            )
+        }
+    raise NotificationError(f"不支持的通知类型：{kind}")
 
 
 class NotificationService:
@@ -318,6 +501,80 @@ class NotificationService:
             "如果你收到这条消息，说明通知链路已打通。",
         )
 
+    # ---------- 投递记录与重试 ----------
+
+    @staticmethod
+    def _backoff_seconds(attempts: int) -> int:
+        delay = DELIVERY_BACKOFF_BASE_SECONDS * (2 ** max(0, attempts - 1))
+        return min(delay, DELIVERY_BACKOFF_CAP_SECONDS)
+
+    def _record_delivery(self, **fields: Any) -> Any | None:
+        creator = getattr(self.repo, "create_notification_delivery", None)
+        if creator is None:
+            return None
+        try:
+            return creator(**fields)
+        except Exception as exc:  # noqa: BLE001 - 记账失败不影响通知本身
+            print(f"[notify] 投递记录写入失败：{exc}", flush=True)
+            return None
+
+    def _deliver(
+        self,
+        record: Any,
+        *,
+        event: str,
+        title: str,
+        content: str,
+        attempts: int,
+    ) -> dict[str, Any]:
+        try:
+            meta = _send(
+                record.kind,
+                self._decrypt(record),
+                title,
+                content,
+                event=event,
+            )
+            return {
+                "ok": True,
+                "response_code": meta.get("response_code"),
+                "error": None,
+                "attempts": attempts,
+            }
+        except Exception as exc:  # noqa: BLE001 - 渠道异常统一转成结果
+            return {
+                "ok": False,
+                "response_code": getattr(exc, "response_code", None),
+                "error": redact_text(str(exc))[:300],
+                "attempts": attempts,
+            }
+
+    def list_deliveries(
+        self, *, limit: int = 50, event: str | None = None
+    ) -> list[Any]:
+        lister = getattr(self.repo, "list_notification_deliveries", None)
+        if lister is None:
+            return []
+        return lister(limit=limit, event=event)
+
+    @staticmethod
+    def serialize_delivery(record: Any) -> dict[str, Any]:
+        return {
+            "id": record.id,
+            "channel_id": record.channel_id,
+            "channel_name": record.channel_name,
+            "kind": record.kind,
+            "event": record.event,
+            "title": record.title,
+            "status": record.status,
+            "attempts": record.attempts,
+            "response_code": record.response_code,
+            "error": record.error,
+            "next_retry_at": record.next_retry_at,
+            "created_at": record.created_at,
+            "updated_at": record.updated_at,
+        }
+
     def notify(
         self,
         event: str,
@@ -333,24 +590,105 @@ class NotificationService:
             allowed = set(channel_ids)
             records = [record for record in records if record.id in allowed]
         results: list[dict[str, Any]] = []
+        now = datetime.now(timezone.utc)
         for record in records:
             if not record.enabled or event not in (record.events or []):
                 continue
-            try:
-                _send(record.kind, self._decrypt(record), title, content)
-                results.append(
-                    {"channel_id": record.id, "name": record.name, "ok": True}
+            outcome = self._deliver(
+                record,
+                event=event,
+                title=title,
+                content=content,
+                attempts=1,
+            )
+            status = "sent" if outcome["ok"] else "failed"
+            next_retry_at = None
+            if not outcome["ok"] and outcome["attempts"] < MAX_DELIVERY_ATTEMPTS:
+                next_retry_at = now + timedelta(
+                    seconds=self._backoff_seconds(outcome["attempts"])
                 )
-            except Exception as exc:
-                results.append(
-                    {
-                        "channel_id": record.id,
-                        "name": record.name,
-                        "ok": False,
-                        "error": redact_text(str(exc))[:300],
-                    }
-                )
+            self._record_delivery(
+                channel_id=record.id,
+                channel_name=record.name,
+                kind=record.kind,
+                event=event,
+                title=redact_text(title)[:200],
+                content=redact_text(content)[:8000],
+                status=status,
+                attempts=outcome["attempts"],
+                response_code=outcome["response_code"],
+                error=outcome["error"],
+                next_retry_at=next_retry_at,
+            )
+            item: dict[str, Any] = {
+                "channel_id": record.id,
+                "name": record.name,
+                "ok": outcome["ok"],
+            }
+            if not outcome["ok"]:
+                item["error"] = outcome["error"]
+            if next_retry_at is not None:
+                item["next_retry_at"] = next_retry_at
+            results.append(item)
         return results
+
+    def _apply_retry(self, delivery: Any, *, now: datetime) -> bool:
+        updater = getattr(self.repo, "update_notification_delivery", None)
+        if updater is None:
+            return False
+        channel = self.repo.get_notification_channel(delivery.channel_id)
+        if channel is None or not channel.enabled:
+            updater(
+                delivery.id,
+                status="dropped",
+                next_retry_at=None,
+                error="通知渠道已删除或停用",
+            )
+            return False
+        attempts = int(delivery.attempts or 0) + 1
+        outcome = self._deliver(
+            channel,
+            event=delivery.event,
+            title=delivery.title,
+            content=delivery.content,
+            attempts=attempts,
+        )
+        fields: dict[str, Any] = {
+            "attempts": attempts,
+            "status": "sent" if outcome["ok"] else "failed",
+            "response_code": outcome["response_code"],
+            "error": outcome["error"],
+            "next_retry_at": None,
+        }
+        if not outcome["ok"] and attempts < MAX_DELIVERY_ATTEMPTS:
+            fields["next_retry_at"] = now + timedelta(
+                seconds=self._backoff_seconds(attempts)
+            )
+        updater(delivery.id, **fields)
+        return True
+
+    def retry_pending_deliveries(self, *, limit: int = 20) -> int:
+        """Worker 周期调用：把到期的失败投递再试一次。"""
+        lister = getattr(self.repo, "list_retryable_notification_deliveries", None)
+        if lister is None:
+            return 0
+        now = datetime.now(timezone.utc)
+        count = 0
+        for delivery in lister(now=now, limit=limit):
+            if self._apply_retry(delivery, now=now):
+                count += 1
+        return count
+
+    def retry_delivery(self, delivery_id: str) -> Any | None:
+        """手动重发：忽略退避时间；已成功的投递也可以再发一次。"""
+        getter = getattr(self.repo, "get_notification_delivery", None)
+        if getter is None:
+            return None
+        delivery = getter(delivery_id)
+        if delivery is None:
+            return None
+        self._apply_retry(delivery, now=datetime.now(timezone.utc))
+        return getter(delivery_id)
 
 
 def format_schedule_report(

@@ -1,5 +1,5 @@
 import { auditQuery, request, withBase } from './client'
-import type { AgentInfo, AgentVersionInfo, ApprovalInfo, AttachmentInfo, AuditLogFilters, AuditLogInfo, AuditLogPage, AvailableModelInfo, ClientToolCallInfo, ContextCompactResult, ContextRefInfo, CustomToolInfo, CustomToolPayload, CustomToolTestResult, DocumentInfo, EmbeddingSettingsInfo, EmbeddingSettingsPayload, EmbeddingTestResult, EvalResultInfo, EvalRunInfo, KnowledgeHit, LeaseInfo, LibraryItemInfo, LibraryVersionInfo, McpPresetInfo, McpServerInfo, McpServerPayload, McpToolInfo, MemoryInfo, MemoryListInfo, MemoryStatusInfo, MessageFeedbackInfo, MessageFeedbackInput, MessageInfo, ModelProviderInfo, ModelProviderPayload, NotificationChannelInfo, ProjectContextResult, ProviderModelFetchResult, ProviderModelInfo, ProviderModelPayload, ProviderModelTestResult, ProviderTestResult, RunEventInfo, RunInfo, ScheduledRunInfo, ScheduledTaskInfo, ScheduledTaskPayload, SessionContextInfo, SessionInfo, SettingsDefaults, SettingsStatus, ToolCatalogInfo, UsageAlerts, UsageSummary } from './types'
+import type { AgentInfo, AgentVersionInfo, ApprovalInfo, AttachmentInfo, AuditLogFilters, AuditLogInfo, AuditLogPage, AvailableModelInfo, ClientToolCallInfo, ContextCompactResult, ContextRefInfo, CustomToolInfo, CustomToolPayload, CustomToolTestResult, DocumentInfo, EmbeddingSettingsInfo, EmbeddingSettingsPayload, EmbeddingTestResult, EvalResultInfo, EvalRunInfo, KnowledgeHit, LeaseInfo, LibraryItemInfo, LibraryVersionInfo, McpPresetInfo, McpServerInfo, McpServerPayload, McpToolInfo, MemoryInfo, MemoryListInfo, MemoryStatusInfo, MessageFeedbackInfo, MessageFeedbackInput, MessageInfo, ModelProviderInfo, ModelProviderPayload, NotificationChannelInfo, NotificationDeliveryInfo, ProjectContextResult, ProviderModelFetchResult, ProviderModelInfo, ProviderModelPayload, ProviderModelTestResult, ProviderTestResult, RunEventInfo, RunInfo, ScheduledRunInfo, ScheduledTaskInfo, ScheduledTaskPayload, SessionContextInfo, SessionInfo, SettingsDefaults, SettingsStatus, ToolCatalogInfo, UsageAlerts, UsageSummary } from './types'
 
 export const coreApi = {
     listSessionLeases: (sessionId: string) =>
@@ -263,7 +263,7 @@ export const coreApi = {
     request<NotificationChannelInfo[]>('/api/notifications/channels'),
     createNotificationChannel: (payload: {
     name: string
-    kind: 'dingtalk' | 'email'
+    kind: 'dingtalk' | 'email' | 'webhook'
     config: Record<string, unknown>
     events: string[]
     enabled: boolean
@@ -276,7 +276,7 @@ export const coreApi = {
     channelId: string,
     payload: {
       name?: string
-      kind?: 'dingtalk' | 'email'
+      kind?: 'dingtalk' | 'email' | 'webhook'
       config?: Record<string, unknown>
       events?: string[]
       enabled?: boolean
@@ -294,6 +294,20 @@ export const coreApi = {
     testNotificationChannel: (channelId: string) =>
     request<{ ok: boolean; message: string }>(
       `/api/notifications/channels/${channelId}/test`,
+      { method: 'POST' },
+    ),
+    listNotificationDeliveries: (params?: { limit?: number; event?: string }) => {
+      const query = new URLSearchParams()
+      if (params?.limit) query.set('limit', String(params.limit))
+      if (params?.event) query.set('event', params.event)
+      const suffix = query.toString() ? `?${query.toString()}` : ''
+      return request<NotificationDeliveryInfo[]>(
+        `/api/notifications/deliveries${suffix}`,
+      )
+    },
+    retryNotificationDelivery: (deliveryId: string) =>
+    request<NotificationDeliveryInfo>(
+      `/api/notifications/deliveries/${deliveryId}/retry`,
       { method: 'POST' },
     ),
     listScheduledTasks: () =>

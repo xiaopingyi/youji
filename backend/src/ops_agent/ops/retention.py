@@ -35,8 +35,14 @@ def maintain_retention(
         ),
         now=now,
     )
+    deliveries = repo.prune_notification_deliveries(
+        retention_days=30,
+        max_records=500,
+        now=now,
+    )
     return {
         "wiki_versions": wiki_versions,
         "evidence": evidence,
         "events": events,
+        "deliveries": deliveries,
     }
