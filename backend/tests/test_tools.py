@@ -531,3 +531,71 @@ def test_json_schema_validation_for_custom_and_mcp_tools() -> None:
     )
     broken_problems = validate_arguments(broken, {"x": 1}, settings)
     assert any("Schema 配置无效" in problem for problem in broken_problems)
+
+def test_run_diagnostic_uses_per_check_timeout(monkeypatch) -> None:
+    timeouts: list[int] = []
+
+    def fake_run(cmd, **kwargs):
+        timeouts.append(int(kwargs.get("timeout") or 0))
+        return SimpleNamespace(stdout="ok", stderr="", returncode=0)
+
+    monkeypatch.setattr(servers_module.subprocess, "run", fake_run)
+    tool = build_registry()["run_diagnostic"]
+    settings = make_settings()
+
+    tool.runner({"host": "xinjiapo", "check": "recent_errors"}, settings)
+    tool.runner({"host": "xinjiapo", "check": "memory"}, settings)
+    tool.runner({"host": "xinjiapo", "check": "failed_services"}, settings)
+    tool.runner(
+        {"host": "xinjiapo", "check": "memory", "timeout_seconds": 60}, settings
+    )
+    # 超过上限按 120 截断，低于下限按 5 抬高
+    tool.runner(
+        {"host": "xinjiapo", "check": "memory", "timeout_seconds": 999}, settings
+    )
+
+    assert timeouts == [40, 15, 30, 60, 120]
+
+
+def test_run_diagnostic_timeout_message_is_actionable(monkeypatch) -> None:
+    import subprocess
+
+    def boom(cmd, **kwargs):
+        raise subprocess.TimeoutExpired(cmd, kwargs.get("timeout") or 15)
+
+    monkeypatch.setattr(servers_module.subprocess, "run", boom)
+    tool = build_registry()["run_diagnostic"]
+
+    with pytest.raises(TimeoutError) as excinfo:
+        tool.runner({"host": "xinjiapo", "check": "oom_events"}, make_settings())
+    message = str(excinfo.value)
+    assert "oom_events" in message
+    assert "40" in message
+    assert "timeout_seconds" in message
+    assert "run_command" in message
+
+
+def test_validate_run_diagnostic_timeout_bounds() -> None:
+    tool = build_registry()["run_diagnostic"]
+    settings = make_settings()
+
+    too_big = validate_arguments(
+        tool,
+        {"host": "xinjiapo", "check": "memory", "timeout_seconds": 500},
+        settings,
+    )
+    assert any("timeout_seconds" in problem for problem in too_big)
+
+    too_small = validate_arguments(
+        tool,
+        {"host": "xinjiapo", "check": "memory", "timeout_seconds": 1},
+        settings,
+    )
+    assert any("timeout_seconds" in problem for problem in too_small)
+
+    ok = validate_arguments(
+        tool,
+        {"host": "xinjiapo", "check": "memory", "timeout_seconds": 30},
+        settings,
+    )
+    assert not any("timeout_seconds" in problem for problem in ok)

@@ -1,6 +1,6 @@
 # 运维垂直整体设计：资产、Server Wiki、观测与安全变更
 
-> 状态：整体设计 v4；P0 已完成（含堡垒机/OTP/tssh 命令通道文本能力、PG CI、macOS dmg；Windows 包待 CI runner）；P0 备份/Wiki 前端闭环已完成；备份定时清理已实现（默认关闭）；P1 监控最小闭环、指标聚合/保留、告警只读自动排查、规则编辑/导入导出/维度、告警工作流与趋势、Wiki/证据/事件保留清理、通知渠道支持钉钉/企业微信/飞书/邮件/通用 Webhook，含投递记录/退避重试与按项目/服务器/级别的路由；P1 已接 Prometheus 外部数据源，自动排查真实模型 E2E 已跑通（Zabbix/云监控待补）
+> 状态：整体设计 v4；P0 已完成（含堡垒机/OTP/tssh 命令通道文本能力、PG CI、macOS dmg；Windows 包待 CI runner）；P0 备份/Wiki 前端闭环已完成；备份定时清理已实现（默认关闭）；P1 监控最小闭环、指标聚合/保留、告警只读自动排查、规则编辑/导入导出/维度、告警工作流与趋势、Wiki/证据/事件保留清理、通知渠道支持钉钉/企业微信/飞书/Slack/邮件/通用 Webhook，含投递记录/退避重试与按项目/服务器/级别的路由；P1 已接 Prometheus 外部数据源，自动排查真实模型 E2E 已跑通并完成诊断项超时治理（Zabbix/云监控待补）
 > 分支：vertical/ops
 > 日期：2026-10-26
 > 范围：全部运维领域模块、数据归属、交互契约、权限、生命周期及分期验收
@@ -745,7 +745,7 @@ P0 包含多服务器成员和批量任务的数据模型及项目汇总；组�
 
 ### 24.4 下一步建议
 
-P0 已完成；Windows 安装包需在 CI Windows runner 上产出。P1 剩余：Zabbix/云监控等其他连接器、Slack 等其他 IM、诊断项超时治理。
+P0 已完成；Windows 安装包需在 CI Windows runner 上产出。P1 剩余：Zabbix/云监控等其他连接器；按指标名路由与告警升级等小项按需补。
 
 ### 24.5 PostgreSQL 真实 E2E（2026-10-26）
 
@@ -891,3 +891,28 @@ P0 已完成；Windows 安装包需在 CI Windows runner 上产出。P1 剩余�
 - **错误模型也在真实链路生效**：`run_diagnostic` 超时返回 `[tool_error:transient/timeout]` + 处置建议，`docker_ps` 返回 `[tool_error:policy/unattended_approval]` + 「不要绕过权限」提示，模型据此重试或换路并继续推进。
 - **发现但不修的问题**：`run_diagnostic` 部分诊断项会 10s 级超时（两次运行共 3 次超时），模型靠重试与 `run_command` 兜底；后续可考虑按诊断项设置超时或拆分诊断项。
 - **定位**：这是本地验证脚本，不进 CI（依赖真实 SSH、真实模型与 token 消耗）。
+
+### 24.20 Slack 渠道（2026-10-26）
+
+- **`kind=slack`**：Slack Incoming Webhook，强制 `https://hooks.slack.com/services/{T}/{B}/{token}`（校验 host 与路径）；消息用 mrkdwn 文本（`*标题*` + 正文），超过 3500 字符截断并标注。
+- **错误处理**：非 2xx 即失败，带出响应体前 200 字符（Slack 失败返回纯文本如 `invalid_payload`），进投递记录并按退避重试。
+- **复用**：与钉钉/企微/飞书同一套掩码合并、投递记录、退避重试与路由规则，`_send` 只加一个分支。
+- **前端**：渠道类型新增「Slack Webhook」，复用机器人表单（只填 Webhook，不显示密钥框）。
+- **验证**：后端 **670 passed / 1 skipped / 36 deselected**（新增 Slack 用例 1 条：3 种非法 URL、mrkdwn 载荷、400 失败体）；前端 `tsc` + `vite build` 通过。未做真实 Slack 工作区发送（无可用 webhook）。
+
+### 24.21 诊断项超时治理（2026-10-26）
+
+- **问题**：`run_diagnostic` 统一走 SSH 默认 15s 超时，真实排查中 `journalctl`/`systemctl` 类诊断项频繁超时（首轮 E2E 两次运行共 3 次 `[tool_error:transient/timeout]`），模型靠重试和 `run_command` 兜底，排查被拉长到 135–175s。
+- **分级超时**：按诊断项设默认值——`journalctl` 类（recent_errors / service_logs / oom_events）40s，`failed_services` 30s，`top_cpu`/`top_memory`/`listening_ports` 20s，其余 15s。
+- **可覆盖**：工具新增可选 `timeout_seconds`（5–120，越界按边界截断，校验器同步约束），模型可对个别慢查询单独放宽。
+- **可操作报错**：捕获 `TimeoutExpired` 后抛 `TimeoutError`，消息含诊断项名、实际超时值与建议（减小 lines / 改用 run_command 分段 / 显式传 timeout_seconds），经错误模型输出为 `[tool_error:transient/timeout]` 并附标准处置建议。
+- **验证（同一台 xinjiapo、同一告警场景）**：
+
+  | | 治理前 | 治理后 |
+  |---|---|---|
+  | Run 耗时 | 175.4s / 135.7s | **92.3s** |
+  | 工具错误 | 3 次超时 + 1 次策略拒绝 | **0** |
+  | 工具调用 | 12 / 7 次 | 5 次 |
+  | 结论 | 1088 / 1155 字 | 1038 字（结论一致：阈值过低误报） |
+
+- **注意**：工具 schema 变了，`tests/fixtures/tool_registry.json` 用 `UPDATE_SNAPSHOTS=1` 重录（仅新增 `timeout_seconds` 字段）。

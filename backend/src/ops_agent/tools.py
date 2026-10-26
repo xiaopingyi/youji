@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import re
 import shlex
+import subprocess
 from collections.abc import Mapping
 from typing import Any
 
@@ -32,6 +33,27 @@ from ops_agent.servers import find_target, restartable_services_for, run_remote
 RUN_SHELL_TOOL = "run_shell"
 
 _SERVICE_NAME_RE = re.compile(r"^[A-Za-z0-9@._-]{1,64}$")
+
+# 诊断项默认超时：systemctl / journalctl 在日志量大的机器上明显更慢，
+# 统一按 SSH 默认 15s 会在真实排查里频繁超时（见 design 24.20）。
+DIAGNOSTIC_DEFAULT_TIMEOUT_SECONDS = 15
+DIAGNOSTIC_MIN_TIMEOUT_SECONDS = 5
+DIAGNOSTIC_MAX_TIMEOUT_SECONDS = 120
+_DIAGNOSTIC_TIMEOUTS: dict[str, int] = {
+    "memory": 15,
+    "load": 15,
+    "disk_inodes": 15,
+    "top_cpu": 20,
+    "top_memory": 20,
+    "failed_services": 30,
+    "listening_ports": 20,
+    "network_interfaces": 15,
+    "time_sync": 15,
+    "recent_errors": 40,
+    "service_logs": 40,
+    "oom_events": 40,
+}
+
 
 _DIAGNOSTIC_COMMANDS: dict[str, str] = {
     "memory": "free -h",
@@ -89,7 +111,32 @@ def _run_diagnostic(arguments: dict[str, Any], settings: Settings) -> str:
         if not _SERVICE_NAME_RE.match(service):
             raise ValueError("服务名格式不合法")
         values["service"] = service
-    return _ssh(arguments["host"], template.format(**values), settings)
+    alias = str(arguments["host"])
+    if alias not in settings.target_hosts:
+        raise ValueError(f"主机 {alias} 不在授权列表")
+    default_timeout = _DIAGNOSTIC_TIMEOUTS.get(
+        check, DIAGNOSTIC_DEFAULT_TIMEOUT_SECONDS
+    )
+    timeout = max(
+        DIAGNOSTIC_MIN_TIMEOUT_SECONDS,
+        min(
+            DIAGNOSTIC_MAX_TIMEOUT_SECONDS,
+            int(arguments.get("timeout_seconds") or default_timeout),
+        ),
+    )
+    try:
+        return run_remote(
+            find_target(settings, alias),
+            alias,
+            template.format(**values),
+            timeout=timeout,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise TimeoutError(
+            f"诊断项 {check} 超过 {timeout} 秒未返回。可减小 lines、"
+            f"改用 run_command 分段读取，或显式传 timeout_seconds"
+            f"（{DIAGNOSTIC_MIN_TIMEOUT_SECONDS}-{DIAGNOSTIC_MAX_TIMEOUT_SECONDS}）。"
+        ) from exc
 
 
 def _run_command(arguments: dict[str, Any], settings: Settings) -> str:
@@ -257,6 +304,15 @@ def _diagnostic_validator(
         not isinstance(lines, int) or isinstance(lines, bool) or not 1 <= lines <= 200
     ):
         problems.append("lines 必须是 1-200 的整数")
+    problems.extend(
+        _timeout_problems(
+            arguments,
+            minimum=DIAGNOSTIC_MIN_TIMEOUT_SECONDS,
+            maximum=DIAGNOSTIC_MAX_TIMEOUT_SECONDS,
+            output_min=1,
+            output_max=1,
+        )
+    )
     return problems
 
 
@@ -412,6 +468,15 @@ def build_ops_tools(*, repo: Any = None) -> dict[str, Tool]:
                         "minimum": 1,
                         "maximum": 200,
                         "description": "日志或进程行数，默认 40",
+                    },
+                    "timeout_seconds": {
+                        "type": "integer",
+                        "minimum": DIAGNOSTIC_MIN_TIMEOUT_SECONDS,
+                        "maximum": DIAGNOSTIC_MAX_TIMEOUT_SECONDS,
+                        "description": (
+                            "命令超时秒数。默认按诊断项取值："
+                            "journalctl 类 40s，systemctl 类 30s，其余 15-20s"
+                        ),
                     },
                 },
                 "required": ["host", "check"],

@@ -993,6 +993,12 @@
         "service": {
           "description": "仅 service_logs 需要的 systemd 服务名",
           "type": "string"
+        },
+        "timeout_seconds": {
+          "description": "命令超时秒数。默认按诊断项取值：journalctl 类 40s，systemctl 类 30s，其余 15-20s",
+          "maximum": 120,
+          "minimum": 5,
+          "type": "integer"
         }
       },
       "required": [
