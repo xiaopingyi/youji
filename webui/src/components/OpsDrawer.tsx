@@ -28,7 +28,9 @@ import remarkGfm from 'remark-gfm'
 import {
   api,
   type OpsActionPayload,
+  type NotificationChannelInfo,
   type OpsAlertDetail,
+  type OpsAlertEscalationInfo,
   type OpsAlertInfo,
   type OpsAlertRuleInfo,
   type OpsAlertRulePayload,
@@ -116,6 +118,15 @@ export function OpsDrawer({
   const [savingSource, setSavingSource] = useState(false)
   const [busySourceId, setBusySourceId] = useState<string | null>(null)
   const [sourceTestText, setSourceTestText] = useState('')
+  const [escalations, setEscalations] = useState<OpsAlertEscalationInfo[]>([])
+  const [escalationOpen, setEscalationOpen] = useState(false)
+  const [editingEscalationId, setEditingEscalationId] = useState<string | null>(null)
+  const [escName, setEscName] = useState('')
+  const [escScope, setEscScope] = useState<'project' | 'global'>('project')
+  const [escMinutes, setEscMinutes] = useState(15)
+  const [escChannelIds, setEscChannelIds] = useState<string[]>([])
+  const [escChannels, setEscChannels] = useState<NotificationChannelInfo[]>([])
+  const [savingEscalation, setSavingEscalation] = useState(false)
   const [tab, setTab] = useState('wiki')
   const [resources, setResources] = useState<OpsResourceInfo[]>([])
   const [pages, setPages] = useState<OpsWikiPageInfo[]>([])
@@ -378,6 +389,109 @@ export function OpsDrawer({
       await loadSources()
     } catch (error) {
       message.error(`删除失败：${String(error)}`)
+    }
+  }
+
+
+  const loadEscalations = useCallback(async () => {
+    try {
+      const [rules, channels] = await Promise.all([
+        api.listAlertEscalations(workspaceId ?? undefined),
+        api.listNotificationChannels(),
+      ])
+      setEscalations(rules)
+      setEscChannels(channels)
+    } catch (error) {
+      message.error(`加载升级策略失败：${String(error)}`)
+      setEscalations([])
+    }
+  }, [workspaceId])
+
+  const openEscalations = async () => {
+    resetEscalationForm()
+    setEscalationOpen(true)
+    await loadEscalations()
+  }
+
+  const resetEscalationForm = () => {
+    setEditingEscalationId(null)
+    setEscName('')
+    setEscScope('project')
+    setEscMinutes(15)
+    setEscChannelIds([])
+  }
+
+  const editEscalation = (rule: OpsAlertEscalationInfo) => {
+    setEditingEscalationId(rule.id)
+    setEscName(rule.name)
+    setEscScope(rule.scope)
+    setEscMinutes(rule.after_minutes)
+    setEscChannelIds(rule.channel_ids)
+  }
+
+  const submitEscalation = async () => {
+    if (!escName.trim()) {
+      message.warning('请填写策略名称')
+      return
+    }
+    if (escChannelIds.length === 0) {
+      message.warning('至少选择一个通知渠道')
+      return
+    }
+    if (escScope === 'project' && !workspaceId) {
+      message.warning('请先选择项目')
+      return
+    }
+    setSavingEscalation(true)
+    try {
+      if (editingEscalationId) {
+        await api.updateAlertEscalation(editingEscalationId, {
+          name: escName.trim(),
+          after_minutes: escMinutes,
+          channel_ids: escChannelIds,
+        })
+        message.success('升级策略已保存')
+      } else {
+        await api.createAlertEscalation({
+          name: escName.trim(),
+          workspace_id: escScope === 'project' ? workspaceId : null,
+          after_minutes: escMinutes,
+          channel_ids: escChannelIds,
+          enabled: true,
+        })
+        message.success('升级策略已创建')
+      }
+      resetEscalationForm()
+      await loadEscalations()
+    } catch (error) {
+      message.error(`保存失败：${String(error)}`)
+    } finally {
+      setSavingEscalation(false)
+    }
+  }
+
+  const removeEscalation = async (ruleId: string) => {
+    try {
+      await api.deleteAlertEscalation(ruleId)
+      message.success('升级策略已删除')
+      await loadEscalations()
+    } catch (error) {
+      message.error(`删除失败：${String(error)}`)
+    }
+  }
+
+  const escalateNow = async () => {
+    if (!workspaceId) return
+    try {
+      const result = await api.escalateAlertsNow(workspaceId)
+      if (result.escalated) {
+        message.success(`已升级 ${result.escalated} 条告警`)
+      } else {
+        message.info('没有需要升级的未确认告警')
+      }
+      await loadMonitoring()
+    } catch (error) {
+      message.error(`升级检查失败：${String(error)}`)
     }
   }
 
@@ -1262,6 +1376,8 @@ export function OpsDrawer({
             </Button>
             <Button onClick={openRules}>规则</Button>
             <Button onClick={() => void openSources()}>数据源</Button>
+            <Button onClick={() => void openEscalations()}>升级</Button>
+            <Button onClick={() => void escalateNow()}>检查升级</Button>
             <Text type="secondary">
               阈值：
               {monitoring.rules
@@ -1538,6 +1654,135 @@ export function OpsDrawer({
         <Text type="secondary" style={{ display: 'block', marginTop: 12 }}>
           确认后立即执行，结果会写入审计日志。
         </Text>
+      </Modal>
+      <Modal
+        title="告警升级策略"
+        open={escalationOpen}
+        onCancel={() => setEscalationOpen(false)}
+        footer={null}
+        width={900}
+      >
+        <Space direction="vertical" size="middle" style={{ width: '100%' }}>
+          <Alert
+            type="info"
+            showIcon
+            message="告警触发后仍未确认时，按级别逐级升级到指定渠道"
+            description="策略按触发线升序排列为第 1..N 级；告警确认、处理中、已解决或抑制后不再升级。项目级策略存在时覆盖全局策略。"
+          />
+          <Space wrap>
+            <Input
+              placeholder="策略名称，例如 15 分钟升级主管"
+              style={{ width: 240 }}
+              value={escName}
+              onChange={(event) => setEscName(event.target.value)}
+            />
+            <Select
+              value={escScope}
+              onChange={(value) => setEscScope(value)}
+              style={{ width: 150 }}
+              options={[
+                { value: 'project', label: '当前项目' },
+                { value: 'global', label: '全局（所有项目）' },
+              ]}
+            />
+            <InputNumber
+              min={1}
+              max={1440}
+              value={escMinutes}
+              addonAfter="分钟"
+              onChange={(value) => setEscMinutes(value ?? 15)}
+            />
+            <Select
+              mode="multiple"
+              value={escChannelIds}
+              onChange={(values) => setEscChannelIds(values)}
+              placeholder="升级通知渠道"
+              style={{ minWidth: 260 }}
+              options={escChannels.map((channel) => ({
+                value: channel.id,
+                label: channel.name,
+              }))}
+            />
+            <Button type="primary" loading={savingEscalation} onClick={() => void submitEscalation()}>
+              {editingEscalationId ? '保存' : '新增策略'}
+            </Button>
+            {editingEscalationId && (
+              <Button onClick={resetEscalationForm}>取消编辑</Button>
+            )}
+          </Space>
+          <Table<OpsAlertEscalationInfo>
+            size="small"
+            rowKey="id"
+            dataSource={escalations}
+            pagination={false}
+            locale={{ emptyText: '还没有升级策略' }}
+            columns={[
+              { title: '名称', dataIndex: 'name' },
+              {
+                title: '范围',
+                width: 160,
+                render: (_, rule) =>
+                  rule.scope === 'global' ? (
+                    <Tag>全局</Tag>
+                  ) : (
+                    <Tag color="blue">项目</Tag>
+                  ),
+              },
+              {
+                title: '触发线',
+                width: 100,
+                render: (_, rule) => `${rule.after_minutes} 分钟`,
+              },
+              {
+                title: '渠道',
+                render: (_, rule) =>
+                  rule.channel_ids
+                    .map(
+                      (id) =>
+                        escChannels.find((channel) => channel.id === id)?.name ?? id,
+                    )
+                    .join('、'),
+              },
+              {
+                title: '状态',
+                width: 90,
+                render: (_, rule) =>
+                  rule.enabled ? (
+                    <Tag color="green">启用</Tag>
+                  ) : (
+                    <Tag>停用</Tag>
+                  ),
+              },
+              {
+                title: '操作',
+                width: 140,
+                render: (_, rule) => (
+                  <Space size={0}>
+                    <Button
+                      size="small"
+                      type="link"
+                      onClick={() => editEscalation(rule)}
+                    >
+                      编辑
+                    </Button>
+                    <Popconfirm
+                      title="删除升级策略"
+                      description={`确定删除「${rule.name}」？`}
+                      okText="删除"
+                      cancelText="取消"
+                      okButtonProps={{ danger: true }}
+                      onConfirm={() => void removeEscalation(rule.id)}
+                    >
+                      <Button size="small" type="link" danger>
+                        删除
+                      </Button>
+                    </Popconfirm>
+                  </Space>
+                ),
+              },
+            ]}
+          />
+        </Space>
       </Modal>
       <Modal
         title="监控数据源（Prometheus）"
@@ -2190,6 +2435,14 @@ export function OpsDrawer({
             <Text>
               当前值：{alertDetail.value ?? '—'} / 阈值 {alertDetail.threshold}
             </Text>
+            {(alertDetail.escalation_level ?? 0) > 0 && (
+              <Text type="warning">
+                已升级 {alertDetail.escalation_level} 级
+                {alertDetail.last_escalated_at
+                  ? `；最近升级：${formatTime(alertDetail.last_escalated_at)}`
+                  : ''}
+              </Text>
+            )}
             <Text type="secondary">
               首次触发：
               {alertDetail.first_fired_at ? formatTime(alertDetail.first_fired_at) : '—'}

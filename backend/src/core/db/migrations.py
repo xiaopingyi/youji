@@ -318,6 +318,21 @@ def init_db(engine: Engine) -> None:
     )
     _ensure_column(engine, "alert_rules", "server_id", "server_id VARCHAR(64)")
     _ensure_column(engine, "alert_rules", "path_glob", "path_glob VARCHAR(500)")
+    _ensure_column(
+        engine, "notification_routes", "metric_glob", "metric_glob VARCHAR(200)"
+    )
+    _ensure_column(
+        engine,
+        "alert_instances",
+        "escalation_level",
+        "escalation_level INTEGER NOT NULL DEFAULT 0",
+    )
+    _ensure_column(
+        engine,
+        "alert_instances",
+        "last_escalated_at",
+        f"last_escalated_at {last_run_at_type}",
+    )
     from core.extensions.registry import migrate_database
 
     migrate_database(engine)

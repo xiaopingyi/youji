@@ -206,7 +206,7 @@ def _monitor_loop(settings: Settings) -> None:
     """独立监控线程：采样不受长时间 Run 影响。"""
     from core.secret_store import SecretBox
     from ops_agent.ops.connectors import sync_all_sources
-    from ops_agent.ops.monitoring import sample_all_projects
+    from ops_agent.ops.monitoring import escalate_alerts, sample_all_projects
     from ops_agent.settings_service import SettingsService
 
     engine = make_engine(settings)
@@ -255,6 +255,18 @@ def _monitor_loop(settings: Settings) -> None:
         except Exception:
             print(
                 f"[monitor] 同步外部数据源失败，稍后重试：\n{traceback.format_exc()}",
+                flush=True,
+            )
+        try:
+            escalated = escalate_alerts(repo, settings, notifier)
+            if escalated["escalated"]:
+                print(
+                    f"[monitor] 告警升级 {escalated['escalated']} 条",
+                    flush=True,
+                )
+        except Exception:
+            print(
+                f"[monitor] 告警升级失败，稍后重试：\n{traceback.format_exc()}",
                 flush=True,
             )
         elapsed = time.monotonic() - started

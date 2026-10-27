@@ -522,6 +522,7 @@ def _notify_transition(
             workspace_id=workspace_id,
             server_id=alert.server_id,
             severity=getattr(alert, "severity", None),
+            metric=getattr(alert, "metric", None),
         )
     except Exception:
         return False
@@ -589,7 +590,11 @@ def maybe_start_diagnostic(
     workspace_id: str,
     now: datetime,
 ) -> str | None:
-    """按开关与冷却时间为新触发的告警创建只读排查 Run。"""
+    """按开关与冷却时间为新触发的告警创建（或复用）只读排查 Run。
+
+    冷却按「服务器」维度生效：同一服务器上已有多条规则触发时，只跑一个排查 Run，
+    后续告警链接到同一个 Run，避免重复消耗模型调用。
+    """
     if not getattr(settings, "monitoring_auto_investigate", False):
         return None
     if settings_service is None:
@@ -608,6 +613,21 @@ def maybe_start_diagnostic(
         return None
     if not status.get("model_configured"):
         return None
+    # 同一服务器已有排队/运行中的排查 Run 时复用它，避免多条规则各建一个
+    finder = getattr(repo, "find_active_alert_diagnostic", None)
+    if finder is not None:
+        existing = finder(
+            workspace_id=workspace_id,
+            server_id=alert.server_id,
+            since=now - timedelta(minutes=cooldown),
+        )
+        if existing is not None:
+            repo.update_alert_instance(
+                alert.id,
+                diagnostic_run_id=existing.id,
+                last_diagnosed_at=now,
+            )
+            return existing.id
     prompt = _diagnostic_prompt(repo, alert, rule_name, workspace_id, now)
     session = repo.create_session(
         title=f"告警排查 · {alert.server_id} · {rule_name}",
@@ -623,6 +643,91 @@ def maybe_start_diagnostic(
         last_diagnosed_at=now,
     )
     return run.id
+
+
+def escalate_alerts(
+    repo: Any,
+    settings: Any,
+    notifier: Any = None,
+    *,
+    now: datetime | None = None,
+    workspace_id: str | None = None,
+    limit: int = 200,
+) -> dict[str, Any]:
+    """把「firing 且仍未确认」的告警按策略升级到下一级渠道。
+
+    策略按 `after_minutes` 升序形成第 1..N 级；告警的 `escalation_level` 记录已升到第几级。
+    项目级策略存在时覆盖全局策略；升级通知显式指定渠道，绕过常规路由。
+    """
+    current = now or _now()
+    result: dict[str, Any] = {"escalated": 0, "errors": []}
+    if notifier is None:
+        return result
+    rules = repo.list_alert_escalation_rules(enabled_only=True)
+    if not rules:
+        return result
+    by_project: dict[str, list[Any]] = {}
+    global_rules: list[Any] = []
+    for rule in rules:
+        if rule.workspace_id:
+            by_project.setdefault(rule.workspace_id, []).append(rule)
+        else:
+            global_rules.append(rule)
+
+    alerts = repo.list_alerts_for_escalation(limit=limit)
+    for alert in alerts:
+        if workspace_id and alert.workspace_id != workspace_id:
+            continue
+        candidates = sorted(
+            by_project.get(alert.workspace_id) or global_rules,
+            key=lambda item: int(item.after_minutes or 0),
+        )
+        level = int(getattr(alert, "escalation_level", 0) or 0)
+        if not candidates or level >= len(candidates):
+            continue
+        rule = candidates[level]
+        fired_at = alert.first_fired_at or alert.last_fired_at
+        if fired_at is None:
+            continue
+        elapsed_minutes = (current - fired_at).total_seconds() / 60
+        if elapsed_minutes < float(rule.after_minutes or 0):
+            continue
+        dimensions = json.dumps(alert.dimensions or {}, ensure_ascii=False)
+        title = f"[Ops Agent] 告警升级（第 {level + 1} 级） · {alert.server_id}"
+        content = (
+            f"项目：{alert.workspace_id}\n"
+            f"服务器：{alert.server_id}\n"
+            f"指标：{alert.metric} {dimensions}\n"
+            f"当前值：{alert.value}（阈值 {alert.threshold}）\n"
+            f"级别：{alert.severity}；已持续 {int(elapsed_minutes)} 分钟仍未确认\n"
+            f"升级策略：{rule.name}（触发线 {rule.after_minutes} 分钟）\n"
+            f"首次触发：{fired_at.isoformat(timespec='seconds')}\n"
+            "请尽快确认或处理；确认后不再升级。"
+        )
+        try:
+            results = notifier.notify(
+                "alert",
+                title=title,
+                content=content,
+                channel_ids=list(rule.channel_ids or []),
+            )
+        except Exception as exc:  # noqa: BLE001 - 单个告警失败不影响其他
+            result["errors"].append(
+                {"alert_id": alert.id, "error": f"升级通知失败：{exc}"}
+            )
+            continue
+        if not any(item.get("ok") for item in results):
+            result["errors"].append(
+                {"alert_id": alert.id, "error": "升级通知未送达任何渠道"}
+            )
+            continue
+        repo.update_alert_instance(
+            alert.id,
+            escalation_level=level + 1,
+            last_escalated_at=current,
+        )
+        result["escalated"] += 1
+    return result
 
 
 def _apply_transitions(

@@ -17,6 +17,8 @@ from core.tools.validation import validate_arguments
 from ops_agent.api_deps import ApiDeps
 from ops_agent.api_models import (
     OpsActionRequest,
+    OpsAlertEscalationCreate,
+    OpsAlertEscalationUpdate,
     OpsMonitorSourceCreate,
     OpsMonitorSourceUpdate,
     OpsAlertRuleCreate,
@@ -38,6 +40,7 @@ from ops_agent.ops.backup import BackupService
 from ops_agent.ops.jobs import enqueue_scan, enqueue_wiki_refresh
 from ops_agent.ops.monitoring import (
     CPU_METRIC,
+    escalate_alerts,
     DISK_METRIC,
     FAILED_SERVICES_METRIC,
     LOAD_METRIC,
@@ -116,6 +119,8 @@ def _alert_dict(record: Any, rule_name: str | None = None) -> dict[str, Any]:
         "last_value_at": _iso(record.last_value_at),
         "recovered_at": _iso(record.recovered_at),
         "notification_count": record.notification_count,
+        "escalation_level": getattr(record, "escalation_level", 0),
+        "last_escalated_at": _iso(getattr(record, "last_escalated_at", None)),
         "diagnostic_run_id": getattr(record, "diagnostic_run_id", None),
         "last_diagnosed_at": _iso(getattr(record, "last_diagnosed_at", None)),
     }
@@ -779,6 +784,107 @@ def build_ops_router(deps: ApiDeps) -> APIRouter:
         if not checks:
             raise HTTPException(status_code=400, detail="数据源还没有配置 PromQL")
         return {"ok": all(item["ok"] for item in checks), "checks": checks}
+
+    # ---------- 告警升级策略 ----------
+
+    def _escalation_dict(record: Any) -> dict[str, Any]:
+        return {
+            "id": record.id,
+            "name": record.name,
+            "workspace_id": record.workspace_id,
+            "scope": "project" if record.workspace_id else "global",
+            "after_minutes": record.after_minutes,
+            "channel_ids": list(record.channel_ids or []),
+            "enabled": record.enabled,
+            "created_at": _iso(record.created_at),
+            "updated_at": _iso(record.updated_at),
+        }
+
+    def _validate_escalation(
+        channel_ids: list[str], workspace_id: str | None
+    ) -> list[str]:
+        ids = list(dict.fromkeys(str(item) for item in channel_ids or []))
+        if not ids:
+            raise HTTPException(status_code=400, detail="至少选择一个升级通知渠道")
+        known = {channel.id for channel in deps.get_notification_service().list_channels()}
+        missing = [item for item in ids if item not in known]
+        if missing:
+            raise HTTPException(
+                status_code=400, detail=f"通知渠道不存在：{', '.join(missing)}"
+            )
+        if workspace_id:
+            workspace_or_404(workspace_id)
+        return ids
+
+    @router.get("/api/ops/alert-escalations")
+    def list_alert_escalations(
+        workspace_id: str | None = Query(default=None)
+    ) -> list[dict[str, Any]]:
+        records = repo().list_alert_escalation_rules()
+        if workspace_id:
+            records = [
+                record
+                for record in records
+                if record.workspace_id in (None, workspace_id)
+            ]
+        return [_escalation_dict(record) for record in records]
+
+    @router.post("/api/ops/alert-escalations", status_code=201)
+    def create_alert_escalation(request: OpsAlertEscalationCreate) -> dict[str, Any]:
+        channel_ids = _validate_escalation(
+            request.channel_ids, request.workspace_id
+        )
+        record = repo().create_alert_escalation_rule(
+            name=request.name.strip(),
+            workspace_id=request.workspace_id,
+            after_minutes=request.after_minutes,
+            channel_ids=channel_ids,
+            enabled=request.enabled,
+        )
+        return _escalation_dict(record)
+
+    @router.patch("/api/ops/alert-escalations/{rule_id}")
+    def update_alert_escalation(
+        rule_id: str, request: OpsAlertEscalationUpdate
+    ) -> dict[str, Any]:
+        record = repo().get_alert_escalation_rule(rule_id)
+        if record is None:
+            raise HTTPException(status_code=404, detail="升级策略不存在")
+        updates = request.model_dump(exclude_unset=True)
+        fields: dict[str, Any] = {}
+        if updates.get("name") is not None:
+            name = str(updates["name"]).strip()
+            if not name:
+                raise HTTPException(status_code=400, detail="策略名称不能为空")
+            fields["name"] = name
+        if updates.get("after_minutes") is not None:
+            fields["after_minutes"] = int(updates["after_minutes"])
+        if updates.get("channel_ids") is not None:
+            fields["channel_ids"] = _validate_escalation(
+                updates["channel_ids"], record.workspace_id
+            )
+        if updates.get("enabled") is not None:
+            fields["enabled"] = bool(updates["enabled"])
+        updated = repo().update_alert_escalation_rule(rule_id, **fields)
+        if updated is None:
+            raise HTTPException(status_code=404, detail="升级策略不存在")
+        return _escalation_dict(updated)
+
+    @router.delete("/api/ops/alert-escalations/{rule_id}")
+    def delete_alert_escalation(rule_id: str) -> dict[str, Any]:
+        if not repo().delete_alert_escalation_rule(rule_id):
+            raise HTTPException(status_code=404, detail="升级策略不存在")
+        return {"id": rule_id, "deleted": True}
+
+    @router.post("/api/ops/projects/{workspace_id}/monitoring/escalate")
+    def escalate_project_alerts(workspace_id: str) -> dict[str, Any]:
+        workspace_or_404(workspace_id)
+        return escalate_alerts(
+            repo(),
+            operational_settings_for(workspace_id),
+            deps.get_notification_service(),
+            workspace_id=workspace_id,
+        )
 
     @router.get("/api/ops/alerts/{alert_id}")
     def get_alert(alert_id: str) -> dict[str, Any]:

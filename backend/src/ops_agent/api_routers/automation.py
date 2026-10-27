@@ -167,6 +167,11 @@ def _validate_route(repo: Any, values: dict[str, Any]) -> dict[str, Any]:
     severity = str(values.get("min_severity") or "info")
     if severity not in SUPPORTED_SEVERITIES:
         raise HTTPException(status_code=400, detail="级别只能是 info/warning/critical")
+    metric_glob = str(values.get("metric_glob") or "").strip() or None
+    if metric_glob and len(metric_glob) > 200:
+        raise HTTPException(status_code=400, detail="指标过滤最长 200 字符")
+    if metric_glob and any(ch.isspace() for ch in metric_glob):
+        raise HTTPException(status_code=400, detail="指标过滤不能包含空格")
     channel_ids = list(dict.fromkeys(str(item) for item in (values.get("channel_ids") or [])))
     if not channel_ids:
         raise HTTPException(status_code=400, detail="至少选择一个通知渠道")
@@ -185,6 +190,7 @@ def _validate_route(repo: Any, values: dict[str, Any]) -> dict[str, Any]:
     return {
         "events": events,
         "min_severity": severity,
+        "metric_glob": metric_glob,
         "channel_ids": channel_ids,
         "workspace_id": workspace_id,
         "server_id": server_id,
@@ -344,6 +350,7 @@ def build_automation_router(deps: ApiDeps) -> APIRouter:
         merged = {
             "events": list(record.events or []),
             "min_severity": record.min_severity,
+            "metric_glob": record.metric_glob,
             "channel_ids": list(record.channel_ids or []),
             "workspace_id": record.workspace_id,
             "server_id": record.server_id,

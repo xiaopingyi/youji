@@ -213,6 +213,7 @@ class AutomationRepositoryMixin:
         min_severity: str,
         channel_ids: list[str],
         enabled: bool = True,
+        metric_glob: str | None = None,
     ) -> NotificationRouteRecord:
         with self._sf() as session:
             record = NotificationRouteRecord(
@@ -221,6 +222,7 @@ class AutomationRepositoryMixin:
                 workspace_id=workspace_id,
                 server_id=server_id,
                 events=list(events),
+                metric_glob=metric_glob,
                 min_severity=min_severity,
                 channel_ids=list(channel_ids),
                 enabled=enabled,

@@ -170,6 +170,7 @@ export function AutomationDrawer({
   const [routeEvents, setRouteEvents] = useState<string[]>(['alert'])
   const [routeSeverity, setRouteSeverity] = useState<'info' | 'warning' | 'critical'>('info')
   const [routeChannelIds, setRouteChannelIds] = useState<string[]>([])
+  const [routeMetricGlob, setRouteMetricGlob] = useState('')
   const [savingRoute, setSavingRoute] = useState(false)
 
   const loadDeliveries = useCallback(async () => {
@@ -541,6 +542,7 @@ export function AutomationDrawer({
     setRouteEvents(['alert'])
     setRouteSeverity('info')
     setRouteChannelIds([])
+    setRouteMetricGlob('')
   }
 
   const openRouteModal = (route?: NotificationRouteInfo) => {
@@ -553,6 +555,7 @@ export function AutomationDrawer({
       setRouteEvents(route.events)
       setRouteSeverity(route.min_severity)
       setRouteChannelIds(route.channel_ids)
+      setRouteMetricGlob(route.metric_glob ?? '')
     } else {
       resetRouteForm()
     }
@@ -587,6 +590,7 @@ export function AutomationDrawer({
       server_id: routeScope === 'server' ? routeServerId : null,
       events: routeEvents,
       min_severity: routeSeverity,
+      metric_glob: routeMetricGlob.trim() || null,
       channel_ids: routeChannelIds,
       enabled: true,
     }
@@ -615,6 +619,7 @@ export function AutomationDrawer({
     routeWorkspaceId,
     routeServerId,
     routeSeverity,
+    routeMetricGlob,
     editingRouteId,
     refresh,
   ])
@@ -1167,6 +1172,9 @@ export function AutomationDrawer({
                           ? `项目 · ${workspaceLabel(route.workspace_id ?? '')}`
                           : `服务器 · ${route.server_id}`}
                     </Tag>
+                    {route.metric_glob && (
+                      <Tag color="purple">指标 {route.metric_glob}</Tag>
+                    )}
                     {route.min_severity !== 'info' && (
                       <Tag color={route.min_severity === 'critical' ? 'red' : 'orange'}>
                         ≥ {route.min_severity}
@@ -1417,6 +1425,11 @@ export function AutomationDrawer({
               onChange={(values) => setRouteEvents(values.map(String))}
             />
           </div>
+          <Input
+            placeholder="指标过滤（可选），例如 disk.* 或 memory.percent"
+            value={routeMetricGlob}
+            onChange={(event) => setRouteMetricGlob(event.target.value)}
+          />
           <Space wrap>
             <Text type="secondary">最低级别：</Text>
             <Select

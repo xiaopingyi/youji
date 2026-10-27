@@ -430,6 +430,7 @@ export interface NotificationRouteInfo {
   server_id: string | null
   events: string[]
   min_severity: 'info' | 'warning' | 'critical'
+  metric_glob: string | null
   channel_ids: string[]
   enabled: boolean
   created_at: string | null

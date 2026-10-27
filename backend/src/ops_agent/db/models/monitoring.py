@@ -152,6 +152,8 @@ class AlertInstanceRecord(Base):
     )
     diagnostic_run_id: Mapped[str | None] = mapped_column(String(36))
     last_diagnosed_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    escalation_level: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    last_escalated_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
     created_at: Mapped[datetime] = mapped_column(
         UTCDateTime(), server_default=func.now(), nullable=False
     )
@@ -180,6 +182,27 @@ class MonitorSourceRecord(Base):
     last_status: Mapped[str | None] = mapped_column(String(16))
     last_error: Mapped[str | None] = mapped_column(Text)
     last_checked_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    created_at: Mapped[datetime] = mapped_column(
+        UTCDateTime(), server_default=func.now(), nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        UTCDateTime(), server_default=func.now(), onupdate=func.now(), nullable=False
+    )
+
+
+class AlertEscalationRuleRecord(Base):
+    """告警升级策略：firing 后 N 分钟仍未确认，把通知升级到指定渠道。"""
+
+    __tablename__ = "alert_escalation_rules"
+    __table_args__ = (Index("ix_alert_escalation_scope", "workspace_id"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    name: Mapped[str] = mapped_column(String(100), nullable=False)
+    # 为空表示全局策略；项目级策略覆盖全局（多档升级可以建多行）
+    workspace_id: Mapped[str | None] = mapped_column(String(36))
+    after_minutes: Mapped[int] = mapped_column(Integer, default=15, nullable=False)
+    channel_ids: Mapped[list[str]] = mapped_column(JSON_TYPE, default=list)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         UTCDateTime(), server_default=func.now(), nullable=False
     )

@@ -577,3 +577,127 @@ def test_slack_config_and_send(monkeypatch) -> None:
         _send("slack", config, "CPU 告警", "CPU 95%")
     assert "invalid_payload" in str(excinfo.value)
     assert excinfo.value.response_code == 400
+
+def test_route_metric_glob_narrows_alerts(monkeypatch, tmp_path) -> None:
+    service, repo, _ = _service(tmp_path)
+    disk_channel = _webhook_channel(service, repo, "磁盘群")
+    general_channel = _webhook_channel(service, repo, "告警群")
+    repo.create_notification_route(
+        name="磁盘专项",
+        workspace_id="p1",
+        server_id=None,
+        events=["alert"],
+        min_severity="info",
+        channel_ids=[disk_channel],
+        metric_glob="disk.*",
+    )
+    repo.create_notification_route(
+        name="项目全部告警",
+        workspace_id="p1",
+        server_id=None,
+        events=["alert"],
+        min_severity="info",
+        channel_ids=[general_channel],
+    )
+    monkeypatch.setattr(httpx, "post", _PostRecorder())
+
+    disk = service.notify(
+        "alert",
+        title="磁盘告警",
+        content="95%",
+        workspace_id="p1",
+        server_id="s1",
+        severity="critical",
+        metric="disk.percent",
+    )
+    assert [item["name"] for item in disk] == ["磁盘群"]
+
+    cpu = service.notify(
+        "alert",
+        title="CPU 告警",
+        content="95%",
+        workspace_id="p1",
+        server_id="s1",
+        severity="critical",
+        metric="cpu.percent",
+    )
+    assert [item["name"] for item in cpu] == ["告警群"]
+
+    # 服务器级路由仍然压过项目级
+    server_channel = _webhook_channel(service, repo, "服务器群")
+    repo.create_notification_route(
+        name="服务器全部告警",
+        workspace_id="p1",
+        server_id="s1",
+        events=["alert"],
+        min_severity="info",
+        channel_ids=[server_channel],
+    )
+    narrowed = service.notify(
+        "alert",
+        title="磁盘告警",
+        content="95%",
+        workspace_id="p1",
+        server_id="s1",
+        severity="critical",
+        metric="disk.percent",
+    )
+    assert [item["name"] for item in narrowed] == ["服务器群"]
+
+
+def test_route_metric_glob_api_validation(monkeypatch, tmp_path) -> None:
+    service, repo, secret_box = _service(tmp_path)
+    channel = _webhook_channel(service, repo, "值班群")
+    workspace = repo.create_workspace(
+        name="演示项目",
+        description=None,
+        folders=[],
+        instructions=None,
+        enabled=True,
+    )
+    client = TestClient(create_app(repo=repo, secret_box=secret_box))
+
+    created = client.post(
+        "/api/notifications/routes",
+        json={
+            "name": "磁盘",
+            "workspace_id": workspace.id,
+            "events": ["alert"],
+            "metric_glob": "disk.*",
+            "channel_ids": [channel],
+        },
+    )
+    assert created.status_code == 201
+    assert created.json()["metric_glob"] == "disk.*"
+
+    blank = client.post(
+        "/api/notifications/routes",
+        json={
+            "name": "空过滤",
+            "workspace_id": workspace.id,
+            "events": ["alert"],
+            "metric_glob": "",
+            "channel_ids": [channel],
+        },
+    )
+    assert blank.status_code == 201
+    assert blank.json()["metric_glob"] is None
+
+    spaced = client.post(
+        "/api/notifications/routes",
+        json={
+            "name": "带空格",
+            "workspace_id": workspace.id,
+            "events": ["alert"],
+            "metric_glob": "disk percent",
+            "channel_ids": [channel],
+        },
+    )
+    assert spaced.status_code == 400
+
+    cleared = client.patch(
+        f"/api/notifications/routes/{created.json()['id']}",
+        json={"metric_glob": ""},
+    )
+    assert cleared.status_code == 200
+    assert cleared.json()["metric_glob"] is None

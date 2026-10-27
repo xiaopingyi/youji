@@ -430,6 +430,8 @@ export interface OpsAlertInfo {
   last_value_at: string | null
   recovered_at: string | null
   notification_count: number
+  escalation_level?: number
+  last_escalated_at?: string | null
   diagnostic_run_id: string | null
   last_diagnosed_at: string | null
 }
@@ -521,6 +523,18 @@ export interface OpsSampleResult {
   transitions: number
   notifications: number
   errors: { server_id: string; error: string }[]
+}
+
+export interface OpsAlertEscalationInfo {
+  id: string
+  name: string
+  workspace_id: string | null
+  scope: 'global' | 'project'
+  after_minutes: number
+  channel_ids: string[]
+  enabled: boolean
+  created_at: string | null
+  updated_at: string | null
 }
 
 export interface OpsMonitorSourceInfo {
@@ -722,6 +736,46 @@ const opsP0Api = {
           hours: String(hours),
         },
       ).toString()}`,
+    ),
+  listAlertEscalations: (workspaceId?: string) =>
+    request<OpsAlertEscalationInfo[]>(
+      `/api/ops/alert-escalations${
+        workspaceId ? `?workspace_id=${encodeURIComponent(workspaceId)}` : ''
+      }`,
+    ),
+  createAlertEscalation: (payload: {
+    name: string
+    workspace_id?: string | null
+    after_minutes: number
+    channel_ids: string[]
+    enabled?: boolean
+  }) =>
+    request<OpsAlertEscalationInfo>('/api/ops/alert-escalations', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  updateAlertEscalation: (
+    ruleId: string,
+    payload: {
+      name?: string
+      after_minutes?: number
+      channel_ids?: string[]
+      enabled?: boolean
+    },
+  ) =>
+    request<OpsAlertEscalationInfo>(
+      `/api/ops/alert-escalations/${encodeURIComponent(ruleId)}`,
+      { method: 'PATCH', body: JSON.stringify(payload) },
+    ),
+  deleteAlertEscalation: (ruleId: string) =>
+    request<{ id: string; deleted: boolean }>(
+      `/api/ops/alert-escalations/${encodeURIComponent(ruleId)}`,
+      { method: 'DELETE' },
+    ),
+  escalateAlertsNow: (workspaceId: string) =>
+    request<{ escalated: number; errors: { alert_id: string; error: string }[] }>(
+      `/api/ops/projects/${encodeURIComponent(workspaceId)}/monitoring/escalate`,
+      { method: 'POST' },
     ),
   listMonitorSources: (workspaceId: string) =>
     request<OpsMonitorSourceInfo[]>(

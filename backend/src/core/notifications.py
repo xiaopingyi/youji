@@ -7,6 +7,7 @@ import hashlib
 import hmac
 import json
 import smtplib
+from fnmatch import fnmatch
 import ssl
 import time
 from datetime import datetime, timedelta, timezone
@@ -681,6 +682,7 @@ class NotificationService:
             "workspace_id": record.workspace_id,
             "server_id": record.server_id,
             "events": list(record.events or []),
+            "metric_glob": record.metric_glob,
             "min_severity": record.min_severity,
             "channel_ids": list(record.channel_ids or []),
             "enabled": record.enabled,
@@ -695,6 +697,7 @@ class NotificationService:
         workspace_id: str | None,
         server_id: str | None,
         severity: str | None,
+        metric: str | None = None,
     ) -> set[str] | None:
         """返回命中的渠道集合；没有路由覆盖该事件/作用域时返回 None（走默认全发）。
 
@@ -705,7 +708,7 @@ class NotificationService:
         if not routes:
             return None
         actual_rank = SEVERITY_ORDER.get(str(severity or "info"), 0)
-        best_tier = 0
+        best_rank = (0, 0)
         selected: set[str] = set()
         scope_hit = False
         for route in routes:
@@ -724,17 +727,24 @@ class NotificationService:
             else:
                 tier = 1
             scope_hit = True
+            metric_glob = str(getattr(route, "metric_glob", None) or "").strip()
+            if metric_glob:
+                # 指标过滤只对告警有意义；非 alert 事件已由 events 限定
+                if event != "alert" or not metric or not fnmatch(metric, metric_glob):
+                    continue
             if event == "alert":
                 min_rank = SEVERITY_ORDER.get(
                     str(route.min_severity or "info"), 0
                 )
                 if actual_rank < min_rank:
                     continue
+            # 同作用域内，带指标过滤的路由更具体
+            rank = (tier, 1 if metric_glob else 0)
             channels = set(route.channel_ids or [])
-            if tier > best_tier:
-                best_tier = tier
+            if rank > best_rank:
+                best_rank = rank
                 selected = channels
-            elif tier == best_tier:
+            elif rank == best_rank:
                 selected |= channels
         if not scope_hit:
             return None
@@ -824,6 +834,7 @@ class NotificationService:
         workspace_id: str | None = None,
         server_id: str | None = None,
         severity: str | None = None,
+        metric: str | None = None,
     ) -> list[dict[str, Any]]:
         if event not in SUPPORTED_EVENTS:
             return []
@@ -838,6 +849,7 @@ class NotificationService:
                 workspace_id=workspace_id,
                 server_id=server_id,
                 severity=severity,
+                metric=metric,
             )
             if routed is not None:
                 records = [record for record in records if record.id in routed]

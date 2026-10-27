@@ -449,6 +449,7 @@ class NotificationRouteCreateRequest(BaseModel):
     server_id: str | None = Field(default=None, max_length=64)
     events: list[str] = Field(default_factory=lambda: ["alert"])
     min_severity: str = Field(default="info", pattern="^(info|warning|critical)$")
+    metric_glob: str | None = Field(default=None, max_length=200)
     channel_ids: list[str] = Field(default_factory=list)
     enabled: bool = True
 
@@ -461,6 +462,7 @@ class NotificationRouteUpdateRequest(BaseModel):
     min_severity: str | None = Field(
         default=None, pattern="^(info|warning|critical)$"
     )
+    metric_glob: str | None = Field(default=None, max_length=200)
     channel_ids: list[str] | None = None
     enabled: bool | None = None
 
@@ -767,6 +769,21 @@ class OpsMonitorSourceUpdate(BaseModel):
     token: str | None = Field(default=None, max_length=500)
     queries: dict[str, str] | None = None
     instance_map: dict[str, str] | None = None
+    enabled: bool | None = None
+
+
+class OpsAlertEscalationCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    workspace_id: str | None = Field(default=None, max_length=36)
+    after_minutes: int = Field(default=15, ge=1, le=1440)
+    channel_ids: list[str] = Field(default_factory=list)
+    enabled: bool = True
+
+
+class OpsAlertEscalationUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=100)
+    after_minutes: int | None = Field(default=None, ge=1, le=1440)
+    channel_ids: list[str] | None = None
     enabled: bool | None = None
 
 

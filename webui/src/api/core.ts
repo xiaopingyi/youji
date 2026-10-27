@@ -304,6 +304,7 @@ export const coreApi = {
     server_id?: string | null
     events: string[]
     min_severity: 'info' | 'warning' | 'critical'
+    metric_glob?: string | null
     channel_ids: string[]
     enabled: boolean
   }) =>
@@ -319,6 +320,7 @@ export const coreApi = {
       server_id?: string | null
       events?: string[]
       min_severity?: 'info' | 'warning' | 'critical'
+      metric_glob?: string | null
       channel_ids?: string[]
       enabled?: boolean
     },

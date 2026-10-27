@@ -218,6 +218,7 @@ class _Notifier:
         workspace_id=None,
         server_id=None,
         severity=None,
+        metric=None,
     ):
         self.events.append(event)
         self.contents.append(content)
@@ -225,6 +226,7 @@ class _Notifier:
             "workspace_id": workspace_id,
             "server_id": server_id,
             "severity": severity,
+            "metric": metric,
         }
         return [{"ok": True}]
 
@@ -564,3 +566,80 @@ def test_project_rule_overrides_global_for_same_metric() -> None:
     )
     assert len(transitions) == 1
     assert transitions[0]["alert"].rule_id == project_rule.id
+
+def test_maybe_start_diagnostic_reuses_active_run() -> None:
+    from ops_agent.ops.monitoring import maybe_start_diagnostic
+
+    repo = _repo()
+    workspace_id = _workspace(repo)
+    settings = _settings(monitoring_auto_investigate=True)
+    service = _SettingsService()
+    rule = repo.create_alert_rule(
+        workspace_id=workspace_id,
+        name="CPU",
+        metric="cpu.percent",
+        comparator=">",
+        threshold=90.0,
+        recovery_threshold=80.0,
+        consecutive=1,
+        severity="critical",
+        enabled=True,
+        builtin=False,
+    )
+    first = repo.create_alert_instance(
+        workspace_id=workspace_id,
+        server_id="web-1",
+        rule_id=rule.id,
+        fingerprint="fp-a",
+        metric="cpu.percent",
+        dimensions={},
+        severity="critical",
+        condition_state="firing",
+        workflow_state="open",
+        value=95.0,
+        threshold=90.0,
+        first_fired_at=NOW,
+        last_fired_at=NOW,
+        last_value_at=NOW,
+    )
+    second = repo.create_alert_instance(
+        workspace_id=workspace_id,
+        server_id="web-1",
+        rule_id=rule.id,
+        fingerprint="fp-b",
+        metric="memory.percent",
+        dimensions={},
+        severity="critical",
+        condition_state="firing",
+        workflow_state="open",
+        value=95.0,
+        threshold=90.0,
+        first_fired_at=NOW,
+        last_fired_at=NOW,
+        last_value_at=NOW,
+    )
+
+    run_id = maybe_start_diagnostic(
+        repo,
+        settings,
+        service,
+        alert=first,
+        rule_name="CPU",
+        workspace_id=workspace_id,
+        now=NOW,
+    )
+    assert run_id is not None
+
+    # 第二条告警（同一服务器）在冷却窗口内复用同一个 Run
+    reused = maybe_start_diagnostic(
+        repo,
+        settings,
+        service,
+        alert=repo.get_alert_instance(second.id),
+        rule_name="内存",
+        workspace_id=workspace_id,
+        now=NOW,
+    )
+    assert reused == run_id
+    assert len(_diagnostic_sessions(repo)) == 1
+    assert repo.get_alert_instance(second.id).diagnostic_run_id == run_id

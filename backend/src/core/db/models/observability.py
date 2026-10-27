@@ -94,6 +94,8 @@ class NotificationRouteRecord(Base):
     workspace_id: Mapped[str | None] = mapped_column(String(36))
     server_id: Mapped[str | None] = mapped_column(String(64))
     events: Mapped[list[str]] = mapped_column(JSON_TYPE, default=list)
+    # 仅对 alert 生效：按指标名 glob 进一步收窄（如 disk.* 或 memory.percent）
+    metric_glob: Mapped[str | None] = mapped_column(String(200))
     min_severity: Mapped[str] = mapped_column(
         String(16), default="info", nullable=False
     )

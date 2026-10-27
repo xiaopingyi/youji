@@ -8,7 +8,10 @@ from typing import Any
 
 from sqlalchemy import delete, func, select, update
 
+from core.db.models import RunRecord
+
 from ops_agent.db.models import (
+    AlertEscalationRuleRecord,
     AlertInstanceRecord,
     AlertRuleRecord,
     MetricRollupRecord,
@@ -480,3 +483,114 @@ class MonitoringRepositoryMixin:
                 )
             )
             session.commit()
+
+    # ---------- 告警升级策略 ----------
+
+    def create_alert_escalation_rule(
+        self,
+        *,
+        name: str,
+        workspace_id: str | None,
+        after_minutes: int,
+        channel_ids: list[str],
+        enabled: bool = True,
+    ) -> AlertEscalationRuleRecord:
+        with self._sf() as session:
+            record = AlertEscalationRuleRecord(
+                id=str(uuid.uuid4()),
+                name=name,
+                workspace_id=workspace_id,
+                after_minutes=after_minutes,
+                channel_ids=list(channel_ids),
+                enabled=enabled,
+            )
+            session.add(record)
+            session.commit()
+            return record
+
+    def list_alert_escalation_rules(
+        self, *, workspace_id: str | None = None, enabled_only: bool = False
+    ) -> list[AlertEscalationRuleRecord]:
+        with self._sf() as session:
+            statement = select(AlertEscalationRuleRecord)
+            if workspace_id is not None:
+                statement = statement.where(
+                    AlertEscalationRuleRecord.workspace_id == workspace_id
+                )
+            if enabled_only:
+                statement = statement.where(
+                    AlertEscalationRuleRecord.enabled.is_(True)
+                )
+            statement = statement.order_by(AlertEscalationRuleRecord.after_minutes)
+            return list(session.scalars(statement))
+
+    def get_alert_escalation_rule(
+        self, rule_id: str
+    ) -> AlertEscalationRuleRecord | None:
+        with self._sf() as session:
+            return session.get(AlertEscalationRuleRecord, rule_id)
+
+    def update_alert_escalation_rule(
+        self, rule_id: str, **fields: Any
+    ) -> AlertEscalationRuleRecord | None:
+        with self._sf() as session:
+            record = session.get(AlertEscalationRuleRecord, rule_id)
+            if record is None:
+                return None
+            for key, value in fields.items():
+                setattr(record, key, value)
+            record.updated_at = _now()
+            session.commit()
+            return record
+
+    def delete_alert_escalation_rule(self, rule_id: str) -> bool:
+        with self._sf() as session:
+            record = session.get(AlertEscalationRuleRecord, rule_id)
+            if record is None:
+                return False
+            session.delete(record)
+            session.commit()
+            return True
+
+    def list_alerts_for_escalation(
+        self, *, limit: int = 500
+    ) -> list[AlertInstanceRecord]:
+        """跨项目取所有处于 firing 且仍未被确认的告警。"""
+        with self._sf() as session:
+            return list(
+                session.scalars(
+                    select(AlertInstanceRecord)
+                    .where(AlertInstanceRecord.condition_state == "firing")
+                    .where(AlertInstanceRecord.workflow_state == "open")
+                    .order_by(AlertInstanceRecord.last_fired_at)
+                    .limit(max(1, limit))
+                )
+            )
+
+    def find_active_alert_diagnostic(
+        self, *, workspace_id: str, server_id: str, since: Any
+    ) -> RunRecord | None:
+        """同一服务器在冷却窗口内已有排队/运行中的排查 Run 时复用它。"""
+        with self._sf() as session:
+            statement = (
+                select(AlertInstanceRecord.diagnostic_run_id)
+                .where(
+                    AlertInstanceRecord.workspace_id == workspace_id,
+                    AlertInstanceRecord.server_id == server_id,
+                    AlertInstanceRecord.diagnostic_run_id.is_not(None),
+                    AlertInstanceRecord.last_diagnosed_at.is_not(None),
+                    AlertInstanceRecord.last_diagnosed_at >= since,
+                )
+                .order_by(AlertInstanceRecord.last_diagnosed_at.desc())
+                .limit(5)
+            )
+            for run_id in session.scalars(statement):
+                run = session.get(RunRecord, run_id)
+                if run is not None and run.status in (
+                    "queued",
+                    "running",
+                    "waiting_approval",
+                    "waiting_client_tool",
+                ):
+                    return run
+        return None
