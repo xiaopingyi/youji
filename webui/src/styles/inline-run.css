@@ -371,3 +371,14 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* 与上下文弹层里的“压缩”按钮保持一致：纯 accent 蓝，不用全局渐变。 */
+.budget-stop-card .ant-btn-primary:not(.ant-btn-dangerous):not(:disabled):not(.ant-btn-disabled) {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.budget-stop-card .ant-btn-primary:not(.ant-btn-dangerous):not(:disabled):not(.ant-btn-disabled):hover {
+  background: var(--accent-strong) !important;
+  border-color: var(--accent-strong) !important;
+}
