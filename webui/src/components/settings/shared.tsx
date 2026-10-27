@@ -477,10 +477,12 @@ export function ContextBudgetSlider({
     <div className="settings-slider-control">
       <Slider
         min={8}
-        max={200}
+        max={2000}
         step={4}
-        value={Math.min(200, Math.max(8, current))}
-        tooltip={{ formatter: (next) => `${next}k` }}
+        value={Math.min(2000, Math.max(8, current))}
+        tooltip={{
+          formatter: (next) => formatContextSize(Number(next) * 1000),
+        }}
         onChange={(next) => onChange?.(Number(next) * 1000)}
       />
       <span className="settings-slider-value">
@@ -501,7 +503,7 @@ export function ContextBudgetKInput({
   return (
     <InputNumber
       min={1}
-      max={200}
+      max={2000}
       step={1}
       value={current}
       addonAfter="k"

@@ -302,8 +302,8 @@ class RuntimeSettingsMixin:
             raise SettingsError("知识范围只能是 public 或 restricted")
         if not 1 <= ttl <= 1440:
             raise SettingsError("审批有效期必须在 1-1440 分钟之间")
-        if not 1000 <= context_max_tokens <= 200000:
-            raise SettingsError("上下文预算必须在 1000-200000 tokens 之间")
+        if not 1000 <= context_max_tokens <= 2_000_000:
+            raise SettingsError("上下文预算必须在 1000-2000000 tokens 之间")
         if not 1 <= context_ref_retention_days <= 3650:
             raise SettingsError("工具结果保留期必须在 1-3650 天之间")
         if run_max_total_tokens != 0 and not 1000 <= run_max_total_tokens <= 10_000_000:

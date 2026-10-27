@@ -132,6 +132,22 @@ def test_defaults_update_and_status(tmp_path: Path) -> None:
     assert fetched["default_system_prompt"] == "你是运维助手"
 
 
+def test_defaults_allow_context_budget_up_to_two_million(tmp_path: Path) -> None:
+    client, _, _ = make_client(tmp_path)
+
+    saved = client.put(
+        "/api/settings/defaults",
+        json={"context_max_tokens": 1_000_000},
+    ).json()
+    assert saved["context_max_tokens"] == 1_000_000
+
+    rejected = client.put(
+        "/api/settings/defaults",
+        json={"context_max_tokens": 2_000_001},
+    )
+    assert rejected.status_code == 422
+
+
 def test_server_auth_methods_and_required_fields(tmp_path: Path) -> None:
     client, repo, service = make_client(tmp_path)
 
