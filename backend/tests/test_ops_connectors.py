@@ -290,3 +290,168 @@ def test_sync_all_sources_aggregates(monkeypatch, tmp_path) -> None:
     assert summary["sources"] == 2
     assert summary["sample_count"] == 2
     assert summary["errors"] == []
+
+
+class _PostRecorder:
+    def __init__(self, payload: dict[str, Any], status_code: int = 200) -> None:
+        self.payload = payload
+        self.status_code = status_code
+        self.calls: list[dict[str, Any]] = []
+
+    def __call__(self, url: str, **kwargs: Any) -> httpx.Response:
+        self.calls.append({"url": url, **kwargs})
+        return httpx.Response(
+            self.status_code,
+            json=self.payload,
+            request=httpx.Request("POST", url),
+        )
+
+
+def _zabbix_items(*items: tuple[str, str, str, str]) -> dict[str, Any]:
+    return {
+        "jsonrpc": "2.0",
+        "result": [
+            {
+                "key_": key,
+                "lastvalue": value,
+                "units": units,
+                "hosts": [{"host": host, "name": host}],
+            }
+            for host, key, value, units in items
+        ],
+        "id": 1,
+    }
+
+
+def test_zabbix_item_rows_and_api_errors(monkeypatch) -> None:
+    recorder = _PostRecorder(
+        _zabbix_items(("zbx-web", "system.cpu.util", "42.5", "%"))
+    )
+    monkeypatch.setattr(httpx, "post", recorder)
+    rows = connectors.zabbix_item_rows(
+        "http://zbx.example/zabbix", "system.cpu.util", token="tk"
+    )
+    assert rows == [
+        {
+            "host": "zbx-web",
+            "key": "system.cpu.util",
+            "value": 42.5,
+            "units": "%",
+        }
+    ]
+    call = recorder.calls[0]
+    assert call["url"] == "http://zbx.example/zabbix/api_jsonrpc.php"
+    assert call["headers"]["Authorization"] == "Bearer tk"
+    assert call["json"]["method"] == "item.get"
+    assert call["json"]["params"]["filter"] == {"key_": ["system.cpu.util"]}
+
+    error = _PostRecorder({"jsonrpc": "2.0", "error": {"data": "bad token"}})
+    monkeypatch.setattr(httpx, "post", error)
+    with pytest.raises(ConnectorError, match="bad token"):
+        connectors.zabbix_item_rows("http://zbx", "system.cpu.util")
+
+
+def test_zabbix_sync_source_maps_hosts_and_mounts(monkeypatch, tmp_path) -> None:
+    repo, workspace_id, secret_box = _setup(tmp_path)
+    source = repo.create_monitor_source(
+        name="Zabbix",
+        kind="zabbix",
+        base_url="http://zbx.example/zabbix",
+        workspace_id=workspace_id,
+        token_ciphertext=secret_box.encrypt("tk"),
+        queries={
+            "cpu.percent": "system.cpu.util",
+            "disk.percent": "vfs.fs.size[*,pused]",
+        },
+        instance_map={"zbx-web": "web-1"},
+    )
+    repo.create_alert_rule(
+        workspace_id=workspace_id,
+        name="Zabbix CPU",
+        metric="cpu.percent",
+        comparator=">",
+        threshold=80.0,
+        recovery_threshold=70.0,
+        consecutive=1,
+        severity="warning",
+        enabled=True,
+        builtin=False,
+    )
+
+    def fake_rows(base_url, item_key, *, token=None, timeout=10.0):
+        if item_key == "system.cpu.util":
+            return [
+                {
+                    "host": "zbx-web",
+                    "key": "system.cpu.util",
+                    "value": 95.0,
+                    "units": "%",
+                }
+            ]
+        return [
+            {
+                "host": "zbx-web",
+                "key": "vfs.fs.size[/data,pused]",
+                "value": 85.0,
+                "units": "%",
+            }
+        ]
+
+    monkeypatch.setattr(connectors, "zabbix_item_rows", fake_rows)
+    notifier = _Notifier()
+    result = sync_source(
+        repo, _settings(), source, secret_box=secret_box, notifier=notifier
+    )
+    assert result["sample_count"] == 2
+    assert "web-1" in result["servers"]
+    assert result["transitions"] == 1
+    assert notifier.events == ["alert"]
+
+    cpu = repo.list_metric_samples(
+        workspace_id=workspace_id, server_id="web-1", metric="cpu.percent"
+    )
+    disk = repo.list_metric_samples(
+        workspace_id=workspace_id, server_id="web-1", metric="disk.percent"
+    )
+    assert cpu[0].source == "zabbix"
+    assert cpu[0].value == 95.0
+    assert disk[0].dimensions["mount"] == "/data"
+    assert disk[0].dimensions["instance"] == "zbx-web"
+    assert repo.get_monitor_source(source.id).last_status == "ok"
+
+
+def test_monitor_source_api_accepts_zabbix(monkeypatch, tmp_path) -> None:
+    repo, workspace_id, secret_box = _setup(tmp_path)
+    client = TestClient(create_app(repo=repo, secret_box=secret_box))
+    created = client.post(
+        "/api/ops/monitor-sources",
+        json={
+            "name": "Zabbix",
+            "workspace_id": workspace_id,
+            "kind": "zabbix",
+            "base_url": "http://zbx.example/zabbix",
+            "token": "tk",
+            "queries": {"cpu.percent": "system.cpu.util"},
+            "instance_map": {"zbx-web": "web-1"},
+        },
+    )
+    assert created.status_code == 201
+    assert created.json()["kind"] == "zabbix"
+
+    monkeypatch.setattr(
+        httpx,
+        "post",
+        _PostRecorder(
+            _zabbix_items(("zbx-web", "system.cpu.util", "55.0", "%"))
+        ),
+    )
+    tested = client.post(
+        f"/api/ops/monitor-sources/{created.json()['id']}/test"
+    )
+    assert tested.status_code == 200
+    assert tested.json()["ok"] is True
+    synced = client.post(
+        f"/api/ops/monitor-sources/{created.json()['id']}/sync"
+    )
+    assert synced.status_code == 200
+    assert synced.json()["sample_count"] == 1

@@ -1,6 +1,6 @@
 # 运维垂直整体设计：资产、Server Wiki、观测与安全变更
 
-> 状态：整体设计 v4；P0 已完成（含堡垒机/OTP/tssh 命令通道文本能力、PG CI、macOS dmg；Windows 包待 CI runner）；P0 备份/Wiki 前端闭环已完成；备份定时清理已实现（默认关闭）；P1 监控最小闭环、指标聚合/保留、告警只读自动排查、规则编辑/导入导出/维度、告警工作流与趋势、Wiki/证据/事件保留清理、通知渠道支持钉钉/企业微信/飞书/Slack/邮件/通用 Webhook，含投递记录/退避重试与按项目/服务器/级别的路由；P1 已接 Prometheus 外部数据源，自动排查真实模型 E2E 已跑通并完成诊断项超时治理（Zabbix/云监控待补）
+> 状态：整体设计 v4；P0 已完成（含堡垒机/OTP/tssh 命令通道文本能力、PG CI、macOS dmg；Windows 包待 CI runner）；P0 备份/Wiki 前端闭环已完成；备份定时清理已实现（默认关闭）；P1 监控最小闭环、指标聚合/保留、告警只读自动排查、规则编辑/导入导出/维度、告警工作流与趋势、Wiki/证据/事件保留清理、通知渠道支持钉钉/企业微信/飞书/Slack/邮件/通用 Webhook，含投递记录/退避重试、路由与告警升级；P1 已接 Prometheus 与 Zabbix 数据源，自动排查真实模型 E2E 已跑通并完成诊断项超时治理；云监控建议经 Prometheus exporter 接入
 > 分支：vertical/ops
 > 日期：2026-10-26
 > 范围：全部运维领域模块、数据归属、交互契约、权限、生命周期及分期验收
@@ -745,7 +745,7 @@ P0 包含多服务器成员和批量任务的数据模型及项目汇总；组�
 
 ### 24.4 下一步建议
 
-P0 已完成；Windows 安装包需在 CI Windows runner 上产出。P1 剩余：Zabbix/云监控等其他连接器；按指标名路由与告警升级等小项按需补。
+P0 已完成；Windows 安装包需在 CI Windows runner 上产出。P1 主要能力已齐：Prometheus/Zabbix 数据源、通知/路由/投递/Webhook/IM、告警升级、真实自动排查 E2E。云监控建议优先通过 Prometheus exporter 接入；Zabbix 需要用户配置 URL/Token/版本后做真实联调。
 
 ### 24.5 PostgreSQL 真实 E2E（2026-10-26）
 
@@ -916,3 +916,13 @@ P0 已完成；Windows 安装包需在 CI Windows runner 上产出。P1 剩余�
   | 结论 | 1088 / 1155 字 | 1038 字（结论一致：阈值过低误报） |
 
 - **注意**：工具 schema 变了，`tests/fixtures/tool_registry.json` 用 `UPDATE_SNAPSHOTS=1` 重录（仅新增 `timeout_seconds` 字段）。
+
+### 24.22 Zabbix 数据源（2026-10-26）
+
+- **接入**：`monitor_sources.kind` 新增 `zabbix`；通过 `POST {base_url}/api_jsonrpc.php` 调用 `item.get` 读取 `lastvalue`，优先使用 `Authorization: Bearer <token>`。
+- **查询映射**：`queries` 为 `metric key → Zabbix item key`，默认 CPU `system.cpu.util`、内存 `vm.memory.utilization`、磁盘 `vfs.fs.size[*,pused]`、负载 `system.cpu.load[percpu,avg1]`；磁盘通配 key 解析挂载点写入 `dimensions.mount`。
+- **主机映射**：Zabbix host 先按 `instance_map` 匹配，再按服务器地址主机名匹配；未匹配的 host 计入同步错误，不静默丢弃。
+- **复用链路**：样本 `source="zabbix"`，与 SSH/Prometheus 共用指标表、聚合/保留、阈值、去重、通知路由、升级和只读自动排查；单数据源失败不影响 SSH 与其他数据源。
+- **接口/前端**：数据源 CRUD 沿用 `/api/ops/monitor-sources`，`test` 与 `sync` 按 kind 分派；前端数据源弹窗新增类型选择、Zabbix URL/Token 与 item key 输入。
+- **验证**：后端全量 **683 passed / 37 skipped**，前端构建通过；新增 Zabbix JSON-RPC 解析/错误、host/挂载点映射、同步触发告警、API test/sync 用例。未连接真实 Zabbix 实例，需用户提供 URL/Token/版本后做真实联调。
+- **边界**：只读 `item.get.lastvalue`，不同步 Zabbix problem/event、不做历史区间查询、不自动发现主机；云监控仍建议经 Prometheus exporter 接入。

@@ -540,7 +540,7 @@ export interface OpsAlertEscalationInfo {
 export interface OpsMonitorSourceInfo {
   id: string
   name: string
-  kind: 'prometheus'
+  kind: 'prometheus' | 'zabbix'
   base_url: string
   workspace_id: string
   queries: Record<string, string>
@@ -561,14 +561,14 @@ export interface OpsMonitorSourceTestResult {
     ok: boolean
     series?: number
     error?: string
-    sample?: { instance: string; value: number; labels: Record<string, string> }[]
+    sample?: Record<string, unknown>[]
   }[]
 }
 
 export interface OpsMonitorSourcePayload {
   name: string
   workspace_id: string
-  kind?: 'prometheus'
+  kind?: 'prometheus' | 'zabbix'
   base_url: string
   token?: string | null
   queries: Record<string, string>

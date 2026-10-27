@@ -1,11 +1,13 @@
-"""外部监控数据源：把 Prometheus 指标汇入既有采样/告警链路。
+"""外部监控数据源：把 Prometheus/Zabbix 指标汇入既有采样/告警链路。
 
-只做「读」：按用户配置的 PromQL 取即时值，转成与 SSH 轻采样同构的指标样本
-（`source="prometheus"`），再复用同一套阈值评估、去重、通知与只读排查流程。
+只做「读」：按用户配置的查询取即时值，转成与 SSH 轻采样同构的指标样本
+（`source="prometheus"` / `source="zabbix"`），再复用同一套阈值评估、去重、
+通知与只读排查流程。
 """
 
 from __future__ import annotations
 
+import re
 from datetime import datetime
 from typing import Any
 
@@ -19,14 +21,15 @@ from ops_agent.ops.monitoring import (
 )
 
 PROMETHEUS_TIMEOUT_SECONDS = 10.0
-SUPPORTED_SOURCE_KINDS = ("prometheus",)
+ZABBIX_TIMEOUT_SECONDS = 10.0
+SUPPORTED_SOURCE_KINDS = ("prometheus", "zabbix")
 
 DEFAULT_QUERIES: dict[str, str] = {
     "cpu.percent": (
         "100 - (avg by(instance) "
         '(rate(node_cpu_seconds_total{mode="idle"}[5m])) * 100)'
     ),
-    "mem.percent": (
+    "memory.percent": (
         "(1 - (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)) * 100"
     ),
     "disk.percent": (
@@ -34,12 +37,22 @@ DEFAULT_QUERIES: dict[str, str] = {
         'node_filesystem_avail_bytes{fstype!~"tmpfs|overlay"} / '
         'node_filesystem_size_bytes{fstype!~"tmpfs|overlay"})) * 100)'
     ),
+    "load.1": "node_load1",
+}
+
+DEFAULT_ZABBIX_QUERIES: dict[str, str] = {
+    "cpu.percent": "system.cpu.util",
+    "memory.percent": "vm.memory.utilization",
+    "disk.percent": "vfs.fs.size[*,pused]",
+    "load.1": "system.cpu.load[percpu,avg1]",
 }
 
 UNIT_BY_METRIC = {
     "cpu.percent": "%",
+    "memory.percent": "%",
     "mem.percent": "%",
     "disk.percent": "%",
+    "load.1": "",
     "load.1m": "",
 }
 
@@ -93,6 +106,152 @@ def prometheus_instant(
     return rows
 
 
+def zabbix_request(
+    base_url: str,
+    method: str,
+    params: dict[str, Any],
+    *,
+    token: str | None = None,
+    timeout: float = ZABBIX_TIMEOUT_SECONDS,
+) -> Any:
+    """调用 Zabbix JSON-RPC API；兼容 Bearer Token 认证。"""
+    url = f"{base_url.rstrip('/')}/api_jsonrpc.php"
+    headers = {"Content-Type": "application/json-rpc"}
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    payload = {
+        "jsonrpc": "2.0",
+        "method": method,
+        "params": params,
+        "id": 1,
+    }
+    try:
+        response = httpx.post(url, json=payload, headers=headers, timeout=timeout)
+    except httpx.HTTPError as exc:
+        raise ConnectorError(f"请求 Zabbix 失败：{exc}") from exc
+    if response.status_code >= 400:
+        raise ConnectorError(f"Zabbix 返回 HTTP {response.status_code}")
+    try:
+        data = response.json()
+    except ValueError as exc:
+        raise ConnectorError("Zabbix 返回了无法解析的响应") from exc
+    if isinstance(data, dict) and data.get("error"):
+        error = data["error"]
+        message = (
+            error.get("data") or error.get("message")
+            if isinstance(error, dict)
+            else error
+        )
+        raise ConnectorError(f"Zabbix API 错误：{message}")
+    return data.get("result", data) if isinstance(data, dict) else data
+
+
+def zabbix_item_rows(
+    base_url: str,
+    item_key: str,
+    *,
+    token: str | None = None,
+    timeout: float = ZABBIX_TIMEOUT_SECONDS,
+) -> list[dict[str, Any]]:
+    """读取匹配 item key 的最后一个值，返回 host/key/value。"""
+    params: dict[str, Any] = {
+        "output": ["itemid", "hostid", "key_", "name", "lastvalue", "units"],
+        "selectHosts": ["host", "name"],
+    }
+    if "*" in item_key:
+        params["search"] = {"key_": item_key}
+        params["searchWildcardsEnabled"] = True
+    else:
+        params["filter"] = {"key_": [item_key]}
+    result = zabbix_request(
+        base_url, "item.get", params, token=token, timeout=timeout
+    )
+    if not isinstance(result, list):
+        raise ConnectorError("Zabbix item.get 返回格式不正确")
+    rows: list[dict[str, Any]] = []
+    for item in result:
+        raw = item.get("lastvalue")
+        if raw in (None, ""):
+            continue
+        try:
+            value = float(raw)
+        except (TypeError, ValueError):
+            continue
+        hosts = item.get("hosts") or []
+        host = ""
+        if hosts:
+            host = str(hosts[0].get("host") or hosts[0].get("name") or "")
+        rows.append(
+            {
+                "host": host,
+                "key": str(item.get("key_") or item_key),
+                "value": value,
+                "units": item.get("units"),
+            }
+        )
+    return rows
+
+
+_MOUNT_RE = re.compile(r"vfs\.fs\.size\[([^,\]]+)")
+
+
+def _zabbix_dimensions(key: str, host: str) -> dict[str, Any]:
+    dimensions: dict[str, Any] = {}
+    if host:
+        dimensions["instance"] = host
+    match = _MOUNT_RE.search(key or "")
+    if match:
+        dimensions["mount"] = match.group(1)
+    return dimensions
+
+
+def _zabbix_samples(
+    source: Any,
+    *,
+    token: str | None,
+    servers: list[Any],
+    workspace_id: str,
+    current: datetime,
+    result: dict[str, Any],
+) -> list[dict[str, Any]]:
+    samples: list[dict[str, Any]] = []
+    for metric, item_key in _query_map(source, "zabbix").items():
+        try:
+            rows = zabbix_item_rows(source.base_url, item_key, token=token)
+        except ConnectorError as exc:
+            result["errors"].append({"metric": metric, "error": str(exc)})
+            continue
+        for row in rows:
+            host = row["host"]
+            server_id = resolve_server_id(
+                host,
+                instance_map=getattr(source, "instance_map", None),
+                servers=servers,
+            )
+            if not server_id:
+                result["errors"].append(
+                    {
+                        "metric": metric,
+                        "instance": host,
+                        "error": "未匹配到已配置服务器",
+                    }
+                )
+                continue
+            samples.append(
+                {
+                    "workspace_id": workspace_id,
+                    "server_id": server_id,
+                    "metric": metric,
+                    "value": row["value"],
+                    "unit": UNIT_BY_METRIC.get(metric),
+                    "dimensions": _zabbix_dimensions(row["key"], host),
+                    "observed_at": current,
+                    "source": "zabbix",
+                }
+            )
+    return samples
+
+
 def normalise_host(value: str) -> str:
     """把 `10.0.0.5:9100`、`http://10.0.0.5` 之类统一成纯主机名。"""
     text = str(value or "").strip()
@@ -127,10 +286,12 @@ def resolve_server_id(
     return None
 
 
-def _query_map(source: Any) -> dict[str, str]:
+def _query_map(source: Any, kind: str = "prometheus") -> dict[str, str]:
     queries = getattr(source, "queries", None) or {}
     if not isinstance(queries, dict) or not queries:
-        return dict(DEFAULT_QUERIES)
+        return dict(
+            DEFAULT_ZABBIX_QUERIES if kind == "zabbix" else DEFAULT_QUERIES
+        )
     return {str(key): str(value) for key, value in queries.items()}
 
 
@@ -163,46 +324,59 @@ def sync_source(
     if getattr(source, "token_ciphertext", None):
         token = secret_box.decrypt(source.token_ciphertext) if secret_box else None
     servers = repo.list_server_targets()
+    kind = str(getattr(source, "kind", "prometheus") or "prometheus")
     samples: list[dict[str, Any]] = []
-    for metric, promql in _query_map(source).items():
-        try:
-            rows = prometheus_instant(source.base_url, promql, token=token)
-        except ConnectorError as exc:
-            result["errors"].append({"metric": metric, "error": str(exc)})
-            continue
-        for row in rows:
-            server_id = resolve_server_id(
-                row["instance"],
-                instance_map=getattr(source, "instance_map", None),
-                servers=servers,
-            )
-            if not server_id:
-                result["errors"].append(
+    if kind == "zabbix":
+        samples = _zabbix_samples(
+            source,
+            token=token,
+            servers=servers,
+            workspace_id=workspace_id,
+            current=current,
+            result=result,
+        )
+    elif kind == "prometheus":
+        for metric, promql in _query_map(source, kind).items():
+            try:
+                rows = prometheus_instant(source.base_url, promql, token=token)
+            except ConnectorError as exc:
+                result["errors"].append({"metric": metric, "error": str(exc)})
+                continue
+            for row in rows:
+                server_id = resolve_server_id(
+                    row["instance"],
+                    instance_map=getattr(source, "instance_map", None),
+                    servers=servers,
+                )
+                if not server_id:
+                    result["errors"].append(
+                        {
+                            "metric": metric,
+                            "instance": row["instance"],
+                            "error": "未匹配到已配置服务器",
+                        }
+                    )
+                    continue
+                dimensions: dict[str, Any] = {}
+                if row["instance"]:
+                    dimensions["instance"] = row["instance"]
+                for key in ("mountpoint", "device", "job"):
+                    if row["labels"].get(key):
+                        dimensions[key] = row["labels"][key]
+                samples.append(
                     {
+                        "workspace_id": workspace_id,
+                        "server_id": server_id,
                         "metric": metric,
-                        "instance": row["instance"],
-                        "error": "未匹配到已配置服务器",
+                        "value": row["value"],
+                        "unit": UNIT_BY_METRIC.get(metric),
+                        "dimensions": dimensions,
+                        "observed_at": current,
+                        "source": "prometheus",
                     }
                 )
-                continue
-            dimensions: dict[str, Any] = {}
-            if row["instance"]:
-                dimensions["instance"] = row["instance"]
-            for key in ("mountpoint", "device", "job"):
-                if row["labels"].get(key):
-                    dimensions[key] = row["labels"][key]
-            samples.append(
-                {
-                    "workspace_id": workspace_id,
-                    "server_id": server_id,
-                    "metric": metric,
-                    "value": row["value"],
-                    "unit": UNIT_BY_METRIC.get(metric),
-                    "dimensions": dimensions,
-                    "observed_at": current,
-                    "source": "prometheus",
-                }
-            )
+    else:
+        result["errors"].append({"error": f"不支持的数据源类型：{kind}"})
     if samples:
         try:
             repo.add_metric_samples(samples)

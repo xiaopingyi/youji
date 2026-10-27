@@ -111,6 +111,7 @@ export function OpsDrawer({
   const [sourcesOpen, setSourcesOpen] = useState(false)
   const [editingSourceId, setEditingSourceId] = useState<string | null>(null)
   const [sourceName, setSourceName] = useState('')
+  const [sourceKind, setSourceKind] = useState<'prometheus' | 'zabbix'>('prometheus')
   const [sourceUrl, setSourceUrl] = useState('')
   const [sourceToken, setSourceToken] = useState('')
   const [sourceQueries, setSourceQueries] = useState('')
@@ -284,13 +285,16 @@ export function OpsDrawer({
     await loadSources()
   }
 
-  const resetSourceForm = () => {
+  const resetSourceForm = (kind: 'prometheus' | 'zabbix' = 'prometheus') => {
     setEditingSourceId(null)
     setSourceName('')
+    setSourceKind(kind)
     setSourceUrl('')
     setSourceToken('')
     setSourceQueries(
-      'cpu.percent=100 - (avg by(instance) (rate(node_cpu_seconds_total{mode="idle"}[5m])) * 100)\nmem.percent=(1 - (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)) * 100',
+      kind === 'zabbix'
+        ? 'cpu.percent=system.cpu.util\nmemory.percent=vm.memory.utilization\ndisk.percent=vfs.fs.size[*,pused]\nload.1=system.cpu.load[percpu,avg1]'
+        : 'cpu.percent=100 - (avg by(instance) (rate(node_cpu_seconds_total{mode="idle"}[5m])) * 100)\nmemory.percent=(1 - (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)) * 100\ndisk.percent=max by(instance, mountpoint) ((1 - (node_filesystem_avail_bytes{fstype!~"tmpfs|overlay"} / node_filesystem_size_bytes{fstype!~"tmpfs|overlay"})) * 100)\nload.1=node_load1',
     )
     setSourceInstanceMap('')
     setSourceTestText('')
@@ -299,6 +303,7 @@ export function OpsDrawer({
   const editSource = (source: OpsMonitorSourceInfo) => {
     setEditingSourceId(source.id)
     setSourceName(source.name)
+    setSourceKind(source.kind)
     setSourceUrl(source.base_url)
     setSourceToken('')
     setSourceQueries(formatPairs(source.queries))
@@ -314,13 +319,18 @@ export function OpsDrawer({
     }
     const queries = parsePairs(sourceQueries)
     if (Object.keys(queries).length === 0) {
-      message.warning('至少配置一条 PromQL（metric=查询）')
+      message.warning(
+        sourceKind === 'zabbix'
+          ? '至少配置一条 item key（metric=item key）'
+          : '至少配置一条 PromQL（metric=查询）',
+      )
       return
     }
     setSavingSource(true)
     const payload = {
       name: sourceName.trim(),
       workspace_id: workspaceId,
+      kind: sourceKind,
       base_url: sourceUrl.trim(),
       token: sourceToken.trim() || null,
       queries,
@@ -1338,7 +1348,7 @@ export function OpsDrawer({
       ? disks
           .map(
             (item) =>
-              `${String(item.dimensions.mount || '?')} ${Number(item.value).toFixed(0)}%`,
+              `${String(item.dimensions.mount || item.dimensions.mountpoint || '?')} ${Number(item.value).toFixed(0)}%`,
           )
           .join('；')
       : '—'
@@ -1785,7 +1795,7 @@ export function OpsDrawer({
         </Space>
       </Modal>
       <Modal
-        title="监控数据源（Prometheus）"
+        title="监控数据源（Prometheus / Zabbix）"
         open={sourcesOpen}
         onCancel={() => setSourcesOpen(false)}
         footer={null}
@@ -1795,10 +1805,19 @@ export function OpsDrawer({
           <Alert
             type="info"
             showIcon
-            message="按 PromQL 拉取即时值，写入与 SSH 采样同一套指标表"
-            description="实例地址（10.0.0.5:9100）会自动匹配服务器地址；匹配不到时用下面的实例映射显式指定。同步后与 SSH 采样共用阈值、去重、通知与路由。"
+            message="拉取即时指标，写入与 SSH 采样同一套指标表"
+            description="Prometheus 使用 PromQL；Zabbix 使用 item key。实例/主机名会自动匹配服务器地址，匹配不到时用实例映射显式指定。同步后与 SSH 采样共用阈值、去重、通知与路由。"
           />
           <Space wrap>
+            <Select
+              style={{ width: 140 }}
+              value={sourceKind}
+              options={[
+                { value: 'prometheus', label: 'Prometheus' },
+                { value: 'zabbix', label: 'Zabbix' },
+              ]}
+              onChange={(value) => resetSourceForm(value as 'prometheus' | 'zabbix')}
+            />
             <Input
               placeholder="名称，例如 生产 Prometheus"
               style={{ width: 220 }}
@@ -1806,21 +1825,29 @@ export function OpsDrawer({
               onChange={(event) => setSourceName(event.target.value)}
             />
             <Input
-              placeholder="http://prom.example.com:9090"
+              placeholder={
+                sourceKind === 'zabbix'
+                  ? 'http://zabbix.example.com/zabbix'
+                  : 'http://prom.example.com:9090'
+              }
               style={{ width: 300 }}
               value={sourceUrl}
               onChange={(event) => setSourceUrl(event.target.value)}
             />
             <Input.Password
-              placeholder="Bearer Token（可选）"
+              placeholder={sourceKind === 'zabbix' ? 'API Token（可选）' : 'Bearer Token（可选）'}
               style={{ width: 220 }}
               value={sourceToken}
               onChange={(event) => setSourceToken(event.target.value)}
             />
           </Space>
           <Input.TextArea
-            rows={4}
-            placeholder={'PromQL，每行一条：metric=查询\ncpu.percent=100 - avg by(instance)(rate(node_cpu_seconds_total{mode="idle"}[5m])) * 100'}
+            rows={5}
+            placeholder={
+              sourceKind === 'zabbix'
+                ? 'item key，每行一条：metric=item key\ncpu.percent=system.cpu.util\nmemory.percent=vm.memory.utilization\ndisk.percent=vfs.fs.size[*,pused]'
+                : 'PromQL，每行一条：metric=查询\ncpu.percent=100 - avg by(instance)(rate(node_cpu_seconds_total{mode="idle"}[5m])) * 100'
+            }
             value={sourceQueries}
             onChange={(event) => setSourceQueries(event.target.value)}
           />
@@ -1839,7 +1866,7 @@ export function OpsDrawer({
               {editingSourceId ? '保存数据源' : '新增数据源'}
             </Button>
             {editingSourceId && (
-              <Button onClick={resetSourceForm}>取消编辑</Button>
+              <Button onClick={() => resetSourceForm()}>取消编辑</Button>
             )}
           </Space>
           {sourceTestText && (
@@ -1864,6 +1891,11 @@ export function OpsDrawer({
                     {!source.enabled && <Tag>停用</Tag>}
                   </Space>
                 ),
+              },
+              {
+                title: '类型',
+                dataIndex: 'kind',
+                width: 110,
               },
               { title: '地址', dataIndex: 'base_url', ellipsis: true },
               {

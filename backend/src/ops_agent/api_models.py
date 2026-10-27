@@ -755,7 +755,7 @@ class OpsBackupRuleUpdate(BaseModel):
 class OpsMonitorSourceCreate(BaseModel):
     name: str = Field(min_length=1, max_length=100)
     workspace_id: str = Field(min_length=1, max_length=36)
-    kind: Literal["prometheus"] = "prometheus"
+    kind: Literal["prometheus", "zabbix"] = "prometheus"
     base_url: str = Field(min_length=1, max_length=500)
     token: str | None = Field(default=None, max_length=500)
     queries: dict[str, str] = Field(default_factory=dict)

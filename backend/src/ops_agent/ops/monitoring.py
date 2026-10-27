@@ -338,7 +338,8 @@ def evaluate_alerts(
             dimensions = dict(series[0].dimensions or {})
             path_glob = getattr(rule, "path_glob", None)
             if path_glob and not fnmatch.fnmatch(
-                str(dimensions.get("mount") or ""), path_glob
+                str(dimensions.get("mount") or dimensions.get("mountpoint") or ""),
+                path_glob,
             ):
                 continue
             fingerprint = _fingerprint(workspace_id, server_id, rule.id, dimensions)
@@ -440,9 +441,13 @@ def render_monitoring_page(
         parts.append("| 指标 | 最新值 |\n|---|---|\n")
         parts.extend(f"| {label} | {value} |\n" for label, value in rows)
     disk_rows = [
-        [dimensions.get("mount") or "—", dimensions.get("filesystem") or "—", f"{value:g}%"]
+        [
+            dimensions.get("mount") or dimensions.get("mountpoint") or "—",
+            dimensions.get("filesystem") or dimensions.get("device") or "—",
+            f"{value:g}%",
+        ]
         for metric, dimensions, value in latest.values()
-        if metric == DISK_METRIC and "mount" in dimensions
+        if metric == DISK_METRIC and ("mount" in dimensions or "mountpoint" in dimensions)
     ]
     if disk_rows:
         parts.append("\n### 磁盘\n\n| 挂载点 | 文件系统 | 使用率 |\n|---|---|---|\n")

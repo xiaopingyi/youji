@@ -49,7 +49,14 @@ from ops_agent.ops.monitoring import (
     ensure_default_alert_rules,
     sample_project,
 )
-from ops_agent.ops.connectors import ConnectorError, prometheus_instant, sync_source
+from ops_agent.ops.connectors import (
+    DEFAULT_QUERIES,
+    DEFAULT_ZABBIX_QUERIES,
+    ConnectorError,
+    prometheus_instant,
+    sync_source,
+    zabbix_item_rows,
+)
 from ops_agent.ops.scope import project_server_ids, resolve_server_scope
 from ops_agent.tools import build_ops_tools
 
@@ -768,9 +775,23 @@ def build_ops_router(deps: ApiDeps) -> APIRouter:
             else None
         )
         checks: list[dict[str, Any]] = []
-        for metric, promql in (record.queries or {}).items():
+        kind = str(record.kind or "prometheus")
+        default_queries = (
+            DEFAULT_ZABBIX_QUERIES if kind == "zabbix" else DEFAULT_QUERIES
+        )
+        queries = record.queries or default_queries
+        for metric, query in queries.items():
             try:
-                rows = prometheus_instant(record.base_url, str(promql), token=token)
+                if kind == "zabbix":
+                    rows = zabbix_item_rows(
+                        record.base_url, str(query), token=token
+                    )
+                elif kind == "prometheus":
+                    rows = prometheus_instant(
+                        record.base_url, str(query), token=token
+                    )
+                else:
+                    raise ConnectorError(f"不支持的数据源类型：{kind}")
                 checks.append(
                     {
                         "metric": metric,
@@ -782,7 +803,7 @@ def build_ops_router(deps: ApiDeps) -> APIRouter:
             except ConnectorError as exc:
                 checks.append({"metric": metric, "ok": False, "error": str(exc)})
         if not checks:
-            raise HTTPException(status_code=400, detail="数据源还没有配置 PromQL")
+            raise HTTPException(status_code=400, detail="数据源还没有配置查询")
         return {"ok": all(item["ok"] for item in checks), "checks": checks}
 
     # ---------- 告警升级策略 ----------
