@@ -372,13 +372,13 @@
   white-space: nowrap;
 }
 
-/* 与上下文弹层里的“压缩”按钮保持一致：纯 accent 蓝，不用全局渐变。 */
+/* 与上下文弹层里的“压缩”按钮保持一致：使用同一套 primary 渐变。 */
 .budget-stop-card .ant-btn-primary:not(.ant-btn-dangerous):not(:disabled):not(.ant-btn-disabled) {
-  background: var(--accent);
-  border-color: var(--accent);
+  background: linear-gradient(135deg, var(--accent) 0%, #6558f5 100%);
+  border: 0;
 }
 
 .budget-stop-card .ant-btn-primary:not(.ant-btn-dangerous):not(:disabled):not(.ant-btn-disabled):hover {
-  background: var(--accent-strong) !important;
-  border-color: var(--accent-strong) !important;
+  background: linear-gradient(135deg, var(--accent-strong) 0%, #5849e8 100%) !important;
+  border: 0;
 }
