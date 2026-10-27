@@ -94,7 +94,7 @@ import { AppearanceSection } from './settings/AppearanceSection'
 import { ConnectionsSection } from './settings/ConnectionsSection'
 import { CustomToolsSection } from './settings/CustomToolsSection'
 import { CommandPolicySection } from './settings/CommandPolicySection'
-import { DefaultsSection } from './settings/DefaultsSection'
+import { ApprovalSection } from './settings/ApprovalSection'
 import { KnowledgeSection } from './settings/KnowledgeSection'
 import { McpSection } from './settings/McpSection'
 import { ModelSection } from './settings/ModelSection'
@@ -298,7 +298,6 @@ export function SettingsPage(props: SettingsPageProps) {
     saveCustom,
     openCustomTest,
     sendCustomTest,
-    saveDefaults,
     testProvider,
     testServer,
     testAllServers,
@@ -319,7 +318,6 @@ export function SettingsPage(props: SettingsPageProps) {
     serverForm,
     mcpForm,
     customForm,
-    defaultsForm,
   } = c
 
   useEffect(() => {
@@ -348,10 +346,8 @@ export function SettingsPage(props: SettingsPageProps) {
         return <McpSection c={c} />
       case 'custom':
         return <CustomToolsSection c={c} />
-      case 'defaults':
-        return <DefaultsSection c={c} fields="defaults" />
       case 'approval':
-        return <DefaultsSection c={c} fields="approval" />
+        return <ApprovalSection c={c} />
       case 'policy':
         return <CommandPolicySection />
       case 'knowledge':

@@ -130,10 +130,76 @@ export function ModelSection({ c }: { c: SettingsController }) {
     openProviderModels,
     openProviderModal,
     testProvider,
+    defaultsForm,
+    defaults,
+    saving,
+    saveDefaults,
   } = c
   return (
-    providers.length === 0 ? (
-      <SettingsPanel
+    <div className="settings-section-stack">
+      <Form form={defaultsForm} layout="vertical" className="settings-form">
+        <SettingsPanel
+          icon={<RobotOutlined />}
+          title="默认行为"
+          description="新会话在未单独指定时使用这里的模型与系统提示词。"
+        >
+          <div className="settings-form-grid">
+            <Form.Item
+              name="default_provider_id"
+              label="默认模型服务"
+              extra="与模型卡片上的“设为默认”一致。"
+            >
+              <Select
+                placeholder="选择默认模型服务"
+                options={providers
+                  .filter((provider) => provider.enabled)
+                  .map((provider) => ({
+                    value: provider.id,
+                    label: `${provider.name} · ${provider.model}`,
+                  }))}
+              />
+            </Form.Item>
+          </div>
+          <Form.Item
+            name="default_system_prompt"
+            label="默认系统提示词"
+            extra="智能体发布版本中的提示词优先；留空则使用内置运维提示词。"
+          >
+            <Input.TextArea
+              autoSize={{ minRows: 4, maxRows: 10 }}
+              placeholder="例如：你是负责线上稳定性的运维助手，回答必须基于工具返回的真实数据。"
+            />
+          </Form.Item>
+        </SettingsPanel>
+        <div className="settings-action-bar">
+          <span className="settings-action-hint">
+            <InfoCircleOutlined /> 保存后立即对新会话生效
+          </span>
+          <Space>
+            <Button
+              onClick={() => {
+                if (!defaults) return
+                defaultsForm.setFieldsValue({
+                  ...defaults,
+                  default_provider_id: defaults.default_provider_id ?? undefined,
+                  default_system_prompt: defaults.default_system_prompt ?? '',
+                })
+              }}
+            >
+              还原修改
+            </Button>
+            <Button
+              type="primary"
+              loading={saving}
+              onClick={() => void saveDefaults()}
+            >
+              保存配置
+            </Button>
+          </Space>
+        </div>
+      </Form>
+      {providers.length === 0 ? (
+        <SettingsPanel
         icon={<ApiOutlined />}
         title="模型连接"
         description="对话服务是智能体运行的基础，可配置多个 OpenAI 兼容端点。"
@@ -325,6 +391,7 @@ export function ModelSection({ c }: { c: SettingsController }) {
           </article>
         ))}
       </div>
-    )
+      )}
+    </div>
   )
 }

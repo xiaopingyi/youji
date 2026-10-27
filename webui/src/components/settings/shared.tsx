@@ -105,7 +105,6 @@ export type SectionKey =
   | 'external'
   | 'mcp'
   | 'custom'
-  | 'defaults'
   | 'approval'
   | 'policy'
   | 'knowledge'
@@ -292,14 +291,6 @@ export const NAV_ITEMS: NavItem[] = [
     description: '把内部 HTTP API 注册成工具，配置请求参数、鉴权、主机白名单与审批。',
     group: 'connection',
     icon: <ThunderboltOutlined />,
-  },
-  {
-    key: 'defaults',
-    label: '智能体默认',
-    hint: '默认模型、提示词与知识范围',
-    description: '设定新会话默认使用的模型、知识范围与系统提示词。',
-    group: 'runtime',
-    icon: <RobotOutlined />,
   },
   {
     key: 'approval',

@@ -125,37 +125,72 @@ const { Text, Title } = Typography
 export function KnowledgeSection({ c }: { c: SettingsController }) {
   const {
     onOpenKnowledge,
-    section,
-    setSection,
+    defaultsForm,
     defaults,
+    saving,
+    saveDefaults,
   } = c
   return (
     <div className="settings-section-stack">
       <EmbeddingSettings />
-      <SettingsPanel
-        icon={<BookOutlined />}
-        title="检索策略"
-        description="工作区会话默认检索“当前工作区文档 + 全局文档”，未选择工作区时只检索全局文档。"
-        extra={
-          <Button size="small" onClick={onOpenKnowledge}>
-            打开知识库
-          </Button>
-        }
-      >
-        <div className="settings-meta-grid">
-          <SettingsMeta
-            label="默认知识范围"
-            value={
-              defaults?.default_knowledge_scope === 'restricted'
-                ? '受限知识'
-                : '公开知识'
-            }
-          />
-          <SettingsMeta label="默认检索条数" value="5 条" />
-          <SettingsMeta label="分块策略" value="800 字符 / 100 字符重叠" />
-          <SettingsMeta label="文档范围" value="工作区文档 + 全局文档" />
+      <Form form={defaultsForm} layout="vertical" className="settings-form">
+        <SettingsPanel
+          icon={<BookOutlined />}
+          title="检索策略"
+          description="工作区会话默认检索“当前工作区文档 + 全局文档”，未选择工作区时只检索全局文档。"
+          extra={
+            <Button size="small" onClick={onOpenKnowledge}>
+              打开知识库
+            </Button>
+          }
+        >
+          <div className="settings-form-grid">
+            <Form.Item
+              name="default_knowledge_scope"
+              label="默认知识范围"
+              extra="控制智能体可检索的文档可见性。"
+            >
+              <Select
+                options={[
+                  { value: 'public', label: '公开知识（Agent 可检索）' },
+                  { value: 'restricted', label: '受限知识（仅面板可检索）' },
+                ]}
+              />
+            </Form.Item>
+          </div>
+          <div className="settings-meta-grid">
+            <SettingsMeta label="默认检索条数" value="5 条" />
+            <SettingsMeta label="分块策略" value="800 字符 / 100 字符重叠" />
+            <SettingsMeta label="文档范围" value="工作区文档 + 全局文档" />
+          </div>
+        </SettingsPanel>
+        <div className="settings-action-bar">
+          <span className="settings-action-hint">
+            <InfoCircleOutlined /> 保存后立即对新会话生效
+          </span>
+          <Space>
+            <Button
+              onClick={() => {
+                if (!defaults) return
+                defaultsForm.setFieldsValue({
+                  ...defaults,
+                  default_provider_id: defaults.default_provider_id ?? undefined,
+                  default_system_prompt: defaults.default_system_prompt ?? '',
+                })
+              }}
+            >
+              还原修改
+            </Button>
+            <Button
+              type="primary"
+              loading={saving}
+              onClick={() => void saveDefaults()}
+            >
+              保存配置
+            </Button>
+          </Space>
         </div>
-      </SettingsPanel>
+      </Form>
     </div>
   )
 }

@@ -298,14 +298,13 @@ export function useSettingsController(props: SettingsPageProps) {
 
   useEffect(() => {
     if (!defaults || defaultsSyncedRef.current === defaults) return
-    if (section !== 'defaults' && section !== 'approval') return
     defaultsSyncedRef.current = defaults
     defaultsForm.setFieldsValue({
       ...defaults,
       default_provider_id: defaults.default_provider_id ?? undefined,
       default_system_prompt: defaults.default_system_prompt ?? '',
     })
-  }, [defaults, defaultsForm, section])
+  }, [defaults, defaultsForm])
 
   useEffect(() => {
     if (loading || sectionAutoSelected.current) return

@@ -46,7 +46,6 @@ export const CORE_SETTINGS_SECTIONS = new Set([
   'model',
   'mcp',
   'custom',
-  'defaults',
   'approval',
   'knowledge',
   'monitor',
