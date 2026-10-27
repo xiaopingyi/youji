@@ -670,6 +670,78 @@ export interface OpsQueryExecutionInfo {
   created_at: string | null
 }
 
+export type OpsChangeStatus =
+  | 'draft'
+  | 'awaiting_approval'
+  | 'executing'
+  | 'verifying'
+  | 'succeeded'
+  | 'failed'
+  | 'executing_unknown'
+  | 'rollback_required'
+  | 'awaiting_rollback_approval'
+  | 'rolling_back'
+  | 'rollback_verified'
+  | 'cancelled'
+
+export type OpsChangeStepKind = 'forward' | 'verify' | 'rollback'
+
+export interface OpsChangeStepInfo {
+  id: string
+  change_id: string
+  sequence: number
+  kind: OpsChangeStepKind
+  tool_name: string
+  arguments: Record<string, unknown>
+  summary: string
+  host: string | null
+  status: string
+  approval_id: string | null
+  result_content: string | null
+  error: string | null
+  read_only: boolean
+  started_at: string | null
+  finished_at: string | null
+  created_at: string | null
+}
+
+export interface OpsChangeInfo {
+  id: string
+  workspace_id: string
+  title: string
+  summary: string | null
+  source: string
+  status: OpsChangeStatus | string
+  risk_level: string
+  impact: string | null
+  policy_revision: number | null
+  correlation_id: string | null
+  created_by: string
+  error: string | null
+  started_at: string | null
+  finished_at: string | null
+  created_at: string | null
+  updated_at: string | null
+  steps: OpsChangeStepInfo[]
+}
+
+export interface OpsChangeStepPayload {
+  kind: OpsChangeStepKind
+  tool_name: string
+  arguments: Record<string, unknown>
+  summary?: string | null
+}
+
+export interface OpsChangePayload {
+  workspace_id: string
+  title: string
+  summary?: string | null
+  impact?: string | null
+  source?: 'manual' | 'agent' | 'scheduled'
+  correlation_id?: string | null
+  steps: OpsChangeStepPayload[]
+}
+
 export type OpsCheckSeverity = 'info' | 'warning' | 'critical'
 export type OpsCheckCategory =
   | 'security_baseline'
@@ -1212,6 +1284,54 @@ const opsP0Api = {
   listQueryExecutions: (sourceId: string, limit = 50) =>
     request<OpsQueryExecutionInfo[]>(
       `/api/ops/data-sources/${encodeURIComponent(sourceId)}/executions?limit=${limit}`,
+    ),
+  listChanges: (workspaceId: string, status?: string) =>
+    request<OpsChangeInfo[]>(
+      `/api/ops/changes?workspace_id=${encodeURIComponent(workspaceId)}${
+        status ? `&status=${encodeURIComponent(status)}` : ''
+      }`,
+    ),
+  createChange: (payload: OpsChangePayload) =>
+    request<OpsChangeInfo>('/api/ops/changes', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  getChange: (changeId: string) =>
+    request<OpsChangeInfo>(`/api/ops/changes/${encodeURIComponent(changeId)}`),
+  updateChange: (changeId: string, payload: Partial<OpsChangePayload>) =>
+    request<OpsChangeInfo>(`/api/ops/changes/${encodeURIComponent(changeId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+  deleteChange: (changeId: string) =>
+    request<{ id: string; deleted: boolean }>(
+      `/api/ops/changes/${encodeURIComponent(changeId)}`,
+      { method: 'DELETE' },
+    ),
+  submitChange: (changeId: string) =>
+    request<OpsChangeInfo>(
+      `/api/ops/changes/${encodeURIComponent(changeId)}/submit`,
+      { method: 'POST' },
+    ),
+  cancelChange: (changeId: string) =>
+    request<OpsChangeInfo>(
+      `/api/ops/changes/${encodeURIComponent(changeId)}/cancel`,
+      { method: 'POST' },
+    ),
+  executeChange: (changeId: string) =>
+    request<OpsChangeInfo>(
+      `/api/ops/changes/${encodeURIComponent(changeId)}/execute`,
+      { method: 'POST' },
+    ),
+  requestChangeRollback: (changeId: string) =>
+    request<OpsChangeInfo>(
+      `/api/ops/changes/${encodeURIComponent(changeId)}/rollback`,
+      { method: 'POST' },
+    ),
+  executeChangeRollback: (changeId: string) =>
+    request<OpsChangeInfo>(
+      `/api/ops/changes/${encodeURIComponent(changeId)}/rollback/execute`,
+      { method: 'POST' },
     ),
   sampleMonitoring: (workspaceId: string) =>
     request<OpsSampleResult>(

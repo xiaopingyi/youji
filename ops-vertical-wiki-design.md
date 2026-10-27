@@ -1,6 +1,6 @@
 # 运维垂直整体设计：资产、Server Wiki、观测与安全变更
 
-> 状态：整体设计 v4；P0 已完成（含堡垒机/OTP/tssh 命令通道文本能力、PG CI、macOS dmg；Windows 包待 CI runner）；P0 备份/Wiki 前端闭环已完成；备份定时清理已实现（默认关闭）；P1 监控最小闭环、指标聚合/保留、告警只读自动排查、规则编辑/导入导出/维度、告警工作流与趋势、Wiki/证据/事件保留清理、通知渠道支持钉钉/企业微信/飞书/Slack/邮件/通用 Webhook，含投递记录/退避重试、路由与告警升级；P1 已接 Prometheus 与 Zabbix 数据源，自动排查真实模型 E2E 已跑通并完成诊断项超时治理；P2 巡检规则库与隐患生命周期已完成（40 条内置规则、确定性只读采集、隐患去重/自动解决/例外、规则覆盖率与前端巡检页签）；P2 确定性报表与容量预测已完成（日/周/月报、覆盖率/MTTR 口径、Markdown/CSV 导出、线性容量预测与前端报表页签）；P1 按工具审批与五级风险已完成（direct/ask/deny、确定性风险阈值、命令历史感知的 AI 复核、审批卡片综合风险展示）；P3 数据库数据源与只读查询控制台已完成（PostgreSQL/MySQL/SQLite/Redis、单语句只读、行数/超时限制、执行记录与前端数据源页签）；云监控建议经 Prometheus exporter 接入
+> 状态：整体设计 v4；P0 已完成（含堡垒机/OTP/tssh 命令通道文本能力、PG CI、macOS dmg；Windows 包待 CI runner）；P0 备份/Wiki 前端闭环已完成；备份定时清理已实现（默认关闭）；P1 监控最小闭环、指标聚合/保留、告警只读自动排查、规则编辑/导入导出/维度、告警工作流与趋势、Wiki/证据/事件保留清理、通知渠道支持钉钉/企业微信/飞书/Slack/邮件/通用 Webhook，含投递记录/退避重试、路由与告警升级；P1 已接 Prometheus 与 Zabbix 数据源，自动排查真实模型 E2E 已跑通并完成诊断项超时治理；P2 巡检规则库与隐患生命周期已完成（40 条内置规则、确定性只读采集、隐患去重/自动解决/例外、规则覆盖率与前端巡检页签）；P2 确定性报表与容量预测已完成（日/周/月报、覆盖率/MTTR 口径、Markdown/CSV 导出、线性容量预测与前端报表页签）；P1 按工具审批与五级风险已完成（direct/ask/deny、确定性风险阈值、命令历史感知的 AI 复核、审批卡片综合风险展示）；P3 数据库数据源与只读查询控制台已完成（PostgreSQL/MySQL/SQLite/Redis、单语句只读、行数/超时限制、执行记录与前端数据源页签）；P3 统一变更中心已完成（变更计划、分步审批、串行执行、只读核验、回滚流程与前端变更页签）；云监控建议经 Prometheus exporter 接入
 > 分支：vertical/ops
 > 日期：2026-10-26
 > 范围：全部运维领域模块、数据归属、交互契约、权限、生命周期及分期验收
@@ -970,3 +970,13 @@ P0 已完成；Windows 安装包需在 CI Windows runner 上产出。P1 主要�
 - **接口与前端**：新增 `GET/POST /api/ops/data-sources`、`GET/PATCH/DELETE /api/ops/data-sources/{id}`、`POST .../test`、`POST .../query`、`GET .../executions`；运维抽屉新增「数据源」页签，提供列表、创建/编辑、连接测试、查询控制台（结果表格、截断/耗时提示）与执行历史。查询控制台明确提示只读范围，不提供写操作入口。
 - **验证**：新增 `tests/test_ops_data_sources.py` 8 条（SQL 只读校验、Redis 白名单、SQLite 查询/截断/执行记录、底层 query_only 兜底、失败记录与状态、字段校验与更新、假 RESP 服务器上的 Redis 查询、API CRUD/查询/项目与服务器作用域）。后端全量 **724 passed / 37 skipped**；前端 `tsc --noEmit` 与 `vite build` 通过。
 - **边界**：只读查询不等于数据库账号最小权限，仍需给数据源配置只读账号；`LIMIT` 不是安全边界，写入拦截依赖语法校验 + 数据库只读事务；MySQL 驱动为可选依赖 `pymysql`，缺失时返回明确的驱动错误而不是静默降级。
+
+### 24.27 统一变更中心（2026-10-27）
+
+- **变更记录**：新增 `change_records` / `change_steps` 与 `ops/changes.py`。变更绑定项目、创建人、来源（manual/agent/scheduled）、预计影响、策略修订与步骤；步骤分 `forward`（执行）、`verify`（只读核验）、`rollback`（回滚）三类，最多 20 步。步骤主机必须在项目服务器范围内，参数复用工具 JSON Schema 校验。
+- **不新建第二套审批**：提交变更时为每个执行/回滚步骤调用现有手动操作链路创建 `Approval`，审批绑定参数摘要与变更/步骤 ID；执行时复用内核 `_execute_approved` 的参数绑定、重放保护与执行权原子认领。模型只能提出变更计划，批准仍由用户完成。
+- **状态机**：`draft → awaiting_approval → executing → verifying → succeeded`；步骤失败或未知时进入 `failed` / `executing_unknown`；核验失败时若有回滚步骤则进入 `rollback_required`，否则 `failed`。回滚：`rollback_required/failed/executing_unknown → awaiting_rollback_approval → rolling_back → rollback_verified`。`draft/awaiting_approval` 可取消，取消会拒绝仍在等待的审批。
+- **执行语义**：步骤串行执行，默认第一个失败即停止，后续步骤标记 `skipped`，如实显示部分成功；审批被拒绝或过期时不执行任何步骤。写操作执行失败可能已产生副作用，统一按 `unknown` 处理并禁止盲目重试；核验失败明确提示“核验失败不等于未执行”。
+- **接口与前端**：新增 `GET/POST /api/ops/changes`、`GET/PATCH/DELETE /api/ops/changes/{id}`、`POST .../submit|cancel|execute|rollback|rollback/execute`；创建、更新、删除、提交、取消、执行、回滚均写审计。运维抽屉新增「变更」页签：列表、创建（步骤 JSON 参数）、详情、提交/执行/取消/回滚/删除。
+- **验证**：新增 `tests/test_ops_changes.py` 7 条（计划校验与作用域、提交审批后执行与核验、失败停止后续并标 unknown、审批拒绝、核验失败→回滚→回滚核验、取消拒绝待审批、API 全流程）。后端全量 **731 passed / 37 skipped**；前端 `tsc --noEmit` 与 `vite build` 通过。
+- **边界**：变更中心是跨动作的业务记录，不替代 `ops_jobs`、`Run` 或 `Approval`；暂未实现跨主机并行、自动重试和制品暂存；回滚步骤必须由用户预先定义并单独审批，不能假设所有变更都可自动回滚。

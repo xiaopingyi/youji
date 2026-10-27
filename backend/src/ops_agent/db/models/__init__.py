@@ -40,6 +40,7 @@ from ops_agent.db.models.checks import (
     FindingExceptionRecord,
     FindingInstanceRecord,
 )
+from ops_agent.db.models.changes import ChangeRecord, ChangeStepRecord
 from ops_agent.db.models.data_sources import (
     DataSourceRecord,
     QueryExecutionRecord,
@@ -81,4 +82,6 @@ __all__ = [
     "FindingExceptionRecord",
     "DataSourceRecord",
     "QueryExecutionRecord",
+    "ChangeRecord",
+    "ChangeStepRecord",
 ]

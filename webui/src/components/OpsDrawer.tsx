@@ -24,6 +24,7 @@ import { ReloadOutlined, PlusOutlined } from '@ant-design/icons'
 
 import { WikiDocsPanel } from './WikiDocsPanel'
 import { DataSourceSection } from './DataSourceSection'
+import { ChangeSection } from './ChangeSection'
 
 import {
   api,
@@ -2563,6 +2564,16 @@ export function OpsDrawer({
                   label: '数据源',
                   children: (
                     <DataSourceSection
+                      workspaceId={workspaceId}
+                      servers={resources.map((item) => item.resource_id)}
+                    />
+                  ),
+                },
+                {
+                  key: 'changes',
+                  label: '变更',
+                  children: (
+                    <ChangeSection
                       workspaceId={workspaceId}
                       servers={resources.map((item) => item.resource_id)}
                     />

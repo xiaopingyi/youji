@@ -868,6 +868,30 @@ class OpsDataSourceQuery(BaseModel):
     timeout_seconds: int = Field(default=15, ge=1, le=60)
 
 
+class OpsChangeStepPayload(BaseModel):
+    kind: Literal["forward", "verify", "rollback"] = "forward"
+    tool_name: str = Field(min_length=1, max_length=64)
+    arguments: dict[str, Any] = Field(default_factory=dict)
+    summary: str | None = Field(default=None, max_length=500)
+
+
+class OpsChangeCreate(BaseModel):
+    workspace_id: str = Field(min_length=1, max_length=36)
+    title: str = Field(min_length=1, max_length=200)
+    summary: str | None = Field(default=None, max_length=2000)
+    impact: str | None = Field(default=None, max_length=2000)
+    source: Literal["manual", "agent", "scheduled"] = "manual"
+    correlation_id: str | None = Field(default=None, max_length=64)
+    steps: list[OpsChangeStepPayload] = Field(min_length=1, max_length=20)
+
+
+class OpsChangeUpdate(BaseModel):
+    title: str | None = Field(default=None, min_length=1, max_length=200)
+    summary: str | None = Field(default=None, max_length=2000)
+    impact: str | None = Field(default=None, max_length=2000)
+    steps: list[OpsChangeStepPayload] | None = Field(default=None, max_length=20)
+
+
 class OpsAlertEscalationCreate(BaseModel):
     name: str = Field(min_length=1, max_length=100)
     workspace_id: str | None = Field(default=None, max_length=36)

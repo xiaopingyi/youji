@@ -23,6 +23,8 @@ from ops_agent.api_models import (
     OpsCheckRuleImport,
     OpsCheckRuleUpdate,
     OpsCheckScanRequest,
+    OpsChangeCreate,
+    OpsChangeUpdate,
     OpsDataSourceCreate,
     OpsDataSourceQuery,
     OpsDataSourceUpdate,
@@ -46,6 +48,16 @@ from ops_agent.api_views import _approval_dict
 from ops_agent.config import Settings
 from ops_agent.ops.actions import execute_manual_action, request_manual_action
 from ops_agent.ops.backup import BackupService
+from ops_agent.ops.changes import (
+    ChangeError,
+    cancel_change as cancel_change_plan,
+    create_change as create_change_plan,
+    execute_change as execute_change_plan,
+    execute_rollback as execute_rollback_plan,
+    request_rollback as request_rollback_plan,
+    submit_change as submit_change_plan,
+    update_change as update_change_plan,
+)
 from ops_agent.ops.data_sources import (
     KIND_LABELS,
     DataSourceError,
@@ -1173,6 +1185,200 @@ def build_ops_router(deps: ApiDeps) -> APIRouter:
             _execution_dict(record)
             for record in repo().list_query_executions(source_id, limit=limit)
         ]
+
+    # ---------- 统一变更中心 ----------
+
+    def _change_step_dict(record: Any) -> dict[str, Any]:
+        return {
+            "id": record.id,
+            "change_id": record.change_id,
+            "sequence": record.sequence,
+            "kind": record.kind,
+            "tool_name": record.tool_name,
+            "arguments": dict(record.arguments or {}),
+            "summary": record.summary,
+            "host": record.host,
+            "status": record.status,
+            "approval_id": record.approval_id,
+            "result_content": record.result_content,
+            "error": record.error,
+            "read_only": record.read_only,
+            "started_at": _iso(record.started_at),
+            "finished_at": _iso(record.finished_at),
+            "created_at": _iso(record.created_at),
+        }
+
+    def _change_dict(record: Any) -> dict[str, Any]:
+        steps = repo().list_change_steps(record.id)
+        return {
+            "id": record.id,
+            "workspace_id": record.workspace_id,
+            "title": record.title,
+            "summary": record.summary,
+            "source": record.source,
+            "status": record.status,
+            "risk_level": record.risk_level,
+            "impact": record.impact,
+            "policy_revision": record.policy_revision,
+            "correlation_id": record.correlation_id,
+            "created_by": record.created_by,
+            "error": record.error,
+            "started_at": _iso(record.started_at),
+            "finished_at": _iso(record.finished_at),
+            "created_at": _iso(record.created_at),
+            "updated_at": _iso(record.updated_at),
+            "steps": [_change_step_dict(item) for item in steps],
+        }
+
+    def _change_or_404(change_id: str) -> Any:
+        record = repo().get_change(change_id)
+        if record is None:
+            raise HTTPException(status_code=404, detail="变更不存在")
+        return record
+
+    def _change_audit(change: Any, action: str, summary: str) -> None:
+        repo().record_audit(
+            category="ops",
+            action=f"change.{action}",
+            outcome="succeeded",
+            severity="warning",
+            summary=summary,
+            resource_type="change",
+            resource_id=change.id,
+            metadata={
+                "workspace_id": change.workspace_id,
+                "status": change.status,
+                "risk_level": change.risk_level,
+            },
+        )
+
+    @router.get("/api/ops/changes")
+    def list_changes(
+        workspace_id: str | None = Query(default=None),
+        status: str | None = Query(default=None),
+        limit: int = Query(default=100, ge=1, le=500),
+    ) -> list[dict[str, Any]]:
+        if workspace_id:
+            workspace_or_404(workspace_id)
+        return [
+            _change_dict(item)
+            for item in repo().list_changes(
+                workspace_id=workspace_id, status=status, limit=limit
+            )
+        ]
+
+    @router.post("/api/ops/changes", status_code=201)
+    def create_change(request: OpsChangeCreate) -> dict[str, Any]:
+        workspace_or_404(request.workspace_id)
+        settings = operational_settings_for(request.workspace_id)
+        try:
+            change = create_change_plan(
+                repo(),
+                settings,
+                workspace_id=request.workspace_id,
+                title=request.title,
+                summary=request.summary,
+                impact=request.impact,
+                source=request.source,
+                correlation_id=request.correlation_id,
+                steps=[item.model_dump() for item in request.steps],
+            )
+        except ChangeError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        _change_audit(change, "create", f"创建变更「{change.title}」")
+        return _change_dict(change)
+
+    @router.get("/api/ops/changes/{change_id}")
+    def get_change(change_id: str) -> dict[str, Any]:
+        return _change_dict(_change_or_404(change_id))
+
+    @router.patch("/api/ops/changes/{change_id}")
+    def update_change(change_id: str, request: OpsChangeUpdate) -> dict[str, Any]:
+        change = _change_or_404(change_id)
+        settings = operational_settings_for(change.workspace_id)
+        updates = request.model_dump(exclude_unset=True)
+        try:
+            updated = update_change_plan(
+                repo(),
+                settings,
+                change_id,
+                title=updates.get("title"),
+                summary=updates.get("summary"),
+                impact=updates.get("impact"),
+                steps=updates.get("steps"),
+            )
+        except ChangeError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        if updated is None:
+            raise HTTPException(status_code=404, detail="变更不存在")
+        _change_audit(updated, "update", f"更新变更「{updated.title}」")
+        return _change_dict(updated)
+
+    @router.delete("/api/ops/changes/{change_id}")
+    def delete_change(change_id: str) -> dict[str, Any]:
+        change = _change_or_404(change_id)
+        if change.status not in {"draft", "cancelled"}:
+            raise HTTPException(
+                status_code=409, detail="只有草稿或已取消的变更可以删除"
+            )
+        if not repo().delete_change(change_id):
+            raise HTTPException(status_code=404, detail="变更不存在")
+        _change_audit(change, "delete", f"删除变更「{change.title}」")
+        return {"id": change_id, "deleted": True}
+
+    @router.post("/api/ops/changes/{change_id}/submit")
+    def submit_change(change_id: str) -> dict[str, Any]:
+        change = _change_or_404(change_id)
+        settings = operational_settings_for(change.workspace_id)
+        try:
+            updated = submit_change_plan(repo(), settings, change_id)
+        except ChangeError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        _change_audit(updated, "submit", f"提交变更「{updated.title}」审批")
+        return _change_dict(updated)
+
+    @router.post("/api/ops/changes/{change_id}/cancel")
+    def cancel_change(change_id: str) -> dict[str, Any]:
+        change = _change_or_404(change_id)
+        try:
+            updated = cancel_change_plan(repo(), change_id)
+        except ChangeError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        _change_audit(updated, "cancel", f"取消变更「{updated.title}」")
+        return _change_dict(updated)
+
+    @router.post("/api/ops/changes/{change_id}/execute")
+    def execute_change(change_id: str) -> dict[str, Any]:
+        change = _change_or_404(change_id)
+        settings = operational_settings_for(change.workspace_id)
+        try:
+            updated = execute_change_plan(repo(), settings, change_id)
+        except ChangeError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        _change_audit(updated, "execute", f"执行变更「{updated.title}」")
+        return _change_dict(updated)
+
+    @router.post("/api/ops/changes/{change_id}/rollback")
+    def request_rollback(change_id: str) -> dict[str, Any]:
+        change = _change_or_404(change_id)
+        settings = operational_settings_for(change.workspace_id)
+        try:
+            updated = request_rollback_plan(repo(), settings, change_id)
+        except ChangeError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        _change_audit(updated, "rollback_request", f"请求回滚「{updated.title}」")
+        return _change_dict(updated)
+
+    @router.post("/api/ops/changes/{change_id}/rollback/execute")
+    def execute_rollback(change_id: str) -> dict[str, Any]:
+        change = _change_or_404(change_id)
+        settings = operational_settings_for(change.workspace_id)
+        try:
+            updated = execute_rollback_plan(repo(), settings, change_id)
+        except ChangeError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        _change_audit(updated, "rollback_execute", f"执行回滚「{updated.title}」")
+        return _change_dict(updated)
 
     # ---------- 告警升级策略 ----------
 
