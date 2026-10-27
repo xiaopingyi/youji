@@ -26,6 +26,7 @@ import {
   Tag,
   Tooltip,
   message,
+  theme as antdTheme,
 } from 'antd'
 import {
   AppstoreOutlined,
@@ -60,7 +61,6 @@ import {
   PushpinOutlined,
   RightOutlined,
   RobotOutlined,
-  SafetyCertificateOutlined,
   ScheduleOutlined,
   SendOutlined,
   SettingOutlined,
@@ -92,6 +92,7 @@ import {
 import type { SectionKey } from './components/SettingsPage'
 import { ContextMeter } from './components/ContextMeter'
 import { InlineRunProcess } from './components/InlineRunProcess'
+import { MarkdownPre } from './components/MarkdownCodeBlock'
 import { ModelPicker } from './components/ModelPicker'
 import { RunPlanPill } from './components/RunPlanPill'
 import {
@@ -113,6 +114,7 @@ import { AppDrawers } from './app/AppDrawers'
 import { ComposerArea } from './app/ComposerArea'
 import { SessionSidebar } from './app/SessionSidebar'
 import { useAppController } from './app/useAppController'
+import { useTheme } from './app/useTheme'
 import {
   KnowledgeDrawer,
   WorkshopDrawer,
@@ -155,16 +157,16 @@ import {
 
 export default function App() {
   const c = useAppController()
+  const { mode: themeMode, setMode: setThemeMode, resolved: resolvedTheme } = useTheme()
+  const darkTheme = resolvedTheme === 'dark'
   const {
     handleUseExpert,
     compactCurrentContext,
     applySuggestion,
-    permissionLabel,
     defaultEditor,
     defaultSftp,
     defaultTerminal,
     activeEnvironmentLabel,
-    activeModelLabel,
     showRunPanel,
     sessions,
     setSessions,
@@ -399,25 +401,43 @@ export default function App() {
       locale={zhCN}
       button={{ autoInsertSpace: false }}
       theme={{
+        algorithm: darkTheme ? antdTheme.darkAlgorithm : antdTheme.defaultAlgorithm,
         token: {
           borderRadius: 8,
-          colorPrimary: '#4f6bff',
-          colorPrimaryHover: '#3f59e8',
-          colorPrimaryActive: '#3348cf',
-          colorInfo: '#4f6bff',
-          colorLink: '#4f6bff',
-          colorBgLayout: '#f5f6fa',
-          colorBgContainer: '#ffffff',
-          colorBgElevated: '#ffffff',
-          colorText: '#171a22',
-          colorTextSecondary: '#68707d',
-          colorTextTertiary: '#9299a6',
-          colorBorder: '#e7eaf0',
-          colorBorderSecondary: '#f0f2f6',
-          colorFillTertiary: '#f4f6fa',
+          colorPrimary: darkTheme ? '#6b82ff' : '#4f6bff',
+          colorPrimaryHover: darkTheme ? '#8aa0ff' : '#3f59e8',
+          colorPrimaryActive: darkTheme ? '#5871e8' : '#3348cf',
+          colorInfo: darkTheme ? '#6b82ff' : '#4f6bff',
+          colorLink: darkTheme ? '#8aa0ff' : '#4f6bff',
+          ...(darkTheme
+            ? {
+                colorBgBase: '#141416',
+                colorBgLayout: '#141416',
+                colorBgContainer: '#1e1e22',
+                colorBgElevated: '#26262c',
+                colorText: '#ececef',
+                colorTextSecondary: '#c9c9d0',
+                colorTextTertiary: '#8e8e98',
+                colorBorder: '#3a3a42',
+                colorBorderSecondary: '#2c2c33',
+                colorFillTertiary: '#2a2a30',
+              }
+            : {
+                colorBgLayout: '#f7f7f8',
+                colorBgContainer: '#ffffff',
+                colorBgElevated: '#ffffff',
+                colorText: '#1f2329',
+                colorTextSecondary: '#43464b',
+                colorTextTertiary: '#a1a1a6',
+                colorBorder: '#ececef',
+                colorBorderSecondary: '#f2f2f4',
+                colorFillTertiary: '#f2f2f4',
+              }),
           controlHeight: 34,
-          fontSize: 13,
-          boxShadowSecondary: '0 18px 48px rgba(15, 23, 42, 0.12)',
+          fontSize: 14,
+          boxShadowSecondary: darkTheme
+            ? '0 8px 24px rgba(0, 0, 0, 0.45)'
+            : '0 8px 24px rgba(16, 24, 40, 0.08)',
           fontFamily:
             '-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Microsoft YaHei", sans-serif',
         },
@@ -428,10 +448,12 @@ export default function App() {
             defaultShadow: 'none',
           },
           Input: {
-            activeShadow: '0 0 0 3px rgba(79, 107, 255, 0.10)',
+            activeShadow: darkTheme
+              ? '0 0 0 3px rgba(107, 130, 255, 0.2)'
+              : '0 0 0 3px rgba(16, 24, 40, 0.05)',
           },
           Select: {
-            optionSelectedBg: '#eef1ff',
+            optionSelectedBg: darkTheme ? '#2a2a31' : '#ececef',
           },
           Modal: {
             borderRadiusLG: 8,
@@ -441,9 +463,9 @@ export default function App() {
             paddingLG: 24,
           },
           Tabs: {
-            inkBarColor: '#4f6bff',
-            itemSelectedColor: '#171a22',
-            itemColor: '#68707d',
+            inkBarColor: darkTheme ? '#6b82ff' : '#4f6bff',
+            itemSelectedColor: darkTheme ? '#ececef' : '#1f2329',
+            itemColor: darkTheme ? '#c9c9d0' : '#43464b',
             horizontalItemPadding: '0 0 10px',
           },
         },
@@ -460,6 +482,8 @@ export default function App() {
           <SettingsPage
             firstRun={settingsFirstRun}
             initialSection={settingsSection}
+            themeMode={themeMode}
+            onThemeModeChange={setThemeMode}
             onClose={() => {
               setSettingsOpen(false)
               void refreshSetupStatus()
@@ -480,13 +504,24 @@ export default function App() {
         </Suspense>
       ) : (
       <Layout className="app">
-        <SessionSidebar c={c} />
+        <SessionSidebar
+          c={c}
+          themeMode={themeMode}
+          onThemeModeChange={setThemeMode}
+        />
         <Content className="content">
+          {!sidebarCollapsed && (
+            <div
+              className="column-resizer content-resizer"
+              role="separator"
+              aria-orientation="vertical"
+              title="拖动调整左栏宽度"
+              onPointerDown={(event) => startColumnResize(event, 'sidebar')}
+            />
+          )}
           <header className="topbar">
             <div className="topbar-left">
               <div className="topbar-title-row">
-                <span className="topbar-root">工作台</span>
-                <span className="topbar-slash">/</span>
                 <span className="topbar-title">
                   {activeSession?.title || '运维会话'}
                 </span>
@@ -560,11 +595,6 @@ export default function App() {
                   <Tag color="red" icon={<WarningOutlined />}>
                     完全访问
                   </Tag>
-                )}
-                {runs.length > 1 && (
-                  <span className="topbar-run-count">
-                    本会话 {runs.length} 次运行
-                  </span>
                 )}
               </div>
             </div>
@@ -665,24 +695,6 @@ export default function App() {
                       <p>
                         连接真实服务器、检索运维手册，写操作会在执行前请求你的审批。
                       </p>
-                      <div className="welcome-chips">
-                        <span className="welcome-chip">
-                          <span className="status-dot ok" />
-                          {activeModelLabel}
-                        </span>
-                        <span className="welcome-chip">
-                          <FolderOpenOutlined />
-                          {activeWorkspaceLabel}
-                        </span>
-                        <span className="welcome-chip">
-                          <CloudServerOutlined />
-                          {activeEnvironmentLabel}
-                        </span>
-                        <span className="welcome-chip">
-                          <SafetyCertificateOutlined />
-                          {permissionLabel}
-                        </span>
-                      </div>
                       <div className="welcome-section-label">
                         从这些任务开始
                       </div>
@@ -805,7 +817,10 @@ export default function App() {
                             )}
                             {streamText && (
                               <div className="message-content streaming-content markdown-body">
-                                <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                                <ReactMarkdown
+                                  remarkPlugins={[remarkGfm]}
+                                  components={{ pre: MarkdownPre }}
+                                >
                                   {streamText}
                                 </ReactMarkdown>
                               </div>

@@ -2,6 +2,7 @@ import {
   registerNavEntry,
   registerResourcePicker,
   registerUiExtension,
+  type ResourceOption,
 } from './registry'
 
 registerUiExtension({
@@ -61,7 +62,7 @@ registerResourcePicker({
   kind: 'server',
   label: '环境',
   options(resources, current) {
-    const options = [{ value: '', label: '全部环境' }]
+    const options: ResourceOption[] = [{ value: '', label: '全部环境' }]
     if (current && !resources.some((item) => item.alias === current)) {
       options.push({ value: current, label: `未知环境 · ${current}` })
     }
@@ -73,6 +74,7 @@ registerResourcePicker({
           item.name && item.name !== item.alias
             ? `${item.name} · ${item.alias}`
             : item.alias,
+        group: item.group_name ?? null,
       })
     }
     return options

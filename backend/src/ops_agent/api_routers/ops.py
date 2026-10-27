@@ -37,7 +37,7 @@ from ops_agent.api_views import _approval_dict
 from ops_agent.config import Settings
 from ops_agent.ops.actions import execute_manual_action, request_manual_action
 from ops_agent.ops.backup import BackupService
-from ops_agent.ops.jobs import enqueue_scan, enqueue_wiki_refresh
+from ops_agent.ops.jobs import enqueue_ai_wiki, enqueue_scan, enqueue_wiki_refresh
 from ops_agent.ops.monitoring import (
     CPU_METRIC,
     escalate_alerts,
@@ -100,10 +100,10 @@ def _page_dict(page: Any, *, include_content: bool = True) -> dict[str, Any]:
         "current_version": page.current_version,
         "freshness_at": _iso(page.freshness_at),
         "updated_at": _iso(page.updated_at),
+        "content_json": page.content_json,
     }
     if include_content:
         result["content_md"] = page.content_md
-        result["content_json"] = page.content_json
     return result
 
 
@@ -374,6 +374,24 @@ def build_ops_router(deps: ApiDeps) -> APIRouter:
                 )
             else:
                 job = enqueue_wiki_refresh(repo(), workspace_id=workspace_id)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return _job_dict(job)
+
+    @router.post("/api/ops/projects/{workspace_id}/wiki/ai")
+    def generate_ai_wiki(
+        workspace_id: str, request: OpsScanRequest
+    ) -> dict[str, Any]:
+        workspace_or_404(workspace_id)
+        for job in repo().list_ops_jobs(workspace_id, limit=20):
+            if job.job_type == "wiki_ai" and job.status in {"queued", "running"}:
+                return _job_dict(job)
+        try:
+            job = enqueue_ai_wiki(
+                repo(),
+                workspace_id=workspace_id,
+                server_ids=request.servers or None,
+            )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         return _job_dict(job)

@@ -799,12 +799,17 @@ export function useAppController() {
         if (activeSessionId) void loadLeases(activeSessionId)
       } catch (error) {
         console.error(error)
-        message.error('审批提交失败，请稍后重试')
+        message.error(`审批提交失败：${apiErrorMessage(error)}`)
+        if (activeSessionId) {
+          void api.listRuns(activeSessionId).then(setRuns)
+          void api.listMessages(activeSessionId).then(setMessages)
+          void refreshSessions()
+        }
       } finally {
         setDeciding(null)
       }
     },
-    [activeSessionId, loadLeases],
+    [activeSessionId, loadLeases, refreshSessions],
   )
 
 

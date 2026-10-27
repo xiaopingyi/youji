@@ -610,6 +610,14 @@ const opsP0Api = {
       `/api/ops/projects/${encodeURIComponent(workspaceId)}/wiki/refresh`,
       { method: 'POST', body: JSON.stringify(payload) },
     ),
+  generateAiWiki: (
+    workspaceId: string,
+    payload: { servers?: string[] } = {},
+  ) =>
+    request<OpsJobInfo>(
+      `/api/ops/projects/${encodeURIComponent(workspaceId)}/wiki/ai`,
+      { method: 'POST', body: JSON.stringify(payload) },
+    ),
   listWikiPages: (
     workspaceId: string,
     scopeType?: string,

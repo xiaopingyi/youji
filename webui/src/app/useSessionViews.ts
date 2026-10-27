@@ -114,24 +114,30 @@ export function useSessionViews({
     Boolean(activeSessionId) &&
     (hasSessionActivity || busy) &&
     !question.trim()
-  const queuedRuns = useMemo(
-    () =>
-      runs
-        .filter(
-          (run) =>
-            run.status === 'queued' && run.question_message_id != null,
+  const queuedRuns = useMemo(() => {
+    const waiting = runs
+      .filter(
+        (run) =>
+          run.status === 'queued' && run.question_message_id != null,
+      )
+      .sort((left, right) => {
+        const leftSeq = left.question_message_id ?? 0
+        const rightSeq = right.question_message_id ?? 0
+        if (leftSeq !== rightSeq) return leftSeq - rightSeq
+        return (
+          new Date(left.created_at || 0).getTime() -
+          new Date(right.created_at || 0).getTime()
         )
-        .sort((left, right) => {
-          const leftSeq = left.question_message_id ?? 0
-          const rightSeq = right.question_message_id ?? 0
-          if (leftSeq !== rightSeq) return leftSeq - rightSeq
-          return (
-            new Date(left.created_at || 0).getTime() -
-            new Date(right.created_at || 0).getTime()
-          )
-        }),
-    [runs],
-  )
+      })
+    // 没有真正在跑的任务时，队首 queued 就是即将执行的当前消息，直接留在对话里
+    const blocked = runs.some(
+      (run) =>
+        run.status === 'running' ||
+        run.status === 'waiting_approval' ||
+        run.status === 'waiting_client_tool',
+    )
+    return blocked ? waiting : waiting.slice(1)
+  }, [runs])
   const queuedMessageIds = useMemo(
     () =>
       new Set(

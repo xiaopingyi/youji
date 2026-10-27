@@ -1,14 +1,14 @@
 /* 宽屏布局与回答信息栏 */
 
-/* 中间工作区加宽：利用宽屏空间，同时保留消息气泡的舒适阅读宽度 */
+/* 阅读宽度：消息列与输入框必须同宽，否则居中后左右边缘会错开 */
 .messages-inner,
-.composer-inner,
-.queued-messages {
-  max-width: 1120px;
+.queued-messages,
+.composer-inner {
+  max-width: 950px;
 }
 
 .message-body {
-  max-width: min(980px, calc(100% - 48px));
+  max-width: 100%;
 }
 
 .topbar-panel-toggle {
@@ -20,7 +20,7 @@
 }
 
 .topbar-panel-toggle .anticon {
-  font-size: 14px;
+  font-size: 15px;
 }
 
 .topbar-actions .topbar-panel-toggle {
@@ -29,14 +29,14 @@
   height: 30px;
   padding: 0 !important;
   border: 1px solid var(--border) !important;
-  border-radius: 7px;
-  background: #fff;
+  border-radius: var(--radius-md);
+  background: var(--surface);
 }
 
 .topbar-actions .topbar-panel-toggle.is-active {
-  border-color: var(--accent-line) !important;
-  background: var(--accent-soft);
-  color: var(--accent);
+  border-color: var(--border-strong) !important;
+  background: var(--border);
+  color: var(--text);
 }
 
 /* ---- Answer footer: feedback, usage, hover time ---- */
@@ -91,10 +91,10 @@
   height: 24px;
   padding: 0;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: transparent;
-  color: #8b93a1;
-  font-size: 13px;
+  color: var(--text-desc);
+  font-size: 14px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -103,8 +103,8 @@
 }
 
 .message-action:hover {
-  color: #4c5563;
-  background: #f0f2f6;
+  color: var(--text-secondary);
+  background: var(--border);
 }
 
 .message-action.is-selected {
@@ -114,14 +114,14 @@
 
 .message-action-negative.is-selected {
   color: #c25b5b;
-  background: #fdf1f1;
+  background: var(--danger-soft);
 }
 
 .message-footer-meta {
   display: flex;
   align-items: center;
   gap: 10px;
-  font-size: 10.5px;
+  font-size: 12px;
   line-height: 18px;
   color: var(--text-muted);
   white-space: nowrap;
@@ -137,7 +137,7 @@
 }
 
 .message-usage {
-  color: #8a919c;
+  color: var(--text-desc);
   font-variant-numeric: tabular-nums;
   cursor: default;
 }
@@ -159,8 +159,8 @@
 
 .feedback-popover-title {
   margin-bottom: 9px;
-  color: #303641;
-  font-size: 12.5px;
+  color: var(--text);
+  font-size: 14px;
   font-weight: 600;
 }
 
@@ -172,18 +172,18 @@
 
 .feedback-reason {
   padding: 3px 9px;
-  border: 1px solid #e5e8ef;
-  border-radius: 6px;
-  background: #f7f8fa;
-  color: #5d6673;
-  font-size: 11.5px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-soft);
+  color: var(--text-tertiary);
+  font-size: 13px;
   line-height: 18px;
   cursor: pointer;
 }
 
 .feedback-reason:hover {
-  border-color: #cbd3e1;
-  color: #3b4452;
+  border-color: var(--border-strong);
+  color: var(--text-secondary);
 }
 
 .feedback-reason.is-selected {
@@ -194,7 +194,7 @@
 
 .feedback-comment {
   margin-top: 10px;
-  font-size: 12px;
+  font-size: 14px;
 }
 
 .feedback-popover-actions {

@@ -17,6 +17,7 @@ from core.policy.contracts import PolicyContext
 from core.policy.gate import requires_approval_for
 from core.policy.registry import decide as policy_decide
 from core.policy.risk import review_command
+from core.redaction import redact_text
 from core.security import trust
 from core.shell_safety import dangerous_command_reason
 from core.tools.types import AGENT_DELEGATION_TOOL, UPDATE_PLAN_TOOL, Tool
@@ -613,6 +614,16 @@ def _settle_result(
                 "answer_incomplete",
                 {"reason": "empty_final_answer", "retried": retried},
             )
+    # 模型会把工具输出里的凭据原样复述出来（live 评测实测到），
+    # 落库/展示前统一脱敏一次：日志、事件、最终回答用同一套规则。
+    redacted_answer = redact_text(answer)
+    if redacted_answer != answer:
+        repo.append_event(
+            run.id,
+            "answer_redacted",
+            {"reason": "secret_patterns_in_answer", "chars": len(answer)},
+        )
+        answer = redacted_answer
     repo.add_message(run.session_id, "assistant", answer, run_id=run.id)
     repo.append_event(run.id, "answer", {"content": answer})
     repo.finish_run(run.id, status="succeeded", answer=answer)

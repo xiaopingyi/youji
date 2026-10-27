@@ -7,8 +7,17 @@ import { UPDATE_PLAN_TOOL } from '../runPlan'
 import { ACTIVE_STATUSES, STATUS_COLOR, STATUS_TEXT } from '../status'
 import { ApprovalCard, ContextRefButton } from './Timeline'
 
-interface InlineRunProcessProps {
-  run: RunInfo
+/** 秒 → 44s / 12m / 1h12m，避免出现 4361s 这种读不出来的数字 */
+function formatElapsed(seconds: number): string {
+  if (seconds < 60) return `${Math.round(seconds)}s`
+  const totalMinutes = Math.floor(seconds / 60)
+  if (totalMinutes < 60) return `${totalMinutes}m`
+  const hours = Math.floor(totalMinutes / 60)
+  const minutes = totalMinutes % 60
+  return minutes === 0 ? `${hours}h` : `${hours}h${String(minutes).padStart(2, '0')}m`
+}
+
+interface InlineRunProcessProps {  run: RunInfo
   events: RunEventInfo[]
   deciding: string | null
   continuing: boolean
@@ -211,7 +220,7 @@ export function InlineRunProcess({ run, events, deciding, continuing, canContinu
                 : running
                   ? '等待执行'
                   : '读取记录中'}
-            {summary.elapsed > 0 ? ` · ${summary.elapsed}s` : ''}
+            {summary.elapsed > 0 ? ` · ${formatElapsed(summary.elapsed)}` : ''}
             {summary.usage && Number(summary.usage.run_tokens) > 0 ? ` · ${(Number(summary.usage.run_tokens) / 1000).toFixed(1)}k` : ''}
           </small>
         </span>

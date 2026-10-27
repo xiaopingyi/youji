@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Button, Modal, Space, Spin, Tag, Timeline as AntTimeline, Typography, message } from 'antd'
 
 import { api, type RunEventInfo } from '../api'
@@ -313,6 +313,16 @@ export function ApprovalCard({
     | undefined
   const leaseEligible = Boolean(lease?.eligible)
   const leaseMinutes = Number(lease?.minutes) || 30
+  const expiresAt = payload.expires_at
+    ? Date.parse(String(payload.expires_at))
+    : Number.NaN
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    if (!Number.isFinite(expiresAt) || decided) return
+    const timer = window.setInterval(() => setNow(Date.now()), 15000)
+    return () => window.clearInterval(timer)
+  }, [decided, expiresAt])
+  const expired = !decided && Number.isFinite(expiresAt) && expiresAt <= now
   const policy = payload.policy as
     | { decision?: string; code?: string; reason?: string }
     | undefined
@@ -414,8 +424,9 @@ export function ApprovalCard({
         <pre className="code">{JSON.stringify(payload.arguments, null, 2)}</pre>
       ) : null}
       {payload.expires_at ? (
-        <Text type="secondary" style={{ fontSize: 12 }}>
-          有效至 {formatTime(String(payload.expires_at))}
+        <Text type={expired ? 'danger' : 'secondary'} style={{ fontSize: 12 }}>
+          {expired ? '已于' : '有效至'} {formatTime(String(payload.expires_at))}
+          {expired ? ' 过期' : ''}
         </Text>
       ) : null}
       {leaseEligible ? (
@@ -430,6 +441,13 @@ export function ApprovalCard({
           <Tag color={decided === 'approved' ? 'green' : 'red'}>
             {decided === 'approved' ? '已批准' : '已拒绝'}
           </Tag>
+        ) : expired ? (
+          <Space size={8} wrap>
+            <Tag color="default">已过期</Tag>
+            <Text type="secondary" style={{ fontSize: 12 }}>
+              审批已过期，任务无法继续，请停止当前任务后重新发起
+            </Text>
+          </Space>
         ) : (
           <Space size={8} wrap>
             <Button

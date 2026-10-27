@@ -11,11 +11,11 @@
   height: 22px;
   padding: 0 8px;
   border: 1px solid var(--border-soft);
-  border-radius: 999px;
-  background: #fff;
+  border-radius: var(--radius-sm);
+  background: var(--surface);
   color: var(--text-muted);
   font: inherit;
-  font-size: 10.5px;
+  font-size: 12px;
   line-height: 1;
   cursor: pointer;
   transition:
@@ -26,15 +26,15 @@
 
 .run-plan-pill:hover,
 .run-plan-pill:focus-visible {
-  color: var(--accent);
-  border-color: var(--accent-line);
+  color: var(--text);
+  border-color: var(--border-strong);
   outline: none;
 }
 
 .run-plan-pill.is-active {
-  color: var(--accent);
-  border-color: var(--accent-line);
-  background: var(--accent-soft);
+  color: var(--text);
+  border-color: var(--border-strong);
+  background: var(--border);
 }
 
 .run-plan-pill.is-steps {
@@ -42,7 +42,7 @@
 }
 
 .run-plan-pill .anticon {
-  font-size: 12px;
+  font-size: 14px;
 }
 
 .run-plan-pill-count {
@@ -56,6 +56,39 @@
   border-radius: 50%;
   background: currentColor;
   animation: run-plan-pulse 1.4s ease-in-out infinite;
+}
+
+/* 放在输入框工具条里时，跟「环境 / 权限」用同一套观感：透明底、hover 才浮起 */
+.composer-controls .run-plan-pill {
+  height: 26px;
+  margin-left: 2px;
+  gap: 4px;
+  padding: 0 6px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--text-tertiary);
+  font-size: 12px;
+}
+
+.composer-controls .run-plan-pill:hover,
+.composer-controls .run-plan-pill:focus-visible {
+  border-color: transparent;
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.composer-controls .run-plan-pill.is-active {
+  border-color: transparent;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+.composer-controls .run-plan-pill .anticon {
+  font-size: 13px;
+}
+
+.composer-controls .run-plan-pill-count {
+  font-weight: 500;
 }
 
 @keyframes run-plan-pulse {
@@ -78,15 +111,15 @@
   justify-content: space-between;
   gap: 8px;
   padding-bottom: 6px;
-  border-bottom: 1px solid #eef1f5;
+  border-bottom: 1px solid var(--border);
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 600;
 }
 
 .run-plan-popover-head small {
   color: var(--text-muted);
-  font-size: 10.5px;
+  font-size: 12px;
   font-weight: 400;
 }
 
@@ -104,7 +137,7 @@
   align-items: flex-start;
   gap: 7px;
   color: var(--text-secondary);
-  font-size: 11.5px;
+  font-size: 13px;
   line-height: 1.55;
 }
 
@@ -113,12 +146,12 @@
   display: grid;
   place-items: center;
   padding-top: 1px;
-  color: #9aa2af;
-  font-size: 11px;
+  color: var(--text-muted);
+  font-size: 13px;
 }
 
 .run-plan-item.is-completed .run-plan-item-icon {
-  color: #15803d;
+  color: var(--success-text);
 }
 
 .run-plan-item.is-completed .run-plan-item-title {

@@ -31,6 +31,7 @@ interface Props {
   compacting: boolean
   onCompact: () => Promise<void>
   onOpenDetails: () => void
+  variant?: 'default' | 'inline'
 }
 
 export function ContextMeter({
@@ -38,6 +39,7 @@ export function ContextMeter({
   compacting,
   onCompact,
   onOpenDetails,
+  variant = 'default',
 }: Props) {
   const [open, setOpen] = useState(false)
   const percent = Math.min(100, Math.max(0, info.percent))
@@ -123,19 +125,31 @@ export function ContextMeter({
     >
       <button
         type="button"
-        className={`context-meter is-${level}`}
+        className={`context-meter is-${level}${
+          variant === 'inline' ? ' is-inline' : ''
+        }`}
         title={`上下文占用 ${percent.toFixed(1)}%`}
         onClick={() => {
           setOpen(false)
           onOpenDetails()
         }}
       >
-        <span className="context-meter-track">
+        {variant === 'inline' ? (
           <span
-            className="context-meter-fill"
-            style={{ width: `${percent}%` }}
+            className="context-ring"
+            style={{
+              background: `conic-gradient(var(--ring-color) ${percent}%, var(--border) 0)`,
+            }}
+            aria-hidden
           />
-        </span>
+        ) : (
+          <span className="context-meter-track">
+            <span
+              className="context-meter-fill"
+              style={{ width: `${percent}%` }}
+            />
+          </span>
+        )}
         <span className="context-meter-text">{displayPercent}</span>
       </button>
     </Popover>

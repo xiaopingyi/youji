@@ -31,7 +31,9 @@ import {
   AppstoreOutlined,
   ArrowDownOutlined,
   BarChartOutlined,
+  BgColorsOutlined,
   BookOutlined,
+  CheckOutlined,
   CloseOutlined,
   CloudServerOutlined,
   CodeOutlined,
@@ -40,7 +42,6 @@ import {
   DislikeFilled,
   DislikeOutlined,
   DownloadOutlined,
-  DownOutlined,
   EditOutlined,
   EllipsisOutlined,
   FileTextOutlined,
@@ -58,6 +59,7 @@ import {
   PlusOutlined,
   PushpinFilled,
   PushpinOutlined,
+  ReadOutlined,
   RightOutlined,
   RobotOutlined,
   SafetyCertificateOutlined,
@@ -65,7 +67,9 @@ import {
   SendOutlined,
   SettingOutlined,
   SwapOutlined,
+  TeamOutlined,
   ThunderboltFilled,
+  ToolOutlined,
   WarningOutlined,
 } from '@ant-design/icons'
 import ReactMarkdown from 'react-markdown'
@@ -90,6 +94,7 @@ import {
   type WorkspaceInfo,
 } from '../api'
 import type { SectionKey } from '../components/SettingsPage'
+import type { ThemeMode } from './useTheme'
 import { ContextMeter } from '../components/ContextMeter'
 import { InlineRunProcess } from '../components/InlineRunProcess'
 import { ModelPicker } from '../components/ModelPicker'
@@ -106,7 +111,7 @@ import {
   STATUS_TEXT,
   TERMINAL_STATUSES,
   formatMessageTime,
-  formatSessionTime,
+  formatRelativeTime,
   formatTime,
 } from '../status'
 import { navEntries } from '../extensions/registry'
@@ -152,7 +157,23 @@ import {
   Content,
 } from './shared'
 
-export function SessionSidebar({ c }: { c: AppController }) {
+const TASK_PREVIEW_LIMIT = 5
+
+const THEME_OPTIONS: { value: ThemeMode; label: string }[] = [
+  { value: 'light', label: '浅色' },
+  { value: 'dark', label: '深色' },
+  { value: 'system', label: '跟随系统' },
+]
+
+export function SessionSidebar({
+  c,
+  themeMode,
+  onThemeModeChange,
+}: {
+  c: AppController
+  themeMode: ThemeMode
+  onThemeModeChange: (mode: ThemeMode) => void
+}) {
   const {
     sessions,
     activeSessionId,
@@ -181,22 +202,18 @@ export function SessionSidebar({ c }: { c: AppController }) {
     sessionModelId,
     permissionMode,
     projectAlias,
-    sessionStatusFilter,
-    setSessionStatusFilter,
     collapsedGroups,
     setCollapsedGroups,
     openSettings,
     setOpsOpen,
-    startColumnResize,
     openSession,
     createSession,
     startRename,
     togglePin,
     exportSession,
     requestDelete,
-    sessionCounts,
-    filteredSessions,
     sessionGroups,
+    refreshWorkspaces,
     contextWorkspaceId,
     activeWorkspaceLabel,
     activeEnvironment,
@@ -225,10 +242,11 @@ export function SessionSidebar({ c }: { c: AppController }) {
   const renderSessionItem = (item: SessionInfo) => {
 
     const status = item.last_run_status
-    const statusLabel = status ? SESSION_STATUS_TEXT[status] ?? status : ''
     const tone = sessionStatusTone(status)
     const running = status === 'running'
     const isActiveRun = Boolean(status && ACTIVE_STATUSES.has(status))
+    const showStatus =
+      Boolean(status) && status !== 'succeeded' && status !== 'cancelled'
     return (
       <div
         key={item.id}
@@ -241,9 +259,6 @@ export function SessionSidebar({ c }: { c: AppController }) {
           className="session-main"
           onClick={() => void openSession(item.id, item.workspace_id)}
         >
-          <span className="session-icon">
-            <MessageOutlined />
-          </span>
           <span className="session-text">
             <span className="session-title-row">
               {item.pinned && (
@@ -252,26 +267,19 @@ export function SessionSidebar({ c }: { c: AppController }) {
               <span className="session-title">
                 {item.title || '未命名会话'}
               </span>
-              {item.unread && <span className="session-unread-dot" />}
             </span>
-            <span className="session-meta">
-              <span className="session-time">
-                {formatSessionTime(item.last_run_at || item.created_at)}
-              </span>
-              {statusLabel && (
-                <span className={`session-status is-${tone}`}>
-                  {running && (
-                    <LoadingOutlined
-                      spin
-                      className="session-status-icon"
-                    />
-                  )}
-                  {statusLabel}
-                </span>
-              )}
-              {item.unread && (
-                <span className="session-unread-label">未读</span>
-              )}
+          </span>
+          {/* 单行右侧信息：运行中转圈，其余显示相对时间 */}
+          <span className="session-tail">
+            {running ? (
+              <LoadingOutlined spin className="session-tail-spin" />
+            ) : item.unread ? (
+              <i className="session-tail-dot is-unread" />
+            ) : (
+              showStatus && <i className={`session-tail-dot is-${tone}`} />
+            )}
+            <span className="session-time">
+              {formatRelativeTime(item.last_run_at || item.created_at)}
             </span>
           </span>
         </button>
@@ -329,6 +337,165 @@ export function SessionSidebar({ c }: { c: AppController }) {
       </div>
     )
   }
+
+  /* 未绑定工作区的会话归到「任务」，其余按工作区分成「空间」 */
+  const [tasksExpanded, setTasksExpanded] = useState(false)
+  const [spacesCollapsed, setSpacesCollapsed] = useState(false)
+  const [workbenchMenuOpen, setWorkbenchMenuOpen] = useState(false)
+  const [settingsMenuOpen, setSettingsMenuOpen] = useState(false)
+  const [themeMenuOpen, setThemeMenuOpen] = useState(false)
+  const themeCloseTimer = useRef<number | null>(null)
+
+  const openThemeMenu = () => {
+    if (themeCloseTimer.current) {
+      window.clearTimeout(themeCloseTimer.current)
+      themeCloseTimer.current = null
+    }
+    setThemeMenuOpen(true)
+  }
+
+  const scheduleCloseThemeMenu = () => {
+    if (themeCloseTimer.current) window.clearTimeout(themeCloseTimer.current)
+    themeCloseTimer.current = window.setTimeout(() => {
+      themeCloseTimer.current = null
+      setThemeMenuOpen(false)
+    }, 140)
+  }
+
+  useEffect(
+    () => () => {
+      if (themeCloseTimer.current) window.clearTimeout(themeCloseTimer.current)
+    },
+    [],
+  )
+  const taskGroup = sessionGroups.find((group) => !group.workspaceId) ?? null
+  const workspaceGroups = sessionGroups.filter((group) => group.workspaceId)
+  const taskSessions = taskGroup?.sessions ?? []
+  const visibleTaskSessions = tasksExpanded
+    ? taskSessions
+    : taskSessions.slice(0, TASK_PREVIEW_LIMIT)
+  const hiddenTaskCount = taskSessions.length - visibleTaskSessions.length
+  /* 任务分组（key 为 '__unassigned__'）复用同一套折叠状态 */
+  const tasksCollapsed = taskGroup ? collapsedGroups.has(taskGroup.key) : false
+
+  const toggleGroup = (key: string) => {
+    setCollapsedGroups((prev) => {
+      const next = new Set(prev)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      return next
+    })
+  }
+
+  const handleWorkspaceAction = (
+    key: string,
+    group: (typeof sessionGroups)[number],
+  ) => {
+    const workspaceId = group.workspaceId
+    if (!workspaceId) return
+    if (key === 'open') {
+      void (async () => {
+        try {
+          const result = await api.launchExternalTool({
+            action: 'open_workspace',
+            workspace_id: workspaceId,
+            folder_index: 0,
+          })
+          message.success(`已打开 ${result.display_target}`)
+        } catch (error) {
+          message.error(apiErrorMessage(error))
+        }
+      })()
+      return
+    }
+    if (key === 'rename') {
+      let nextName = group.name
+      Modal.confirm({
+        title: '重命名工作区',
+        content: (
+          <Input
+            defaultValue={group.name}
+            onChange={(event) => {
+              nextName = event.target.value
+            }}
+          />
+        ),
+        okText: '保存',
+        cancelText: '取消',
+        onOk: async () => {
+          const name = nextName.trim()
+          if (!name || name === group.name) return
+          try {
+            await api.updateWorkspace(workspaceId, { name })
+            await refreshWorkspaces()
+          } catch (error) {
+            message.error(apiErrorMessage(error))
+          }
+        },
+      })
+      return
+    }
+    if (key === 'remove') {
+      Modal.confirm({
+        title: `从列表中移除「${group.name}」？`,
+        content: '只会从侧栏移除这个工作区，不会删除磁盘上的文件。',
+        okText: '移除',
+        okButtonProps: { danger: true },
+        cancelText: '取消',
+        onOk: async () => {
+          try {
+            await api.deleteWorkspace(workspaceId)
+            await refreshWorkspaces()
+          } catch (error) {
+            message.error(apiErrorMessage(error))
+          }
+        },
+      })
+    }
+  }
+
+  /* 高频运维入口放在工作台卡片顶部，低频工具与设置收在下面 */
+  const quickActions = [
+    {
+      key: 'monitor',
+      label: '监控',
+      icon: <BarChartOutlined />,
+      open: () => setDashboardOpen(true),
+    },
+    {
+      key: 'automation',
+      label: '自动化',
+      icon: <ScheduleOutlined />,
+      open: () => setAutomationOpen(true),
+    },
+    {
+      key: 'knowledge',
+      label: '知识库',
+      icon: <BookOutlined />,
+      open: () => setKnowledgeOpen(true),
+    },
+  ]
+  const extensionTools = extensionNav.map((entry) => ({
+    key: entry.id,
+    label: entry.label,
+    icon:
+      entry.settingsSection === 'connections' ? (
+        <CloudServerOutlined />
+      ) : entry.settingsSection === 'policy' ? (
+        <SafetyCertificateOutlined />
+      ) : entry.page === 'ops' ? (
+        <ReadOutlined />
+      ) : (
+        <ToolOutlined />
+      ),
+    open: () => {
+      if (entry.page === 'ops') setOpsOpen(true)
+      else if (entry.settingsSection) {
+        openSettings(false, entry.settingsSection as SectionKey)
+      }
+    },
+  }))
+
   return (
         <Sider
           width={sidebarCollapsed ? 64 : sidebarWidth}
@@ -341,7 +508,6 @@ export function SessionSidebar({ c }: { c: AppController }) {
               {!sidebarCollapsed && (
                 <span className="pane-brand-copy">
                   <span className="brand-name">Ops Agent</span>
-                  <span className="brand-subtitle">运维智能体工作台</span>
                 </span>
               )}
               <button
@@ -404,315 +570,353 @@ export function SessionSidebar({ c }: { c: AppController }) {
                 </div>
               </>
             )}
-            <Button
-              type="primary"
-              className="new-session-btn"
-              icon={<PlusOutlined />}
-              title={`在「${activeWorkspaceLabel}」新建会话`}
-              onClick={() => void createSession(contextWorkspaceId)}
+            {/* 任务：未绑定工作区的会话 */}
+            <section
+              className={`side-section${tasksCollapsed ? ' is-collapsed' : ''}`}
             >
-              新建会话
-            </Button>
-            <div className="session-filters" role="group" aria-label="会话筛选">
-              <button
-                type="button"
-                className={`session-filter ${
-                  sessionStatusFilter === 'all' ? 'is-active' : ''
-                }`}
-                aria-pressed={sessionStatusFilter === 'all'}
-                onClick={() => setSessionStatusFilter('all')}
-              >
-                全部
-                <span>{sessionCounts.all}</span>
-              </button>
-              <button
-                type="button"
-                className={`session-filter ${
-                  sessionStatusFilter === 'active' ? 'is-active' : ''
-                } ${sessionCounts.active > 0 ? 'has-running' : ''}`}
-                aria-pressed={sessionStatusFilter === 'active'}
-                onClick={() => setSessionStatusFilter('active')}
-              >
-                进行中
-                <span>{sessionCounts.active}</span>
-              </button>
-              <button
-                type="button"
-                className={`session-filter ${
-                  sessionStatusFilter === 'unread' ? 'is-active' : ''
-                } ${sessionCounts.unread > 0 ? 'has-unread' : ''}`}
-                aria-pressed={sessionStatusFilter === 'unread'}
-                onClick={() => setSessionStatusFilter('unread')}
-              >
-                未读
-                <span>{sessionCounts.unread}</span>
-              </button>
-            </div>
-            <div className="pane-section-head">
-              <span>工作区会话</span>
-              <span className="pane-section-tools">
-                <span className="side-count">{filteredSessions.length}</span>
+              <div className="side-section-head">
                 <button
                   type="button"
-                  className="pane-section-action"
-                  title="管理工作区"
-                  aria-label="管理工作区"
+                  className="side-section-toggle"
+                  aria-expanded={!tasksCollapsed}
+                  title={tasksCollapsed ? '展开任务' : '折叠任务'}
+                  onClick={() => taskGroup && toggleGroup(taskGroup.key)}
+                >
+                  <span className="side-section-title">任务</span>
+                  <span className="side-section-count">
+                    ({taskGroup?.sessions.length ?? 0})
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className="side-section-add"
+                  title="新建未归类会话"
+                  aria-label="新建未归类会话"
+                  onClick={() => void createSession(null)}
+                >
+                  <PlusOutlined />
+                </button>
+              </div>
+              {tasksCollapsed ? null : taskSessions.length > 0 ? (
+                <>
+                  <div className="session-list">
+                    {visibleTaskSessions.map(renderSessionItem)}
+                  </div>
+                  {taskSessions.length > TASK_PREVIEW_LIMIT && (
+                    <button
+                      type="button"
+                      className="session-show-more"
+                      onClick={() => setTasksExpanded((value) => !value)}
+                    >
+                      {tasksExpanded ? '收起' : `查看更多 (${hiddenTaskCount})`}
+                    </button>
+                  )}
+                </>
+              ) : (
+                <div className="session-empty">暂无任务</div>
+              )}
+            </section>
+
+            {/* 空间：按工作区分组的会话 */}
+            <section
+              className={`side-section${spacesCollapsed ? ' is-collapsed' : ''}`}
+            >
+              <div className="side-section-head">
+                <button
+                  type="button"
+                  className="side-section-toggle"
+                  aria-expanded={!spacesCollapsed}
+                  title={spacesCollapsed ? '展开空间' : '折叠空间'}
+                  onClick={() => setSpacesCollapsed((value) => !value)}
+                >
+                  <span className="side-section-title">空间</span>
+                  <span className="side-section-count">
+                    ({workspaceGroups.length})
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className="side-section-add"
+                  title="新建工作区"
+                  aria-label="新建工作区"
                   onClick={() => setWorkspaceOpen(true)}
                 >
-                  <SettingOutlined />
+                  <PlusOutlined />
                 </button>
-              </span>
-            </div>
-            <div className="session-list">
-              {filteredSessions.length === 0 ? (
-                <div className="session-empty">
-                  {sessions.length === 0
-                    ? '暂无会话'
-                    : sessionStatusFilter === 'active'
-                      ? '没有执行中的会话'
-                      : sessionStatusFilter === 'unread'
-                        ? '没有未读会话'
-                        : '没有匹配的会话'}
-                </div>
-              ) : (
-                <div className="session-groups">
-                  {sessionGroups.map((group) => {
-                    const collapsed = collapsedGroups.has(group.key)
-                    const activeStatus =
-                      group.sessions.find(
-                        (session) => session.last_run_status === 'running',
-                      )?.last_run_status ??
-                      group.sessions.find(
-                        (session) =>
-                          session.last_run_status === 'waiting_approval',
-                      )?.last_run_status ??
-                      group.sessions.find(
-                        (session) =>
-                          session.last_run_status === 'waiting_client_tool',
-                      )?.last_run_status ??
-                      group.sessions.find(
-                        (session) => session.last_run_status === 'queued',
-                      )?.last_run_status ??
-                      null
-                    const unreadCount = group.sessions.filter(
-                      (session) => session.unread,
-                    ).length
-                    const failedCount = group.sessions.filter(
-                      (session) => session.last_run_status === 'failed',
-                    ).length
-                    const latestSession = group.sessions.reduce<SessionInfo | null>(
-                      (latest, session) => {
-                        if (!latest) return session
-                        const time = (item: SessionInfo) =>
-                          new Date(
-                            item.last_run_at || item.created_at || 0,
-                          ).getTime()
-                        return time(session) > time(latest)
-                          ? session
-                          : latest
-                      },
-                      null,
-                    )
-                    const latestStatus = latestSession?.last_run_status ?? null
-                    const showCompleted =
-                      !activeStatus &&
-                      unreadCount === 0 &&
-                      failedCount === 0 &&
-                      latestStatus === 'succeeded'
-                    const showCancelled =
-                      !activeStatus &&
-                      unreadCount === 0 &&
-                      failedCount === 0 &&
-                      latestStatus === 'cancelled'
-                    const canCreate = group.workspaceId
-                      ? Boolean(group.workspace?.enabled)
-                      : true
-                    const createTitle = group.workspaceId
-                      ? `在「${group.name}」新建会话`
-                      : '新建未归类会话'
-                    return (
-                      <section className="session-group" key={group.key}>
-                        <div className="session-group-head">
-                          <button
-                            type="button"
-                            className="session-group-toggle"
-                            aria-expanded={!collapsed}
-                            onClick={() =>
-                              setCollapsedGroups((prev) => {
-                                const next = new Set(prev)
-                                if (next.has(group.key)) next.delete(group.key)
-                                else next.add(group.key)
-                                return next
-                              })
-                            }
-                          >
-                            {collapsed ? (
-                              <RightOutlined className="session-group-chevron" />
-                            ) : (
-                              <DownOutlined className="session-group-chevron" />
-                            )}
-                            <span className="session-group-icon">
-                              {collapsed ? (
-                                <FolderOutlined />
-                              ) : (
-                                <FolderOpenOutlined />
-                              )}
-                            </span>
-                            <span
-                              className="session-group-title"
-                              title={group.name}
-                            >
-                              {group.name}
-                            </span>
-                            {group.workspace && !group.workspace.enabled && (
-                              <Tag>已停用</Tag>
-                            )}
-                          </button>
-                          <span className="session-group-tools">
-                            {activeStatus && (
-                              <span
-                                className={`session-group-status is-${sessionStatusTone(activeStatus)}`}
-                              >
-                                {activeStatus === 'running' && (
-                                  <LoadingOutlined spin />
-                                )}
-                                {SESSION_STATUS_TEXT[activeStatus] ?? activeStatus}
-                              </span>
-                            )}
-                            {unreadCount > 0 && (
-                              <span className="session-group-unread">
-                                {unreadCount} 未读
-                              </span>
-                            )}
-                            {!activeStatus &&
-                              unreadCount === 0 &&
-                              failedCount > 0 && (
-                                <span className="session-group-status is-failed">
-                                  {failedCount} 失败
-                                </span>
-                              )}
-                            {showCompleted && (
-                              <span className="session-group-status is-succeeded">
-                                已完成
-                              </span>
-                            )}
-                            {showCancelled && (
-                              <span className="session-group-status is-muted">
-                                已取消
-                              </span>
-                            )}
-                            <span className="session-group-count">
-                              {group.sessions.length}
-                            </span>
-                            {canCreate && (
-                              <button
-                                type="button"
-                                className="session-group-add"
-                                title={createTitle}
-                                aria-label={createTitle}
-                                onClick={() =>
-                                  void createSession(group.workspaceId)
-                                }
-                              >
-                                <PlusOutlined />
-                              </button>
-                            )}
+              </div>
+              <div className="session-groups">
+                {workspaceGroups.map((group) => {
+                  const collapsed = collapsedGroups.has(group.key)
+                  const canCreate = group.workspaceId
+                    ? Boolean(group.workspace?.enabled)
+                    : true
+                  const createTitle = `在「${group.name}」新建会话`
+                  return (
+                    <section className="session-group" key={group.key}>
+                      <div className="session-group-head">
+                        <button
+                          type="button"
+                          className="session-group-toggle"
+                          aria-expanded={!collapsed}
+                          onClick={() => toggleGroup(group.key)}
+                        >
+                          <span className="session-group-icon">
+                            {collapsed ? <FolderOutlined /> : <FolderOpenOutlined />}
                           </span>
+                          <span
+                            className="session-group-title"
+                            title={group.name}
+                          >
+                            {group.name}
+                          </span>
+                          {group.workspace && !group.workspace.enabled && (
+                            <Tag>已停用</Tag>
+                          )}
+                        </button>
+                        <span className="session-group-tools">
+                          <Dropdown
+                            trigger={['click']}
+                            placement="bottomRight"
+                            menu={{
+                              items: [
+                                {
+                                  key: 'open',
+                                  icon: <FolderOpenOutlined />,
+                                  label: '打开文件夹',
+                                },
+                                {
+                                  key: 'rename',
+                                  icon: <EditOutlined />,
+                                  label: '重命名',
+                                },
+                                { type: 'divider' as const },
+                                {
+                                  key: 'remove',
+                                  icon: <DeleteOutlined />,
+                                  label: '从列表中移除',
+                                  danger: true,
+                                },
+                              ],
+                              onClick: ({ key, domEvent }) => {
+                                domEvent.stopPropagation()
+                                handleWorkspaceAction(key, group)
+                              },
+                            }}
+                          >
+                            <button
+                              type="button"
+                              className="session-group-more"
+                              title="工作区操作"
+                              aria-label="工作区操作"
+                            >
+                              <EllipsisOutlined />
+                            </button>
+                          </Dropdown>
+                          {canCreate && (
+                            <button
+                              type="button"
+                              className="session-group-add"
+                              title={createTitle}
+                              aria-label={createTitle}
+                              onClick={() => void createSession(group.workspaceId)}
+                            >
+                              <PlusOutlined />
+                            </button>
+                          )}
+                        </span>
+                      </div>
+                      {!collapsed && (
+                        <div className="session-group-list">
+                          {group.sessions.map(renderSessionItem)}
                         </div>
-                        {!collapsed && (
-                          <div className="session-group-list">
-                            {group.sessions.map(renderSessionItem)}
-                          </div>
-                        )}
-                      </section>
-                    )
-                  })}
-                </div>
-              )}
-            </div>
+                      )}
+                    </section>
+                  )
+                })}
+                {workspaceGroups.length === 0 && (
+                  <div className="session-empty">还没有工作区</div>
+                )}
+              </div>
+            </section>
             <nav className="workspace-nav" aria-label="工作台导航">
-              <Dropdown
-                trigger={['click']}
-                placement="topLeft"
-                menu={{
-                  selectedKeys: activeWorkspaceTool
-                    ? [activeWorkspaceTool]
-                    : [],
-                  items: [
-                    {
-                      key: 'workshop',
-                      icon: <AppstoreOutlined />,
-                      label: '专家库',
-                    },
-                    {
-                      key: 'knowledge',
-                      icon: <BookOutlined />,
-                      label: '知识库',
-                    },
-                    {
-                      key: 'automation',
-                      icon: <ScheduleOutlined />,
-                      label: '自动化',
-                    },
-                    {
-                      key: 'monitor',
-                      icon: <BarChartOutlined />,
-                      label: '监控',
-                    },
-                    ...extensionNav.map((entry) => ({
-                      key: entry.id,
-                      icon: <AppstoreOutlined />,
-                      label: entry.label,
-                    })),
-                  ],
-                  onClick: ({ key }) => {
-                    const extensionEntry = extensionNav.find(
-                      (entry) => entry.id === key,
-                    )
-                    if (extensionEntry?.page === 'ops') {
-                      setOpsOpen(true)
-                    } else if (extensionEntry?.settingsSection) {
-                      openSettings(
-                        false,
-                        extensionEntry.settingsSection as SectionKey,
-                      )
-                    } else if (key === 'workshop') setWorkshopOpen(true)
-                    else if (key === 'knowledge') setKnowledgeOpen(true)
-                    else if (key === 'automation') setAutomationOpen(true)
-                    else if (key === 'monitor') setDashboardOpen(true)
-                  },
+              <Popover
+                open={workbenchMenuOpen}
+                onOpenChange={(open) => {
+                  setWorkbenchMenuOpen(open)
+                  if (open) setSettingsMenuOpen(false)
                 }}
+                trigger="click"
+                placement="topLeft"
+                arrow={false}
+                overlayClassName="workbench-menu-popover"
+                content={
+                  <div className="workbench-menu" role="menu">
+                    <div className="workbench-menu-group">
+                      <div className="workbench-menu-label">快捷操作</div>
+                      {quickActions.map((item) => (
+                        <button
+                          key={item.key}
+                          type="button"
+                          role="menuitem"
+                          className={`workbench-menu-row ${
+                            activeWorkspaceTool === item.key ? 'is-active' : ''
+                          }`}
+                          onClick={() => {
+                            item.open()
+                            setWorkbenchMenuOpen(false)
+                          }}
+                        >
+                          <span className="workbench-menu-icon">{item.icon}</span>
+                          <span className="workbench-menu-text">{item.label}</span>
+                        </button>
+                      ))}
+                    </div>
+                    <div className="workbench-menu-group">
+                      <div className="workbench-menu-label">更多工具</div>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className={`workbench-menu-row ${
+                          activeWorkspaceTool === 'workshop' ? 'is-active' : ''
+                        }`}
+                        onClick={() => {
+                          setWorkshopOpen(true)
+                          setWorkbenchMenuOpen(false)
+                        }}
+                      >
+                        <span className="workbench-menu-icon">
+                          <TeamOutlined />
+                        </span>
+                        <span className="workbench-menu-text">专家库</span>
+                      </button>
+                      {extensionTools.map((item) => (
+                        <button
+                          key={item.key}
+                          type="button"
+                          role="menuitem"
+                          className="workbench-menu-row"
+                          onClick={() => {
+                            item.open()
+                            setWorkbenchMenuOpen(false)
+                          }}
+                        >
+                          <span className="workbench-menu-icon">{item.icon}</span>
+                          <span className="workbench-menu-text">{item.label}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                }
               >
                 <button
                   type="button"
                   title="工作台工具"
+                  aria-haspopup="menu"
+                  aria-expanded={workbenchMenuOpen}
                   className={activeWorkspaceTool ? 'is-active' : undefined}
                 >
                   <AppstoreOutlined />
                   <span>{workspaceToolLabel}</span>
-                  <DownOutlined className="workspace-nav-caret" />
                 </button>
-              </Dropdown>
-              <button
-                type="button"
-                title="设置"
-                className={settingsOpen ? 'is-active' : undefined}
-                onClick={() => openSettings(false)}
+              </Popover>
+              <Popover
+                open={settingsMenuOpen}
+                onOpenChange={(open) => {
+                  setSettingsMenuOpen(open)
+                  if (open) setWorkbenchMenuOpen(false)
+                  else setThemeMenuOpen(false)
+                }}
+                trigger="click"
+                placement="topRight"
+                arrow={false}
+                overlayClassName="workbench-menu-popover"
+                content={
+                  <div className="workbench-menu settings-menu" role="menu">
+                    <div className="workbench-menu-group">
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="workbench-menu-row"
+                        onClick={() => {
+                          setSettingsMenuOpen(false)
+                          openSettings(false)
+                        }}
+                      >
+                        <span className="workbench-menu-icon">
+                          <SettingOutlined />
+                        </span>
+                        <span className="workbench-menu-text">设置中心</span>
+                      </button>
+                    </div>
+                    <div
+                      className={`workbench-menu-group workbench-menu-theme ${
+                        themeMenuOpen ? 'is-open' : ''
+                      }`}
+                      onMouseEnter={openThemeMenu}
+                      onMouseLeave={scheduleCloseThemeMenu}
+                    >
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="workbench-menu-row"
+                        aria-haspopup="menu"
+                        aria-expanded={themeMenuOpen}
+                        onClick={() =>
+                          themeMenuOpen ? setThemeMenuOpen(false) : openThemeMenu()
+                        }
+                      >
+                        <span className="workbench-menu-icon">
+                          <BgColorsOutlined />
+                        </span>
+                        <span className="workbench-menu-text">外观</span>
+                        <RightOutlined className="workbench-menu-chevron" />
+                      </button>
+                      {themeMenuOpen && (
+                        <div
+                          className="workbench-theme-list"
+                          role="menu"
+                          aria-label="外观"
+                          onMouseEnter={openThemeMenu}
+                          onMouseLeave={scheduleCloseThemeMenu}
+                        >
+                          <div className="workbench-menu-label">明暗模式</div>
+                          {THEME_OPTIONS.map((option) => (
+                            <button
+                              key={option.value}
+                              type="button"
+                              role="menuitemradio"
+                              aria-checked={themeMode === option.value}
+                              className={`workbench-theme-item ${
+                                themeMode === option.value ? 'is-active' : ''
+                              }`}
+                              onClick={() => onThemeModeChange(option.value)}
+                            >
+                              <span>{option.label}</span>
+                              {themeMode === option.value && <CheckOutlined />}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                }
               >
-                <SettingOutlined /><span>设置</span>
-                {setupStatus?.needs_setup && <i className="rail-dot" />}
-              </button>
+                <button
+                  type="button"
+                  title="设置"
+                  aria-label="设置"
+                  aria-haspopup="menu"
+                  aria-expanded={settingsMenuOpen}
+                  className={`nav-icon-btn ${
+                    settingsOpen || settingsMenuOpen ? 'is-active' : ''
+                  }`}
+                >
+                  <SettingOutlined />
+                  {setupStatus?.needs_setup && <i className="rail-dot" />}
+                </button>
+              </Popover>
             </nav>
           </div>
-          {!sidebarCollapsed && (
-            <div
-              className="column-resizer sidebar-resizer"
-              role="separator"
-              aria-orientation="vertical"
-              title="拖动调整左栏宽度"
-              onPointerDown={(event) => startColumnResize(event, 'sidebar')}
-            />
-          )}
         </Sider>
   )
 }

@@ -187,7 +187,7 @@ function TrendChart({ data }: { data: UsageSummary['by_day'] }) {
           <path
             d={runsPath}
             fill="none"
-            stroke="#a99cff"
+            stroke="#0e9aa8"
             strokeWidth={1.5}
             strokeDasharray="4 4"
             strokeLinejoin="round"

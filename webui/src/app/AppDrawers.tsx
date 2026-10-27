@@ -256,6 +256,7 @@ export function AppDrawers({ c }: { c: AppController }) {
               open
               onClose={() => setWorkspaceOpen(false)}
               activeWorkspaceId={contextWorkspaceId}
+              projects={projects}
               onChanged={() => void refreshWorkspaces()}
               onSelectWorkspace={(nextWorkspaceId) => {
                 setWorkspaceOpen(false)

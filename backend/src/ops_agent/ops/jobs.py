@@ -6,6 +6,7 @@ import dataclasses
 from datetime import datetime, timezone
 from typing import Any
 
+from ops_agent.ops.ai_wiki import run_ai_wiki_job
 from ops_agent.ops.backup import BackupService
 from ops_agent.ops.collectors import collect_server
 from ops_agent.ops.observations import ingest_scan
@@ -53,6 +54,30 @@ def enqueue_wiki_refresh(
         scope_type="project",
         scope_id=workspace_id,
         payload={"servers": sorted(set(server_ids or []))},
+        created_by=created_by,
+    )
+
+
+def enqueue_ai_wiki(
+    repo: Any,
+    *,
+    workspace_id: str,
+    server_ids: list[str] | None = None,
+    created_by: str = "local-user",
+) -> Any:
+    scope = project_server_ids(repo, workspace_id)
+    if not scope:
+        raise ValueError("项目尚未绑定服务器")
+    requested = sorted(set(server_ids or scope))
+    invalid = [item for item in requested if item not in scope]
+    if invalid:
+        raise ValueError(f"服务器不在项目范围：{', '.join(invalid)}")
+    return repo.create_ops_job(
+        job_type="wiki_ai",
+        workspace_id=workspace_id,
+        scope_type="project",
+        scope_id=workspace_id,
+        payload={"servers": requested},
         created_by=created_by,
     )
 
@@ -341,6 +366,19 @@ def process_next_ops_job(
                 job.id,
                 status="succeeded",
                 result={"servers": servers},
+                finished=True,
+            )
+        elif job.job_type == "wiki_ai":
+            result = run_ai_wiki_job(
+                repo,
+                job=job,
+                settings=settings,
+                settings_service=settings_service,
+            )
+            repo.update_ops_job(
+                job.id,
+                status=result["status"],
+                result=result,
                 finished=True,
             )
         elif job.job_type == "backup_cleanup":

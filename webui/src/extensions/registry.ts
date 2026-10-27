@@ -23,11 +23,44 @@ export interface ResourceItem {
   name?: string | null
   enabled?: boolean
   jump_only?: boolean
+  group_name?: string | null
 }
 
 export interface ResourceOption {
   value: string
   label: string
+  /** 归入哪个分组标题；为空表示平铺在最前面（如「全部环境」） */
+  group?: string | null
+}
+
+export interface ResourceOptionGroup {
+  label: string
+  options: { value: string; label: string }[]
+}
+
+/**
+ * 把带 group 的扁平淡选项转成 antd Select 的分组结构：
+ * 无分组的项平铺在前，分组按首次出现的顺序排在后面。
+ */
+export function groupResourceOptions(
+  list: ResourceOption[],
+): Array<{ value: string; label: string } | ResourceOptionGroup> {
+  const flat: { value: string; label: string }[] = []
+  const groups = new Map<string, { value: string; label: string }[]>()
+  for (const item of list) {
+    const leaf = { value: item.value, label: item.label }
+    if (!item.group) {
+      flat.push(leaf)
+      continue
+    }
+    const bucket = groups.get(item.group)
+    if (bucket) bucket.push(leaf)
+    else groups.set(item.group, [leaf])
+  }
+  return [
+    ...flat,
+    ...Array.from(groups, ([label, options]) => ({ label, options })),
+  ]
 }
 
 export interface ResourcePicker {

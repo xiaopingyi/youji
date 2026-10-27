@@ -810,3 +810,29 @@ def test_empty_final_answer_retries_with_compact_conclusion() -> None:
     events = repo.list_events(run.id)
     assert any(event.kind == "answer_retry" and event.payload.get("ok") for event in events)
     assert not any(event.kind == "answer_incomplete" for event in events)
+
+
+def test_final_answer_is_redacted_before_persisting() -> None:
+    """模型会复述工具输出里的凭据：落库/展示前必须脱敏一次。"""
+    repo = FakeRepo()
+    session, run = prepare_run(repo)
+    tools = {
+        "noop": Tool(
+            name="noop",
+            description="返回结果",
+            parameters={"type": "object", "properties": {}},
+            runner=lambda arguments, settings: "AWS_ACCESS_KEY_ID=AKIAABCDEFGHIJKLMNOP",
+        )
+    }
+    client = make_client(
+        tool_call_response(tool_call("c1", "noop", "{}")),
+        text_response("读到的配置：AWS_ACCESS_KEY_ID=AKIAABCDEFGHIJKLMNOP"),
+    )
+
+    run_executor(run, repo, client, tools, MemorySaver())
+
+    answer = repo.get_run(run.id).answer or ""
+    assert "AKIAABCDEFGHIJKLMNOP" not in answer
+    assert "AKIA***" in answer
+    assert repo.list_messages(session.id)[-1].content == answer
+    assert any(event.kind == "answer_redacted" for event in repo.list_events(run.id))

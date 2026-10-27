@@ -9,28 +9,28 @@
 .context-compaction-head .ant-btn {
   height: 32px;
   padding-inline: 14px;
-  border-radius: 8px;
-  font-size: 13px;
+  border-radius: var(--radius-md);
+  font-size: 14px;
 }
 
 .context-compaction-head .ant-btn .anticon {
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .sider .pane-section-head {
-  font-size: 11.5px;
+  font-size: 13px;
 }
 
 .sider .session-group-status {
   padding: 0 7px;
-  font-size: 11px;
+  font-size: 13px;
   line-height: 19px;
 }
 
 .sider .session-group-unread {
   height: 19px;
   padding: 0 7px;
-  font-size: 10.5px;
+  font-size: 12px;
   line-height: 19px;
 }
 
@@ -39,7 +39,7 @@
 .single-sider {
   position: relative;
   min-width: 64px !important;
-  max-width: 420px !important;
+  max-width: 360px !important;
   transition: width 0.16s ease, min-width 0.16s ease, max-width 0.16s ease;
 }
 
@@ -55,24 +55,25 @@
 }
 
 .single-sider .pane-brand {
-  min-height: 38px;
+  min-height: 32px;
   display: flex;
   flex-direction: row;
   align-items: center;
-  gap: 9px;
-  padding: 0 4px 6px;
+  gap: 8px;
+  padding: 0 4px 8px;
 }
 
 .pane-brand-mark {
-  width: 30px;
-  height: 30px;
+  width: 24px;
+  height: 24px;
   flex: none;
   display: grid;
   place-items: center;
-  border-radius: 8px;
-  background: linear-gradient(135deg, var(--accent) 0%, var(--accent-2) 100%);
-  color: #fff;
-  box-shadow: 0 5px 14px rgba(79, 107, 255, 0.25);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--surface-hover);
+  color: var(--text-secondary);
+  font-size: 14px;
 }
 
 .pane-brand-copy {
@@ -88,30 +89,30 @@
   flex: none;
   display: grid;
   place-items: center;
-  border: 1px solid var(--border-soft);
-  border-radius: 7px;
-  background: #fff;
-  color: var(--text-muted);
-  font-size: 14px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-tertiary);
+  font-size: 15px;
   cursor: pointer;
   transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease;
 }
 
 .sidebar-collapse:hover {
-  border-color: var(--accent-line);
-  color: var(--accent);
-  background: var(--accent-soft);
+  border-color: transparent;
+  color: var(--text);
+  background: var(--border);
 }
 
 .workspace-nav {
   flex: none;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 4px;
   margin-top: auto;
-  padding: 8px 0 0;
+  padding: 10px 0 0;
   border: 0;
-  border-top: 1px solid var(--border-soft);
+  border-top: 1px solid var(--border);
   border-radius: 0;
   background: transparent;
 }
@@ -127,11 +128,11 @@
   gap: 7px;
   padding: 0 10px;
   border: 0;
-  border-radius: 7px;
+  border-radius: var(--radius-md);
   background: transparent;
   color: var(--text-secondary);
   font: inherit;
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 500;
   text-align: left;
   cursor: pointer;
@@ -141,8 +142,8 @@
 .workspace-nav button .anticon {
   width: 15px;
   flex: none;
-  color: #7b8494;
-  font-size: 14px;
+  color: var(--text-tertiary);
+  font-size: 15px;
   transition: color 0.15s ease;
 }
 
@@ -151,37 +152,209 @@
   white-space: nowrap;
 }
 
-.workspace-nav-caret {
-  width: auto !important;
-  margin-left: auto;
-  color: var(--text-muted) !important;
-  font-size: 9px !important;
-}
-
 .workspace-nav button:hover {
-  background: #f4f6fa;
+  background: var(--border);
   color: var(--text);
 }
 
 .workspace-nav button:hover .anticon,
 .workspace-nav button.is-active .anticon {
-  color: var(--accent);
+  color: var(--text-secondary);
 }
 
 .workspace-nav button.is-active {
-  background: var(--accent-soft);
-  color: var(--accent);
+  background: var(--gray-active);
+  color: var(--text);
 }
 
 .workspace-nav button:focus-visible {
-  outline: 2px solid rgba(79, 107, 255, 0.35);
+  outline: 2px solid var(--text-faint);
   outline-offset: 1px;
+}
+
+/* 设置退成图标位：右侧固定一格，把横向空间让给「工作台」标签 */
+.workspace-nav .nav-icon-btn {
+  width: 34px;
+  min-height: 34px;
+  justify-content: center;
+  padding: 0;
+}
+
+.workspace-nav .nav-icon-btn .anticon {
+  width: auto;
+  font-size: 16px;
+}
+
+.workspace-nav .nav-icon-btn .rail-dot {
+  top: 5px;
+  right: 5px;
 }
 
 .workspace-nav .rail-dot {
   top: 4px;
   right: 4px;
-  box-shadow: 0 0 0 2px #fff;
+  box-shadow: 0 0 0 2px var(--surface);
+}
+
+/* ---- 工作台卡片菜单 ---- */
+
+.workbench-menu-popover .ant-popover-inner {
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  background: var(--surface);
+  box-shadow: var(--shadow-float);
+}
+
+.workbench-menu {
+  width: 232px;
+  display: flex;
+  flex-direction: column;
+}
+
+.workbench-menu-group {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.workbench-menu-group + .workbench-menu-group {
+  margin-top: 4px;
+  padding-top: 5px;
+  border-top: 1px solid var(--border-soft);
+}
+
+.workbench-menu-label {
+  padding: 2px 8px 5px;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.workbench-menu-row {
+  height: 32px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease;
+}
+
+.workbench-menu-row:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.workbench-menu-row.is-active {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+.workbench-menu-icon {
+  width: 16px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  color: var(--text-tertiary);
+  font-size: 15px;
+}
+
+.workbench-menu-row.is-active .workbench-menu-icon {
+  color: var(--accent);
+}
+
+.workbench-menu-text {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workbench-menu-chevron {
+  flex: none;
+  color: var(--text-faint);
+  font-size: 11px;
+}
+
+/* 二级菜单：贴主菜单右侧展开，hover 飞出 */
+.workbench-menu-theme {
+  position: relative;
+}
+
+.workbench-menu-theme.is-open > .workbench-menu-row {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.workbench-theme-list {
+  position: absolute;
+  left: calc(100% + 6px);
+  bottom: 0;
+  z-index: 5;
+  width: 148px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  background: var(--surface);
+  box-shadow: var(--shadow-float);
+}
+
+.workbench-theme-list .workbench-menu-label {
+  padding: 4px 8px 3px;
+}
+
+/* 设置小浮层：设置中心 + 外观（二级） */
+.settings-menu {
+  width: 184px;
+}
+
+.workbench-theme-item {
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease;
+}
+
+.workbench-theme-item:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.workbench-theme-item.is-active {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+.workbench-theme-item .anticon {
+  font-size: 12px;
+  color: var(--accent);
 }
 
 .single-sider.is-collapsed {
@@ -209,18 +382,18 @@
   margin: 1px auto 2px;
   padding: 0;
   border: 0;
-  border-radius: 10px;
-  background: linear-gradient(135deg, var(--accent) 0%, var(--accent-2) 100%);
+  border-radius: var(--radius-md);
+  background: var(--accent);
   color: #fff;
   font-size: 16px;
   cursor: pointer;
-  box-shadow: 0 5px 14px rgba(79, 107, 255, 0.24);
+  box-shadow: 0 2px 6px rgba(79, 107, 255, 0.18);
   transition: transform 0.15s ease, box-shadow 0.15s ease;
 }
 
 .collapsed-new-session:hover {
   transform: translateY(-1px);
-  box-shadow: 0 7px 18px rgba(79, 107, 255, 0.3);
+  box-shadow: 0 4px 10px rgba(79, 107, 255, 0.24);
 }
 
 .collapsed-sessions {
@@ -249,23 +422,23 @@
   place-items: center;
   padding: 0;
   border: 0;
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   background: transparent;
-  color: #7b8390;
+  color: var(--text-tertiary);
   font-size: 16px;
   cursor: pointer;
   transition: color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
 }
 
 .collapsed-session:hover {
-  background: #f2f4f8;
-  color: var(--accent);
+  background: var(--border);
+  color: var(--text-secondary);
 }
 
 .collapsed-session.is-active {
-  background: var(--accent-soft);
-  color: var(--accent);
-  box-shadow: inset 0 0 0 1px var(--accent-line);
+  background: var(--gray-active);
+  color: var(--text);
+  box-shadow: none;
 }
 
 .collapsed-session-dot {
@@ -275,8 +448,8 @@
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #9aa1ac;
-  box-shadow: 0 0 0 2px #fff;
+  background: var(--text-muted);
+  box-shadow: 0 0 0 2px var(--surface);
 }
 
 .collapsed-session-dot.is-unread,
@@ -285,15 +458,15 @@
 }
 
 .collapsed-session-dot.is-waiting {
-  background: #d48806;
+  background: var(--warning-text);
 }
 
 .collapsed-session-dot.is-failed {
-  background: #d14343;
+  background: var(--danger);
 }
 
 .collapsed-session-dot.is-queued {
-  background: #98a0ac;
+  background: var(--text-muted);
 }
 
 .single-sider.is-collapsed .workspace-nav {
@@ -312,13 +485,13 @@
   padding: 0;
 }
 
+.single-sider.is-collapsed .workspace-nav .nav-icon-btn {
+  width: 100%;
+}
+
 .single-sider.is-collapsed .workspace-nav button .anticon {
   width: auto;
   font-size: 17px;
-}
-
-.single-sider.is-collapsed .workspace-nav-caret {
-  display: none;
 }
 
 .single-sider.is-collapsed .workspace-nav button span:not(.anticon) {
@@ -355,13 +528,24 @@
   transition: background 0.15s ease;
 }
 
-.column-resizer:hover::after,
+/* 平时不画线：侧栏与内容之间以白色卡片的边缘作为分隔，
+   只在真正拖动时给一条提示线，避免灰底上多出一条悬空的竖线。 */
 body.is-resizing-column .column-resizer::after {
   background: var(--accent);
 }
 
-.sidebar-resizer {
-  right: -4px;
+/* 左栏拖拽条不显示提示线，只保留拖动光标 */
+body.is-resizing-column .content-resizer::after {
+  background: transparent;
+}
+
+/* 拖拽条贴在白色内容卡片的左边缘，而不是灰底侧栏上 */
+.content {
+  position: relative;
+}
+
+.content-resizer {
+  left: 0;
 }
 
 body.is-resizing-column {
@@ -375,14 +559,23 @@ body.is-resizing-column {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 0 7px;
-  border: 1px solid transparent;
-  border-radius: 6px;
-  background: transparent;
-  color: #68707d;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--text-secondary);
   font: inherit;
-  font-size: 11.5px;
+  font-size: 13px;
   cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    background 0.15s ease,
+    color 0.15s ease;
+}
+
+.topbar-context-button .anticon {
+  flex: none;
+  font-size: 13px;
 }
 
 .topbar-context-button span {
@@ -393,28 +586,29 @@ body.is-resizing-column {
 }
 
 .topbar-context-button:hover {
-  border-color: var(--border);
-  background: #f7f8fb;
-  color: var(--accent);
+  border-color: var(--border-strong);
+  background: var(--surface-hover);
+  color: var(--text);
 }
 
 .topbar-open-button .ant-btn {
   height: 30px;
   border-color: var(--border);
-  font-size: 11.5px;
+  border-radius: var(--radius-md);
+  font-size: 13px;
 }
 
 .topbar-panel-toggle {
   height: 30px;
   border-color: var(--border);
-  border-radius: 7px;
-  font-size: 11.5px;
+  border-radius: var(--radius-md);
+  font-size: 13px;
 }
 
 .topbar-panel-toggle.is-active {
-  border-color: var(--accent-line);
-  background: var(--accent-soft);
-  color: var(--accent);
+  border-color: var(--border-strong);
+  background: var(--border);
+  color: var(--text);
 }
 
 .main.with-run-panel {
@@ -432,13 +626,22 @@ body.is-resizing-column {
 }
 
 .workbench-panel {
-  width: var(--workbench-panel-width, 380px);
-  min-width: var(--workbench-panel-width, 380px);
+  width: var(--workbench-panel-width, 320px);
+  min-width: var(--workbench-panel-width, 320px);
   min-height: 0;
   display: flex;
   flex-direction: column;
   border-left: 1px solid var(--border-soft);
-  background: #f8f9fc;
+  /* 与对话区同属一张白卡片，靠分隔线而不是底色区分 */
+  background: var(--surface);
+}
+
+/* 窄屏下同一组件放进抽屉：取消固定宽度与左侧描边 */
+.workbench-drawer .workbench-panel {
+  width: 100%;
+  min-width: 0;
+  border-left: 0;
+  background: var(--surface);
 }
 
 .workbench-panel-tabs {
@@ -458,7 +661,7 @@ body.is-resizing-column {
   background: transparent;
   color: var(--text-muted);
   font: inherit;
-  font-size: 12px;
+  font-size: 14px;
   cursor: pointer;
 }
 
@@ -486,8 +689,8 @@ body.is-resizing-column {
   margin-bottom: 12px;
   padding: 11px;
   border: 1px solid var(--border-soft);
-  border-radius: 8px;
-  background: #fff;
+  border-radius: var(--radius-md);
+  background: var(--surface);
 }
 
 .workbench-section > header {
@@ -498,7 +701,7 @@ body.is-resizing-column {
   gap: 8px;
   margin-bottom: 7px;
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 600;
 }
 
@@ -537,12 +740,12 @@ body.is-resizing-column {
 
 .workbench-resource-main strong {
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: 14px;
 }
 
 .workbench-resource-main span {
   color: var(--text-muted);
-  font-size: 10.5px;
+  font-size: 12px;
 }
 
 .workbench-knowledge-section {
@@ -568,10 +771,10 @@ body.is-resizing-column {
   align-items: center;
   gap: 6px;
   padding: 1px 7px;
-  border-radius: 999px;
-  background: #f4f6f9;
-  color: #8b93a0;
-  font-size: 10px;
+  border-radius: var(--radius-full);
+  background: var(--border-soft);
+  color: var(--text-desc);
+  font-size: 12px;
   font-weight: 500;
   line-height: 16px;
   white-space: nowrap;
@@ -581,14 +784,14 @@ body.is-resizing-column {
   width: 2px;
   height: 2px;
   border-radius: 50%;
-  background: #c3c9d2;
+  background: var(--text-faint);
 }
 
 .workbench-knowledge-section > header .ant-btn {
   flex: none;
   height: 22px;
   padding: 0;
-  font-size: 11px;
+  font-size: 13px;
 }
 
 .workbench-knowledge-search {
@@ -598,27 +801,27 @@ body.is-resizing-column {
 .workbench-knowledge-search .ant-input-affix-wrapper {
   min-height: 32px;
   padding: 4px 9px;
-  border-color: #e8ecf2;
-  border-radius: 8px;
-  background: #f8fafc;
+  border-color: var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-soft);
   box-shadow: none;
   transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
 }
 
 .workbench-knowledge-search .ant-input-affix-wrapper:hover {
-  border-color: #d7dde7;
-  background: #fff;
+  border-color: var(--border-strong);
+  background: var(--surface);
 }
 
 .workbench-knowledge-search .ant-input-affix-wrapper-focused {
   border-color: var(--accent-line);
-  background: #fff;
+  background: var(--surface);
   box-shadow: 0 0 0 3px rgba(79, 107, 255, 0.07);
 }
 
 .workbench-knowledge-search .ant-input {
   background: transparent;
-  font-size: 11.5px;
+  font-size: 13px;
 }
 
 .workbench-knowledge-search .ant-input-suffix {
@@ -632,10 +835,10 @@ body.is-resizing-column {
   place-items: center;
   padding: 0;
   border: 0;
-  border-radius: 5px;
+  border-radius: var(--radius-sm);
   background: transparent;
-  color: #8c94a0;
-  font-size: 12px;
+  color: var(--text-desc);
+  font-size: 14px;
   cursor: pointer;
   transition: color 0.15s ease, background 0.15s ease;
 }
@@ -658,20 +861,20 @@ body.is-resizing-column {
   gap: 9px;
   margin-top: 7px;
   padding: 8px 9px;
-  border: 1px solid #edf0f4;
-  border-radius: 8px;
-  background: #fbfcfd;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-soft);
   color: var(--text-secondary);
   font: inherit;
-  font-size: 11.5px;
+  font-size: 13px;
   text-align: left;
   cursor: pointer;
   transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
 }
 
 .workbench-knowledge-entry:hover {
-  border-color: #dfe5ef;
-  background: #f7f9fc;
+  border-color: var(--gray-active);
+  background: var(--surface-soft);
   color: var(--accent);
 }
 
@@ -685,10 +888,10 @@ body.is-resizing-column {
   flex: none;
   display: grid;
   place-items: center;
-  border-radius: 7px;
-  background: #ecf7f0;
+  border-radius: var(--radius-md);
+  background: var(--success-soft);
   color: #2f9e63;
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .workbench-knowledge-entry-title {
@@ -702,17 +905,17 @@ body.is-resizing-column {
 
 .workbench-knowledge-entry-chevron {
   flex: none;
-  color: #a5acb7;
-  font-size: 9px;
+  color: var(--text-muted);
+  font-size: 12px;
 }
 
 .workbench-knowledge-entry.is-warning .workbench-knowledge-entry-icon {
-  background: #fff7e8;
-  color: #d48806;
+  background: var(--warning-soft);
+  color: var(--warning-text);
 }
 
 .workbench-knowledge-entry.is-warning:hover {
-  color: #b45309;
+  color: var(--warning-text);
 }
 
 .workbench-resource-actions {
@@ -728,18 +931,18 @@ body.is-resizing-column {
   gap: 7px;
   padding: 7px 5px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--text-secondary);
   font: inherit;
-  font-size: 11.5px;
+  font-size: 13px;
   text-align: left;
   text-decoration: none;
   cursor: pointer;
 }
 
 .workbench-list-item:hover {
-  background: #f5f7fb;
+  background: var(--surface-soft);
   color: var(--accent);
 }
 
@@ -774,7 +977,7 @@ body.is-resizing-column {
   gap: 6px;
   padding: 7px;
   border: 1px solid transparent;
-  border-radius: 7px;
+  border-radius: var(--radius-md);
   background: transparent;
   color: var(--text-secondary);
   font: inherit;
@@ -790,7 +993,7 @@ body.is-resizing-column {
 
 .workbench-run-index {
   color: var(--text-muted);
-  font-size: 10px;
+  font-size: 12px;
 }
 
 .workbench-run-question {
@@ -798,19 +1001,19 @@ body.is-resizing-column {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 11.5px;
+  font-size: 13px;
 }
 
 .workbench-run-item .ant-tag {
   margin: 0;
-  font-size: 9.5px;
+  font-size: 12px;
   line-height: 17px;
 }
 
 .workbench-run-item small {
   grid-column: 2 / 4;
   color: var(--text-muted);
-  font-size: 10px;
+  font-size: 12px;
 }
 
 .run-detail-section .run-timeline {

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import {
   Alert,
   Button,
@@ -8,7 +8,6 @@ import {
   Form,
   Input,
   InputNumber,
-  List,
   Modal,
   Popconfirm,
   Select,
@@ -22,8 +21,8 @@ import {
   message,
 } from 'antd'
 import { ReloadOutlined, PlusOutlined } from '@ant-design/icons'
-import ReactMarkdown from 'react-markdown'
-import remarkGfm from 'remark-gfm'
+
+import { WikiDocsPanel } from './WikiDocsPanel'
 
 import {
   api,
@@ -176,6 +175,7 @@ export function OpsDrawer({
   const [ruleForm] = Form.useForm()
   const [loading, setLoading] = useState(false)
   const [jobLoading, setJobLoading] = useState(false)
+  const [aiGenerating, setAiGenerating] = useState(false)
   const [actionLoading, setActionLoading] = useState(false)
   const [pendingAction, setPendingAction] = useState<{
     approvalId: string
@@ -753,15 +753,6 @@ export function OpsDrawer({
     }
   }, [selectedPage])
 
-  const projectPages = useMemo(
-    () => pages.filter((item) => item.scope_type === 'project'),
-    [pages],
-  )
-  const serverPages = useMemo(
-    () => pages.filter((item) => item.scope_type === 'server'),
-    [pages],
-  )
-
   const submitScan = async (serverId?: string) => {
     if (!workspaceId) return
     setJobLoading(true)
@@ -778,6 +769,56 @@ export function OpsDrawer({
     } finally {
       setJobLoading(false)
     }
+  }
+
+  const generateAiManual = () => {
+    if (!workspaceId) return
+    Modal.confirm({
+      title: '生成 AI 运维手册？',
+      content:
+        '将调用当前默认模型，基于已采集事实生成项目级和每台服务器的 AI 手册。内容会标注证据与推断，并消耗模型额度。',
+      okText: '开始生成',
+      cancelText: '取消',
+      onOk: async () => {
+        setAiGenerating(true)
+        try {
+          const job = await api.generateAiWiki(workspaceId, { servers: [] })
+          message.success('已提交 AI 手册生成任务')
+          let finished = false
+          for (let attempt = 0; attempt < 60; attempt += 1) {
+            await new Promise((resolve) => window.setTimeout(resolve, 3000))
+            try {
+              const jobs = await api.listJobs(workspaceId, 20)
+              const current = jobs.find((item) => item.id === job.id)
+              if (
+                current &&
+                ['succeeded', 'partial', 'failed'].includes(current.status)
+              ) {
+                finished = true
+                if (current.status === 'failed') {
+                  message.error(`AI 手册生成失败：${current.error || '未知错误'}`)
+                } else if (current.status === 'partial') {
+                  message.warning('AI 手册部分生成完成，请在任务页查看失败项')
+                } else {
+                  message.success('AI 运维手册已生成')
+                }
+                break
+              }
+            } catch {
+              // 单次轮询失败不影响生成任务，继续等待
+            }
+          }
+          if (!finished) {
+            message.info('AI 手册仍在生成，稍后可在任务页查看结果')
+          }
+          await loadWorkspace()
+        } catch (error) {
+          message.error(`提交 AI 手册任务失败：${String(error)}`)
+        } finally {
+          setAiGenerating(false)
+        }
+      },
+    })
   }
 
   const addResource = async (serverId: string) => {
@@ -1090,114 +1131,28 @@ export function OpsDrawer({
   )
 
   const wikiContent = (
-    <div style={{ display: 'flex', gap: 16, minHeight: 420 }}>
-      <div style={{ width: 260, borderRight: '1px solid #f0f0f0', paddingRight: 12 }}>
-        <Space direction="vertical" size="small" style={{ width: '100%' }}>
-          <Input.Search
-            placeholder="搜索 Wiki"
-            allowClear
-            value={wikiSearch}
-            onChange={(event) => setWikiSearch(event.target.value)}
-            onSearch={() => void searchWiki()}
-          />
-          {wikiResults ? (
-            <>
-              <Space>
-                <Text type="secondary">搜索结果（{wikiResults.length}）</Text>
-                <Button size="small" type="link" onClick={() => setWikiResults(null)}>
-                  清除
-                </Button>
-              </Space>
-              <List
-                size="small"
-                dataSource={wikiResults}
-                locale={{ emptyText: '没有匹配页面' }}
-                renderItem={(item) => (
-                  <List.Item
-                    style={{ cursor: 'pointer' }}
-                    onClick={() => setSelectedPage(item.id)}
-                  >
-                    <Text strong={selectedPage === item.id}>{item.title}</Text>
-                  </List.Item>
-                )}
-              />
-            </>
-          ) : null}
-          <Text type="secondary">项目页</Text>
-          <List
-            size="small"
-            dataSource={projectPages}
-            locale={{ emptyText: '尚未生成' }}
-            renderItem={(item) => (
-              <List.Item
-                style={{ cursor: 'pointer', background: selectedPage === item.id ? '#f5f7ff' : undefined }}
-                onClick={() => setSelectedPage(item.id)}
-              >
-                <Text strong={selectedPage === item.id}>{item.title}</Text>
-              </List.Item>
-            )}
-          />
-          <Text type="secondary" style={{ marginTop: 12 }}>服务器页</Text>
-          <List
-            size="small"
-            dataSource={serverPages}
-            locale={{ emptyText: '尚未采集' }}
-            renderItem={(item) => (
-              <List.Item
-                style={{ cursor: 'pointer', background: selectedPage === item.id ? '#f5f7ff' : undefined }}
-                onClick={() => setSelectedPage(item.id)}
-              >
-                <div>
-                  <Text strong={selectedPage === item.id}>{item.title}</Text>
-                  {item.freshness_at ? (
-                    <div><Text type="secondary" style={{ fontSize: 12 }}>{formatTime(item.freshness_at)}</Text></div>
-                  ) : null}
-                </div>
-              </List.Item>
-            )}
-          />
-        </Space>
-      </div>
-      <div style={{ flex: 1, overflow: 'auto', maxHeight: 'calc(100vh - 220px)' }}>
-        {pageDetail ? (
-          <Card
-            size="small"
-            title={pageDetail.title}
-            extra={
-              <Space size={4}>
-                <Tag>v{pageDetail.current_version}</Tag>
-                <Button size="small" onClick={() => void exportWiki()}>
-                  导出 Markdown
-                </Button>
-                <Button size="small" onClick={() => setVersionOpen(true)}>
-                  版本历史
-                </Button>
-              </Space>
-            }
-          >
-            <ReactMarkdown remarkPlugins={[remarkGfm]}>{pageDetail.content_md}</ReactMarkdown>
-            <Card size="small" title="人工备注" style={{ marginTop: 16 }}>
-              <Input.TextArea
-                rows={4}
-                value={note}
-                onChange={(event) => setNote(event.target.value)}
-                placeholder="备注与采集事实分开保存；支持 Markdown"
-              />
-              <Space style={{ marginTop: 8 }}>
-                <Button onClick={() => void saveNote()}>保存备注</Button>
-              </Space>
-            </Card>
-            <div style={{ marginTop: 12 }}>
-              <Text type="secondary">
-                版本：{pageDetail.versions.map((item) => `v${item.version}`).join('、')}
-              </Text>
-            </div>
-          </Card>
-        ) : (
-          <Empty description="选择左侧页面查看确定性事实" />
-        )}
-      </div>
-    </div>
+    <WikiDocsPanel
+      workspaceId={workspaceId}
+      pages={pages}
+      resources={resources}
+      selectedPageId={selectedPage}
+      pageDetail={pageDetail}
+      note={note}
+      searchValue={wikiSearch}
+      searchResults={wikiResults}
+      refreshing={loading}
+      aiGenerating={aiGenerating}
+      onSearchValue={setWikiSearch}
+      onSearch={() => void searchWiki()}
+      onClearSearch={() => setWikiResults(null)}
+      onSelectPage={setSelectedPage}
+      onNoteChange={setNote}
+      onSaveNote={() => void saveNote()}
+      onExport={() => void exportWiki()}
+      onOpenVersions={() => setVersionOpen(true)}
+      onReload={() => void loadWorkspace()}
+      onGenerateAi={generateAiManual}
+    />
   )
 
   const backupContent = (
@@ -1582,10 +1537,11 @@ export function OpsDrawer({
   return (
     <Drawer
       title="运维 Wiki 与控制台"
-      width={1080}
+      width="min(1560px, 100vw)"
       open={open}
       onClose={onClose}
       destroyOnClose={false}
+      styles={{ body: { padding: '12px 16px 16px' } }}
     >
       <Space direction="vertical" size="middle" style={{ width: '100%' }}>
         <Space wrap>

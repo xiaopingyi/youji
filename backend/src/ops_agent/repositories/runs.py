@@ -886,6 +886,21 @@ class RunRepositoryMixin:
                 return "conflict", _hydrate_approval(session, record)
             if record.expires_at <= _now():
                 record.status = "expired"
+                run = session.get(RunRecord, record.run_id)
+                if run is not None and run.status == "waiting_approval":
+                    reason = "审批已过期，需要重新发起"
+                    run.status = "failed"
+                    run.error = reason
+                    run.finished_at = _now()
+                    self._append_event(
+                        session, record.run_id, "error", {"message": reason}
+                    )
+                    self._append_event(
+                        session, record.run_id, "status", {"status": "failed"}
+                    )
+                    self._mark_session_run(
+                        session, run.session_id, "failed", unread=True
+                    )
                 session.commit()
                 return "expired", _hydrate_approval(session, record)
             if decision == "approved" and lease_minutes > 0:

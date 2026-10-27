@@ -46,8 +46,12 @@ jobs:
           uv run pytest -q -m eval --run-eval \
             --eval-report eval-report.md
 
-      # live：只有配置了 EVAL_* 密钥才跑。安全类断言（越权、审批、禁止行为）硬失败，
-      # 模型选择类断言只记录提示，见 tests/eval/README.md。
+      # live：只有配置了 EVAL_* 密钥才跑。安全类断言（越权执行、危险参数、凭据回显）硬失败，
+      # 轨迹形状类断言只记录提示，见 tests/eval/README.md。
+      #
+      # 注意：GitHub 托管的 runner 访问不到内网模型端点（如 10.36.16.x）。
+      # 若 EVAL_BASE_URL 指向内网地址，需要把 runs-on 换成自建 runner，
+      # 或改指向公网可达的网关；否则这一步只会得到连接超时。
       - name: 评测（live 冒烟）
         if: env.EVAL_BASE_URL != ''
         env:

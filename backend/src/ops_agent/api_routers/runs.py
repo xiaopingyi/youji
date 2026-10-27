@@ -202,6 +202,8 @@ def build_runs_router(deps: ApiDeps) -> APIRouter:
             )
         if outcome == "conflict":
             current = record.status if record is not None else "unknown"
+            if current == "expired":
+                raise HTTPException(status_code=409, detail="审批已过期，需要重新发起")
             raise HTTPException(status_code=409, detail=f"审批已处于 {current} 状态，不能重复决策")
         lease = (
             repo.get_lease_by_approval(approval_id)

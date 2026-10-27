@@ -20,9 +20,9 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid #e5e9f0;
-  border-radius: 999px;
-  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+  background: var(--surface);
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
   cursor: ns-resize;
   touch-action: none;
@@ -33,15 +33,15 @@
 }
 
 .composer-resize-handle:hover {
-  border-color: var(--accent-line);
-  box-shadow: 0 2px 6px rgba(79, 107, 255, 0.14);
+  border-color: var(--border-strong);
+  box-shadow: 0 2px 6px rgba(16, 24, 40, 0.06);
 }
 
 .composer-resize-grip {
   width: 20px;
   height: 2px;
-  border-radius: 999px;
-  background: #cfd6e1;
+  border-radius: var(--radius-full);
+  background: var(--text-faint);
   transition:
     width 0.15s ease,
     background 0.15s ease;
@@ -50,7 +50,7 @@
 .composer-resize-handle:hover .composer-resize-grip,
 .is-resizing-composer .composer-resize-grip {
   width: 26px;
-  background: var(--accent);
+  background: var(--text-secondary);
 }
 
 body.is-resizing-composer {
@@ -59,7 +59,7 @@ body.is-resizing-composer {
 }
 
 .composer-input {
-  height: var(--composer-input-height, 78px);
+  height: var(--composer-input-height, 60px);
   min-height: 64px;
   max-height: 45vh;
   resize: none;
@@ -70,39 +70,37 @@ body.is-resizing-composer {
   transition: none !important;
 }
 
+/* 回到最新：贴右下角，不再压住最后一条消息 */
 .scroll-bottom-btn {
   position: absolute;
-  top: -44px;
-  left: 50%;
+  top: -40px;
+  right: 16px;
   z-index: 8;
-  width: 34px;
-  height: 34px;
+  width: 28px;
+  height: 28px;
   display: grid;
   place-items: center;
-  border: 1px solid #e2e7ef;
+  border: 1px solid var(--border);
   border-radius: 50%;
-  background: #fff;
-  color: #5f6877;
-  font-size: 14px;
+  background: var(--surface);
+  color: var(--text-tertiary);
+  font-size: 13px;
   cursor: pointer;
-  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.12);
-  transform: translateX(-50%);
+  box-shadow: 0 1px 3px rgba(16, 24, 40, 0.06);
   transition:
     color 0.15s ease,
     border-color 0.15s ease,
-    transform 0.15s ease,
     box-shadow 0.15s ease;
 }
 
 .scroll-bottom-btn:hover {
-  color: var(--accent);
-  border-color: var(--accent-line);
-  transform: translateX(-50%) translateY(-1px);
-  box-shadow: 0 8px 22px rgba(15, 23, 42, 0.16);
+  color: var(--text);
+  border-color: var(--border-strong);
+  box-shadow: 0 2px 6px rgba(16, 24, 40, 0.08);
 }
 
 .scroll-bottom-btn:active {
-  transform: translateX(-50%) translateY(0);
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.06);
 }
 
 .composer-input::-webkit-scrollbar {
@@ -110,8 +108,8 @@ body.is-resizing-composer {
 }
 
 .composer-input::-webkit-scrollbar-thumb {
-  border-radius: 999px;
-  background: #d6dbe4;
+  border-radius: var(--radius-full);
+  background: var(--border-strong);
 }
 
 /* ---- 排队消息、插话与编辑重发 ---- */
@@ -123,27 +121,27 @@ body.is-resizing-composer {
 
 .message-run-state {
   padding: 0 6px;
-  border-radius: 999px;
-  font-size: 10px;
+  border-radius: var(--radius-sm);
+  font-size: 12px;
   font-weight: 600;
   line-height: 17px;
 }
 
 .message-run-state.is-waiting {
-  background: #fff4e5;
-  color: #b45309;
+  background: var(--warning-soft);
+  color: var(--warning-text);
 }
 
 .message-run-state.is-interjected {
-  background: #f1f3f7;
-  color: #7b8391;
+  background: var(--border-soft);
+  color: var(--text-tertiary);
 }
 
 .message-interject-btn {
   height: 20px;
   padding: 0 4px;
   color: var(--accent) !important;
-  font-size: 11px;
+  font-size: 13px;
 }
 
 .message-interject-btn:hover {
@@ -163,7 +161,7 @@ body.is-resizing-composer {
   display: none;
   margin-top: 5px;
   color: rgba(255, 255, 255, 0.55);
-  font-size: 10px;
+  font-size: 12px;
   line-height: 1.4;
 }
 
@@ -175,8 +173,8 @@ body.is-resizing-composer {
   min-width: min(640px, 72vw);
   padding: 10px;
   border: 1px solid var(--border);
-  border-radius: 10px;
-  background: #fff;
+  border-radius: var(--radius-md);
+  background: var(--surface);
   color: var(--text);
   box-shadow: 0 4px 16px rgba(15, 23, 42, 0.08);
 }
@@ -190,8 +188,8 @@ body.is-resizing-composer {
 }
 
 .message-edit-warning {
-  color: #b45309;
-  font-size: 10.5px;
+  color: var(--warning-text);
+  font-size: 12px;
   line-height: 1.4;
 }
 
@@ -235,16 +233,16 @@ body.is-resizing-composer {
   align-items: center;
   gap: 8px;
   padding: 7px 10px;
-  border: 1px solid #e3e7ee;
-  border-radius: 10px;
-  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
   box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04);
 }
 
 .queued-message-icon {
   flex-shrink: 0;
-  color: #7e8797;
-  font-size: 12px;
+  color: var(--text-tertiary);
+  font-size: 14px;
 }
 
 .queued-message-text {
@@ -253,8 +251,8 @@ body.is-resizing-composer {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: #4b5361;
-  font-size: 12px;
+  color: var(--text-secondary);
+  font-size: 14px;
 }
 
 .queued-message-attachments {
@@ -262,8 +260,8 @@ body.is-resizing-composer {
   align-items: center;
   gap: 2px;
   flex-shrink: 0;
-  color: #8b93a1;
-  font-size: 10px;
+  color: var(--text-desc);
+  font-size: 12px;
 }
 
 .queued-message-actions {
@@ -280,10 +278,10 @@ body.is-resizing-composer {
   gap: 4px;
   padding: 0 8px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: var(--accent-soft);
   color: var(--accent);
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 600;
   cursor: pointer;
   transition:
@@ -306,10 +304,10 @@ body.is-resizing-composer {
   display: grid;
   place-items: center;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: transparent;
-  color: #8b93a1;
-  font-size: 12px;
+  color: var(--text-desc);
+  font-size: 14px;
   cursor: pointer;
   transition:
     background 0.15s ease,
@@ -317,13 +315,13 @@ body.is-resizing-composer {
 }
 
 .queued-action-icon:hover:not(:disabled) {
-  background: #f3f5f9;
-  color: #4b5361;
+  background: var(--border-soft);
+  color: var(--text-secondary);
 }
 
 .queued-action-icon.is-danger:hover:not(:disabled) {
-  background: #fff1f1;
-  color: #dc2626;
+  background: var(--danger-soft);
+  color: var(--danger);
 }
 
 .queued-action-icon:disabled {

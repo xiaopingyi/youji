@@ -170,6 +170,30 @@ def test_approval_decision_endpoint() -> None:
     assert missing.status_code == 404
 
 
+def test_expired_approval_decision_fails_run() -> None:
+    client, repo = make_client()
+    session = repo.create_session()
+    run = repo.create_run(session.id, "重启服务")
+    repo.update_run_status(run.id, "waiting_approval")
+    approval = repo.ensure_approval(
+        run_id=run.id,
+        call_id="c1",
+        tool_name="restart_service",
+        arguments={"host": "xinjiapo", "service": "ops-agent-demo.service"},
+        summary="重启服务 ops-agent-demo.service（主机 xinjiapo）",
+        ttl_minutes=-1,
+    )
+
+    response = client.post(
+        f"/api/approvals/{approval.id}/decision", json={"decision": "approved"}
+    )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "审批已过期，需要重新发起"
+    assert repo.get_approval(approval.id).status == "expired"
+    assert repo.get_run(run.id).status == "failed"
+
+
 def test_knowledge_endpoints() -> None:
     repo = FakeRepo()
     app = create_app(repo=repo, embedder=FakeEmbedder())

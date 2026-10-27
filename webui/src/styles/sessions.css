@@ -1,61 +1,133 @@
 /* 会话状态、筛选与分组 */
 
-/* ---- 会话状态、筛选与会话操作 ---- */
+/* ---- 侧栏分区（任务 / 空间）---- */
 
-.sider .session-filters {
+.sider .side-section {
   display: flex;
+  flex-direction: column;
   gap: 4px;
-  padding: 2px 4px 4px;
+  margin-bottom: 14px;
 }
 
-.sider .session-filter {
-  flex: 1;
-  height: 27px;
-  display: inline-flex;
+/* 折叠后不再保留底部留白：任务与空间都折叠时两个标题更紧凑 */
+.sider .side-section.is-collapsed {
+  margin-bottom: 0;
+}
+
+.sider .side-section.is-collapsed > .session-groups {
+  display: none;
+}
+
+.sider .side-section-head {
+  display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 5px;
-  border: 0;
-  border-radius: 7px;
-  background: #f4f6fa;
-  color: #7c8492;
-  font-size: 11px;
+  gap: 6px;
+  height: 28px;
+  padding: 0 8px;
+}
+
+.sider .side-section-title {
+  color: var(--text-tertiary);
+  font-size: 13px;
   font-weight: 500;
-  cursor: pointer;
-  transition:
-    background 0.15s ease,
-    color 0.15s ease,
-    box-shadow 0.15s ease;
+  letter-spacing: 0.01em;
 }
 
-.sider .session-filter:hover {
-  background: #eef1f7;
-  color: #4b5361;
-}
-
-.sider .session-filter.is-active {
-  background: var(--accent-soft);
-  color: var(--accent);
-  box-shadow: inset 0 0 0 1px var(--accent-line);
-}
-
-.sider .session-filter > span {
-  min-width: 14px;
-  font-size: 9.5px;
-  color: #a0a7b3;
+.sider .side-section-count {
+  color: var(--text-faint);
+  font-size: 13px;
   font-variant-numeric: tabular-nums;
 }
 
-.sider .session-filter.is-active > span {
-  color: var(--accent);
+.sider .side-section-add {
+  width: 20px;
+  height: 20px;
+  margin-left: auto;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-faint);
+  font-size: 13px;
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease;
 }
 
-.sider .session-filter.has-running:not(.is-active) {
-  color: #4058d8;
+.sider .side-section-add:hover {
+  background: var(--surface-hover);
+  color: var(--text);
 }
 
-.sider .session-filter.has-unread:not(.is-active) {
-  color: #4058d8;
+/* 分组标题本身是折叠开关：去掉按钮默认外观，只保留图标 + 文字 */
+.sider .side-section-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.sider .side-section-toggle:focus-visible {
+  outline: 2px solid var(--text-faint);
+  outline-offset: 2px;
+}
+
+.sider .side-section-toggle:hover .side-section-title {
+  color: var(--text-secondary);
+}
+
+.sider .side-section-toggle:hover .side-section-caret {
+  color: var(--text-secondary);
+}
+
+.sider .side-section-caret {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  color: var(--text-desc);
+  font-size: 13px;
+  transition: color 0.15s ease;
+}
+
+/* 任务分区没有文件夹图标，列表直接与「任务」标题对齐 */
+.sider .side-section > .session-list .session-main {
+  padding-left: 8px;
+}
+
+/* 任务默认展示最近 5 条，更多时从这里展开 */
+.sider .session-show-more {
+  display: block;
+  width: 100%;
+  height: 28px;
+  margin-top: 6px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-tertiary);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease;
+}
+
+.sider .session-show-more:hover {
+  background: var(--surface-hover);
+  color: var(--text);
 }
 
 .sider .session-item {
@@ -67,14 +139,16 @@
 }
 
 .sider .session-main {
+  height: 30px;
   flex: 1;
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 9px;
-  padding: 9px 4px 9px 10px;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 6px 0 10px;
   border: 0;
-  border-radius: 9px 0 0 9px;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: inherit;
   font: inherit;
@@ -83,7 +157,7 @@
 }
 
 .sider .session-main:focus-visible {
-  outline: 2px solid var(--accent-line);
+  outline: 2px solid var(--text-faint);
   outline-offset: -2px;
 }
 
@@ -91,8 +165,8 @@
   flex: 1;
   min-width: 0;
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  flex-direction: row;
+  align-items: center;
 }
 
 .sider .session-title-row {
@@ -109,97 +183,66 @@
 
 .sider .session-pin {
   flex-shrink: 0;
-  color: #7b87b3;
-  font-size: 10px;
-}
-
-.sider .session-unread-dot {
-  flex-shrink: 0;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--accent);
-  box-shadow: 0 0 0 3px rgba(79, 107, 255, 0.12);
+  color: var(--text-desc);
+  font-size: 12px;
 }
 
 .sider .session-item.is-unread .session-title {
-  color: #222836;
-  font-weight: 600;
+  color: var(--text);
+  font-weight: 500;
 }
 
-.sider .session-item.active.is-unread .session-title {
-  color: #3247d6;
-}
-
-.sider .session-meta {
-  display: flex;
+/* 右侧信息：运行中转圈 / 状态点 + 相对时间，取代原来的第二行 */
+.sider .session-tail {
+  flex: none;
+  display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-width: 0;
-  overflow: hidden;
 }
 
-.sider .session-meta .session-time {
-  flex-shrink: 0;
+.sider .session-time {
+  color: var(--text-faint);
+  font-size: 12px;
+  line-height: 16px;
+  white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 
-.sider .session-status {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 10px;
-  line-height: 15px;
-  white-space: nowrap;
+.sider .session-tail-spin {
+  color: var(--text-muted);
+  font-size: 12px;
 }
 
-.sider .session-status::before {
-  content: '';
-  width: 5px;
-  height: 5px;
+.sider .session-tail-dot {
+  width: 6px;
+  height: 6px;
+  flex: none;
   border-radius: 50%;
-  background: currentColor;
-  flex-shrink: 0;
+  background: var(--text-faint);
 }
 
-.sider .session-status.is-running {
-  color: var(--accent);
+.sider .session-tail-dot.is-unread {
+  background: var(--accent);
 }
 
-.sider .session-status.is-running::before {
-  display: none;
+.sider .session-tail-dot.is-running {
+  background: var(--status-running);
 }
 
-.sider .session-status.is-waiting {
-  color: #b45309;
+.sider .session-tail-dot.is-waiting {
+  background: var(--warning);
 }
 
-.sider .session-status.is-succeeded {
-  color: #4b8b6b;
+.sider .session-tail-dot.is-failed {
+  background: var(--danger);
 }
 
-.sider .session-status.is-failed {
-  color: #dc2626;
+.sider .session-tail-dot.is-succeeded {
+  background: var(--success);
 }
 
-.sider .session-status.is-queued,
-.sider .session-status.is-muted {
-  color: #949ba7;
-}
-
-.sider .session-status-icon {
-  font-size: 10px;
-}
-
-.sider .session-unread-label {
-  flex-shrink: 0;
-  padding: 0 5px;
-  border-radius: 999px;
-  background: var(--accent-soft);
-  color: var(--accent);
-  font-size: 9.5px;
-  font-weight: 600;
-  line-height: 14px;
+.sider .session-tail-dot.is-muted {
+  background: transparent;
 }
 
 .sider .session-more {
@@ -211,10 +254,10 @@
   display: grid;
   place-items: center;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: transparent;
-  color: #8b93a1;
-  font-size: 13px;
+  color: var(--text-desc);
+  font-size: 14px;
   cursor: pointer;
   opacity: 0;
   transition:
@@ -224,32 +267,31 @@
 }
 
 .sider .session-item:hover .session-more,
-.sider .session-item.active .session-more,
 .sider .session-more:focus-visible {
   opacity: 1;
 }
 
 .sider .session-more:hover {
-  background: rgba(79, 107, 255, 0.1);
-  color: var(--accent);
+  background: var(--gray-active);
+  color: var(--text);
 }
 
 .sider .session-item.active .session-more:hover {
-  background: rgba(255, 255, 255, 0.7);
+  background: var(--surface);
 }
 
 .session-delete-modal p {
   margin: 0 0 10px;
   color: var(--text);
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .session-delete-warning {
   padding: 10px 12px;
-  border-radius: 8px;
-  background: #fff7ed;
-  color: #b45309;
-  font-size: 12px;
+  border-radius: var(--radius-md);
+  background: var(--warning-soft);
+  color: var(--warning-text);
+  font-size: 14px;
   line-height: 1.6;
 }
 
@@ -267,10 +309,10 @@
   display: grid;
   place-items: center;
   border: 0;
-  border-radius: 5px;
+  border-radius: var(--radius-sm);
   background: transparent;
-  color: #9aa1ab;
-  font-size: 11px;
+  color: var(--text-muted);
+  font-size: 13px;
   cursor: pointer;
   transition:
     background 0.15s ease,
@@ -278,8 +320,8 @@
 }
 
 .sider .pane-section-action:hover {
-  background: var(--accent-soft);
-  color: var(--accent);
+  background: var(--border);
+  color: var(--text-secondary);
 }
 
 .sider .session-groups {
@@ -292,7 +334,7 @@
 .sider .session-group {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
 }
 
 .sider .session-group-head {
@@ -300,7 +342,8 @@
   align-items: center;
   gap: 6px;
   min-width: 0;
-  padding: 3px 8px 1px;
+  height: 30px;
+  padding: 0 8px;
 }
 
 .sider .session-group-icon {
@@ -309,8 +352,8 @@
   display: grid;
   place-items: center;
   flex-shrink: 0;
-  color: #8b93a1;
-  font-size: 11px;
+  color: var(--text-desc);
+  font-size: 14px;
 }
 
 .sider .session-group-title {
@@ -318,17 +361,18 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: #6f7785;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
+  color: var(--text-secondary);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  letter-spacing: 0.01em;
 }
 
+/* 分组标题只保留名字：状态与计数在会话行里已经表达过 */
+.sider .session-group-head .session-group-status,
+.sider .session-group-head .session-group-count,
 .sider .session-group-head .ant-tag {
-  margin-inline-end: 0;
-  padding: 0 4px;
-  font-size: 9px;
-  line-height: 14px;
+  display: none;
 }
 
 .sider .session-group-tools {
@@ -340,25 +384,25 @@
 }
 
 .sider .session-group-count {
-  color: #a2a8b2;
-  font-size: 9.5px;
+  color: var(--text-muted);
+  font-size: 12px;
   line-height: 16px;
   font-variant-numeric: tabular-nums;
 }
 
 .sider .session-group-running {
   color: var(--accent);
-  font-size: 10px;
+  font-size: 12px;
 }
 
 .sider .session-group-unread {
   min-width: 15px;
   height: 15px;
   padding: 0 4px;
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   background: var(--accent);
   color: #fff;
-  font-size: 9px;
+  font-size: 12px;
   font-weight: 600;
   line-height: 15px;
   text-align: center;
@@ -370,13 +414,34 @@
   height: 20px;
   display: grid;
   place-items: center;
+  padding: 0;
   border: 0;
-  border-radius: 5px;
+  border-radius: var(--radius-sm);
   background: transparent;
-  color: #949ba7;
-  font-size: 11px;
+  color: var(--text-muted);
+  font-size: 13px;
   cursor: pointer;
-  opacity: 0.55;
+  opacity: 0;
+  transition:
+    opacity 0.15s ease,
+    background 0.15s ease,
+    color 0.15s ease;
+}
+
+/* 工作区操作（…）与会话操作一致：hover 才出现 */
+.sider .session-group-more {
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 14px;
+  cursor: pointer;
+  opacity: 0;
   transition:
     opacity 0.15s ease,
     background 0.15s ease,
@@ -384,19 +449,24 @@
 }
 
 .sider .session-group:hover .session-group-add,
-.sider .session-group-add:focus-visible {
+.sider .session-group:hover .session-group-more,
+.sider .session-group-add:focus-visible,
+.sider .session-group-more:focus-visible {
   opacity: 1;
 }
 
-.sider .session-group-add:hover {
-  background: var(--accent-soft);
-  color: var(--accent);
+.sider .session-group-add:hover,
+.sider .session-group-more:hover {
+  background: var(--surface-hover);
+  color: var(--text);
 }
 
 .sider .session-group-list {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
+  /* 与文件夹名对齐：图标 16 + 间距 6，再减去会话行自身的左内边距 */
+  padding-left: 20px;
 }
 
 .sider .session-group-toggle {
@@ -406,7 +476,7 @@
   align-items: center;
   gap: 6px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: transparent;
   padding: 0;
   color: inherit;
@@ -416,20 +486,20 @@
 }
 
 .sider .session-group-toggle:focus-visible {
-  outline: 2px solid var(--accent-line);
+  outline: 2px solid var(--text-faint);
   outline-offset: 1px;
 }
 
 .sider .session-group-chevron {
   flex-shrink: 0;
-  color: #b2b8c2;
-  font-size: 9px;
+  color: var(--text-faint);
+  font-size: 12px;
   transition: color 0.15s ease;
 }
 
 .sider .session-group-toggle:hover .session-group-chevron,
 .sider .session-group-toggle:hover .session-group-title {
-  color: #4b5361;
+  color: var(--text-secondary);
 }
 
 .sider .session-group-status {
@@ -437,7 +507,7 @@
   align-items: center;
   gap: 3px;
   flex-shrink: 0;
-  font-size: 9.5px;
+  font-size: 12px;
   line-height: 15px;
   white-space: nowrap;
 }
@@ -447,123 +517,23 @@
 }
 
 .sider .session-group-status.is-waiting {
-  color: #b45309;
+  color: var(--warning-text);
 }
 
 .sider .session-group-status.is-succeeded {
-  color: #4b8b6b;
+  color: var(--success-text);
 }
 
 .sider .session-group-status.is-failed {
-  color: #dc2626;
+  color: var(--danger);
 }
 
 .sider .session-group-status.is-queued,
 .sider .session-group-status.is-muted {
-  color: #9aa1ab;
+  color: var(--text-muted);
 }
 
 .sider .session-group-unread {
   width: auto;
   white-space: nowrap;
-}
-
-/* ---- 分组标题可读性 ---- */
-
-.sider .pane-section-head {
-  color: #8a92a0;
-  font-size: 11px;
-}
-
-.sider .session-group-head {
-  gap: 7px;
-  padding: 4px 8px 2px;
-  border-radius: 7px;
-  transition: background 0.15s ease;
-}
-
-.sider .session-group-head:hover {
-  background: #f5f7fb;
-}
-
-.sider .session-group-icon {
-  width: 18px;
-  height: 18px;
-  color: #697386;
-  font-size: 12px;
-}
-
-.sider .session-group-title {
-  color: #3c4452;
-  font-size: 12.5px;
-  font-weight: 600;
-  letter-spacing: 0;
-}
-
-.sider .session-group-chevron {
-  color: #8d95a3;
-  font-size: 10px;
-}
-
-.sider .session-group-tools {
-  gap: 7px;
-}
-
-.sider .session-group-status {
-  padding: 0 6px;
-  border-radius: 6px;
-  font-size: 10.5px;
-  font-weight: 600;
-  line-height: 18px;
-}
-
-.sider .session-group-status.is-running {
-  background: var(--accent-soft);
-  color: #3f56d5;
-}
-
-.sider .session-group-status.is-waiting {
-  background: #fff4e5;
-  color: #b45309;
-}
-
-.sider .session-group-status.is-succeeded {
-  background: #edf8f1;
-  color: #3f7f5f;
-}
-
-.sider .session-group-status.is-failed {
-  background: #fff0f0;
-  color: #d92d20;
-}
-
-.sider .session-group-status.is-queued,
-.sider .session-group-status.is-muted {
-  background: #f2f4f7;
-  color: #707887;
-}
-
-.sider .session-group-unread {
-  height: 18px;
-  padding: 0 6px;
-  font-size: 10px;
-  line-height: 18px;
-}
-
-.sider .session-group-count {
-  color: #7f8795;
-  font-size: 10.5px;
-}
-
-.sider .session-group-add {
-  width: 22px;
-  height: 22px;
-  color: #7f8795;
-  font-size: 12px;
-  opacity: 0.75;
-}
-
-.sider .session-group-head .ant-tag {
-  font-size: 10px;
-  line-height: 16px;
 }

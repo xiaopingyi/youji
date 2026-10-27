@@ -32,8 +32,8 @@
   justify-content: space-between;
   gap: 12px;
   margin-bottom: 8px;
-  color: #9aa1ac;
-  font-size: 10.5px;
+  color: var(--text-muted);
+  font-size: 12px;
 }
 
 .audit-action,
@@ -50,15 +50,15 @@
 .audit-actor small,
 .audit-resource small {
   overflow: hidden;
-  color: #a0a7b2;
+  color: var(--text-muted);
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 9.5px;
+  font-size: 12px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .audit-action small {
-  font-size: 9px;
+  font-size: 12px;
 }
 
 .audit-summary-cell {
@@ -73,23 +73,23 @@
 }
 
 .audit-table .ant-table-cell {
-  font-size: 11.5px;
+  font-size: 13px;
 }
 
 .audit-table .ant-tag {
   margin-inline-end: 0;
-  font-size: 10px;
+  font-size: 12px;
   line-height: 18px;
 }
 
 .audit-detail-summary {
   margin-bottom: 12px;
   padding: 10px 12px;
-  border: 1px solid #e9edf3;
-  border-radius: 8px;
-  background: #f8fafc;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-soft);
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: 14px;
   line-height: 1.65;
 }
 
@@ -101,7 +101,7 @@
   display: block;
   margin-bottom: 6px;
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: 14px;
 }
 
 .ssh-test-steps {
@@ -111,9 +111,9 @@
   flex-direction: column;
   gap: 2px;
   padding: 8px;
-  border: 1px solid #e9edf3;
-  border-radius: 8px;
-  background: #f8fafc;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-soft);
 }
 
 .ssh-test-step {
@@ -121,11 +121,11 @@
   align-items: flex-start;
   gap: 9px;
   padding: 7px 6px;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
 }
 
 .ssh-test-step.is-failed {
-  background: #fff5f5;
+  background: var(--danger-soft);
 }
 
 .ssh-test-step-dot {
@@ -142,7 +142,7 @@
 }
 
 .ssh-test-step.is-failed .ssh-test-step-dot {
-  background: #d14343;
+  background: var(--danger);
 }
 
 .ssh-test-step.is-running .ssh-test-step-dot {
@@ -165,29 +165,29 @@
 
 .ssh-test-step-title strong {
   color: var(--text-secondary);
-  font-size: 11.5px;
+  font-size: 13px;
 }
 
 .ssh-test-step-title .ant-tag {
   margin: 0;
-  font-size: 9px;
+  font-size: 12px;
   line-height: 16px;
 }
 
 .ssh-test-step-title small {
-  color: #a0a7b2;
-  font-size: 9.5px;
+  color: var(--text-muted);
+  font-size: 12px;
 }
 
 .ssh-test-step-main > span {
-  color: #8b93a0;
-  font-size: 10.5px;
+  color: var(--text-desc);
+  font-size: 12px;
   line-height: 1.55;
   word-break: break-word;
 }
 
 .ssh-test-step.is-failed .ssh-test-step-main > span {
-  color: #b04b4b;
+  color: var(--danger);
 }
 
 .otp-toolbar {
@@ -203,7 +203,7 @@
   align-items: center;
   gap: 6px;
   color: var(--text-muted);
-  font-size: 11.5px;
+  font-size: 13px;
   line-height: 1.4;
 }
 
@@ -224,9 +224,9 @@
   flex-direction: column;
   gap: 6px;
   padding: 12px;
-  border: 1px solid #e7eaf0;
-  border-radius: 10px;
-  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
   box-shadow: 0 1px 2px rgba(16, 24, 40, 0.03);
   transition:
     border-color 0.15s ease,
@@ -234,7 +234,7 @@
 }
 
 .otp-card:hover {
-  border-color: #d8e0ee;
+  border-color: var(--accent-line);
   box-shadow: 0 8px 24px rgba(16, 24, 40, 0.06);
 }
 
@@ -260,7 +260,7 @@
 .otp-card-title strong {
   overflow: hidden;
   color: var(--text);
-  font-size: 13px;
+  font-size: 14px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -268,7 +268,7 @@
 .otp-card-title span {
   overflow: hidden;
   color: var(--text-muted);
-  font-size: 10.5px;
+  font-size: 12px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -292,8 +292,8 @@
   gap: 8px;
   margin-top: 0;
   padding: 6px 9px;
-  border-radius: 6px;
-  background: #f6f8fc;
+  border-radius: var(--radius-sm);
+  background: var(--surface-soft);
 }
 
 .otp-code {
@@ -314,7 +314,7 @@
 .otp-remaining {
   min-width: 22px;
   color: var(--text-muted);
-  font-size: 11px;
+  font-size: 13px;
   font-variant-numeric: tabular-nums;
   text-align: right;
 }
@@ -322,15 +322,15 @@
 .otp-countdown-bar {
   height: 3px;
   overflow: hidden;
-  border-radius: 999px;
-  background: #edf0f5;
+  border-radius: var(--radius-full);
+  background: var(--surface-hover);
 }
 
 .otp-countdown-bar span {
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: linear-gradient(90deg, var(--accent) 0%, var(--accent-2) 100%);
+  background: var(--accent);
   transition: width 1s linear;
 }
 
@@ -342,12 +342,12 @@
   min-height: 24px;
   margin-top: 0;
   color: var(--text-muted);
-  font-size: 10.5px;
+  font-size: 12px;
 }
 
 .otp-meta-specs {
   flex: none;
-  color: #9aa1ac;
+  color: var(--text-muted);
   white-space: nowrap;
 }
 
@@ -396,12 +396,12 @@
   overflow: auto;
   margin: 0;
   padding: 10px 12px;
-  border: 1px solid #e9edf3;
-  border-radius: 8px;
-  background: #f7f9fc;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-soft);
   color: #46505f;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 10.5px;
+  font-size: 12px;
   line-height: 1.6;
   white-space: pre-wrap;
   word-break: break-word;

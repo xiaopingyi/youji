@@ -368,7 +368,12 @@ export function SettingsPage(props: SettingsPageProps) {
       case 'monitor':
         return <MonitorSection c={c} />
       case 'appearance':
-        return <AppearanceSection c={c} />
+        return (
+          <AppearanceSection
+            themeMode={props.themeMode}
+            onThemeModeChange={props.onThemeModeChange}
+          />
+        )
       case 'advanced':
         return <AdvancedSection c={c} />
       default:

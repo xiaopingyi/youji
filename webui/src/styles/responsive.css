@@ -3,7 +3,7 @@
 /* ---- Settings alignment ---- */
 
 .settings-page {
-  background: #fff;
+  background: var(--surface);
 }
 
 .settings-sider {
@@ -18,12 +18,12 @@
 
 .settings-nav-item.active {
   border-color: transparent;
-  background: #e4e4e7;
-  color: #1f2329;
+  background: var(--gray-active);
+  color: var(--text);
 }
 
 .settings-panel {
-  background: #fff;
+  background: var(--surface);
 }
 
 .settings-panel-icon,
@@ -33,22 +33,23 @@
 }
 
 .settings-content {
-  background: #fff;
+  background: var(--surface);
 }
 
 /* ---- Ant Design surface polish ---- */
 
+/* 主操作按钮：单一实色蓝，不再使用渐变（渐变只留给品牌标识） */
 .ant-btn-primary:not(.ant-btn-dangerous):not(:disabled):not(.ant-btn-disabled) {
-  background: linear-gradient(135deg, var(--accent) 0%, #6558f5 100%);
+  background: var(--accent);
   border: 0;
 }
 
 .ant-btn-primary:not(.ant-btn-dangerous):not(:disabled):not(.ant-btn-disabled):hover {
-  background: linear-gradient(135deg, var(--accent-strong) 0%, #5849e8 100%) !important;
+  background: var(--accent-strong) !important;
 }
 
 .ant-tag {
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
 }
 
 .ant-input,
@@ -61,14 +62,13 @@
 }
 
 .ant-segmented {
-  border-radius: 8px;
+  border-radius: var(--radius-md);
 }
 
 /* ---- Scrollbar：隐藏视觉滚动条，保留滚轮/触控板滚动 ---- */
 
 .messages-scroll,
 .session-list,
-.run-panel-body,
 .workbench-panel-body,
 .inline-run-body,
 .ant-drawer-body,
@@ -81,7 +81,6 @@
 
 .messages-scroll::-webkit-scrollbar,
 .session-list::-webkit-scrollbar,
-.run-panel-body::-webkit-scrollbar,
 .workbench-panel-body::-webkit-scrollbar,
 .inline-run-body::-webkit-scrollbar,
 .ant-drawer-body::-webkit-scrollbar,
@@ -94,19 +93,35 @@
 }
 
 /* ---- Responsive ---- */
+/*
+ * 断点约定（从宽到窄）：
+ *   1180  右栏改为浮层，不再挤占对话区；锁定拖拽
+ *    980  侧栏收成图标栏
+ *    860  内容边距收紧
+ *    760  顶栏精简为「标题 + 状态 + 更多」
+ */
 
 @media (max-width: 1280px) {
-  .run-panel {
-    width: 348px;
-  }
-
   .topbar-model-chip {
     max-width: 150px;
   }
 }
 
-@media (max-width: 1260px) {
-  .run-panel {
+@media (max-width: 1180px) {
+  /* 宽度来自内联变量，这里必须 !important 才能压住。
+     用浮层而不是收窄：320px 的右栏在 1080 窗口会把正文压到 500px 以下。 */
+  .workbench-panel {
+    position: absolute;
+    z-index: 50;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: min(88vw, 320px) !important;
+    min-width: min(88vw, 320px) !important;
+    box-shadow: -12px 0 32px rgba(15, 23, 42, 0.12);
+  }
+
+  .panel-resizer {
     display: none;
   }
 }
@@ -120,6 +135,10 @@
   }
 
   .session-pane {
+    display: none;
+  }
+
+  .content-resizer {
     display: none;
   }
 
@@ -138,17 +157,30 @@
   }
 }
 
-@media (max-width: 760px) {
-  .welcome {
-    padding: 32px 6px 18px;
-  }
-
-  .welcome h1 {
-    font-size: 28px;
+@media (max-width: 860px) {
+  .messages-scroll,
+  .composer-area {
+    padding-left: 20px;
+    padding-right: 20px;
   }
 
   .suggestion-grid {
     grid-template-columns: 1fr;
+  }
+
+  .welcome h1 {
+    font-size: 24px;
+    line-height: 32px;
+  }
+
+  .composer-hint {
+    display: none;
+  }
+}
+
+@media (max-width: 760px) {
+  .welcome {
+    padding: 32px 6px 18px;
   }
 
   .message-body {
@@ -167,8 +199,46 @@
     padding: 0 6px;
   }
 
+  /* 顶栏：只留标题、状态与「更多」，其余收进下拉，避免按钮互相挤压 */
+  .topbar {
+    gap: 8px;
+    padding: 0 14px;
+    height: 56px;
+  }
+
   .topbar-root,
-  .topbar-slash {
+  .topbar-slash,
+  .topbar-model-chip,
+  .topbar-run-count,
+  .topbar-context-button,
+  .topbar-open-button,
+  .topbar-new {
     display: none;
   }
+
+  .topbar-left {
+    min-width: 0;
+    flex: 1;
+  }
+
+  .topbar-title-row,
+  .topbar-meta {
+    overflow: hidden;
+    white-space: nowrap;
+  }
+
+  .topbar-meta {
+    gap: 8px;
+  }
+
+  .topbar-more {
+    display: inline-flex;
+  }
+
+  .messages-scroll,
+  .composer-area {
+    padding-left: 14px;
+    padding-right: 14px;
+  }
 }
+

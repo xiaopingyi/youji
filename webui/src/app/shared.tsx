@@ -93,6 +93,7 @@ import {
 import type { SectionKey } from '../components/SettingsPage'
 import { ContextMeter } from '../components/ContextMeter'
 import { InlineRunProcess } from '../components/InlineRunProcess'
+import { MarkdownPre } from '../components/MarkdownCodeBlock'
 import { ModelPicker } from '../components/ModelPicker'
 import { RunPlanPill } from '../components/RunPlanPill'
 import {
@@ -466,6 +467,7 @@ export const MessageRow = memo(function MessageRow({
                 remarkPlugins={[remarkGfm]}
                 components={{
                   a: (props) => <a {...props} target="_blank" rel="noreferrer" />,
+                  pre: MarkdownPre,
                 }}
               >
                 {item.content}
@@ -618,14 +620,14 @@ export function sessionStatusTone(status: string | null): string {
   return 'muted'
 }
 
-export const MIN_COMPOSER_HEIGHT = 64
-export const DEFAULT_COMPOSER_HEIGHT = 78
+export const MIN_COMPOSER_HEIGHT = 52
+export const DEFAULT_COMPOSER_HEIGHT = 60
 export const MAX_COMPOSER_HEIGHT = 300
 export const SCROLL_BOTTOM_THRESHOLD = 48
-export const MIN_SIDEBAR_WIDTH = 220
-export const MAX_SIDEBAR_WIDTH = 420
-export const MIN_PANEL_WIDTH = 300
-export const MAX_PANEL_WIDTH = 640
+export const MIN_SIDEBAR_WIDTH = 200
+export const MAX_SIDEBAR_WIDTH = 360
+export const MIN_PANEL_WIDTH = 280
+export const MAX_PANEL_WIDTH = 520
 
 export function storedNumber(key: string, fallback: number): number {
   const stored = window.localStorage.getItem(key)

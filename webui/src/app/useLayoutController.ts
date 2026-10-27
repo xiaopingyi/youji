@@ -27,11 +27,12 @@ export function useLayoutController() {
     const value = window.localStorage.getItem('ops-agent.panel-tab')
     return value === 'run' || value === 'files' ? value : 'project'
   })
+  // key 带 v2：默认宽度从 232 调到 300，旧值留着会让新默认不生效
   const [sidebarWidth, setSidebarWidth] = useState(() =>
-    storedNumber('ops-agent.sidebar-width', 252),
+    storedNumber('ops-agent.sidebar-width.v2', 300),
   )
   const [panelWidth, setPanelWidth] = useState(() =>
-    storedNumber('ops-agent.panel-width', 380),
+    storedNumber('ops-agent.panel-width', 320),
   )
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
 
@@ -144,7 +145,7 @@ export function useLayoutController() {
   }, [composerHeight])
 
   useEffect(() => {
-    window.localStorage.setItem('ops-agent.sidebar-width', String(sidebarWidth))
+    window.localStorage.setItem('ops-agent.sidebar-width.v2', String(sidebarWidth))
   }, [sidebarWidth])
 
   useEffect(() => {

@@ -91,6 +91,7 @@ import {
   type SettingsDefaults,
   type SettingsStatus,
 } from '../../api'
+import type { ThemeMode } from '../../app/useTheme'
 
 const { Sider, Content } = Layout
 const { Text, Title } = Typography
@@ -330,10 +331,9 @@ export const NAV_ITEMS: NavItem[] = [
     key: 'appearance',
     label: '外观',
     hint: '主题与语言',
-    description: '当前使用浅色主题与简体中文；更多显示选项会在后续版本开放。',
+    description: '切换浅色、深色或跟随系统主题，并查看当前界面语言与密度。',
     group: 'system',
     icon: <BgColorsOutlined />,
-    future: true,
   },
   {
     key: 'advanced',
@@ -540,6 +540,8 @@ export type TestModalState =
 export interface SettingsPageProps {
   firstRun: boolean
   initialSection?: SectionKey
+  themeMode: ThemeMode
+  onThemeModeChange: (mode: ThemeMode) => void
   onClose: () => void
   onChanged: () => void
   onOpenMonitoring: () => void

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   Button,
   Drawer,
@@ -6,6 +6,7 @@ import {
   Input,
   Modal,
   Popconfirm,
+  Select,
   Space,
   Spin,
   Switch,
@@ -24,6 +25,7 @@ import {
 
 import {
   api,
+  type ServerTargetInfo,
   type WorkspaceBrowseInfo,
   type WorkspaceInfo,
 } from '../api'
@@ -34,6 +36,7 @@ interface Props {
   open: boolean
   onClose: () => void
   activeWorkspaceId: string | null
+  projects: ServerTargetInfo[]
   onChanged: () => void
   onSelectWorkspace: (workspaceId: string) => void
 }
@@ -56,6 +59,7 @@ export function WorkspaceDrawer({
   open,
   onClose,
   activeWorkspaceId,
+  projects,
   onChanged,
   onSelectWorkspace,
 }: Props) {
@@ -68,9 +72,13 @@ export function WorkspaceDrawer({
   const [folders, setFolders] = useState<string[]>([])
   const [instructions, setInstructions] = useState('')
   const [enabled, setEnabled] = useState(true)
+  const [serverIds, setServerIds] = useState<string[]>([])
+  const [serversLoading, setServersLoading] = useState(false)
+  const [serversLoaded, setServersLoaded] = useState(false)
   const [pickerOpen, setPickerOpen] = useState(false)
   const [pickerData, setPickerData] = useState<WorkspaceBrowseInfo | null>(null)
   const [pickerLoading, setPickerLoading] = useState(false)
+  const serverRequest = useRef(0)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -90,12 +98,16 @@ export function WorkspaceDrawer({
   }, [open, load])
 
   const resetForm = () => {
+    serverRequest.current += 1
     setEditingId(null)
     setName('')
     setDescription('')
     setFolders([])
     setInstructions('')
     setEnabled(true)
+    setServerIds([])
+    setServersLoading(false)
+    setServersLoaded(false)
   }
 
   const startEdit = (workspace: WorkspaceInfo) => {
@@ -105,6 +117,52 @@ export function WorkspaceDrawer({
     setFolders(workspace.folders)
     setInstructions(workspace.instructions ?? '')
     setEnabled(workspace.enabled)
+    setServerIds([])
+    setServersLoaded(false)
+    setServersLoading(true)
+    const requestId = serverRequest.current + 1
+    serverRequest.current = requestId
+    api
+      .listProjectResources(workspace.id)
+      .then((resources) => {
+        if (serverRequest.current !== requestId) return
+        setServerIds(
+          resources
+            .filter((item) => item.resource_type === 'server')
+            .map((item) => item.resource_id),
+        )
+        setServersLoaded(true)
+      })
+      .catch((error) => {
+        if (serverRequest.current !== requestId) return
+        console.error(error)
+        message.error(`读取空间服务器失败：${errorDetail(error)}`)
+      })
+      .finally(() => {
+        if (serverRequest.current === requestId) setServersLoading(false)
+      })
+  }
+
+  const syncWorkspaceServers = async (
+    workspaceId: string,
+    currentIds: string[],
+    selectedIds: string[],
+  ) => {
+    const added = selectedIds.filter((item) => !currentIds.includes(item))
+    const removed = currentIds.filter((item) => !selectedIds.includes(item))
+    const results = await Promise.allSettled([
+      ...added.map((serverId) =>
+        api.addProjectResource(workspaceId, { server_id: serverId }),
+      ),
+      ...removed.map((serverId) =>
+        api.removeProjectResource(workspaceId, serverId),
+      ),
+    ])
+    return {
+      added: added.length,
+      removed: removed.length,
+      failed: results.filter((item) => item.status === 'rejected').length,
+    }
   }
 
   const loadBrowse = useCallback(async (path?: string) => {
@@ -156,13 +214,51 @@ export function WorkspaceDrawer({
     try {
       if (editingId) {
         await api.updateWorkspace(editingId, payload)
-        message.success('工作区已更新')
+        if (serversLoaded) {
+          const current = await api.listProjectResources(editingId)
+          const currentIds = current
+            .filter((item) => item.resource_type === 'server')
+            .map((item) => item.resource_id)
+          const result = await syncWorkspaceServers(
+            editingId,
+            currentIds,
+            serverIds,
+          )
+          if (result.failed > 0) {
+            message.warning(
+              `工作区已更新，${result.failed} 台服务器同步失败，请稍后重试`,
+            )
+          } else {
+            message.success('工作区已更新')
+          }
+        } else {
+          message.warning('服务器列表未加载完成，已跳过服务器同步')
+        }
         resetForm()
         await load()
         onChanged()
       } else {
         const created = await api.createWorkspace(payload)
-        message.success('工作区已创建')
+        let bound = 0
+        let failed = 0
+        if (serverIds.length > 0) {
+          const results = await Promise.allSettled(
+            serverIds.map((serverId) =>
+              api.addProjectResource(created.id, { server_id: serverId }),
+            ),
+          )
+          bound = results.filter((item) => item.status === 'fulfilled').length
+          failed = results.length - bound
+        }
+        if (failed > 0) {
+          message.warning(`工作区已创建，${failed} 台服务器绑定失败`)
+        } else if (bound > 0) {
+          message.success(
+            `工作区已创建，${bound} 台服务器已加入并开始采集`,
+          )
+        } else {
+          message.success('工作区已创建')
+        }
         resetForm()
         await load()
         onChanged()
@@ -181,6 +277,8 @@ export function WorkspaceDrawer({
     folders,
     instructions,
     enabled,
+    serverIds,
+    serversLoaded,
     editingId,
     load,
     onChanged,
@@ -219,6 +317,22 @@ export function WorkspaceDrawer({
     },
     [load, onChanged],
   )
+
+  const serverOptions = projects
+    .filter((item) => item.enabled !== false && !item.jump_only)
+    .map((item) => ({
+      value: item.alias,
+      label:
+        item.name && item.name !== item.alias
+          ? `${item.name} · ${item.alias}`
+          : item.alias,
+    }))
+  const knownServers = new Set(serverOptions.map((item) => item.value))
+  for (const serverId of serverIds) {
+    if (!knownServers.has(serverId)) {
+      serverOptions.push({ value: serverId, label: `${serverId}（未启用）` })
+    }
+  }
 
   return (
     <Drawer
@@ -276,6 +390,23 @@ export function WorkspaceDrawer({
         <Text type="secondary" className="workspace-hint">
           通过目录选择器添加真实存在的文件夹；Agent 只能通过 workspace 工具访问这些目录。写文件和本地命令会按权限策略请求审批。
         </Text>
+        <div className="workspace-server-picker">
+          <Select
+            mode="multiple"
+            allowClear
+            loading={serversLoading}
+            placeholder="选择这个空间下的服务器（可多选）"
+            value={serverIds}
+            onChange={(values) => setServerIds(values)}
+            options={serverOptions}
+            optionFilterProp="label"
+            maxTagCount={3}
+            notFoundContent="还没有可用服务器，请先在设置里添加"
+          />
+        </div>
+        <Text type="secondary" className="workspace-hint">
+          选中的服务器会加入该空间的运维范围，并立即提交一次只读快扫；扫描成功后自动生成服务器 Wiki。之后也可以在「运维 Wiki」中调整。
+        </Text>
         <Input.TextArea
           rows={3}
           placeholder="工作区补充说明（可选）：例如优先阅读 README、禁止修改 .env"
@@ -287,7 +418,12 @@ export function WorkspaceDrawer({
             <Text type="secondary">启用 </Text>
             <Switch checked={enabled} onChange={setEnabled} />
           </span>
-          <Button type="primary" loading={saving} onClick={() => void submit()}>
+          <Button
+            type="primary"
+            loading={saving}
+            disabled={serversLoading}
+            onClick={() => void submit()}
+          >
             {editingId ? '保存工作区' : '创建工作区'}
           </Button>
           {editingId && <Button onClick={resetForm}>取消编辑</Button>}

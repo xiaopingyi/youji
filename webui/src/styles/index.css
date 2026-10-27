@@ -1,10 +1,14 @@
-/* 样式入口：按原 styles.css 的顺序引入各业务域，保持层叠顺序不变。 */
+/* 样式入口：顺序即层叠优先级，后面的文件覆盖前面的。
+ * 约定：
+ *   1. 新增业务样式请追加在 responsive.css 之前。
+ *   2. responsive.css 必须最后引入——否则断点规则会被后面文件的
+ *      display/flex 声明盖掉（历史上右侧面板隐藏失效就是这个原因）。
+ */
 @import './base.css';
-@import './shell-legacy.css';
+@import './shell.css';
 @import './tokens-sidebar.css';
 @import './chat.css';
 @import './run.css';
-@import './responsive.css';
 @import './workspaces.css';
 @import './sessions.css';
 @import './context-shell.css';
@@ -17,3 +21,6 @@
 @import './plan.css';
 @import './monitor.css';
 @import './command-policy.css';
+@import './wiki-docs.css';
+@import './responsive.css';
+@import './dark.css';
