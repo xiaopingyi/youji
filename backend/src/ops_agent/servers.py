@@ -139,6 +139,14 @@ def run_remote(
     timeout: int = SSH_TIMEOUT_SECONDS,
     max_output_chars: int = MAX_OUTPUT_CHARS,
 ) -> str:
+    # 已注册且启用的常驻被控端优先接管；没有端点时继续走原 SSH 链路。
+    from ops_agent.ops.agent_transport import try_run_remote
+
+    agent_output = try_run_remote(
+        alias, command, timeout=timeout, max_output_chars=max_output_chars
+    )
+    if agent_output is not None:
+        return agent_output
     if target is not None and getattr(target, "compat_mode", "native") == "native_tssh":
         from ops_agent.tssh_compat import run_native_target
 

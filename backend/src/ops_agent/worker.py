@@ -237,6 +237,9 @@ def _monitor_loop(settings: Settings) -> None:
 
     engine = make_engine(settings)
     repo = SqlRepository(make_session_factory(engine))
+    from ops_agent.ops.agent_transport import configure_agent_gateway
+
+    configure_agent_gateway(repo)
     secret_box = SecretBox()
     settings_service = SettingsService(repo, secret_box)
     notifier = NotificationService(repo, secret_box)
@@ -320,6 +323,9 @@ def run_worker(*, poll_interval: float = 1.0, once: bool = False) -> int:
     init_db(engine)
     repo = SqlRepository(make_session_factory(engine))
     repo.backfill_session_events()
+    from ops_agent.ops.agent_transport import configure_agent_gateway
+
+    configure_agent_gateway(repo)
     try:
         repo.reset_stale_memory_jobs()
     except Exception:

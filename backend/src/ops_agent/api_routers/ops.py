@@ -39,6 +39,9 @@ from ops_agent.api_models import (
     OpsAlertRuleImport,
     OpsAlertRuleUpdate,
     OpsAlertWorkflowRequest,
+    OpsAgentEndpointCreate,
+    OpsAgentEndpointUpdate,
+    OpsAgentRotateRequest,
     OpsBackupPinRequest,
     OpsBackupRuleCreate,
     OpsBackupRuleUpdate,
@@ -48,8 +51,22 @@ from ops_agent.api_models import (
     OpsWikiVersionPinRequest,
 )
 from ops_agent.api_views import _approval_dict
+from ops_agent.api_routers.agent import (
+    _endpoint_dict as _agent_endpoint_dict,
+    _job_dict as _agent_job_dict,
+)
 from ops_agent.config import Settings
 from ops_agent.ops.actions import execute_manual_action, request_manual_action
+from ops_agent.ops.agent_transport import (
+    AgentTransportError,
+    create_endpoint as create_agent_endpoint,
+    delete_endpoint as delete_agent_endpoint,
+    get_endpoint as get_agent_endpoint,
+    list_endpoints as list_agent_endpoints,
+    list_jobs as list_agent_jobs,
+    rotate_endpoint as rotate_agent_endpoint,
+    update_endpoint as update_agent_endpoint,
+)
 from ops_agent.ops.backup import BackupService
 from ops_agent.ops.changes import (
     ChangeError,
@@ -2722,5 +2739,130 @@ def build_ops_router(deps: ApiDeps) -> APIRouter:
                 )
             },
         )
+
+    # ---------- Agent 接入（常驻被控端） ----------
+
+    def _agent_or_404(endpoint_id: str) -> Any:
+        try:
+            return get_agent_endpoint(repo(), endpoint_id)
+        except AgentTransportError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    def _agent_audit(record: Any, action: str, summary: str) -> None:
+        repo().record_audit(
+            category="ops",
+            action=f"agent_endpoint.{action}",
+            outcome="succeeded",
+            severity="info",
+            summary=summary,
+            resource_type="agent_endpoint",
+            resource_id=record.id,
+            metadata={
+                "workspace_id": record.workspace_id,
+                "server_alias": record.server_alias,
+                "status": record.status,
+            },
+        )
+
+    @router.get("/api/ops/agent-endpoints")
+    def list_agent_endpoint_records(
+        workspace_id: str | None = Query(default=None)
+    ) -> list[dict[str, Any]]:
+        if workspace_id:
+            workspace_or_404(workspace_id)
+        try:
+            records = list_agent_endpoints(repo(), workspace_id=workspace_id)
+        except AgentTransportError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return [_agent_endpoint_dict(item) for item in records]
+
+    @router.post("/api/ops/agent-endpoints", status_code=201)
+    def create_agent_endpoint_record(
+        request: OpsAgentEndpointCreate,
+    ) -> dict[str, Any]:
+        workspace_or_404(request.workspace_id)
+        try:
+            record, enrollment_token = create_agent_endpoint(
+                repo(),
+                workspace_id=request.workspace_id,
+                name=request.name,
+                server_alias=request.server_alias,
+                enrollment_ttl_hours=request.enrollment_ttl_hours,
+            )
+        except AgentTransportError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        _agent_audit(
+            record,
+            "create",
+            f"创建 Agent 端点「{record.name}」（{record.server_alias}）",
+        )
+        payload = _agent_endpoint_dict(record)
+        payload["enrollment_token"] = enrollment_token
+        return payload
+
+    @router.get("/api/ops/agent-endpoints/{endpoint_id}")
+    def get_agent_endpoint_record(endpoint_id: str) -> dict[str, Any]:
+        return _agent_endpoint_dict(_agent_or_404(endpoint_id))
+
+    @router.patch("/api/ops/agent-endpoints/{endpoint_id}")
+    def update_agent_endpoint_record(
+        endpoint_id: str, request: OpsAgentEndpointUpdate
+    ) -> dict[str, Any]:
+        _agent_or_404(endpoint_id)
+        try:
+            record = update_agent_endpoint(
+                repo(),
+                endpoint_id,
+                name=request.name,
+                enabled=request.enabled,
+            )
+        except AgentTransportError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        _agent_audit(record, "update", f"更新 Agent 端点「{record.name}」")
+        return _agent_endpoint_dict(record)
+
+    @router.post("/api/ops/agent-endpoints/{endpoint_id}/rotate")
+    def rotate_agent_endpoint_record(
+        endpoint_id: str, request: OpsAgentRotateRequest
+    ) -> dict[str, Any]:
+        _agent_or_404(endpoint_id)
+        try:
+            record, enrollment_token = rotate_agent_endpoint(
+                repo(),
+                endpoint_id,
+                enrollment_ttl_hours=request.enrollment_ttl_hours,
+            )
+        except AgentTransportError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        _agent_audit(
+            record, "rotate", f"重新签发 Agent 端点「{record.name}」注册令牌"
+        )
+        payload = _agent_endpoint_dict(record)
+        payload["enrollment_token"] = enrollment_token
+        return payload
+
+    @router.delete("/api/ops/agent-endpoints/{endpoint_id}")
+    def delete_agent_endpoint_record(endpoint_id: str) -> dict[str, Any]:
+        record = _agent_or_404(endpoint_id)
+        if not delete_agent_endpoint(repo(), endpoint_id):
+            raise HTTPException(status_code=404, detail="Agent 端点不存在")
+        _agent_audit(
+            record, "delete", f"删除 Agent 端点「{record.name}」"
+        )
+        return {"id": endpoint_id, "deleted": True}
+
+    @router.get("/api/ops/agent-endpoints/{endpoint_id}/jobs")
+    def list_agent_endpoint_jobs(
+        endpoint_id: str,
+        status: str | None = Query(default=None),
+        limit: int = Query(default=100, ge=1, le=500),
+    ) -> list[dict[str, Any]]:
+        _agent_or_404(endpoint_id)
+        return [
+            _agent_job_dict(item)
+            for item in list_agent_jobs(
+                repo(), endpoint_id=endpoint_id, status=status, limit=limit
+            )
+        ]
 
     return router

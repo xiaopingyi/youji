@@ -1,0 +1,31 @@
+[Unit]
+Description=Ops Agent 常驻被控端（反向出网，无 SSH 入站）
+Documentation=https://example.invalid/ops-agent
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# 建议使用专用低权限账号；需要执行的动作由后端策略与审批先行约束。
+User=ops-agent
+Group=ops-agent
+Environment=OPS_AGENT_SERVER=http://127.0.0.1:8000
+# 首次注册：先在 root/ops-agent 下执行
+#   python -m ops_agent.agent_client --server $OPS_AGENT_SERVER \
+#     --enrollment-token <一次性令牌> --state-dir /var/lib/ops-agent --once
+# 注册成功后再启用本服务。
+ExecStart=/usr/bin/python3 -m ops_agent.agent_client --state-dir /var/lib/ops-agent
+Restart=always
+RestartSec=5
+# 会话文件必须保持 0600。
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=full
+ReadWritePaths=/var/lib/ops-agent
+# 如被控端需要访问网络、Docker/K8s 或 systemd，请按最小权限单独授权，
+# 不要直接给 full root。示例仅保留基础加固。
+
+[Install]
+WantedBy=multi-user.target

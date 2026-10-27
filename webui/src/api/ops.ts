@@ -1701,9 +1701,95 @@ const opsP0Api = {
       `/api/ops/projects/${encodeURIComponent(workspaceId)}/capacity?${params.toString()}`,
     )
   },
+  listAgentEndpoints: (workspaceId: string) =>
+    request<OpsAgentEndpointInfo[]>(
+      `/api/ops/agent-endpoints?workspace_id=${encodeURIComponent(workspaceId)}`,
+    ),
+  createAgentEndpoint: (payload: OpsAgentEndpointPayload) =>
+    request<OpsAgentEndpointCreated>('/api/ops/agent-endpoints', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  updateAgentEndpoint: (
+    endpointId: string,
+    payload: { name?: string; enabled?: boolean },
+  ) =>
+    request<OpsAgentEndpointInfo>(
+      `/api/ops/agent-endpoints/${encodeURIComponent(endpointId)}`,
+      { method: 'PATCH', body: JSON.stringify(payload) },
+    ),
+  rotateAgentEndpoint: (endpointId: string, enrollmentTtlHours = 24) =>
+    request<OpsAgentEndpointCreated>(
+      `/api/ops/agent-endpoints/${encodeURIComponent(endpointId)}/rotate`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ enrollment_ttl_hours: enrollmentTtlHours }),
+      },
+    ),
+  deleteAgentEndpoint: (endpointId: string) =>
+    request<{ id: string; deleted: boolean }>(
+      `/api/ops/agent-endpoints/${encodeURIComponent(endpointId)}`,
+      { method: 'DELETE' },
+    ),
+  listAgentJobs: (endpointId: string, limit = 50) =>
+    request<OpsAgentJobInfo[]>(
+      `/api/ops/agent-endpoints/${encodeURIComponent(endpointId)}/jobs?limit=${limit}`,
+    ),
 }
 
 export const opsApi = {
   ...legacyOpsApi,
   ...opsP0Api,
+}
+
+export type OpsAgentEndpointStatus = 'pending' | 'active' | 'disabled'
+
+export interface OpsAgentEndpointInfo {
+  id: string
+  workspace_id: string
+  name: string
+  server_alias: string
+  status: OpsAgentEndpointStatus | string
+  token_prefix: string | null
+  token_expires_at: string | null
+  enrollment_prefix: string | null
+  enrollment_expires_at: string | null
+  enrolled_at: string | null
+  hostname: string | null
+  agent_version: string | null
+  capabilities: Record<string, unknown>
+  last_seen_at: string | null
+  created_at: string | null
+  updated_at: string | null
+}
+
+export interface OpsAgentEndpointCreated extends OpsAgentEndpointInfo {
+  enrollment_token: string
+}
+
+export interface OpsAgentEndpointPayload {
+  workspace_id: string
+  name: string
+  server_alias: string
+  enrollment_ttl_hours?: number
+}
+
+export interface OpsAgentJobInfo {
+  id: string
+  endpoint_id: string
+  workspace_id: string
+  server_alias: string
+  command: string
+  timeout_seconds: number
+  max_output_chars: number
+  status: string
+  exit_code: number | null
+  stdout: string | null
+  stderr: string | null
+  error: string | null
+  truncated: boolean
+  created_at: string | null
+  claimed_at: string | null
+  finished_at: string | null
+  expires_at: string | null
 }

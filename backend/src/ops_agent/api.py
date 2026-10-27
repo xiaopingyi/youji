@@ -11,6 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from ops_agent.api_deps import ApiDeps, build_embedder, build_repo
 from ops_agent.api_routers.audit import build_audit_router
+from ops_agent.api_routers.agent import build_agent_router
 from ops_agent.api_routers.automation import build_automation_router
 from ops_agent.api_routers.extensions import build_extensions_router
 from ops_agent.api_routers.knowledge import build_knowledge_router
@@ -160,7 +161,13 @@ def create_app(
     @asynccontextmanager
     async def _lifespan(_app: FastAPI):
         install_log_redaction()
-        yield
+        from ops_agent.ops.agent_transport import configure_agent_gateway
+
+        configure_agent_gateway(deps.get_repo())
+        try:
+            yield
+        finally:
+            configure_agent_gateway(None)
 
     app = FastAPI(title="Ops Agent API", lifespan=_lifespan)
     app.add_middleware(
@@ -205,6 +212,7 @@ def create_app(
     app.include_router(build_workspaces_router(deps))
     app.include_router(build_memory_router(deps))
     app.include_router(build_ops_router(deps))
+    app.include_router(build_agent_router(deps))
     app.include_router(build_external_tools_router(deps))
 
     @app.get("/api/health")

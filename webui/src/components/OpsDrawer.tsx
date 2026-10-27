@@ -26,6 +26,7 @@ import { WikiDocsPanel } from './WikiDocsPanel'
 import { DataSourceSection } from './DataSourceSection'
 import { ChangeSection } from './ChangeSection'
 import { RemediationSection } from './RemediationSection'
+import { AgentSection } from './AgentSection'
 
 import {
   api,
@@ -2585,6 +2586,16 @@ export function OpsDrawer({
                   label: '自动处置',
                   children: (
                     <RemediationSection
+                      workspaceId={workspaceId}
+                      servers={resources.map((item) => item.resource_id)}
+                    />
+                  ),
+                },
+                {
+                  key: 'agent',
+                  label: 'Agent 接入',
+                  children: (
+                    <AgentSection
                       workspaceId={workspaceId}
                       servers={resources.map((item) => item.resource_id)}
                     />

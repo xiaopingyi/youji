@@ -994,3 +994,45 @@ class OpsAlertRuleImport(BaseModel):
     workspace_id: str | None = Field(default=None, max_length=36)
     replace: bool = False
     rules: list[OpsAlertRuleCreate] = Field(default_factory=list, max_length=200)
+
+
+class OpsAgentEndpointCreate(BaseModel):
+    workspace_id: str = Field(min_length=1, max_length=36)
+    name: str = Field(min_length=1, max_length=120)
+    server_alias: str = Field(min_length=1, max_length=64)
+    enrollment_ttl_hours: int = Field(default=24, ge=1, le=168)
+
+
+class OpsAgentEndpointUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=120)
+    enabled: bool | None = None
+
+
+class OpsAgentRotateRequest(BaseModel):
+    enrollment_ttl_hours: int = Field(default=24, ge=1, le=168)
+
+
+class OpsAgentEnrollRequest(BaseModel):
+    token: str = Field(min_length=1, max_length=200)
+    hostname: str | None = Field(default=None, max_length=255)
+    agent_version: str | None = Field(default=None, max_length=64)
+    capabilities: dict[str, Any] = Field(default_factory=dict)
+
+
+class OpsAgentHeartbeatRequest(BaseModel):
+    hostname: str | None = Field(default=None, max_length=255)
+    agent_version: str | None = Field(default=None, max_length=64)
+    capabilities: dict[str, Any] | None = None
+
+
+class OpsAgentJobClaimRequest(BaseModel):
+    wait_seconds: int = Field(default=0, ge=0, le=25)
+
+
+class OpsAgentJobResultRequest(BaseModel):
+    status: Literal["succeeded", "failed", "timeout"]
+    exit_code: int | None = None
+    stdout: str | None = None
+    stderr: str | None = None
+    error: str | None = None
+    truncated: bool = False

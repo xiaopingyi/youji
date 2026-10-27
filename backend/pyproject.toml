@@ -31,6 +31,7 @@ dependencies = [
 
 [project.scripts]
 ops-agent = "ops_agent.cli:main"
+ops-agent-client = "ops_agent.agent_client:main"
 
 [dependency-groups]
 dev = [
