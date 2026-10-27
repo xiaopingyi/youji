@@ -125,8 +125,30 @@ def _has_active_run(
     )
 
 
-def _budget_exceeded(repo: SqlRepository, run_id: str) -> bool:
-    return any(event.kind == "budget_exceeded" for event in repo.list_events(run_id))
+def _budget_event(repo: SqlRepository, run_id: str):
+    return next(
+        (
+            event
+            for event in repo.list_events(run_id)
+            if event.kind == "budget_exceeded"
+        ),
+        None,
+    )
+
+
+def _budget_needs_compaction(repo: SqlRepository, run_id: str, reasons: list[str]) -> bool:
+    text = " ".join(str(item) for item in reasons).lower()
+    if "token" in text or "上下文" in text or "context" in text:
+        return True
+    # 轮数/时长/工具次数停止时上下文可能仍很小；只有接近上限才压缩。
+    for event in reversed(repo.list_events(run_id)):
+        if event.kind != "context_usage":
+            continue
+        try:
+            return float(event.payload.get("percent") or 0) >= 85
+        except (TypeError, ValueError):
+            return False
+    return False
 
 
 def _maybe_auto_continue(
@@ -144,34 +166,38 @@ def _maybe_auto_continue(
         run, "scheduled_task_id", None
     ):
         return None
-    if not _budget_exceeded(repo, run.id):
+    budget_event = _budget_event(repo, run.id)
+    if budget_event is None:
         return None
     if _has_active_run(repo, run.session_id, exclude_run_id=run.id):
         return None
 
-    try:
-        result = compact_session_context(
-            repo,
-            run.session_id,
-            budget_tokens=effective_context_budget(settings),
-            model_window=int(getattr(settings, "model_context_window", 0) or 0),
-            client=client,
-            settings=settings,
-            manual=False,
-        )
-        print(
-            f"[worker] 预算停止后已自动压缩上下文："
-            f"{result['before_tokens']} → {result['after_tokens']} tokens",
-            flush=True,
-        )
-    except ValueError:
-        # 没有新增事件可压缩（例如上一轮已覆盖全部上下文）
-        pass
-    except Exception:
-        print(
-            f"[worker] 预算停止后自动压缩失败，仍继续一次：\n{traceback.format_exc()}",
-            flush=True,
-        )
+    reasons = list(budget_event.payload.get("reasons") or [])
+    needs_compaction = _budget_needs_compaction(repo, run.id, reasons)
+    if needs_compaction:
+        try:
+            result = compact_session_context(
+                repo,
+                run.session_id,
+                budget_tokens=effective_context_budget(settings),
+                model_window=int(getattr(settings, "model_context_window", 0) or 0),
+                client=client,
+                settings=settings,
+                manual=False,
+            )
+            print(
+                f"[worker] 预算停止后已自动压缩上下文："
+                f"{result['before_tokens']} → {result['after_tokens']} tokens",
+                flush=True,
+            )
+        except ValueError:
+            # 没有新增事件可压缩（例如上一轮已覆盖全部上下文）
+            pass
+        except Exception:
+            print(
+                f"[worker] 预算停止后自动压缩失败，仍继续一次：\n{traceback.format_exc()}",
+                flush=True,
+            )
 
     if _has_active_run(repo, run.session_id, exclude_run_id=run.id):
         return None

@@ -743,7 +743,7 @@ export default function App() {
                                 onOpenDetails={() =>
                                   openWorkbenchPanel('run', run.id)
                                 }
-                                onContinue={() => void continueAfterBudget()}
+                                onContinue={(compact) => void continueAfterBudget(compact)}
                                 onOpenBudgetSettings={() =>
                                   openSettings(false, 'approval')
                                 }

@@ -973,11 +973,13 @@ export function useAppController() {
     }
   }
 
-  const continueAfterBudget = async () => {
+  const continueAfterBudget = async (compact = true) => {
     if (!activeSessionId) return
     setContinuingBudget(true)
     try {
-      await api.compactSessionContext(activeSessionId)
+      if (compact) {
+        await api.compactSessionContext(activeSessionId)
+      }
       const run = await api.createRun(
         activeSessionId,
         '请基于上一轮已有结果继续完成任务，不要重复已经完成的检查。',
@@ -985,7 +987,7 @@ export function useAppController() {
       )
       setRuns((items) => [run, ...items])
       showRun(run)
-      message.success('上下文已压缩，正在继续运行')
+      message.success(compact ? '上下文已压缩，正在继续运行' : '正在继续运行')
     } catch (error) {
       message.error(`继续运行失败：${apiErrorMessage(error)}`)
     } finally {

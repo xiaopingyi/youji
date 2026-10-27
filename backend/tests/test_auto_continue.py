@@ -4,17 +4,23 @@ from ops_agent.config import Settings
 from ops_agent.worker import _maybe_auto_continue
 
 
-def _finish_with_budget_stop(repo: FakeRepo, run, *, answer: str = "stopped") -> None:
+def _finish_with_budget_stop(
+    repo: FakeRepo,
+    run,
+    *,
+    answer: str = "stopped",
+    reasons: list[str] | None = None,
+) -> None:
     repo.append_event(
         run.id,
         "budget_exceeded",
-        {"reasons": ["达到最大工具轮数（12）"]},
+        {"reasons": reasons or ["达到最大工具轮数（12）"]},
     )
     repo.add_message(run.session_id, "assistant", answer, run_id=run.id)
     repo.finish_run(run.id, status="succeeded", answer=answer)
 
 
-def test_budget_stop_compacts_and_auto_continues_once() -> None:
+def test_tool_round_stop_continues_without_compaction() -> None:
     repo = FakeRepo()
     session = repo.create_session("自动续跑")
     run = repo.create_run(session.id, "检查 compose 项目")
@@ -35,9 +41,7 @@ def test_budget_stop_compacts_and_auto_continues_once() -> None:
     assert len(repo.list_messages(session.id)) == messages_before
     assert len(repo.list_runs(session.id)) == 2
     events = repo.list_session_events(session.id)
-    compaction = [event for event in events if event.kind == "compaction"]
-    assert len(compaction) == 1
-    assert compaction[0].payload["manual"] is False
+    assert not [event for event in events if event.kind == "compaction"]
     assert any(
         event.kind == "auto_continue" for event in repo.list_events(run.id)
     )
@@ -51,6 +55,28 @@ def test_budget_stop_compacts_and_auto_continues_once() -> None:
     )
     assert second is None
     assert len(repo.list_runs(session.id)) == 2
+
+
+def test_token_budget_stop_compacts_before_continuing() -> None:
+    repo = FakeRepo()
+    session = repo.create_session("token 预算")
+    run = repo.create_run(session.id, "长上下文任务")
+    _finish_with_budget_stop(
+        repo,
+        run,
+        reasons=["Token 预算已用尽（180000/180000）"],
+    )
+
+    continuation = _maybe_auto_continue(
+        repo,
+        run.id,
+        settings=Settings(),
+        client=None,
+    )
+
+    assert continuation is not None
+    events = repo.list_session_events(session.id)
+    assert [event.kind for event in events if event.kind == "compaction"]
 
 
 def test_auto_continue_skips_when_another_run_is_active() -> None:

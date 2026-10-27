@@ -19,7 +19,7 @@ interface InlineRunProcessProps {
     leaseMinutes?: number,
   ) => void
   onOpenDetails: () => void
-  onContinue: () => void
+  onContinue: (compact: boolean) => void
   onOpenBudgetSettings: () => void
 }
 
@@ -138,6 +138,14 @@ export function InlineRunProcess({ run, events, deciding, continuing, canContinu
   }, [events, run.finished_at, run.started_at])
 
   const groups = useMemo(() => groupEvents(events), [events])
+  const budgetReasons = Array.isArray(summary.budget?.payload.reasons)
+    ? summary.budget.payload.reasons.map((item) => String(item))
+    : []
+  const contextPercent = Number(summary.usage?.percent ?? 0)
+  const needsCompaction =
+    budgetReasons.some((reason) =>
+      /token|上下文|context/i.test(reason),
+    ) || contextPercent >= 85
   const compacting = useMemo(() => {
     const latest = [...events]
       .reverse()
@@ -331,8 +339,19 @@ export function InlineRunProcess({ run, events, deciding, continuing, canContinu
             </span>
           </div>
           {canContinue && (
-            <Button type="primary" size="small" loading={continuing} onClick={onContinue}>
-              {continuing ? '正在压缩上下文…' : '压缩后继续'}
+            <Button
+              type="primary"
+              size="small"
+              loading={continuing}
+              onClick={() => onContinue(needsCompaction)}
+            >
+              {continuing
+                ? needsCompaction
+                  ? '正在压缩上下文…'
+                  : '正在继续…'
+                : needsCompaction
+                  ? '压缩后继续'
+                  : '继续'}
             </Button>
           )}
           <Button size="small" onClick={onOpenBudgetSettings}>调整预算</Button>
