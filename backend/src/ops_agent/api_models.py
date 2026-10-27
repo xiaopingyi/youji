@@ -834,6 +834,40 @@ class OpsMonitorSourceUpdate(BaseModel):
     enabled: bool | None = None
 
 
+class OpsDataSourceCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    workspace_id: str = Field(min_length=1, max_length=36)
+    kind: Literal["postgres", "mysql", "sqlite", "redis"] = "postgres"
+    endpoint: str = Field(min_length=1, max_length=500)
+    port: int | None = Field(default=None, ge=1, le=65535)
+    database: str | None = Field(default=None, max_length=200)
+    username: str | None = Field(default=None, max_length=200)
+    password: str | None = Field(default=None, max_length=500)
+    options: dict[str, Any] = Field(default_factory=dict)
+    server_id: str | None = Field(default=None, max_length=64)
+    enabled: bool = True
+
+
+class OpsDataSourceUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=100)
+    kind: Literal["postgres", "mysql", "sqlite", "redis"] | None = None
+    endpoint: str | None = Field(default=None, min_length=1, max_length=500)
+    port: int | None = Field(default=None, ge=1, le=65535)
+    database: str | None = Field(default=None, max_length=200)
+    username: str | None = Field(default=None, max_length=200)
+    password: str | None = Field(default=None, max_length=500)
+    options: dict[str, Any] | None = None
+    server_id: str | None = Field(default=None, max_length=64)
+    enabled: bool | None = None
+
+
+class OpsDataSourceQuery(BaseModel):
+    statement: str = Field(min_length=1, max_length=8000)
+    params: dict[str, Any] = Field(default_factory=dict)
+    max_rows: int = Field(default=200, ge=1, le=1000)
+    timeout_seconds: int = Field(default=15, ge=1, le=60)
+
+
 class OpsAlertEscalationCreate(BaseModel):
     name: str = Field(min_length=1, max_length=100)
     workspace_id: str | None = Field(default=None, max_length=36)

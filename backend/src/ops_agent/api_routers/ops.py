@@ -23,6 +23,9 @@ from ops_agent.api_models import (
     OpsCheckRuleImport,
     OpsCheckRuleUpdate,
     OpsCheckScanRequest,
+    OpsDataSourceCreate,
+    OpsDataSourceQuery,
+    OpsDataSourceUpdate,
     OpsFindingExceptionRequest,
     OpsFindingWorkflowRequest,
     OpsMonitorSourceCreate,
@@ -43,6 +46,11 @@ from ops_agent.api_views import _approval_dict
 from ops_agent.config import Settings
 from ops_agent.ops.actions import execute_manual_action, request_manual_action
 from ops_agent.ops.backup import BackupService
+from ops_agent.ops.data_sources import (
+    KIND_LABELS,
+    DataSourceError,
+    DataSourceService,
+)
 from ops_agent.ops.jobs import (
     enqueue_ai_wiki,
     enqueue_check_scan,
@@ -950,6 +958,221 @@ def build_ops_router(deps: ApiDeps) -> APIRouter:
         if not checks:
             raise HTTPException(status_code=400, detail="数据源还没有配置查询")
         return {"ok": all(item["ok"] for item in checks), "checks": checks}
+
+    # ---------- 数据库数据源与只读查询 ----------
+
+    def data_source_service() -> Any:
+        return DataSourceService(repo(), deps.get_secret_box())
+
+    def _data_source_dict(record: Any) -> dict[str, Any]:
+        return {
+            "id": record.id,
+            "name": record.name,
+            "kind": record.kind,
+            "kind_label": KIND_LABELS.get(record.kind, record.kind),
+            "endpoint": record.endpoint,
+            "port": record.port,
+            "database": record.database,
+            "username": record.username,
+            "options": dict(record.options or {}),
+            "workspace_id": record.workspace_id,
+            "server_id": record.server_id,
+            "enabled": record.enabled,
+            "read_only": record.read_only,
+            "password_set": bool(record.password_ciphertext),
+            "last_status": record.last_status,
+            "last_error": record.last_error,
+            "last_checked_at": _iso(record.last_checked_at),
+            "created_at": _iso(record.created_at),
+            "updated_at": _iso(record.updated_at),
+        }
+
+    def _execution_dict(record: Any) -> dict[str, Any]:
+        return {
+            "id": record.id,
+            "data_source_id": record.data_source_id,
+            "workspace_id": record.workspace_id,
+            "kind": record.kind,
+            "statement": record.statement,
+            "params_digest": record.params_digest,
+            "status": record.status,
+            "row_count": record.row_count,
+            "elapsed_ms": record.elapsed_ms,
+            "truncated": record.truncated,
+            "error": record.error,
+            "actor_id": record.actor_id,
+            "created_at": _iso(record.created_at),
+        }
+
+    def _scoped_data_source(source_id: str) -> Any:
+        record = repo().get_data_source(source_id)
+        if record is None:
+            raise HTTPException(status_code=404, detail="数据源不存在")
+        return record
+
+    @router.get("/api/ops/data-sources")
+    def list_data_sources(
+        workspace_id: str | None = Query(default=None)
+    ) -> list[dict[str, Any]]:
+        if workspace_id:
+            workspace_or_404(workspace_id)
+        return [
+            _data_source_dict(record)
+            for record in repo().list_data_sources(workspace_id=workspace_id)
+        ]
+
+    @router.post("/api/ops/data-sources", status_code=201)
+    def create_data_source(request: OpsDataSourceCreate) -> dict[str, Any]:
+        workspace_or_404(request.workspace_id)
+        ensure_check_scope(request.workspace_id, request.server_id)
+        try:
+            record = data_source_service().create(request.model_dump())
+        except DataSourceError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        repo().record_audit(
+            category="ops",
+            action="data_source.create",
+            outcome="succeeded",
+            summary=f"创建数据源 {record.name}（{record.kind}）",
+            resource_type="data_source",
+            resource_id=record.id,
+            metadata={
+                "workspace_id": record.workspace_id,
+                "kind": record.kind,
+                "endpoint": record.endpoint,
+            },
+        )
+        return _data_source_dict(record)
+
+    @router.get("/api/ops/data-sources/{source_id}")
+    def get_data_source(source_id: str) -> dict[str, Any]:
+        return _data_source_dict(_scoped_data_source(source_id))
+
+    @router.patch("/api/ops/data-sources/{source_id}")
+    def update_data_source(
+        source_id: str, request: OpsDataSourceUpdate
+    ) -> dict[str, Any]:
+        record = _scoped_data_source(source_id)
+        updates = request.model_dump(exclude_unset=True)
+        if "server_id" in updates:
+            ensure_check_scope(record.workspace_id, updates.get("server_id"))
+        try:
+            updated = data_source_service().update(source_id, updates)
+        except DataSourceError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        if updated is None:
+            raise HTTPException(status_code=404, detail="数据源不存在")
+        repo().record_audit(
+            category="ops",
+            action="data_source.update",
+            outcome="succeeded",
+            summary=f"更新数据源 {updated.name}",
+            resource_type="data_source",
+            resource_id=source_id,
+            metadata={
+                "workspace_id": updated.workspace_id,
+                "fields": sorted(updates.keys()),
+            },
+        )
+        return _data_source_dict(updated)
+
+    @router.delete("/api/ops/data-sources/{source_id}")
+    def delete_data_source(source_id: str) -> dict[str, Any]:
+        record = _scoped_data_source(source_id)
+        if not data_source_service().delete(source_id):
+            raise HTTPException(status_code=404, detail="数据源不存在")
+        repo().record_audit(
+            category="ops",
+            action="data_source.delete",
+            outcome="succeeded",
+            summary=f"删除数据源 {record.name}",
+            resource_type="data_source",
+            resource_id=source_id,
+            metadata={"workspace_id": record.workspace_id},
+        )
+        return {"id": source_id, "deleted": True}
+
+    @router.post("/api/ops/data-sources/{source_id}/test")
+    def test_data_source(source_id: str) -> dict[str, Any]:
+        record = _scoped_data_source(source_id)
+        try:
+            result = data_source_service().test(source_id)
+        except DataSourceError as exc:
+            repo().record_audit(
+                category="ops",
+                action="data_source.test",
+                outcome="failed",
+                severity="warning",
+                summary=f"数据源 {record.name} 连接失败",
+                resource_type="data_source",
+                resource_id=source_id,
+                metadata={"workspace_id": record.workspace_id},
+            )
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        repo().record_audit(
+            category="ops",
+            action="data_source.test",
+            outcome="succeeded",
+            summary=f"数据源 {record.name} 连接成功",
+            resource_type="data_source",
+            resource_id=source_id,
+            metadata={
+                "workspace_id": record.workspace_id,
+                "latency_ms": result.get("latency_ms"),
+            },
+        )
+        return result
+
+    @router.post("/api/ops/data-sources/{source_id}/query")
+    def query_data_source(
+        source_id: str, request: OpsDataSourceQuery
+    ) -> dict[str, Any]:
+        record = _scoped_data_source(source_id)
+        try:
+            result = data_source_service().execute(
+                source_id,
+                request.statement,
+                params=request.params,
+                max_rows=request.max_rows,
+                timeout_seconds=request.timeout_seconds,
+            )
+        except DataSourceError as exc:
+            repo().record_audit(
+                category="ops",
+                action="data_source.query",
+                outcome="failed",
+                severity="warning",
+                summary=f"数据源 {record.name} 查询失败",
+                resource_type="data_source",
+                resource_id=source_id,
+                metadata={"workspace_id": record.workspace_id},
+            )
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        repo().record_audit(
+            category="ops",
+            action="data_source.query",
+            outcome="succeeded",
+            summary=f"数据源 {record.name} 只读查询",
+            resource_type="data_source",
+            resource_id=source_id,
+            metadata={
+                "workspace_id": record.workspace_id,
+                "execution_id": result.get("execution_id"),
+                "row_count": result.get("row_count"),
+                "truncated": result.get("truncated"),
+            },
+        )
+        return result
+
+    @router.get("/api/ops/data-sources/{source_id}/executions")
+    def list_query_executions(
+        source_id: str, limit: int = Query(default=50, ge=1, le=200)
+    ) -> list[dict[str, Any]]:
+        _scoped_data_source(source_id)
+        return [
+            _execution_dict(record)
+            for record in repo().list_query_executions(source_id, limit=limit)
+        ]
 
     # ---------- 告警升级策略 ----------
 

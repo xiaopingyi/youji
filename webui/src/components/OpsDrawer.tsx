@@ -23,6 +23,7 @@ import {
 import { ReloadOutlined, PlusOutlined } from '@ant-design/icons'
 
 import { WikiDocsPanel } from './WikiDocsPanel'
+import { DataSourceSection } from './DataSourceSection'
 
 import {
   api,
@@ -2557,6 +2558,16 @@ export function OpsDrawer({
                 { key: 'monitoring', label: '监控', children: monitoringContent },
                 { key: 'checks', label: '巡检', children: checksContent },
                 { key: 'reports', label: '报表', children: reportsContent },
+                {
+                  key: 'data-sources',
+                  label: '数据源',
+                  children: (
+                    <DataSourceSection
+                      workspaceId={workspaceId}
+                      servers={resources.map((item) => item.resource_id)}
+                    />
+                  ),
+                },
                 { key: 'backups', label: '备份版本', children: backupContent },
                 { key: 'jobs', label: '任务', children: jobsContent },
               ]}

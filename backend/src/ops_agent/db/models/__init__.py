@@ -40,6 +40,10 @@ from ops_agent.db.models.checks import (
     FindingExceptionRecord,
     FindingInstanceRecord,
 )
+from ops_agent.db.models.data_sources import (
+    DataSourceRecord,
+    QueryExecutionRecord,
+)
 
 __all__ = [
     "AccessNodeRecord",
@@ -75,4 +79,6 @@ __all__ = [
     "CheckResultRecord",
     "FindingInstanceRecord",
     "FindingExceptionRecord",
+    "DataSourceRecord",
+    "QueryExecutionRecord",
 ]

@@ -1,6 +1,6 @@
 # 运维垂直整体设计：资产、Server Wiki、观测与安全变更
 
-> 状态：整体设计 v4；P0 已完成（含堡垒机/OTP/tssh 命令通道文本能力、PG CI、macOS dmg；Windows 包待 CI runner）；P0 备份/Wiki 前端闭环已完成；备份定时清理已实现（默认关闭）；P1 监控最小闭环、指标聚合/保留、告警只读自动排查、规则编辑/导入导出/维度、告警工作流与趋势、Wiki/证据/事件保留清理、通知渠道支持钉钉/企业微信/飞书/Slack/邮件/通用 Webhook，含投递记录/退避重试、路由与告警升级；P1 已接 Prometheus 与 Zabbix 数据源，自动排查真实模型 E2E 已跑通并完成诊断项超时治理；P2 巡检规则库与隐患生命周期已完成（40 条内置规则、确定性只读采集、隐患去重/自动解决/例外、规则覆盖率与前端巡检页签）；P2 确定性报表与容量预测已完成（日/周/月报、覆盖率/MTTR 口径、Markdown/CSV 导出、线性容量预测与前端报表页签）；P1 按工具审批与五级风险已完成（direct/ask/deny、确定性风险阈值、命令历史感知的 AI 复核、审批卡片综合风险展示）；云监控建议经 Prometheus exporter 接入
+> 状态：整体设计 v4；P0 已完成（含堡垒机/OTP/tssh 命令通道文本能力、PG CI、macOS dmg；Windows 包待 CI runner）；P0 备份/Wiki 前端闭环已完成；备份定时清理已实现（默认关闭）；P1 监控最小闭环、指标聚合/保留、告警只读自动排查、规则编辑/导入导出/维度、告警工作流与趋势、Wiki/证据/事件保留清理、通知渠道支持钉钉/企业微信/飞书/Slack/邮件/通用 Webhook，含投递记录/退避重试、路由与告警升级；P1 已接 Prometheus 与 Zabbix 数据源，自动排查真实模型 E2E 已跑通并完成诊断项超时治理；P2 巡检规则库与隐患生命周期已完成（40 条内置规则、确定性只读采集、隐患去重/自动解决/例外、规则覆盖率与前端巡检页签）；P2 确定性报表与容量预测已完成（日/周/月报、覆盖率/MTTR 口径、Markdown/CSV 导出、线性容量预测与前端报表页签）；P1 按工具审批与五级风险已完成（direct/ask/deny、确定性风险阈值、命令历史感知的 AI 复核、审批卡片综合风险展示）；P3 数据库数据源与只读查询控制台已完成（PostgreSQL/MySQL/SQLite/Redis、单语句只读、行数/超时限制、执行记录与前端数据源页签）；云监控建议经 Prometheus exporter 接入
 > 分支：vertical/ops
 > 日期：2026-10-26
 > 范围：全部运维领域模块、数据归属、交互契约、权限、生命周期及分期验收
@@ -960,3 +960,13 @@ P0 已完成；Windows 安装包需在 CI Windows runner 上产出。P1 主要�
 - **接口与前端**：新增 `GET /api/settings/tool-policy`、`PUT/DELETE /api/settings/tool-policy/{tool_name}`、`POST /api/settings/tool-policy/reset`，更新与重置均写审计并递增工具策略修订；命令策略设置页新增「按工具审批」表格（审批方式、风险阈值、恢复默认、全部重置）。审批卡片显示「综合风险」标签、来源（策略 / 策略 + AI）、风险指引，以及 AI 复核参考的历史条数。
 - **验证**：新增 `tests/test_ops_tool_policy.py` 8 条（五级映射与 AI 只升不降、direct/ask/deny 与硬拒绝优先、策略提供者集成、历史感知复核、legacy `unknown` 归一、审批风险字段持久化与重算、命令历史按主机过滤/脱敏/限量、仓储与 API CRUD/重置）；后端全量 **716 passed / 37 skipped**，前端 `tsc --noEmit` 通过。
 - **边界**：按工具策略是命令策略之上的第二层，不替代项目/服务器作用域与权限模式；AI 复核始终是建议，不参与自动放行；历史窗口固定为最近 6 条、最多回看 800 条事件，避免无界查询。
+
+### 24.26 数据库数据源与只读查询控制台（2026-10-27）
+
+- **数据源是一等资源**：新增 `data_sources` 表与 `ops/data_sources.py`，支持 PostgreSQL、MySQL/MariaDB、SQLite 本地文件与 Redis。数据源绑定 `workspace_id`，可选绑定项目内 `server_id`；跨项目绑定会被拒绝。凭据沿用 `SecretBox`，页面只返回 `password_set`，不回显明文。
+- **只读边界**：SQL 仅允许 `SELECT/WITH/SHOW/EXPLAIN/DESCRIBE/VALUES` 开头；解析前先剥离字符串/注释，避免把字面量里的关键字当语法。多语句、写入关键字（`INSERT/UPDATE/DELETE/DDL/SET/CALL` 等）与危险函数（`pg_sleep`、`lo_import`、`load_extension` 等）直接拒绝。Redis 使用命令白名单，`KEYS/MONITOR/EVAL/SET/DEL/FLUSH*` 等默认禁止，并对 `MEMORY/SLOWLOG/CLIENT/COMMAND` 限制子命令。
+- **运行时兜底**：SQLite 开启 `PRAGMA query_only=ON` 并设置进度回调超时；PostgreSQL 使用只读事务 + `statement_timeout`；MySQL 使用只读会话 + `MAX_EXECUTION_TIME`。即使绕过语句校验，底层连接也不会写入。默认最多 200 行、最长 15 秒，上限分别为 1000 行 / 60 秒；结果超过 400 KB 时要求缩小查询范围。
+- **执行记录**：`query_executions` 只保存脱敏语句、参数摘要（SHA-256）、状态、行数、耗时、截断与错误，不保存查询结果；连接失败同样落记录并更新数据源状态。创建、更新、删除、连接测试与查询均写审计。
+- **接口与前端**：新增 `GET/POST /api/ops/data-sources`、`GET/PATCH/DELETE /api/ops/data-sources/{id}`、`POST .../test`、`POST .../query`、`GET .../executions`；运维抽屉新增「数据源」页签，提供列表、创建/编辑、连接测试、查询控制台（结果表格、截断/耗时提示）与执行历史。查询控制台明确提示只读范围，不提供写操作入口。
+- **验证**：新增 `tests/test_ops_data_sources.py` 8 条（SQL 只读校验、Redis 白名单、SQLite 查询/截断/执行记录、底层 query_only 兜底、失败记录与状态、字段校验与更新、假 RESP 服务器上的 Redis 查询、API CRUD/查询/项目与服务器作用域）。后端全量 **724 passed / 37 skipped**；前端 `tsc --noEmit` 与 `vite build` 通过。
+- **边界**：只读查询不等于数据库账号最小权限，仍需给数据源配置只读账号；`LIMIT` 不是安全边界，写入拦截依赖语法校验 + 数据库只读事务；MySQL 驱动为可选依赖 `pymysql`，缺失时返回明确的驱动错误而不是静默降级。

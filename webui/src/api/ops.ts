@@ -597,6 +597,79 @@ export interface OpsMonitorSourcePayload {
   enabled?: boolean
 }
 
+export type OpsDataSourceKind = 'postgres' | 'mysql' | 'sqlite' | 'redis'
+
+export interface OpsDataSourceInfo {
+  id: string
+  name: string
+  kind: OpsDataSourceKind
+  kind_label: string
+  endpoint: string
+  port: number | null
+  database: string | null
+  username: string | null
+  options: Record<string, unknown>
+  workspace_id: string
+  server_id: string | null
+  enabled: boolean
+  read_only: boolean
+  password_set: boolean
+  last_status: string | null
+  last_error: string | null
+  last_checked_at: string | null
+  created_at: string | null
+  updated_at: string | null
+}
+
+export interface OpsDataSourcePayload {
+  name: string
+  workspace_id: string
+  kind: OpsDataSourceKind
+  endpoint: string
+  port?: number | null
+  database?: string | null
+  username?: string | null
+  password?: string | null
+  options?: Record<string, unknown>
+  server_id?: string | null
+  enabled?: boolean
+}
+
+export interface OpsDataSourceTestResult {
+  ok: boolean
+  kind: string
+  latency_ms: number
+  columns: string[]
+  row_count: number
+}
+
+export interface OpsDataSourceQueryResult {
+  execution_id: string
+  kind: string
+  columns: string[]
+  rows: unknown[][]
+  row_count: number
+  truncated: boolean
+  elapsed_ms: number
+  statement: string
+}
+
+export interface OpsQueryExecutionInfo {
+  id: string
+  data_source_id: string
+  workspace_id: string
+  kind: string
+  statement: string
+  params_digest: string | null
+  status: string
+  row_count: number
+  elapsed_ms: number
+  truncated: boolean
+  error: string | null
+  actor_id: string
+  created_at: string | null
+}
+
 export type OpsCheckSeverity = 'info' | 'warning' | 'critical'
 export type OpsCheckCategory =
   | 'security_baseline'
@@ -1096,6 +1169,50 @@ const opsP0Api = {
     }>(`/api/ops/monitor-sources/${encodeURIComponent(sourceId)}/sync`, {
       method: 'POST',
     }),
+  listDataSources: (workspaceId: string) =>
+    request<OpsDataSourceInfo[]>(
+      `/api/ops/data-sources?workspace_id=${encodeURIComponent(workspaceId)}`,
+    ),
+  createDataSource: (payload: OpsDataSourcePayload) =>
+    request<OpsDataSourceInfo>('/api/ops/data-sources', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  updateDataSource: (
+    sourceId: string,
+    payload: Partial<OpsDataSourcePayload>,
+  ) =>
+    request<OpsDataSourceInfo>(
+      `/api/ops/data-sources/${encodeURIComponent(sourceId)}`,
+      { method: 'PATCH', body: JSON.stringify(payload) },
+    ),
+  deleteDataSource: (sourceId: string) =>
+    request<{ id: string; deleted: boolean }>(
+      `/api/ops/data-sources/${encodeURIComponent(sourceId)}`,
+      { method: 'DELETE' },
+    ),
+  testDataSource: (sourceId: string) =>
+    request<OpsDataSourceTestResult>(
+      `/api/ops/data-sources/${encodeURIComponent(sourceId)}/test`,
+      { method: 'POST' },
+    ),
+  queryDataSource: (
+    sourceId: string,
+    payload: {
+      statement: string
+      params?: Record<string, unknown>
+      max_rows?: number
+      timeout_seconds?: number
+    },
+  ) =>
+    request<OpsDataSourceQueryResult>(
+      `/api/ops/data-sources/${encodeURIComponent(sourceId)}/query`,
+      { method: 'POST', body: JSON.stringify(payload) },
+    ),
+  listQueryExecutions: (sourceId: string, limit = 50) =>
+    request<OpsQueryExecutionInfo[]>(
+      `/api/ops/data-sources/${encodeURIComponent(sourceId)}/executions?limit=${limit}`,
+    ),
   sampleMonitoring: (workspaceId: string) =>
     request<OpsSampleResult>(
       `/api/ops/projects/${encodeURIComponent(workspaceId)}/monitoring/sample`,

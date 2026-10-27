@@ -15,6 +15,7 @@ from ops_agent.repositories.checks import CheckRepositoryMixin
 from ops_agent.repositories.ops import OpsRepositoryMixin
 from ops_agent.repositories.wiki import WikiRepositoryMixin
 from ops_agent.repositories.command_policy import CommandPolicyRepositoryMixin
+from ops_agent.repositories.data_sources import DataSourceRepositoryMixin
 from ops_agent.repositories.knowledge import KnowledgeRepositoryMixin
 from ops_agent.repositories.library import LibraryRepositoryMixin
 from ops_agent.repositories.memory import MemoryRepositoryMixin
@@ -33,6 +34,7 @@ class SqlRepository(
     RunRepositoryMixin,
     SettingsRepositoryMixin,
     CommandPolicyRepositoryMixin,
+    DataSourceRepositoryMixin,
     LibraryRepositoryMixin,
     KnowledgeRepositoryMixin,
     AutomationRepositoryMixin,
