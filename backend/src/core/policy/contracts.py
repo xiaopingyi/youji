@@ -74,4 +74,6 @@ class RiskReviewer(Protocol):
         parser_status: str,
         mode: str,
         matched_rules: list[str],
+        repo: Any | None = None,
+        workspace_id: str | None = None,
     ) -> dict[str, Any] | None: ...

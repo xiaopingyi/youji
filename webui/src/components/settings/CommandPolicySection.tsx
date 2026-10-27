@@ -44,6 +44,8 @@ import {
   type CommandPolicyRulePayload,
   type CommandPolicyTestResult,
   type ServerTargetInfo,
+  type ToolPolicyInfo,
+  type ToolPolicyPayload,
 } from '../../api'
 import {
   SettingsEmpty,
@@ -188,6 +190,8 @@ export function CommandPolicySection() {
   const [enforcement, setEnforcement] = useState<'enforce' | 'observe'>('enforce')
   const [strict, setStrict] = useState(false)
   const [enabled, setEnabled] = useState(true)
+  const [toolPolicy, setToolPolicy] = useState<ToolPolicyPayload | null>(null)
+  const [toolPolicySaving, setToolPolicySaving] = useState<string | null>(null)
 
   const [ruleModalOpen, setRuleModalOpen] = useState(false)
   const [editingRule, setEditingRule] = useState<CommandPolicyRuleInfo | null>(null)
@@ -245,14 +249,25 @@ export function CommandPolicySection() {
   useEffect(() => {
     let mounted = true
     setLoading(true)
-    Promise.allSettled([loadPolicy(), api.listServerTargets()])
-      .then(([policyResult, serverResult]) => {
+    Promise.allSettled([
+      loadPolicy(),
+      api.listServerTargets(),
+      api.getToolPolicy(),
+    ])
+      .then(([policyResult, serverResult, toolPolicyResult]) => {
         if (!mounted) return
         if (policyResult.status === 'rejected') {
           message.error(`读取命令策略失败：${errorText(policyResult.reason)}`)
         }
         if (serverResult.status === 'fulfilled') {
           setServers(serverResult.value)
+        }
+        if (toolPolicyResult.status === 'fulfilled') {
+          setToolPolicy(toolPolicyResult.value)
+        } else {
+          message.error(
+            `读取按工具策略失败：${errorText(toolPolicyResult.reason)}`,
+          )
         }
       })
       .finally(() => {
@@ -282,6 +297,54 @@ export function CommandPolicySection() {
       message.error(`保存失败：${errorText(error)}`)
     } finally {
       setSavingEnforcement(false)
+    }
+  }
+
+  const saveToolPolicy = async (
+    tool: ToolPolicyInfo,
+    effect: 'direct' | 'ask' | 'deny',
+    riskThreshold: ToolPolicyInfo['risk_threshold'] = null,
+  ) => {
+    setToolPolicySaving(tool.tool_name)
+    try {
+      await api.updateToolPolicy(tool.tool_name, {
+        effect,
+        risk_threshold: effect === 'direct' ? riskThreshold : null,
+        enabled: true,
+        note: tool.note,
+      })
+      setToolPolicy(await api.getToolPolicy())
+      message.success(`已更新「${tool.label}」为 ${effect}`)
+    } catch (error) {
+      message.error(`保存按工具策略失败：${errorText(error)}`)
+    } finally {
+      setToolPolicySaving(null)
+    }
+  }
+
+  const resetToolPolicy = async (tool: ToolPolicyInfo) => {
+    setToolPolicySaving(tool.tool_name)
+    try {
+      await api.deleteToolPolicy(tool.tool_name)
+      setToolPolicy(await api.getToolPolicy())
+      message.success(`「${tool.label}」已恢复为跟随命令策略`)
+    } catch (error) {
+      message.error(`恢复默认失败：${errorText(error)}`)
+    } finally {
+      setToolPolicySaving(null)
+    }
+  }
+
+  const resetAllToolPolicies = async () => {
+    setToolPolicySaving('*')
+    try {
+      const result = await api.resetToolPolicies()
+      setToolPolicy(await api.getToolPolicy())
+      message.success(`已重置 ${result.deleted} 条按工具策略`)
+    } catch (error) {
+      message.error(`重置失败：${errorText(error)}`)
+    } finally {
+      setToolPolicySaving(null)
     }
   }
 
@@ -652,6 +715,125 @@ export function CommandPolicySection() {
             保存生效方式
           </Button>
         </div>
+      </SettingsPanel>
+
+      <SettingsPanel
+        icon={<ToolOutlined />}
+        title="按工具审批"
+        description="在命令策略之上按工具选择直接执行、每次审批或禁止执行；系统硬拒绝永远优先，direct 只对确定性低风险结论生效。"
+        extra={
+          <Space>
+            <Tag>策略修订 {toolPolicy?.revision ?? 0}</Tag>
+            <Button
+              size="small"
+              loading={toolPolicySaving === '*'}
+              onClick={() => void resetAllToolPolicies()}
+            >
+              全部恢复默认
+            </Button>
+          </Space>
+        }
+      >
+        <Table<ToolPolicyInfo>
+          size="small"
+          rowKey="tool_name"
+          dataSource={toolPolicy?.tools ?? []}
+          pagination={false}
+          scroll={{ x: 860 }}
+          columns={[
+            {
+              title: '工具',
+              dataIndex: 'label',
+              render: (value, record) => (
+                <Space direction="vertical" size={0}>
+                  <Text>{value}</Text>
+                  <Text type="secondary" style={{ fontSize: 12 }}>
+                    {record.group} · {record.tool_name}
+                  </Text>
+                </Space>
+              ),
+            },
+            {
+              title: '当前状态',
+              width: 110,
+              render: (_, record) =>
+                record.configured ? (
+                  <Tag color="blue">已设置</Tag>
+                ) : (
+                  <Tag>跟随策略</Tag>
+                ),
+            },
+            {
+              title: '审批方式',
+              width: 170,
+              render: (_, record) => (
+                <Select
+                  style={{ width: 150 }}
+                  value={record.effect ?? undefined}
+                  placeholder="跟随命令策略"
+                  loading={toolPolicySaving === record.tool_name}
+                  onChange={(value) =>
+                    void saveToolPolicy(
+                      record,
+                      value as 'direct' | 'ask' | 'deny',
+                      record.risk_threshold ?? 'low',
+                    )
+                  }
+                  options={(toolPolicy?.effects ?? []).map((item) => ({
+                    value: item.value,
+                    label: item.label,
+                  }))}
+                />
+              ),
+            },
+            {
+              title: '风险阈值（direct）',
+              width: 190,
+              render: (_, record) => (
+                <Select
+                  allowClear
+                  style={{ width: 170 }}
+                  value={record.risk_threshold ?? undefined}
+                  disabled={record.effect !== 'direct'}
+                  placeholder="低风险"
+                  onChange={(value) =>
+                    void saveToolPolicy(
+                      record,
+                      'direct',
+                      (value as ToolPolicyInfo['risk_threshold']) ?? 'low',
+                    )
+                  }
+                  options={(toolPolicy?.risk_levels ?? []).map((level) => ({
+                    value: level,
+                    label: level,
+                  }))}
+                />
+              ),
+            },
+            {
+              title: '操作',
+              width: 120,
+              render: (_, record) =>
+                record.configured ? (
+                  <Popconfirm
+                    title="恢复默认"
+                    description="恢复后该工具重新跟随命令策略。"
+                    okText="恢复"
+                    cancelText="取消"
+                    onConfirm={() => void resetToolPolicy(record)}
+                  >
+                    <Button
+                      size="small"
+                      type="link"
+                      loading={toolPolicySaving === record.tool_name}
+                    >
+                      恢复默认
+                    </Button>
+                  </Popconfirm>
+                ) : null,
+            },
+          ]}
+        />
       </SettingsPanel>
 
       <SettingsPanel

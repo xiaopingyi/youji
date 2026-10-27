@@ -1,6 +1,6 @@
 # 运维垂直整体设计：资产、Server Wiki、观测与安全变更
 
-> 状态：整体设计 v4；P0 已完成（含堡垒机/OTP/tssh 命令通道文本能力、PG CI、macOS dmg；Windows 包待 CI runner）；P0 备份/Wiki 前端闭环已完成；备份定时清理已实现（默认关闭）；P1 监控最小闭环、指标聚合/保留、告警只读自动排查、规则编辑/导入导出/维度、告警工作流与趋势、Wiki/证据/事件保留清理、通知渠道支持钉钉/企业微信/飞书/Slack/邮件/通用 Webhook，含投递记录/退避重试、路由与告警升级；P1 已接 Prometheus 与 Zabbix 数据源，自动排查真实模型 E2E 已跑通并完成诊断项超时治理；P2 巡检规则库与隐患生命周期已完成（40 条内置规则、确定性只读采集、隐患去重/自动解决/例外、规则覆盖率与前端巡检页签）；P2 确定性报表与容量预测已完成（日/周/月报、覆盖率/MTTR 口径、Markdown/CSV 导出、线性容量预测与前端报表页签）；云监控建议经 Prometheus exporter 接入
+> 状态：整体设计 v4；P0 已完成（含堡垒机/OTP/tssh 命令通道文本能力、PG CI、macOS dmg；Windows 包待 CI runner）；P0 备份/Wiki 前端闭环已完成；备份定时清理已实现（默认关闭）；P1 监控最小闭环、指标聚合/保留、告警只读自动排查、规则编辑/导入导出/维度、告警工作流与趋势、Wiki/证据/事件保留清理、通知渠道支持钉钉/企业微信/飞书/Slack/邮件/通用 Webhook，含投递记录/退避重试、路由与告警升级；P1 已接 Prometheus 与 Zabbix 数据源，自动排查真实模型 E2E 已跑通并完成诊断项超时治理；P2 巡检规则库与隐患生命周期已完成（40 条内置规则、确定性只读采集、隐患去重/自动解决/例外、规则覆盖率与前端巡检页签）；P2 确定性报表与容量预测已完成（日/周/月报、覆盖率/MTTR 口径、Markdown/CSV 导出、线性容量预测与前端报表页签）；P1 按工具审批与五级风险已完成（direct/ask/deny、确定性风险阈值、命令历史感知的 AI 复核、审批卡片综合风险展示）；云监控建议经 Prometheus exporter 接入
 > 分支：vertical/ops
 > 日期：2026-10-26
 > 范围：全部运维领域模块、数据归属、交互契约、权限、生命周期及分期验收
@@ -950,3 +950,13 @@ P0 已完成；Windows 安装包需在 CI Windows runner 上产出。P1 主要�
 - **前端**：运维控制台新增「报表」页签：日/周/月切换、时区输入、覆盖与资源摘要表、告警/隐患/备份/任务摘要、Markdown/CSV 导出；容量预测支持指标/窗口/阈值选择、状态与 R² 展示、Markdown 导出。
 - **验证**：新增 `tests/test_ops_reports.py` 4 条（聚合与覆盖率/MTTR、CSV 注入防护、容量预测 forecast/stable/insufficient/low_confidence、API 报表/导出/容量）；前端 `tsc --noEmit` 通过。
 - **边界**：时区目前作为报表标签与展示口径，窗口按 UTC 滚动计算；Excel 导出、可用率置信区间与按自然日切分留待后续。
+
+### 24.25 按工具审批与五级风险（2026-10-27）
+
+- **按工具策略**：新增 `tool_policies` 表与 `ops_agent/tool_policy.py`，对 `run_command`、`run_shell`、`restart_service`、Docker/Kubernetes 工具分别配置 `direct|ask|deny`。未配置的工具继续跟随命令策略；系统硬拒绝（灾难命令、路径越界、无效命令等）始终优先，任何按工具设置都不能把 `deny` 变成放行。
+- **direct 的边界**：`direct` 只对确定性风险不超过阈值的结论自动放行；阈值取 `none|low|medium|high|critical`，默认 `low`。无法静态确认的命令（`opaque/unresolved/partial`）至少为 `high`，因此默认阈值下仍需审批。灾难性命令（如 `curl | sh`、`rm -rf /`）无论阈值多高都保留人工二次确认；阈值只影响确定性策略，不读取 AI 建议。
+- **五级风险**：统一为 `none|low|medium|high|critical`，由策略效果、`dangerous`、解析状态与命中代码确定性映射；AI 复核只能提高展示等级，不能降低策略等级，审查不可用时不改变策略等级。审批记录与 `approval_required` 事件新增 `risk_level/risk_label/risk_source/risk_guidance`，并保留 `dangerous` 与命中的 `tool_policy`。
+- **历史感知复核**：AI 复核升级到 `risk-review-2`，把同一工作区、同一主机最近 6 条 `tool_call` 命令（脱敏、由旧到新）作为不可信上下文，用于识别“先写脚本/下载文件再执行”等单条命令看不出的模式；历史不代表已批准或安全。高风险/非常危险时 AI 的 `allow` 建议会被强制改为 `ask`。
+- **接口与前端**：新增 `GET /api/settings/tool-policy`、`PUT/DELETE /api/settings/tool-policy/{tool_name}`、`POST /api/settings/tool-policy/reset`，更新与重置均写审计并递增工具策略修订；命令策略设置页新增「按工具审批」表格（审批方式、风险阈值、恢复默认、全部重置）。审批卡片显示「综合风险」标签、来源（策略 / 策略 + AI）、风险指引，以及 AI 复核参考的历史条数。
+- **验证**：新增 `tests/test_ops_tool_policy.py` 8 条（五级映射与 AI 只升不降、direct/ask/deny 与硬拒绝优先、策略提供者集成、历史感知复核、legacy `unknown` 归一、审批风险字段持久化与重算、命令历史按主机过滤/脱敏/限量、仓储与 API CRUD/重置）；后端全量 **716 passed / 37 skipped**，前端 `tsc --noEmit` 通过。
+- **边界**：按工具策略是命令策略之上的第二层，不替代项目/服务器作用域与权限模式；AI 复核始终是建议，不参与自动放行；历史窗口固定为最近 6 条、最多回看 800 条事件，避免无界查询。

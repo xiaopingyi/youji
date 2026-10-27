@@ -1,5 +1,5 @@
 import { request } from './client'
-import type { AccessNodeInfo, AccessNodePayload, ApprovalInfo, CommandPolicyObservability, CommandPolicyPayload, CommandPolicyRuleInfo, CommandPolicyRulePayload, CommandPolicyTestResult, ConnectSessionSpec, ConnectionGroupInfo, ConnectionLinkInfo, ConnectionLinkPayload, ExternalToolAction, ExternalToolAvailability, ExternalToolCategory, ExternalToolDefinition, ExternalToolLaunchResult, ExternalToolPreset, ExternalToolsConfig, InteractionProfileInfo, InteractionProfilePayload, InteractionRecording, InteractionRecordingStart, OtpCredentialInfo, OtpCredentialPayload, OtpImportResult, ServerTargetInfo, ServerTargetPayload, ServerTestBatchResult, ServerTestResult, SshConfigHostList, SshConfigImportResult } from './types'
+import type { AccessNodeInfo, AccessNodePayload, ApprovalInfo, CommandPolicyObservability, CommandPolicyPayload, CommandPolicyRuleInfo, CommandPolicyRulePayload, CommandPolicyTestResult, ConnectSessionSpec, ConnectionGroupInfo, ConnectionLinkInfo, ConnectionLinkPayload, ExternalToolAction, ExternalToolAvailability, ExternalToolCategory, ExternalToolDefinition, ExternalToolLaunchResult, ExternalToolPreset, ExternalToolsConfig, InteractionProfileInfo, InteractionProfilePayload, InteractionRecording, InteractionRecordingStart, OtpCredentialInfo, OtpCredentialPayload, OtpImportResult, ServerTargetInfo, ServerTargetPayload, ServerTestBatchResult, ServerTestResult, SshConfigHostList, SshConfigImportResult, ToolPolicyPayload, ToolPolicyUpdatePayload } from './types'
 
 const legacyOpsApi = {
     getExternalToolsConfig: () =>
@@ -79,6 +79,27 @@ const legacyOpsApi = {
     request<CommandPolicyTestResult>('/api/settings/command-policy/test', {
       method: 'POST',
       body: JSON.stringify(payload),
+    }),
+    getToolPolicy: () => request<ToolPolicyPayload>('/api/settings/tool-policy'),
+    updateToolPolicy: (toolName: string, payload: ToolPolicyUpdatePayload) =>
+    request<{
+      tool_name: string
+      effect: 'direct' | 'ask' | 'deny'
+      risk_threshold: string | null
+      enabled: boolean
+      note: string | null
+    }>(`/api/settings/tool-policy/${encodeURIComponent(toolName)}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+    deleteToolPolicy: (toolName: string) =>
+    request<{ deleted: boolean; tool_name: string }>(
+      `/api/settings/tool-policy/${encodeURIComponent(toolName)}`,
+      { method: 'DELETE' },
+    ),
+    resetToolPolicies: () =>
+    request<{ deleted: number }>('/api/settings/tool-policy/reset', {
+      method: 'POST',
     }),
     listServerTargets: () => request<ServerTargetInfo[]>('/api/settings/servers'),
     createServerTarget: (payload: ServerTargetPayload) =>

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import time
 import uuid
 from datetime import timedelta
@@ -26,6 +27,7 @@ from core.leases import (
     LEASE_MAX_MINUTES,
     lease_matches,
 )
+from core.policy.risk import approval_risk_fields
 from core.redaction import redact_payload, redact_text
 from ops_agent.repositories.extension_context import load_payload, save_payload
 from ops_agent.repositories.base import (
@@ -46,6 +48,12 @@ _APPROVAL_FIELDS = (
     "policy_rules",
     "policy_decision",
     "risk_review",
+    "risk_level",
+    "risk_label",
+    "risk_source",
+    "risk_guidance",
+    "dangerous",
+    "tool_policy",
     "target_address",
     "mode_at_creation",
     "lease_eligible",
@@ -55,6 +63,17 @@ _APPROVAL_FIELDS = (
 def _approval_payload(
     policy: dict[str, Any], risk_review: dict[str, Any] | None
 ) -> dict[str, Any]:
+    decision = policy.get("decision")
+    if not isinstance(decision, dict):
+        decision = {}
+    effect = str(policy.get("effect") or decision.get("decision") or "ask")
+    risk_fields = approval_risk_fields(
+        effect=effect,
+        code=str(decision.get("code") or policy.get("code") or ""),
+        dangerous=bool(policy.get("dangerous")),
+        parser_status=str(policy.get("parser_status") or ""),
+        risk_review=risk_review,
+    )
     return {
         "policy_revision": policy.get("revision"),
         "policy_parser_version": policy.get("parser_version"),
@@ -64,6 +83,9 @@ def _approval_payload(
         "policy_rules": policy.get("rules"),
         "policy_decision": policy.get("decision"),
         "risk_review": dict(risk_review) if risk_review else None,
+        **risk_fields,
+        "dangerous": bool(policy.get("dangerous")),
+        "tool_policy": policy.get("tool_policy"),
         "target_address": policy.get("target_address"),
         "mode_at_creation": policy.get("mode"),
         "lease_eligible": policy.get("lease_eligible"),
@@ -824,10 +846,32 @@ class RunRepositoryMixin:
                 session, "approvals", approval_id, _APPROVAL_NAMESPACE
             )
             payload["risk_review"] = dict(risk_review)
+            refreshed = _approval_payload(
+                {
+                    "decision": payload.get("policy_decision"),
+                    "parser_status": payload.get("parser_status"),
+                    "dangerous": bool(payload.get("dangerous")),
+                },
+                risk_review,
+            )
+            for field in (
+                "risk_level",
+                "risk_label",
+                "risk_source",
+                "risk_guidance",
+            ):
+                payload[field] = refreshed.get(field)
             save_payload(
                 session, "approvals", approval_id, _APPROVAL_NAMESPACE, payload
             )
-            setattr(record, "risk_review", dict(risk_review))
+            for field in (
+                "risk_review",
+                "risk_level",
+                "risk_label",
+                "risk_source",
+                "risk_guidance",
+            ):
+                setattr(record, field, payload.get(field))
             session.commit()
 
     def get_approval(self, approval_id: str) -> ApprovalRecord | None:
@@ -1171,6 +1215,76 @@ class RunRepositoryMixin:
             session.commit()
             return seq
 
+
+    def recent_command_history(
+        self,
+        host: str | None,
+        *,
+        limit: int = 6,
+        workspace_id: str | None = None,
+    ) -> list[dict[str, Any]]:
+        """返回同一主机最近的命令（由旧到新），用于 AI 风险审查上下文。
+
+        只读运行事件中的 tool_call；命令与主机都先按不可信数据处理，
+        调用方还会再次脱敏。历史不代表已批准或安全。传入 workspace_id
+        时只回看同一工作区的会话，避免跨项目泄露命令。
+        """
+        bounded = max(1, min(int(limit or 6), 20))
+        with self._sf() as session:
+            statement = (
+                select(RunEventRecord)
+                .join(RunRecord, RunEventRecord.run_id == RunRecord.id)
+                .join(
+                    SessionRecord,
+                    RunRecord.session_id == SessionRecord.id,
+                )
+                .where(RunEventRecord.kind == "tool_call")
+            )
+            if workspace_id:
+                statement = statement.where(
+                    SessionRecord.workspace_id == workspace_id
+                )
+            rows = list(
+                session.scalars(
+                    statement.order_by(RunEventRecord.id.desc()).limit(800)
+                )
+            )
+        items: list[dict[str, Any]] = []
+        for row in rows:
+            payload = row.payload if isinstance(row.payload, dict) else {}
+            raw_arguments = payload.get("arguments")
+            if isinstance(raw_arguments, str):
+                try:
+                    raw_arguments = json.loads(raw_arguments)
+                except (TypeError, ValueError):
+                    raw_arguments = None
+            if not isinstance(raw_arguments, dict):
+                continue
+            argument_host = str(raw_arguments.get("host") or "") or None
+            if host and argument_host != host:
+                continue
+            command = None
+            for key in ("command", "cmd", "script"):
+                value = raw_arguments.get(key)
+                if isinstance(value, str) and value.strip():
+                    command = value
+                    break
+            if not command:
+                continue
+            items.append(
+                {
+                    "tool": str(payload.get("name") or ""),
+                    "host": argument_host,
+                    "command": redact_text(command)[:500],
+                    "at": (
+                        row.created_at.isoformat() if row.created_at else None
+                    ),
+                }
+            )
+            if len(items) >= bounded:
+                break
+        items.reverse()
+        return items
 
     def list_events(self, run_id: str, after_seq: int = 0) -> list[RunEventRecord]:
         with self._sf() as session:

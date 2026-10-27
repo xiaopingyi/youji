@@ -16,7 +16,7 @@ from core.extensions.registry import collect_run_tools, prepare_run_settings
 from core.policy.contracts import PolicyContext
 from core.policy.gate import requires_approval_for
 from core.policy.registry import decide as policy_decide
-from core.policy.risk import review_command
+from core.policy.risk import approval_risk_fields, review_command
 from core.redaction import redact_text
 from core.security import trust
 from core.shell_safety import dangerous_command_reason
@@ -741,6 +741,8 @@ def _handle_suspension(
         and isinstance(command, str)
         and dangerous_command_reason(command) is not None
     )
+    if policy_fields is not None:
+        policy_fields["dangerous"] = dangerous
     lease_scope = build_lease_scope(
         tool, arguments, permission_mode=permission_mode
     )
@@ -754,6 +756,14 @@ def _handle_suspension(
         and verdict.effect == "ask"
         and parser_status in {"unresolved", "partial"}
     ):
+        workspace_id = None
+        get_session = getattr(repo, "get_session", None)
+        if callable(get_session):
+            try:
+                session_record = get_session(run.session_id)
+                workspace_id = getattr(session_record, "workspace_id", None)
+            except Exception:
+                workspace_id = None
         risk_review = review_command(
             client=client,
             settings=settings,
@@ -762,7 +772,16 @@ def _handle_suspension(
             parser_status=parser_status,
             mode=permission_mode,
             matched_rules=matched_rule_names,
+            repo=repo,
+            workspace_id=workspace_id,
         )
+    risk_fields = approval_risk_fields(
+        effect=verdict.effect if verdict is not None else "ask",
+        code=verdict.code if verdict is not None else "",
+        dangerous=dangerous,
+        parser_status=parser_status,
+        risk_review=risk_review,
+    )
     approval = existing or repo.ensure_approval(
         run_id=run.id,
         call_id=call["id"],
@@ -788,6 +807,7 @@ def _handle_suspension(
                 "dangerous": dangerous,
                 "policy": policy_event,
                 "risk_review": risk_review,
+                **risk_fields,
                 "expires_at": approval.expires_at.isoformat(),
                 "lease": {
                     "eligible": lease_scope is not None,

@@ -10,7 +10,7 @@ from typing import Any
 from sqlalchemy import delete, select, update
 
 from core.db import RunEventRecord
-from ops_agent.db.models import CommandPolicyRuleRecord
+from ops_agent.db.models import CommandPolicyRuleRecord, ToolPolicyRecord
 from ops_agent.repositories.base import _now
 from ops_agent.repositories.extension_context import load_payload, save_payload
 
@@ -23,6 +23,7 @@ _DEFAULT_POLICY_SETTINGS = {
     "enforcement": "enforce",
     "strict": False,
     "enabled": True,
+    "tool_policy_revision": 0,
 }
 
 
@@ -32,6 +33,9 @@ def _normalize_settings(payload: dict[str, Any]) -> dict[str, Any]:
         "enforcement": str(payload.get("enforcement") or "enforce"),
         "strict": bool(payload.get("strict", False)),
         "enabled": bool(payload.get("enabled", True)),
+        "tool_policy_revision": int(
+            payload.get("tool_policy_revision", 0) or 0
+        ),
     }
 
 
@@ -208,6 +212,107 @@ class CommandPolicyRepositoryMixin:
             self._bump_policy_revision(session)
             session.commit()
             return True
+
+    def _bump_tool_policy_revision(self, session) -> int:
+        values = self._load_settings(session)
+        values["tool_policy_revision"] = (
+            int(values.get("tool_policy_revision", 0)) + 1
+        )
+        self._save_settings(session, values)
+        return int(values["tool_policy_revision"])
+
+    def list_tool_policies(self) -> list[ToolPolicyRecord]:
+        with self._sf() as session:
+            return list(
+                session.scalars(
+                    select(ToolPolicyRecord).order_by(ToolPolicyRecord.tool_name)
+                )
+            )
+
+    def get_tool_policy(self, tool_name: str) -> ToolPolicyRecord | None:
+        with self._sf() as session:
+            return session.scalar(
+                select(ToolPolicyRecord).where(
+                    ToolPolicyRecord.tool_name == tool_name
+                )
+            )
+
+    def get_tool_policy_snapshot(self) -> dict[str, Any]:
+        settings = self.get_command_policy_settings()
+        policies = {
+            record.tool_name: {
+                "tool_name": record.tool_name,
+                "effect": record.effect,
+                "risk_threshold": record.risk_threshold,
+                "enabled": bool(record.enabled),
+                "note": record.note,
+            }
+            for record in self.list_tool_policies()
+        }
+        return {
+            "revision": int(settings.get("tool_policy_revision", 0) or 0),
+            "policies": policies,
+        }
+
+    def upsert_tool_policy(
+        self,
+        *,
+        tool_name: str,
+        effect: str,
+        risk_threshold: str | None = None,
+        enabled: bool = True,
+        note: str | None = None,
+    ) -> ToolPolicyRecord:
+        with self._sf() as session:
+            record = session.scalar(
+                select(ToolPolicyRecord).where(
+                    ToolPolicyRecord.tool_name == tool_name
+                )
+            )
+            if record is None:
+                record = ToolPolicyRecord(
+                    id=str(uuid.uuid4()),
+                    tool_name=tool_name,
+                    effect=effect,
+                    risk_threshold=risk_threshold,
+                    enabled=bool(enabled),
+                    note=note,
+                )
+                session.add(record)
+            else:
+                record.effect = effect
+                record.risk_threshold = risk_threshold
+                record.enabled = bool(enabled)
+                record.note = note
+                record.updated_at = _now()
+            self._bump_tool_policy_revision(session)
+            session.commit()
+            session.refresh(record)
+            return record
+
+    def delete_tool_policy(self, tool_name: str) -> bool:
+        with self._sf() as session:
+            record = session.scalar(
+                select(ToolPolicyRecord).where(
+                    ToolPolicyRecord.tool_name == tool_name
+                )
+            )
+            if record is None:
+                return False
+            session.delete(record)
+            self._bump_tool_policy_revision(session)
+            session.commit()
+            return True
+
+    def reset_tool_policies(self) -> int:
+        with self._sf() as session:
+            records = list(session.scalars(select(ToolPolicyRecord)))
+            for record in records:
+                session.delete(record)
+            if records:
+                self._bump_tool_policy_revision(session)
+            session.commit()
+            return len(records)
 
     def command_policy_observability(
         self, *, days: int = 7, limit: int = 5000

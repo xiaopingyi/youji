@@ -16,6 +16,7 @@ from ops_agent.api_models import (
     CommandPolicyRuleCreateRequest,
     CommandPolicyRuleUpdateRequest,
     CommandPolicyTestRequest,
+    ToolPolicyUpdateRequest,
     ConnectSessionRequest,
     ConnectionGroupDeleteRequest,
     ConnectionGroupRenameRequest,
@@ -748,5 +749,39 @@ def build_settings_router(deps: ApiDeps) -> APIRouter:
             return policy_service().test(request.model_dump())
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @router.get("/api/settings/tool-policy")
+    def get_tool_policy() -> dict[str, Any]:
+        return policy_service().tool_policy_payload()
+
+    @router.put("/api/settings/tool-policy/{tool_name}")
+    def update_tool_policy(
+        tool_name: str, request: ToolPolicyUpdateRequest
+    ) -> dict[str, Any]:
+        try:
+            result = policy_service().update_tool_policy(
+                tool_name, request.model_dump()
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        deps.invalidate_runtime()
+        return result
+
+    @router.delete("/api/settings/tool-policy/{tool_name}")
+    def delete_tool_policy(tool_name: str) -> dict[str, Any]:
+        try:
+            deleted = policy_service().delete_tool_policy(tool_name)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        if not deleted:
+            raise HTTPException(status_code=404, detail="该工具没有自定义策略")
+        deps.invalidate_runtime()
+        return {"deleted": True, "tool_name": tool_name}
+
+    @router.post("/api/settings/tool-policy/reset")
+    def reset_tool_policies() -> dict[str, Any]:
+        deleted = policy_service().reset_tool_policies()
+        deps.invalidate_runtime()
+        return {"deleted": deleted}
 
     return router

@@ -33,13 +33,22 @@ class OpsExtension(BaseExtension):
     def prepare_run_settings(self, settings, ctx: RunExtensionContext):
         import dataclasses
 
+        updates: dict[str, object] = {}
         load_policy = getattr(ctx.repo, "get_command_policy_snapshot", None)
-        if not callable(load_policy):
+        if callable(load_policy):
+            try:
+                updates["command_policy"] = load_policy()
+            except Exception:
+                updates["command_policy"] = None
+        load_tool_policy = getattr(ctx.repo, "get_tool_policy_snapshot", None)
+        if callable(load_tool_policy):
+            try:
+                updates["tool_policy"] = load_tool_policy()
+            except Exception:
+                updates["tool_policy"] = None
+        if not updates:
             return settings
-        try:
-            return dataclasses.replace(settings, command_policy=load_policy())
-        except Exception:
-            return dataclasses.replace(settings, command_policy=None)
+        return dataclasses.replace(settings, **updates)
 
     def context_providers(self, ctx: ExtensionContext | None = None) -> tuple:
         del ctx

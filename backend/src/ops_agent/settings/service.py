@@ -53,8 +53,16 @@ class SettingsService(
         hosts = tuple(
             server.alias for server in servers if not server.jump_only
         )
+        updates: dict[str, Any] = {}
+        loader = getattr(self.repo, "get_tool_policy_snapshot", None)
+        if callable(loader):
+            try:
+                updates["tool_policy"] = loader()
+            except Exception:
+                updates["tool_policy"] = None
         return dataclasses.replace(
             base,
             server_targets=tuple(servers),
             target_hosts=hosts or tuple(getattr(base, "target_hosts", ()) or ()),
+            **updates,
         )

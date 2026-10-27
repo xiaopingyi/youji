@@ -327,28 +327,43 @@ export function ApprovalCard({
     | { decision?: string; code?: string; reason?: string }
     | undefined
   const policyAsk = policy?.decision === 'ask'
+  const approvalRiskLevel = String(payload.risk_level ?? '')
+  const approvalRiskLabel = String(payload.risk_label ?? '')
+  const approvalRiskSource = String(payload.risk_source ?? '')
+  const approvalRiskGuidance = String(payload.risk_guidance ?? '')
   const riskReview = payload.risk_review as
     | {
         status?: string
         advisory?: boolean
         risk?: string
+        risk_raw?: string
         summary?: string
         categories?: string[]
         evidence?: string[]
         recommendation?: string
         confidence?: string
+        history_count?: number
         model?: string
         latency_ms?: number
         error?: string
       }
     | undefined
   const riskMeta: Record<string, { label: string; color: string }> = {
-    low: { label: '低', color: 'green' },
-    medium: { label: '中', color: 'orange' },
-    high: { label: '高', color: 'red' },
+    none: { label: '无风险', color: 'green' },
+    low: { label: '低风险', color: 'lime' },
+    medium: { label: '中风险', color: 'orange' },
+    high: { label: '高风险', color: 'red' },
+    critical: { label: '非常危险', color: 'magenta' },
     unknown: { label: '未知', color: 'default' },
   }
   const risk = riskMeta[riskReview?.risk ?? 'unknown'] ?? riskMeta.unknown
+  const approvalRisk =
+    riskMeta[approvalRiskLevel] ??
+    (payload.dangerous ? riskMeta.critical : riskMeta.medium)
+  const riskSourceLabel: Record<string, string> = {
+    policy: '策略判定',
+    'policy+ai': '策略 + AI',
+  }
   const recommendationLabel: Record<string, string> = {
     allow: '可放行',
     ask: '建议审批',
@@ -366,6 +381,17 @@ export function ApprovalCard({
         </Tag>
         {String(payload.summary ?? '')}
       </div>
+      {approvalRiskLevel ? (
+        <div className="approval-risk-head">
+          <Tag color={approvalRisk.color}>
+            综合风险：{approvalRiskLabel || approvalRisk.label}
+          </Tag>
+          <small>
+            {riskSourceLabel[approvalRiskSource] ?? approvalRiskSource}
+            {approvalRiskGuidance ? ` · ${approvalRiskGuidance}` : ''}
+          </small>
+        </div>
+      ) : null}
       {policyAsk && policy?.reason ? (
         <Text type="secondary" style={{ fontSize: 12 }}>
           策略原因：{policy.reason}
@@ -377,7 +403,11 @@ export function ApprovalCard({
             <Tag color={risk.color}>AI 风险：{risk.label}</Tag>
             <small>
               {riskReview.status === 'ok'
-                ? `${riskReview.model ?? '审查模型'} · ${riskReview.latency_ms ?? 0} ms · 仅供参考`
+                ? `${riskReview.model ?? '审查模型'} · ${riskReview.latency_ms ?? 0} ms${
+                    riskReview.history_count
+                      ? ` · 参考 ${riskReview.history_count} 条历史`
+                      : ''
+                  } · 仅供参考`
                 : 'AI 风险审查不可用，请人工核对'}
             </small>
           </div>

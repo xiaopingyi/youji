@@ -32,3 +32,24 @@ class CommandPolicyRuleRecord(Base):
     updated_at: Mapped[datetime] = mapped_column(
         UTCDateTime(), server_default=func.now(), onupdate=func.now(), nullable=False
     )
+
+
+class ToolPolicyRecord(Base):
+    """按工具审批策略：direct / ask / deny 与风险阈值。"""
+
+    __tablename__ = "tool_policies"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    tool_name: Mapped[str] = mapped_column(
+        String(64), unique=True, index=True, nullable=False
+    )
+    effect: Mapped[str] = mapped_column(String(8), nullable=False)
+    risk_threshold: Mapped[str | None] = mapped_column(String(16))
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    note: Mapped[str | None] = mapped_column(String(300))
+    created_at: Mapped[datetime] = mapped_column(
+        UTCDateTime(), server_default=func.now(), nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        UTCDateTime(), server_default=func.now(), onupdate=func.now(), nullable=False
+    )

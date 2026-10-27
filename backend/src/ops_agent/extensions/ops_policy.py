@@ -12,6 +12,7 @@ from core.policy.contracts import (
 
 from ops_agent.command_policy import POLICY_TOOLS, evaluate_tool_policy
 from ops_agent.shell_policy import validate_command
+from ops_agent.tool_policy import apply_tool_policy, find_tool_policy
 
 RUN_COMMAND_TOOL = "run_command"
 RUN_SHELL_TOOL = "run_shell"
@@ -29,6 +30,7 @@ def _approval_fields(policy: Any, permission_mode: str) -> dict[str, Any]:
         "target_address": policy.target_address,
         "mode": permission_mode,
         "lease_eligible": policy.lease_eligible,
+        "tool_policy": policy.metadata.get("tool_policy"),
     }
 
 
@@ -93,6 +95,9 @@ class OpsPolicyProvider(BasePolicyProvider):
                     reason="命令策略未加载，保守要求审批",
                 )
             return None
+        policy = apply_tool_policy(
+            policy, find_tool_policy(settings, tool.name)
+        )
         return _verdict(policy, ctx.permission_mode)
 
     def can_revalidate(self, ctx: PolicyContext) -> bool:
@@ -114,6 +119,13 @@ class OpsPolicyProvider(BasePolicyProvider):
         )
         if policy is None:
             return None
+        load_tool_policy = getattr(ctx.repo, "get_tool_policy_snapshot", None)
+        tool_snapshot = load_tool_policy() if callable(load_tool_policy) else None
+        from ops_agent.tool_policy import tool_policy_snapshot
+
+        policy = apply_tool_policy(
+            policy, tool_policy_snapshot(tool_snapshot).get(tool.name)
+        )
         return _verdict(policy, ctx.permission_mode)
 
 
@@ -128,16 +140,29 @@ class OpsRiskReviewer:
         parser_status: str,
         mode: str,
         matched_rules: list[str],
+        repo: Any | None = None,
+        workspace_id: str | None = None,
     ) -> dict[str, Any] | None:
         from ops_agent.risk_review import review_command
 
+        host = str(arguments.get("host") or "") or None
+        history: list[Mapping[str, Any]] = []
+        loader = getattr(repo, "recent_command_history", None) if repo else None
+        if callable(loader):
+            try:
+                history = list(
+                    loader(host, limit=6, workspace_id=workspace_id)
+                )
+            except Exception:
+                history = []
         return review_command(
             client=client,
             settings=settings,
             tool=tool,
-            host=str(arguments.get("host") or "") or None,
+            host=host,
             command=str(arguments.get("command") or ""),
             parser_status=parser_status,
             mode=mode,
             matched_rules=list(matched_rules or []),
+            history=history,
         )

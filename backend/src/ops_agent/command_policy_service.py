@@ -14,6 +14,15 @@ from ops_agent.command_policy import (
     validate_rule_fields,
 )
 from ops_agent.config import Settings
+from ops_agent.tool_policy import (
+    DEFAULT_RISK_THRESHOLD,
+    RISK_THRESHOLD_LEVELS,
+    TOOL_POLICY_CATALOG,
+    TOOL_POLICY_EFFECTS,
+    TOOL_POLICY_EFFECT_LABELS,
+    normalize_effect,
+    normalize_threshold,
+)
 
 _SYSTEM_RULES = (
     {
@@ -195,6 +204,94 @@ class CommandPolicyService:
                 rule_id=rule_id,
             )
         return deleted
+
+    def tool_policy_payload(self) -> dict[str, Any]:
+        snapshot = self.repo.get_tool_policy_snapshot()
+        policies = snapshot.get("policies") or {}
+        tools: list[dict[str, Any]] = []
+        for item in TOOL_POLICY_CATALOG:
+            tool_name = item["tool_name"]
+            entry = policies.get(tool_name)
+            tools.append(
+                {
+                    **item,
+                    "configured": entry is not None,
+                    "effect": entry.get("effect") if entry else None,
+                    "risk_threshold": (
+                        entry.get("risk_threshold") if entry else None
+                    ),
+                    "enabled": bool(entry.get("enabled", True)) if entry else True,
+                    "note": entry.get("note") if entry else None,
+                }
+            )
+        return {
+            "revision": int(snapshot.get("revision", 0) or 0),
+            "effects": [
+                {
+                    "value": effect,
+                    "label": TOOL_POLICY_EFFECT_LABELS[effect],
+                }
+                for effect in TOOL_POLICY_EFFECTS
+            ],
+            "risk_levels": list(RISK_THRESHOLD_LEVELS),
+            "default_risk_threshold": DEFAULT_RISK_THRESHOLD,
+            "tools": tools,
+        }
+
+    def update_tool_policy(
+        self, tool_name: str, payload: dict[str, Any]
+    ) -> dict[str, Any]:
+        if tool_name not in POLICY_TOOLS:
+            raise ValueError(f"不支持的工具：{tool_name}")
+        effect = normalize_effect(payload.get("effect"))
+        risk_threshold = normalize_threshold(payload.get("risk_threshold"))
+        if effect == "direct" and risk_threshold is None:
+            risk_threshold = DEFAULT_RISK_THRESHOLD
+        note = payload.get("note")
+        record = self.repo.upsert_tool_policy(
+            tool_name=tool_name,
+            effect=effect,
+            risk_threshold=risk_threshold,
+            enabled=bool(payload.get("enabled", True)),
+            note=str(note)[:300] if note else None,
+        )
+        self._audit(
+            "tool_policy.updated",
+            f"更新工具「{tool_name}」审批策略为 {effect}",
+            tool_name=tool_name,
+            effect=effect,
+            risk_threshold=risk_threshold,
+            enabled=bool(record.enabled),
+        )
+        return {
+            "tool_name": record.tool_name,
+            "effect": record.effect,
+            "risk_threshold": record.risk_threshold,
+            "enabled": bool(record.enabled),
+            "note": record.note,
+        }
+
+    def delete_tool_policy(self, tool_name: str) -> bool:
+        if tool_name not in POLICY_TOOLS:
+            raise ValueError(f"不支持的工具：{tool_name}")
+        deleted = self.repo.delete_tool_policy(tool_name)
+        if deleted:
+            self._audit(
+                "tool_policy.deleted",
+                f"恢复工具「{tool_name}」为跟随命令策略",
+                tool_name=tool_name,
+            )
+        return deleted
+
+    def reset_tool_policies(self) -> int:
+        count = self.repo.reset_tool_policies()
+        if count:
+            self._audit(
+                "tool_policy.reset",
+                f"重置 {count} 条按工具审批策略",
+                count=count,
+            )
+        return count
 
     def update_enforcement(
         self,

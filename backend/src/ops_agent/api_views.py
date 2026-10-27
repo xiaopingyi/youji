@@ -175,6 +175,12 @@ def _approval_dict(record: Any) -> dict[str, Any]:
         "arguments": redact_payload(record.arguments),
         "summary": redact_text(record.summary),
         "risk_review": getattr(record, "risk_review", None),
+        "risk_level": getattr(record, "risk_level", None),
+        "risk_label": getattr(record, "risk_label", None),
+        "risk_source": getattr(record, "risk_source", None),
+        "risk_guidance": getattr(record, "risk_guidance", None),
+        "dangerous": bool(getattr(record, "dangerous", False)),
+        "tool_policy": getattr(record, "tool_policy", None),
         "status": record.status,
         "decided_by": record.decided_by,
         "lease": (

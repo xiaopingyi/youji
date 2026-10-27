@@ -269,6 +269,12 @@ export interface ApprovalInfo {
   summary: string
   status: string
   decided_by: string | null
+  risk_level?: string | null
+  risk_label?: string | null
+  risk_source?: string | null
+  risk_guidance?: string | null
+  dangerous?: boolean
+  tool_policy?: Record<string, unknown> | null
   lease: LeaseOption
   created_at: string | null
   expires_at: string | null
@@ -1136,6 +1142,33 @@ export interface CommandPolicyPayload {
   parser_version: string
   system_rules: CommandPolicySystemRule[]
   rules: CommandPolicyRuleInfo[]
+}
+
+export interface ToolPolicyInfo {
+  tool_name: string
+  label: string
+  group: string
+  description: string
+  configured: boolean
+  effect: 'direct' | 'ask' | 'deny' | null
+  risk_threshold: 'none' | 'low' | 'medium' | 'high' | 'critical' | null
+  enabled: boolean
+  note: string | null
+}
+
+export interface ToolPolicyPayload {
+  revision: number
+  effects: { value: 'direct' | 'ask' | 'deny'; label: string }[]
+  risk_levels: ('none' | 'low' | 'medium' | 'high' | 'critical')[]
+  default_risk_threshold: 'none' | 'low' | 'medium' | 'high' | 'critical'
+  tools: ToolPolicyInfo[]
+}
+
+export interface ToolPolicyUpdatePayload {
+  effect: 'direct' | 'ask' | 'deny'
+  risk_threshold?: 'none' | 'low' | 'medium' | 'high' | 'critical' | null
+  enabled?: boolean
+  note?: string | null
 }
 
 export interface CommandPolicyMatchedRule {

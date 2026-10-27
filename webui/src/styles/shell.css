@@ -1516,6 +1516,11 @@ body {
   border-color: var(--danger-line);
 }
 
+.approval-risk.is-critical {
+  border-color: var(--danger-line);
+  background: var(--danger-soft, var(--surface));
+}
+
 .approval-risk.is-medium {
   border-color: var(--warning-line);
 }

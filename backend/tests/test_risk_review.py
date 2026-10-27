@@ -48,7 +48,9 @@ def test_review_command_parses_json_and_fences() -> None:
     assert result["risk"] == "high"
     assert result["recommendation"] == "deny"
     assert result["advisory"] is True
-    assert result["prompt_version"] == "risk-review-1"
+    assert result["prompt_version"] == "risk-review-2"
+    assert result["risk_raw"] == "high"
+    assert result["history_count"] == 0
 
     fenced = make_client(text_response("```json\n" + json.dumps(REVIEW) + "\n```"))
     fenced_result = review_command(
@@ -134,3 +136,6 @@ def test_suspension_stores_risk_review() -> None:
     events = [e for e in repo.list_events(run.id) if e.kind == "approval_required"]
     assert events
     assert events[0].payload["risk_review"]["risk"] == "high"
+    assert events[0].payload["risk_level"] == "high"
+    assert events[0].payload["risk_source"] == "policy"
+    assert events[0].payload["risk_label"] == "高风险"

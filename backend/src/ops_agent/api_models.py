@@ -687,6 +687,15 @@ class CommandPolicyTestRequest(BaseModel):
     unattended: bool = False
 
 
+class ToolPolicyUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    effect: Literal["direct", "ask", "deny"]
+    risk_threshold: Literal["none", "low", "medium", "high", "critical"] | None = None
+    enabled: bool = True
+    note: str | None = Field(default=None, max_length=300)
+
+
 class OpsResourceCreateRequest(BaseModel):
     server_id: str = Field(min_length=1, max_length=64)
     environment: str | None = Field(default=None, max_length=64)

@@ -124,6 +124,7 @@ class Settings(CoreSettings):
     command_allowed_roots: tuple[str, ...] = ("/opt", "/var/log", "/srv")
     server_targets: tuple[ServerTarget, ...] = ()
     command_policy: Any = field(default=None, repr=False, compare=False)
+    tool_policy: Any = field(default=None, repr=False, compare=False)
     backup_auto_cleanup: bool = False
     backup_auto_cleanup_interval_hours: int = 24
     monitoring_enabled: bool = False

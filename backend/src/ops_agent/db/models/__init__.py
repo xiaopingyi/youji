@@ -7,7 +7,7 @@ from ops_agent.db.models.connections import (
     ServerTargetRecord,
 )
 from ops_agent.db.models.otp import OtpCredentialRecord
-from ops_agent.db.models.policy import CommandPolicyRuleRecord
+from ops_agent.db.models.policy import CommandPolicyRuleRecord, ToolPolicyRecord
 from ops_agent.db.models.ops import (
     OpsEvidenceRecord,
     OpsFactRecord,
@@ -48,6 +48,7 @@ __all__ = [
     "ServerTargetRecord",
     "OtpCredentialRecord",
     "CommandPolicyRuleRecord",
+    "ToolPolicyRecord",
     "ProjectResourceRecord",
     "OpsJobRecord",
     "OpsObservationBatchRecord",
