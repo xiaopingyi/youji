@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Button, Input, Select, Space, Spin, Tag, Tooltip, message } from 'antd'
+import { Button, Input, Modal, Select, Space, Spin, Tag, Tooltip, message } from 'antd'
 import {
   ApiOutlined,
   CheckCircleOutlined,
+  DeleteOutlined,
+  EditOutlined,
   FolderOpenOutlined,
   PlusOutlined,
-  DeleteOutlined,
   ReloadOutlined,
   SaveOutlined,
+  ToolOutlined,
 } from '@ant-design/icons'
 
 import {
@@ -17,6 +19,7 @@ import {
   type ExternalToolPreset,
   type ExternalToolsConfig,
 } from '../api'
+import { SettingsList, SettingsPanel, SettingsRow } from './settings/shared'
 
 const CATEGORY_META: Record<
   ExternalToolCategory,
@@ -55,6 +58,7 @@ export function ExternalToolsSettings({ onChanged }: { onChanged: () => void }) 
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [pickingId, setPickingId] = useState<string | null>(null)
+  const [editingId, setEditingId] = useState<string | null>(null)
 
   const load = async () => {
     setLoading(true)
@@ -107,6 +111,28 @@ export function ExternalToolsSettings({ onChanged }: { onChanged: () => void }) 
     }
   }
 
+  const addTool = (category: ExternalToolCategory) => {
+    const id = `custom-${crypto.randomUUID()}`
+    setDraft((items) => [
+      ...items,
+      {
+        id,
+        name: `自定义${CATEGORY_META[category].label}`,
+        category,
+        preset_id: null,
+        executable_path: '',
+        argv_template: [
+          category === 'terminal'
+            ? '{ssh_argv}'
+            : category === 'sftp'
+              ? '{sftp_url}'
+              : '{path}',
+        ],
+      },
+    ])
+    setEditingId(id)
+  }
+
   const save = async () => {
     setSaving(true)
     try {
@@ -126,6 +152,20 @@ export function ExternalToolsSettings({ onChanged }: { onChanged: () => void }) 
     }
   }
 
+  const editingTool = editingId
+    ? draft.find((tool) => tool.id === editingId) ?? null
+    : null
+  const editingMeta = editingTool ? CATEGORY_META[editingTool.category] : null
+  const editingIsDefault = editingTool
+    ? defaults[editingTool.category] === editingTool.id
+    : false
+
+  const removeEditingTool = () => {
+    if (!editingTool || editingTool.preset_id || editingIsDefault) return
+    setDraft((items) => items.filter((item) => item.id !== editingTool.id))
+    setEditingId(null)
+  }
+
   if (loading) {
     return (
       <div className="settings-section-loading">
@@ -135,66 +175,60 @@ export function ExternalToolsSettings({ onChanged }: { onChanged: () => void }) 
   }
 
   return (
-    <Space direction="vertical" size={16} style={{ width: '100%' }}>
-      {CATEGORIES.map((category) => {
-        const meta = CATEGORY_META[category]
-        const tools = draft.filter((tool) => tool.category === category)
-        return (
-          <section className="settings-panel" key={category}>
-            <div className="settings-panel-head">
-              <span className="settings-panel-icon">
-                {category === 'editor' ? <FolderOpenOutlined /> : <ApiOutlined />}
-              </span>
-              <div className="settings-panel-heading">
-                <div className="settings-panel-title">{meta.label}</div>
-                <div className="settings-panel-desc">{meta.description}</div>
-              </div>
-              <div className="settings-panel-extra external-default-select">
-                <span>默认打开方式</span>
-                <Select
-                  value={defaults[category]}
-                  options={tools.map((tool) => ({
-                    value: tool.id,
-                    label: tool.name,
-                  }))}
-                  onChange={(value) =>
-                    setDefaults((current) => ({ ...current, [category]: value }))
+    <>
+      <Space direction="vertical" size={16} style={{ width: '100%' }}>
+        {CATEGORIES.map((category) => {
+          const meta = CATEGORY_META[category]
+          const tools = draft.filter((tool) => tool.category === category)
+          return (
+            <SettingsPanel
+              key={category}
+              icon={
+                category === 'editor' ? <FolderOpenOutlined /> : <ApiOutlined />
+              }
+              title={meta.label}
+              description={meta.description}
+            >
+              <SettingsList>
+                <SettingsRow
+                  icon={<ApiOutlined />}
+                  title="默认打开方式"
+                  description="从当前会话启动时默认使用的应用。"
+                  control={
+                    <Select
+                      aria-label={`${meta.label}默认打开方式`}
+                      style={{ width: 180 }}
+                      value={defaults[category]}
+                      options={tools.map((tool) => ({
+                        value: tool.id,
+                        label: tool.name,
+                      }))}
+                      onChange={(value) =>
+                        setDefaults((current) => ({
+                          ...current,
+                          [category]: value,
+                        }))
+                      }
+                    />
                   }
                 />
-              </div>
-            </div>
-            <div className="settings-panel-body">
-              <div className="external-tools-grid">
                 {tools.map((tool) => {
                   const preset = tool.preset_id
                     ? presetById.get(tool.preset_id)
                     : undefined
                   const available = Boolean(config?.tool_availability[tool.id])
                   const isDefault = defaults[category] === tool.id
+                  const hint =
+                    preset?.available && preset.detected_path
+                      ? `检测到：${preset.detected_path}`
+                      : tool.executable_path || '未填写应用路径'
                   return (
-                    <article
-                      className={`external-tool-card ${
-                        isDefault ? 'is-default' : ''
-                      }`}
+                    <SettingsRow
                       key={tool.id}
-                    >
-                      <div className="external-tool-card-head">
-                        <div className="external-tool-name">
-                          {tool.preset_id ? (
-                            tool.name
-                          ) : (
-                            <Input
-                              size="small"
-                              style={{ width: 150 }}
-                              value={tool.name}
-                              placeholder="工具名称"
-                              onChange={(event) =>
-                                updateTool(tool.id, {
-                                  name: event.target.value,
-                                })
-                              }
-                            />
-                          )}
+                      icon={<ToolOutlined />}
+                      title={
+                        <Space size={6} wrap>
+                          <span>{tool.name}</span>
                           {isDefault && <Tag color="blue">默认</Tag>}
                           <Tag
                             color={available ? 'green' : 'default'}
@@ -204,113 +238,129 @@ export function ExternalToolsSettings({ onChanged }: { onChanged: () => void }) 
                           >
                             {available ? '路径有效' : '未检测到'}
                           </Tag>
-                        </div>
-                        {!tool.preset_id && (
-                          <Tooltip title="移除草稿">
-                            <Button
-                              type="text"
-                              size="small"
-                              aria-label="移除草稿"
-                              icon={<DeleteOutlined />}
-                              disabled={isDefault}
-                              onClick={() =>
-                                setDraft((items) =>
-                                  items.filter((item) => item.id !== tool.id),
-                                )
-                              }
-                            />
-                          </Tooltip>
-                        )}
-                      </div>
-                      <div className="external-tool-hint">
-                        {preset?.available && preset.detected_path
-                          ? `检测到：${preset.detected_path}`
-                          : '请填写本机应用或可执行文件的绝对路径'}
-                      </div>
-                      <label className="external-tool-field">
-                        <span>应用 / 可执行文件路径</span>
-                        <Space.Compact style={{ width: '100%' }}>
-                          <Input
-                            value={tool.executable_path}
-                            placeholder="/Applications/Example.app"
-                            onChange={(event) =>
-                              updateTool(tool.id, {
-                                executable_path: event.target.value,
-                              })
-                            }
-                          />
-                          <Tooltip title="在文件管理器中选取">
-                            <Button
-                              aria-label="在文件管理器中选取"
-                              icon={<FolderOpenOutlined />}
-                              loading={pickingId === tool.id}
-                              onClick={() => void pickPath(tool.id)}
-                            />
-                          </Tooltip>
-                        </Space.Compact>
-                      </label>
-                      <label className="external-tool-field">
-                        <span>启动参数（每行一个）</span>
-                        <Input.TextArea
-                          autoSize={{ minRows: 1, maxRows: 3 }}
-                          value={tool.argv_template.join('\n')}
-                          onChange={(event) =>
-                            updateTool(tool.id, {
-                              argv_template: event.target.value.split('\n'),
-                            })
-                          }
-                        />
-                        <small>可用占位符：{meta.placeholders}</small>
-                      </label>
-                    </article>
+                        </Space>
+                      }
+                      description={hint}
+                      control={
+                        <Button
+                          size="small"
+                          icon={<EditOutlined />}
+                          onClick={() => setEditingId(tool.id)}
+                        >
+                          编辑
+                        </Button>
+                      }
+                    />
                   )
                 })}
-              </div>
-              <Button
-                type="dashed"
-                block
-                className="external-tool-add"
-                icon={<PlusOutlined />}
-                onClick={() => {
-                  setDraft((items) => [
-                    ...items,
-                    {
-                      id: `custom-${crypto.randomUUID()}`,
-                      name: `自定义${meta.label}`,
-                      category,
-                      preset_id: null,
-                      executable_path: '',
-                      argv_template: [
-                        category === 'terminal'
-                          ? '{ssh_argv}'
-                          : category === 'sftp'
-                            ? '{sftp_url}'
-                            : '{path}',
-                      ],
-                    },
-                  ])
-                }}
-              >
-                添加自定义工具
+                <SettingsRow
+                  icon={<PlusOutlined />}
+                  title="添加自定义工具"
+                  description="为当前分类添加一个自定义应用或脚本。"
+                  control={
+                    <Button size="small" onClick={() => addTool(category)}>
+                      添加
+                    </Button>
+                  }
+                />
+              </SettingsList>
+            </SettingsPanel>
+          )
+        })}
+
+        <div className="settings-sticky-actions">
+          <Button icon={<ReloadOutlined />} onClick={() => void load()}>
+            恢复已保存配置
+          </Button>
+          <Button
+            type="primary"
+            icon={<SaveOutlined />}
+            loading={saving}
+            onClick={() => void save()}
+          >
+            保存外部工具
+          </Button>
+        </div>
+      </Space>
+
+      <Modal
+        title={editingTool ? `编辑 ${editingTool.name}` : '编辑外部工具'}
+        open={Boolean(editingTool)}
+        onCancel={() => setEditingId(null)}
+        footer={
+          editingTool ? (
+            <div className="external-tool-modal-footer">
+              {!editingTool.preset_id && !editingIsDefault ? (
+                <Button
+                  danger
+                  type="text"
+                  icon={<DeleteOutlined />}
+                  onClick={removeEditingTool}
+                >
+                  移除
+                </Button>
+              ) : (
+                <span />
+              )}
+              <Button type="primary" onClick={() => setEditingId(null)}>
+                完成
               </Button>
             </div>
-          </section>
-        )
-      })}
-
-      <div className="settings-sticky-actions">
-        <Button icon={<ReloadOutlined />} onClick={() => void load()}>
-          恢复已保存配置
-        </Button>
-        <Button
-          type="primary"
-          icon={<SaveOutlined />}
-          loading={saving}
-          onClick={() => void save()}
-        >
-          保存外部工具
-        </Button>
-      </div>
-    </Space>
+          ) : null
+        }
+      >
+        {editingTool && editingMeta && (
+          <div className="external-tool-editor">
+            {!editingTool.preset_id && (
+              <label className="external-tool-field">
+                <span>工具名称</span>
+                <Input
+                  value={editingTool.name}
+                  placeholder="工具名称"
+                  onChange={(event) =>
+                    updateTool(editingTool.id, { name: event.target.value })
+                  }
+                />
+              </label>
+            )}
+            <label className="external-tool-field">
+              <span>应用 / 可执行文件路径</span>
+              <Space.Compact style={{ width: '100%' }}>
+                <Input
+                  value={editingTool.executable_path}
+                  placeholder="/Applications/Example.app"
+                  onChange={(event) =>
+                    updateTool(editingTool.id, {
+                      executable_path: event.target.value,
+                    })
+                  }
+                />
+                <Tooltip title="在文件管理器中选取">
+                  <Button
+                    aria-label="在文件管理器中选取"
+                    icon={<FolderOpenOutlined />}
+                    loading={pickingId === editingTool.id}
+                    onClick={() => void pickPath(editingTool.id)}
+                  />
+                </Tooltip>
+              </Space.Compact>
+            </label>
+            <label className="external-tool-field">
+              <span>启动参数（每行一个）</span>
+              <Input.TextArea
+                autoSize={{ minRows: 2, maxRows: 6 }}
+                value={editingTool.argv_template.join('\n')}
+                onChange={(event) =>
+                  updateTool(editingTool.id, {
+                    argv_template: event.target.value.split('\n'),
+                  })
+                }
+              />
+              <small>可用占位符：{editingMeta.placeholders}</small>
+            </label>
+          </div>
+        )}
+      </Modal>
+    </>
   )
 }

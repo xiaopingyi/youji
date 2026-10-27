@@ -149,33 +149,14 @@ export function ModelSection({ c }: { c: SettingsController }) {
     <div className="settings-section-stack">
       <Form form={defaultsForm} layout="vertical" className="settings-form">
         <SettingsPanel
-          icon={<RobotOutlined />}
-          title="默认行为"
-          description="新会话在未单独指定时使用这里的模型与系统提示词。"
+          icon={<BookOutlined />}
+          title="默认系统提示词"
+          description="新会话默认使用；智能体发布版本中的提示词优先。"
         >
           <SettingsList>
             <SettingsRow
-              icon={<ApiOutlined />}
-              title="默认模型服务"
-              description="与模型卡片上的“设为默认”一致。"
-              control={
-                <Form.Item name="default_provider_id" noStyle>
-                  <Select
-                    aria-label="默认模型服务"
-                    placeholder="选择默认模型服务"
-                    options={providers
-                      .filter((provider) => provider.enabled)
-                      .map((provider) => ({
-                        value: provider.id,
-                        label: `${provider.name} · ${provider.model}`,
-                      }))}
-                  />
-                </Form.Item>
-              }
-            />
-            <SettingsRow
               icon={<BookOutlined />}
-              title="默认系统提示词"
+              title="系统提示词"
               description={promptPreview}
               control={
                 <Button size="small" onClick={() => setPromptOpen(true)}>
