@@ -37,11 +37,13 @@ import {
   DesktopOutlined,
   DownloadOutlined,
   EditOutlined,
+  FileTextOutlined,
   FilterOutlined,
   FolderOpenOutlined,
   GatewayOutlined,
   ImportOutlined,
   InfoCircleOutlined,
+  KeyOutlined,
   PlayCircleOutlined,
   PlusOutlined,
   ReloadOutlined,
@@ -97,8 +99,9 @@ import {
   NAV_ITEMS,
   SERVER_TEST_STAGE_LABELS,
   SettingsEmpty,
-  SettingsMeta,
+  SettingsList,
   SettingsPanel,
+  SettingsRow,
   SettingsStatusBadge,
   contextSourceLabel,
   copyText,
@@ -127,6 +130,12 @@ export function AdvancedSection({ c }: { c: SettingsController }) {
     status,
     load,
   } = c
+  const serverNames = status?.servers ?? []
+  const serverSummary = serverNames.length
+    ? `${serverNames.slice(0, 3).join('、')}${
+        serverNames.length > 3 ? ` 等 ${serverNames.length} 台` : ''
+      }`
+    : '未配置'
   return (
     <Space direction="vertical" size={14} style={{ width: '100%' }}>
       <SettingsPanel
@@ -143,70 +152,109 @@ export function AdvancedSection({ c }: { c: SettingsController }) {
           </Button>
         }
       >
-        <div className="settings-meta-grid">
-          <SettingsMeta
-            label="存储引擎"
-            value={
-              status?.database === 'sqlite'
-                ? '本地 SQLite'
-                : status?.database === 'postgresql'
-                  ? 'PostgreSQL'
-                  : status?.database || '未知'
+        <SettingsList>
+          <SettingsRow
+            icon={<DatabaseOutlined />}
+            title="存储引擎"
+            control={
+              <span className="settings-row-value">
+                {status?.database === 'sqlite'
+                  ? '本地 SQLite'
+                  : status?.database === 'postgresql'
+                    ? 'PostgreSQL'
+                    : status?.database || '未知'}
+              </span>
             }
           />
-          <SettingsMeta
-            label="配置来源"
-            value={status?.config_source === 'database' ? '配置中心' : '.env 兜底'}
-          />
-          <SettingsMeta
-            label="默认模型服务"
-            value={status?.default_provider_name || '未配置'}
-          />
-          <SettingsMeta
-            label="默认模型"
-            value={status?.default_model || '未配置'}
-            mono
-          />
-          <SettingsMeta
-            label="启用服务器"
-            value={
-              status?.servers?.length ? status.servers.join('、') : '未配置'
+          <SettingsRow
+            icon={<SettingOutlined />}
+            title="配置来源"
+            control={
+              <span className="settings-row-value">
+                {status?.config_source === 'database' ? '配置中心' : '.env 兜底'}
+              </span>
             }
           />
-          <SettingsMeta
-            label="配置状态"
-            value={
+          <SettingsRow
+            icon={<ApiOutlined />}
+            title="默认模型服务"
+            control={
+              <span className="settings-row-value">
+                {status?.default_provider_name || '未配置'}
+              </span>
+            }
+          />
+          <SettingsRow
+            icon={<DeploymentUnitOutlined />}
+            title="默认模型"
+            control={
+              <span className="settings-row-value">
+                {status?.default_model || '未配置'}
+              </span>
+            }
+          />
+          <SettingsRow
+            icon={<CloudServerOutlined />}
+            title="启用服务器"
+            control={
+              <span className="settings-row-value">{serverSummary}</span>
+            }
+          />
+          <SettingsRow
+            icon={<SafetyCertificateOutlined />}
+            title="配置状态"
+            control={
               <SettingsStatusBadge
                 ok={!status?.needs_setup}
                 label={status?.needs_setup ? '待完成' : '已就绪'}
               />
             }
           />
-        </div>
+        </SettingsList>
       </SettingsPanel>
       <SettingsPanel
         icon={<SafetyCertificateOutlined />}
         title="密钥与配置优先级"
         description="敏感配置只在本地加密保存，修改后对新运行自动生效。"
       >
-        <div className="settings-meta-grid">
-          <SettingsMeta
-            label="密钥存储"
-            value="数据库保存密文，主密钥在本地用户目录"
+        <SettingsList>
+          <SettingsRow
+            icon={<KeyOutlined />}
+            title="密钥存储"
+            control={
+              <span className="settings-row-value">
+                数据库保存密文，主密钥在本地用户目录
+              </span>
+            }
           />
-          <SettingsMeta
-            label="配置优先级"
-            value="智能体版本 > 全局默认 > .env 部署默认值"
+          <SettingsRow
+            icon={<FilterOutlined />}
+            title="配置优先级"
+            control={
+              <span className="settings-row-value">
+                智能体版本 &gt; 全局默认 &gt; .env 部署默认值
+              </span>
+            }
           />
-          <SettingsMeta
-            label="生效方式"
-            value="模型与服务器修改后新运行自动使用，无需重启"
+          <SettingsRow
+            icon={<SyncOutlined />}
+            title="生效方式"
+            control={
+              <span className="settings-row-value">
+                模型与服务器修改后新运行自动使用，无需重启
+              </span>
+            }
           />
-          <SettingsMeta
-            label="部署参数"
-            value="数据库、Redis 等仍由 .env 管理"
+          <SettingsRow
+            icon={<FileTextOutlined />}
+            title="部署参数"
+            control={
+              <span className="settings-row-value">
+                数据库、Redis 等仍由 .env 管理
+              </span>
+            }
           />
-        </div>
+        </SettingsList>
         <Alert
           className="settings-inline-alert settings-inline-alert-spaced"
           type="info"

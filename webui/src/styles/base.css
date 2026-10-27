@@ -1138,10 +1138,12 @@ body,
 
 .settings-row-control {
   display: flex;
-  flex: none;
+  flex: 0 1 auto;
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
+  min-width: 0;
+  max-width: 62%;
 }
 
 .settings-row-control .ant-select {
@@ -1152,10 +1154,28 @@ body,
   width: 132px;
 }
 
+.settings-row-control > .ant-input,
+.settings-row-control > .ant-input-affix-wrapper {
+  width: 240px;
+  max-width: 100%;
+}
+
 .settings-row-value {
+  max-width: 100%;
   color: #4b5563;
   font-size: 12px;
+  line-height: 1.5;
   text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.settings-row-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px dashed #eceef2;
 }
 
 .settings-slider-control {
@@ -1163,6 +1183,7 @@ body,
   align-items: center;
   gap: 10px;
   width: 248px;
+  max-width: 100%;
 }
 
 .settings-slider-control .ant-slider {
@@ -1249,6 +1270,13 @@ body,
 
 .settings-modal .ant-modal-body {
   padding-top: 4px;
+}
+
+.settings-modal-hint {
+  margin: 0 0 10px;
+  color: #8a919c;
+  font-size: 12px;
+  line-height: 1.6;
 }
 
 .settings-modal .ant-form-item-label > label {

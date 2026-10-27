@@ -98,8 +98,9 @@ import {
   NAV_ITEMS,
   SERVER_TEST_STAGE_LABELS,
   SettingsEmpty,
-  SettingsMeta,
+  SettingsList,
   SettingsPanel,
+  SettingsRow,
   SettingsStatusBadge,
   contextSourceLabel,
   copyText,
@@ -144,25 +145,39 @@ export function KnowledgeSection({ c }: { c: SettingsController }) {
             </Button>
           }
         >
-          <div className="settings-form-grid">
-            <Form.Item
-              name="default_knowledge_scope"
-              label="默认知识范围"
-              extra="控制智能体可检索的文档可见性。"
-            >
-              <Select
-                options={[
-                  { value: 'public', label: '公开知识（Agent 可检索）' },
-                  { value: 'restricted', label: '受限知识（仅面板可检索）' },
-                ]}
-              />
-            </Form.Item>
-          </div>
-          <div className="settings-meta-grid">
-            <SettingsMeta label="默认检索条数" value="5 条" />
-            <SettingsMeta label="分块策略" value="800 字符 / 100 字符重叠" />
-            <SettingsMeta label="文档范围" value="工作区文档 + 全局文档" />
-          </div>
+          <SettingsList>
+            <SettingsRow
+              icon={<BookOutlined />}
+              title="默认知识范围"
+              description="控制智能体可检索的文档可见性。"
+              control={
+                <Form.Item name="default_knowledge_scope" noStyle>
+                  <Select
+                    aria-label="默认知识范围"
+                    options={[
+                      { value: 'public', label: '公开知识（Agent 可检索）' },
+                      { value: 'restricted', label: '受限知识（仅面板可检索）' },
+                    ]}
+                  />
+                </Form.Item>
+              }
+            />
+            <SettingsRow
+              icon={<SearchOutlined />}
+              title="默认检索条数"
+              control={<span className="settings-row-value">5 条</span>}
+            />
+            <SettingsRow
+              icon={<DeploymentUnitOutlined />}
+              title="分块策略"
+              control={<span className="settings-row-value">800 字符 / 100 字符重叠</span>}
+            />
+            <SettingsRow
+              icon={<FolderOpenOutlined />}
+              title="文档范围"
+              control={<span className="settings-row-value">工作区文档 + 全局文档</span>}
+            />
+          </SettingsList>
         </SettingsPanel>
         <div className="settings-action-bar">
           <span className="settings-action-hint">

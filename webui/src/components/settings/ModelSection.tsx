@@ -97,8 +97,10 @@ import {
   NAV_ITEMS,
   SERVER_TEST_STAGE_LABELS,
   SettingsEmpty,
+  SettingsList,
   SettingsMeta,
   SettingsPanel,
+  SettingsRow,
   SettingsStatusBadge,
   contextSourceLabel,
   copyText,
@@ -135,6 +137,14 @@ export function ModelSection({ c }: { c: SettingsController }) {
     saving,
     saveDefaults,
   } = c
+  const [promptOpen, setPromptOpen] = useState(false)
+  const promptValue = Form.useWatch('default_system_prompt', defaultsForm) as
+    | string
+    | undefined
+  const promptPreview = promptValue?.trim()
+    ? promptValue.trim().slice(0, 32) +
+      (promptValue.trim().length > 32 ? '…' : '')
+    : '留空则使用内置运维提示词。'
   return (
     <div className="settings-section-stack">
       <Form form={defaultsForm} layout="vertical" className="settings-form">
@@ -143,34 +153,58 @@ export function ModelSection({ c }: { c: SettingsController }) {
           title="默认行为"
           description="新会话在未单独指定时使用这里的模型与系统提示词。"
         >
-          <div className="settings-form-grid">
-            <Form.Item
-              name="default_provider_id"
-              label="默认模型服务"
-              extra="与模型卡片上的“设为默认”一致。"
-            >
-              <Select
-                placeholder="选择默认模型服务"
-                options={providers
-                  .filter((provider) => provider.enabled)
-                  .map((provider) => ({
-                    value: provider.id,
-                    label: `${provider.name} · ${provider.model}`,
-                  }))}
-              />
-            </Form.Item>
-          </div>
-          <Form.Item
-            name="default_system_prompt"
-            label="默认系统提示词"
-            extra="智能体发布版本中的提示词优先；留空则使用内置运维提示词。"
-          >
+          <SettingsList>
+            <SettingsRow
+              icon={<ApiOutlined />}
+              title="默认模型服务"
+              description="与模型卡片上的“设为默认”一致。"
+              control={
+                <Form.Item name="default_provider_id" noStyle>
+                  <Select
+                    aria-label="默认模型服务"
+                    placeholder="选择默认模型服务"
+                    options={providers
+                      .filter((provider) => provider.enabled)
+                      .map((provider) => ({
+                        value: provider.id,
+                        label: `${provider.name} · ${provider.model}`,
+                      }))}
+                  />
+                </Form.Item>
+              }
+            />
+            <SettingsRow
+              icon={<BookOutlined />}
+              title="默认系统提示词"
+              description={promptPreview}
+              control={
+                <Button size="small" onClick={() => setPromptOpen(true)}>
+                  编辑
+                </Button>
+              }
+            />
+          </SettingsList>
+        </SettingsPanel>
+        <Modal
+          title="默认系统提示词"
+          open={promptOpen}
+          onCancel={() => setPromptOpen(false)}
+          footer={[
+            <Button key="done" type="primary" onClick={() => setPromptOpen(false)}>
+              完成
+            </Button>,
+          ]}
+        >
+          <p className="settings-modal-hint">
+            智能体发布版本中的提示词优先；留空则使用内置运维提示词。
+          </p>
+          <Form.Item name="default_system_prompt" noStyle>
             <Input.TextArea
-              autoSize={{ minRows: 4, maxRows: 10 }}
+              autoSize={{ minRows: 8, maxRows: 16 }}
               placeholder="例如：你是负责线上稳定性的运维助手，回答必须基于工具返回的真实数据。"
             />
           </Form.Item>
-        </SettingsPanel>
+        </Modal>
         <div className="settings-action-bar">
           <span className="settings-action-hint">
             <InfoCircleOutlined /> 保存后立即对新会话生效

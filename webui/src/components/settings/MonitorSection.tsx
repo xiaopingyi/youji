@@ -35,6 +35,7 @@ import {
   DeleteOutlined,
   DeploymentUnitOutlined,
   DesktopOutlined,
+  DollarOutlined,
   DownloadOutlined,
   EditOutlined,
   FilterOutlined,
@@ -97,8 +98,9 @@ import {
   NAV_ITEMS,
   SERVER_TEST_STAGE_LABELS,
   SettingsEmpty,
-  SettingsMeta,
+  SettingsList,
   SettingsPanel,
+  SettingsRow,
   SettingsStatusBadge,
   contextSourceLabel,
   copyText,
@@ -142,18 +144,28 @@ export function MonitorSection({ c }: { c: SettingsController }) {
           </Button>
         }
       >
-        <div className="settings-meta-grid">
-          <SettingsMeta label="计费口径" value="Token 计量" />
-          <SettingsMeta
-            label="模型单价"
-            value="已支持，在模型服务中维护"
+        <SettingsList>
+          <SettingsRow
+            icon={<BarChartOutlined />}
+            title="计费口径"
+            control={<span className="settings-row-value">Token 计量</span>}
           />
-          <SettingsMeta
-            label="运行预算"
-            value="已支持，在运行与审批中配置"
+          <SettingsRow
+            icon={<DollarOutlined />}
+            title="模型单价"
+            control={<span className="settings-row-value">在模型服务中维护</span>}
           />
-          <SettingsMeta label="告警范围" value="失败运行与审批积压" />
-        </div>
+          <SettingsRow
+            icon={<ThunderboltOutlined />}
+            title="运行预算"
+            control={<span className="settings-row-value">在运行与审批中配置</span>}
+          />
+          <SettingsRow
+            icon={<InfoCircleOutlined />}
+            title="告警范围"
+            control={<span className="settings-row-value">失败运行与审批积压</span>}
+          />
+        </SettingsList>
       </SettingsPanel>
       <SettingsPanel
         icon={<InfoCircleOutlined />}

@@ -47,8 +47,10 @@ import {
 } from '../../api'
 import {
   SettingsEmpty,
+  SettingsList,
   SettingsMeta,
   SettingsPanel,
+  SettingsRow,
   errorText,
 } from './shared'
 
@@ -610,40 +612,45 @@ export function CommandPolicySection() {
         description="模式能力是硬门；用户规则只能增加限制，不能打开被模式关闭的能力。"
         extra={<Tag>策略修订 {revision}</Tag>}
       >
-        <div className="policy-mode-grid">
-          <div className="policy-field">
-            <label>执行方式</label>
-            <Segmented
-              value={enforcement}
-              onChange={(value) => setEnforcement(value as 'enforce' | 'observe')}
-              options={[
-                { value: 'enforce', label: '强制拦截' },
-                { value: 'observe', label: '观察模式' },
-              ]}
-            />
-            <small>
-              观察模式只记录用户规则命中，不改变执行结果；系统硬规则仍然生效。
-            </small>
-          </div>
-          <div className="policy-field">
-            <label>严格档</label>
-            <Switch checked={strict} onChange={setStrict} />
-            <small>开启后，无法静态确认的命令（opaque/unresolved）直接拒绝。</small>
-          </div>
-          <div className="policy-field">
-            <label>用户规则总开关</label>
-            <Switch checked={enabled} onChange={setEnabled} />
-            <small>紧急恢复时可临时停用全部用户规则；系统硬规则不可关闭。</small>
-          </div>
-          <div className="policy-field policy-field-actions">
-            <Button
-              type="primary"
-              loading={savingEnforcement}
-              onClick={() => void saveEnforcement()}
-            >
-              保存生效方式
-            </Button>
-          </div>
+        <SettingsList>
+          <SettingsRow
+            icon={<SafetyCertificateOutlined />}
+            title="执行方式"
+            description="观察模式只记录用户规则命中，不改变执行结果；系统硬规则仍然生效。"
+            control={
+              <Segmented
+                value={enforcement}
+                onChange={(value) =>
+                  setEnforcement(value as 'enforce' | 'observe')
+                }
+                options={[
+                  { value: 'enforce', label: '强制拦截' },
+                  { value: 'observe', label: '观察模式' },
+                ]}
+              />
+            }
+          />
+          <SettingsRow
+            icon={<FileProtectOutlined />}
+            title="严格档"
+            description="开启后，无法静态确认的命令（opaque/unresolved）直接拒绝。"
+            control={<Switch checked={strict} onChange={setStrict} />}
+          />
+          <SettingsRow
+            icon={<ToolOutlined />}
+            title="用户规则总开关"
+            description="紧急恢复时可临时停用全部用户规则；系统硬规则不可关闭。"
+            control={<Switch checked={enabled} onChange={setEnabled} />}
+          />
+        </SettingsList>
+        <div className="settings-row-actions">
+          <Button
+            type="primary"
+            loading={savingEnforcement}
+            onClick={() => void saveEnforcement()}
+          >
+            保存生效方式
+          </Button>
         </div>
       </SettingsPanel>
 

@@ -28,6 +28,7 @@ import {
   BarChartOutlined,
   BgColorsOutlined,
   BookOutlined,
+  BorderOutlined,
   BugOutlined,
   CloudServerOutlined,
   CopyOutlined,
@@ -40,6 +41,7 @@ import {
   FilterOutlined,
   FolderOpenOutlined,
   GatewayOutlined,
+  GlobalOutlined,
   ImportOutlined,
   InfoCircleOutlined,
   PlayCircleOutlined,
@@ -97,8 +99,9 @@ import {
   NAV_ITEMS,
   SERVER_TEST_STAGE_LABELS,
   SettingsEmpty,
-  SettingsMeta,
+  SettingsList,
   SettingsPanel,
+  SettingsRow,
   SettingsStatusBadge,
   contextSourceLabel,
   copyText,
@@ -133,12 +136,28 @@ export function AppearanceSection({ c }: { c: SettingsController }) {
         description="界面统一使用浅色主题与 8px 卡片圆角，保持桌面端舒适密度。"
         extra={<Tag>浅色</Tag>}
       >
-        <div className="settings-meta-grid">
-          <SettingsMeta label="主题" value="浅色" />
-          <SettingsMeta label="语言" value="简体中文" />
-          <SettingsMeta label="布局密度" value="桌面端舒适" />
-          <SettingsMeta label="圆角" value="8px" />
-        </div>
+        <SettingsList>
+          <SettingsRow
+            icon={<BgColorsOutlined />}
+            title="主题"
+            control={<span className="settings-row-value">浅色</span>}
+          />
+          <SettingsRow
+            icon={<GlobalOutlined />}
+            title="语言"
+            control={<span className="settings-row-value">简体中文</span>}
+          />
+          <SettingsRow
+            icon={<DesktopOutlined />}
+            title="布局密度"
+            control={<span className="settings-row-value">桌面端舒适</span>}
+          />
+          <SettingsRow
+            icon={<BorderOutlined />}
+            title="圆角"
+            control={<span className="settings-row-value">8px</span>}
+          />
+        </SettingsList>
         <div className="settings-note">
           主题切换与多语言将在后续版本开放；当前版本优先保证配置页面在浅色主题下的可读性。
         </div>
