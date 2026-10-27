@@ -148,6 +148,22 @@ def test_defaults_allow_context_budget_up_to_two_million(tmp_path: Path) -> None
     assert rejected.status_code == 422
 
 
+def test_defaults_allow_up_to_one_hundred_iterations(tmp_path: Path) -> None:
+    client, _, _ = make_client(tmp_path)
+
+    saved = client.put(
+        "/api/settings/defaults",
+        json={"default_max_iterations": 100},
+    ).json()
+    assert saved["default_max_iterations"] == 100
+
+    rejected = client.put(
+        "/api/settings/defaults",
+        json={"default_max_iterations": 101},
+    )
+    assert rejected.status_code == 422
+
+
 def test_server_auth_methods_and_required_fields(tmp_path: Path) -> None:
     client, repo, service = make_client(tmp_path)
 

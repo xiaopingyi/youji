@@ -150,7 +150,7 @@ export function ApprovalSection({ c }: { c: SettingsController }) {
   ).map((value) => ({ value, label: `${value} 天` }))
 
   const iterationOptions = withCurrent(
-    [4, 6, 8, 12, 16, 20],
+    [8, 12, 20, 30, 50, 100],
     defaults?.default_max_iterations ?? 12,
   ).map((value) => ({ value, label: `${value} 轮` }))
 
@@ -297,52 +297,6 @@ export function ApprovalSection({ c }: { c: SettingsController }) {
                   />
                 </Form.Item>
               }
-            />
-          </SettingsList>
-        </SettingsPanel>
-        <SettingsPanel
-          icon={<InfoCircleOutlined />}
-          title="运行机制"
-          description="当前版本使用的审批、上下文与预算实现。"
-        >
-          <SettingsList>
-            <SettingsRow
-              icon={<SafetyCertificateOutlined />}
-              title="审批方式"
-              control={<span className="settings-row-value">LangGraph 中断 + 审批记录</span>}
-            />
-            <SettingsRow
-              icon={<UserOutlined />}
-              title="决策人"
-              control={<span className="settings-row-value">local-user</span>}
-            />
-            <SettingsRow
-              icon={<ClockCircleOutlined />}
-              title="过期策略"
-              control={<span className="settings-row-value">过期后重新发起审批</span>}
-            />
-            <SettingsRow
-              icon={<DatabaseOutlined />}
-              title="上下文策略"
-              control={
-                <span className="settings-row-value">
-                  事件原文 + 视图投影 + 压缩检查点
-                </span>
-              }
-            />
-            <SettingsRow
-              icon={<BarChartOutlined />}
-              title="预算口径"
-              control={
-                <span className="settings-row-value">
-                  Token / 时长 / 工具次数 / 估算费用
-                </span>
-              }
-            />
-            <SettingsRow
-              icon={<SafetyCertificateOutlined />}
-              title="执行保证"
-              control={<span className="settings-row-value">原子认领，重复请求返回历史结果</span>}
             />
           </SettingsList>
         </SettingsPanel>

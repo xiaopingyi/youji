@@ -295,8 +295,8 @@ class RuntimeSettingsMixin:
             )
         except (TypeError, ValueError) as exc:
             raise SettingsError("轮数、审批有效期、上下文预算、保留期和运行预算必须是数字") from exc
-        if not 1 <= max_iterations <= 20:
-            raise SettingsError("最大工具轮数必须在 1-20 之间")
+        if not 1 <= max_iterations <= 100:
+            raise SettingsError("最大工具轮数必须在 1-100 之间")
         scope = _clean(payload.get("default_knowledge_scope", existing.default_knowledge_scope))
         if scope not in _KNOWLEDGE_SCOPES:
             raise SettingsError("知识范围只能是 public 或 restricted")

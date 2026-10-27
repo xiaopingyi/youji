@@ -491,7 +491,7 @@ class ScheduledTaskUpdateRequest(BaseModel):
 
 class DefaultsUpdateRequest(BaseModel):
     default_provider_id: str | None = None
-    default_max_iterations: int | None = Field(default=None, ge=1, le=20)
+    default_max_iterations: int | None = Field(default=None, ge=1, le=100)
     default_knowledge_scope: str | None = Field(default=None, pattern="^(public|restricted)$")
     default_system_prompt: str | None = Field(default=None, max_length=20000)
     approval_ttl_minutes: int | None = Field(default=None, ge=1, le=1440)
