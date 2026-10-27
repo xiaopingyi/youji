@@ -670,6 +670,71 @@ export interface OpsQueryExecutionInfo {
   created_at: string | null
 }
 
+export interface OpsDataSourceMetricSummary {
+  total: number
+  succeeded: number
+  failed: number
+  success_rate: number | null
+  avg_elapsed_ms: number | null
+  p50_elapsed_ms: number | null
+  p95_elapsed_ms: number | null
+  max_elapsed_ms: number | null
+  slow_count: number
+  truncated_count: number
+  rows_returned: number
+}
+
+export interface OpsDataSourceMetricPoint {
+  bucket_start: string
+  total: number
+  succeeded: number
+  failed: number
+  avg_elapsed_ms: number | null
+  p95_elapsed_ms: number | null
+  rows_returned: number
+}
+
+export interface OpsDataSourceTopStatement {
+  statement: string
+  count: number
+  failed: number
+  avg_elapsed_ms: number | null
+  p95_elapsed_ms: number | null
+}
+
+export interface OpsDataSourceMetrics {
+  data_source_id: string
+  workspace_id: string
+  kind: string
+  hours: number
+  bucket_seconds: number
+  window_start: string | null
+  window_end: string | null
+  summary: OpsDataSourceMetricSummary
+  trend: OpsDataSourceMetricPoint[]
+  top_statements: OpsDataSourceTopStatement[]
+  last_success_at: string | null
+  last_error_at: string | null
+  last_error: string | null
+  slow_threshold_ms: number
+}
+
+export interface OpsWorkspaceDataSourceMetrics {
+  workspace_id: string
+  hours: number
+  window_start: string | null
+  window_end: string | null
+  summary: OpsDataSourceMetricSummary
+  sources: (OpsDataSourceMetricSummary & {
+    data_source_id: string
+    name: string
+    kind: string
+    enabled: boolean
+    last_status: string | null
+  })[]
+  slow_threshold_ms: number
+}
+
 export type OpsChangeStatus =
   | 'draft'
   | 'awaiting_approval'
@@ -1348,6 +1413,14 @@ const opsP0Api = {
   listQueryExecutions: (sourceId: string, limit = 50) =>
     request<OpsQueryExecutionInfo[]>(
       `/api/ops/data-sources/${encodeURIComponent(sourceId)}/executions?limit=${limit}`,
+    ),
+  getDataSourceMetrics: (sourceId: string, hours = 24) =>
+    request<OpsDataSourceMetrics>(
+      `/api/ops/data-sources/${encodeURIComponent(sourceId)}/metrics?hours=${hours}`,
+    ),
+  getWorkspaceDataSourceMetrics: (workspaceId: string, hours = 24) =>
+    request<OpsWorkspaceDataSourceMetrics>(
+      `/api/ops/projects/${encodeURIComponent(workspaceId)}/data-source-metrics?hours=${hours}`,
     ),
   listChanges: (workspaceId: string, status?: string) =>
     request<OpsChangeInfo[]>(

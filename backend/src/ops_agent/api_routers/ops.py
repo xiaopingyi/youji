@@ -67,6 +67,10 @@ from ops_agent.ops.data_sources import (
     DataSourceError,
     DataSourceService,
 )
+from ops_agent.ops.data_source_metrics import (
+    build_source_metrics,
+    build_workspace_metrics,
+)
 from ops_agent.ops.remediation import (
     RemediationError,
     create_policy as create_remediation_policy,
@@ -1196,6 +1200,26 @@ def build_ops_router(deps: ApiDeps) -> APIRouter:
             _execution_dict(record)
             for record in repo().list_query_executions(source_id, limit=limit)
         ]
+
+    @router.get("/api/ops/data-sources/{source_id}/metrics")
+    def data_source_metrics(
+        source_id: str, hours: int = Query(default=24, ge=1, le=720)
+    ) -> dict[str, Any]:
+        _scoped_data_source(source_id)
+        try:
+            return build_source_metrics(repo(), source_id, hours=hours)
+        except ValueError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @router.get("/api/ops/projects/{workspace_id}/data-source-metrics")
+    def workspace_data_source_metrics(
+        workspace_id: str, hours: int = Query(default=24, ge=1, le=720)
+    ) -> dict[str, Any]:
+        workspace_or_404(workspace_id)
+        try:
+            return build_workspace_metrics(repo(), workspace_id, hours=hours)
+        except ValueError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
 
     # ---------- 统一变更中心 ----------
 

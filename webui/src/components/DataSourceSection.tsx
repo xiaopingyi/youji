@@ -11,6 +11,7 @@ import {
   Popconfirm,
   Select,
   Space,
+  Statistic,
   Switch,
   Table,
   Tag,
@@ -23,9 +24,11 @@ import {
   api,
   type OpsDataSourceInfo,
   type OpsDataSourceKind,
+  type OpsDataSourceMetrics,
   type OpsDataSourcePayload,
   type OpsDataSourceQueryResult,
   type OpsQueryExecutionInfo,
+  type OpsWorkspaceDataSourceMetrics,
 } from '../api'
 
 const KIND_OPTIONS: { value: OpsDataSourceKind; label: string; port: number | null }[] = [
@@ -78,6 +81,14 @@ export function DataSourceSection({ workspaceId, servers }: Props) {
   const [queryError, setQueryError] = useState('')
   const [result, setResult] = useState<OpsDataSourceQueryResult | null>(null)
   const [executions, setExecutions] = useState<OpsQueryExecutionInfo[]>([])
+  const [metricsSource, setMetricsSource] = useState<OpsDataSourceInfo | null>(null)
+  const [metrics, setMetrics] = useState<OpsDataSourceMetrics | null>(null)
+  const [metricsHours, setMetricsHours] = useState(24)
+  const [metricsLoading, setMetricsLoading] = useState(false)
+  const [overviewOpen, setOverviewOpen] = useState(false)
+  const [overview, setOverview] = useState<OpsWorkspaceDataSourceMetrics | null>(null)
+  const [overviewHours, setOverviewHours] = useState(24)
+  const [overviewLoading, setOverviewLoading] = useState(false)
 
   const load = useCallback(async () => {
     if (!workspaceId) {
@@ -265,6 +276,42 @@ export function DataSourceSection({ workspaceId, servers }: Props) {
     }
   }
 
+  const loadMetrics = async (record: OpsDataSourceInfo, hours: number) => {
+    setMetricsLoading(true)
+    try {
+      setMetrics(await api.getDataSourceMetrics(record.id, hours))
+    } catch (error) {
+      message.error(error instanceof Error ? error.message : '加载性能观测失败')
+    } finally {
+      setMetricsLoading(false)
+    }
+  }
+
+  const openMetrics = async (record: OpsDataSourceInfo) => {
+    setMetricsSource(record)
+    setMetrics(null)
+    setMetricsHours(24)
+    await loadMetrics(record, 24)
+  }
+
+  const loadOverview = async (hours: number) => {
+    if (!workspaceId) return
+    setOverviewLoading(true)
+    try {
+      setOverview(await api.getWorkspaceDataSourceMetrics(workspaceId, hours))
+    } catch (error) {
+      message.error(error instanceof Error ? error.message : '加载性能概览失败')
+    } finally {
+      setOverviewLoading(false)
+    }
+  }
+
+  const openOverview = async () => {
+    setOverviewOpen(true)
+    setOverviewHours(24)
+    await loadOverview(24)
+  }
+
   const resultColumns = useMemo(
     () =>
       (result?.columns ?? []).map((column, index) => ({
@@ -306,6 +353,9 @@ export function DataSourceSection({ workspaceId, servers }: Props) {
         </Button>
         <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
           新建数据源
+        </Button>
+        <Button loading={overviewLoading} onClick={() => void openOverview()}>
+          性能概览
         </Button>
         <Typography.Text type="secondary">
           共 {sources.length} 个数据源，查询默认最多 200 行
@@ -374,6 +424,9 @@ export function DataSourceSection({ workspaceId, servers }: Props) {
                   </Button>
                   <Button size="small" onClick={() => void openConsole(record)}>
                     查询
+                  </Button>
+                  <Button size="small" onClick={() => void openMetrics(record)}>
+                    性能
                   </Button>
                   <Button size="small" onClick={() => openEdit(record)}>
                     编辑
@@ -614,6 +667,212 @@ export function DataSourceSection({ workspaceId, servers }: Props) {
             />
           </Space>
         )}
+      </Drawer>
+
+      <Drawer
+        title={
+          metricsSource
+            ? `性能观测 · ${metricsSource.name}（${metricsSource.kind_label}）`
+            : '性能观测'
+        }
+        open={Boolean(metricsSource)}
+        onClose={() => setMetricsSource(null)}
+        width={860}
+        destroyOnClose
+      >
+        {metricsSource && (
+          <Space direction="vertical" size="middle" style={{ width: '100%' }}>
+            <Space wrap>
+              <Typography.Text>时间窗口</Typography.Text>
+              <Select
+                value={metricsHours}
+                style={{ width: 140 }}
+                options={[
+                  { value: 24, label: '最近 24 小时' },
+                  { value: 168, label: '最近 7 天' },
+                  { value: 720, label: '最近 30 天' },
+                ]}
+                onChange={(value: number) => {
+                  setMetricsHours(value)
+                  void loadMetrics(metricsSource, value)
+                }}
+              />
+              <Typography.Text type="secondary">
+                慢查询阈值 {metrics?.slow_threshold_ms ?? 1000} ms
+              </Typography.Text>
+            </Space>
+            {metricsLoading && <Typography.Text type="secondary">加载中…</Typography.Text>}
+            {!metricsLoading && metrics && (
+              <>
+                <Space wrap size="large">
+                  <Statistic title="执行次数" value={metrics.summary.total} />
+                  <Statistic
+                    title="成功率"
+                    value={
+                      metrics.summary.success_rate == null
+                        ? '—'
+                        : `${Math.round(metrics.summary.success_rate * 1000) / 10}%`
+                    }
+                  />
+                  <Statistic
+                    title="P50 延迟"
+                    value={metrics.summary.p50_elapsed_ms ?? '—'}
+                    suffix={metrics.summary.p50_elapsed_ms == null ? '' : 'ms'}
+                  />
+                  <Statistic
+                    title="P95 延迟"
+                    value={metrics.summary.p95_elapsed_ms ?? '—'}
+                    suffix={metrics.summary.p95_elapsed_ms == null ? '' : 'ms'}
+                  />
+                  <Statistic title="慢查询" value={metrics.summary.slow_count} />
+                  <Statistic title="返回行数" value={metrics.summary.rows_returned} />
+                </Space>
+                {metrics.last_error && (
+                  <Alert
+                    type="error"
+                    showIcon
+                    message="最近一次失败"
+                    description={`${metrics.last_error}${
+                      metrics.last_error_at
+                        ? `（${new Date(metrics.last_error_at).toLocaleString()}）`
+                        : ''
+                    }`}
+                  />
+                )}
+                <Typography.Title level={5} style={{ marginBottom: 0 }}>
+                  趋势
+                </Typography.Title>
+                {metrics.trend.length === 0 ? (
+                  <Empty description="窗口内没有执行记录" />
+                ) : (
+                  <Table
+                    size="small"
+                    rowKey="bucket_start"
+                    dataSource={metrics.trend}
+                    pagination={false}
+                    columns={[
+                      {
+                        title: metrics.bucket_seconds === 3600 ? '小时' : '日期',
+                        dataIndex: 'bucket_start',
+                        render: (value) => new Date(value).toLocaleString(),
+                      },
+                      { title: '执行', dataIndex: 'total', width: 80 },
+                      { title: '失败', dataIndex: 'failed', width: 80 },
+                      {
+                        title: '平均延迟',
+                        dataIndex: 'avg_elapsed_ms',
+                        width: 110,
+                        render: (value) => (value == null ? '—' : `${value} ms`),
+                      },
+                      {
+                        title: 'P95',
+                        dataIndex: 'p95_elapsed_ms',
+                        width: 100,
+                        render: (value) => (value == null ? '—' : `${value} ms`),
+                      },
+                      { title: '返回行数', dataIndex: 'rows_returned', width: 100 },
+                    ]}
+                  />
+                )}
+                <Typography.Title level={5} style={{ marginBottom: 0 }}>
+                  高频语句（已脱敏）
+                </Typography.Title>
+                {metrics.top_statements.length === 0 ? (
+                  <Empty description="窗口内没有语句统计" />
+                ) : (
+                  <Table
+                    size="small"
+                    rowKey="statement"
+                    dataSource={metrics.top_statements}
+                    pagination={false}
+                    columns={[
+                      { title: '语句', dataIndex: 'statement', ellipsis: true },
+                      { title: '次数', dataIndex: 'count', width: 80 },
+                      { title: '失败', dataIndex: 'failed', width: 80 },
+                      {
+                        title: '平均延迟',
+                        dataIndex: 'avg_elapsed_ms',
+                        width: 110,
+                        render: (value) => (value == null ? '—' : `${value} ms`),
+                      },
+                      {
+                        title: 'P95',
+                        dataIndex: 'p95_elapsed_ms',
+                        width: 100,
+                        render: (value) => (value == null ? '—' : `${value} ms`),
+                      },
+                    ]}
+                  />
+                )}
+              </>
+            )}
+          </Space>
+        )}
+      </Drawer>
+
+      <Drawer
+        title="数据源性能概览"
+        open={overviewOpen}
+        onClose={() => setOverviewOpen(false)}
+        width={860}
+        destroyOnClose
+      >
+        <Space direction="vertical" size="middle" style={{ width: '100%' }}>
+          <Space wrap>
+            <Typography.Text>时间窗口</Typography.Text>
+            <Select
+              value={overviewHours}
+              style={{ width: 140 }}
+              options={[
+                { value: 24, label: '最近 24 小时' },
+                { value: 168, label: '最近 7 天' },
+                { value: 720, label: '最近 30 天' },
+              ]}
+              onChange={(value: number) => {
+                setOverviewHours(value)
+                void loadOverview(value)
+              }}
+            />
+            {overview && (
+              <Typography.Text type="secondary">
+                共 {overview.summary.total} 次执行 · 失败 {overview.summary.failed}
+              </Typography.Text>
+            )}
+          </Space>
+          {overviewLoading ? (
+            <Typography.Text type="secondary">加载中…</Typography.Text>
+          ) : !overview || overview.sources.length === 0 ? (
+            <Empty description="当前项目没有数据源" />
+          ) : (
+            <Table
+              size="small"
+              rowKey="data_source_id"
+              dataSource={overview.sources}
+              pagination={false}
+              columns={[
+                { title: '数据源', dataIndex: 'name', width: 160 },
+                { title: '类型', dataIndex: 'kind', width: 100 },
+                { title: '执行', dataIndex: 'total', width: 80 },
+                {
+                  title: '成功率',
+                  dataIndex: 'success_rate',
+                  width: 100,
+                  render: (value: number | null) =>
+                    value == null ? '—' : `${Math.round(value * 1000) / 10}%`,
+                },
+                {
+                  title: 'P95',
+                  dataIndex: 'p95_elapsed_ms',
+                  width: 100,
+                  render: (value: number | null) =>
+                    value == null ? '—' : `${value} ms`,
+                },
+                { title: '慢查询', dataIndex: 'slow_count', width: 90 },
+                { title: '返回行数', dataIndex: 'rows_returned', width: 100 },
+              ]}
+            />
+          )}
+        </Space>
       </Drawer>
     </Space>
   )

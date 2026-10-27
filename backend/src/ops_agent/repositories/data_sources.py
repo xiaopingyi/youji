@@ -156,3 +156,46 @@ class DataSourceRepositoryMixin:
                     .limit(bounded)
                 )
             )
+
+    def list_query_executions_since(
+        self,
+        data_source_id: str,
+        *,
+        since: Any,
+        limit: int = 5000,
+    ) -> list[QueryExecutionRecord]:
+        """性能观测用：返回窗口内的执行记录（不保存结果）。"""
+        bounded = max(1, min(int(limit or 5000), 20000))
+        with self._sf() as session:
+            return list(
+                session.scalars(
+                    select(QueryExecutionRecord)
+                    .where(
+                        QueryExecutionRecord.data_source_id == data_source_id,
+                        QueryExecutionRecord.created_at >= since,
+                    )
+                    .order_by(QueryExecutionRecord.created_at)
+                    .limit(bounded)
+                )
+            )
+
+    def list_workspace_query_executions_since(
+        self,
+        workspace_id: str,
+        *,
+        since: Any,
+        limit: int = 20000,
+    ) -> list[QueryExecutionRecord]:
+        bounded = max(1, min(int(limit or 20000), 50000))
+        with self._sf() as session:
+            return list(
+                session.scalars(
+                    select(QueryExecutionRecord)
+                    .where(
+                        QueryExecutionRecord.workspace_id == workspace_id,
+                        QueryExecutionRecord.created_at >= since,
+                    )
+                    .order_by(QueryExecutionRecord.created_at)
+                    .limit(bounded)
+                )
+            )
