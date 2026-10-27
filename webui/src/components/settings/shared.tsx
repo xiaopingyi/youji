@@ -13,6 +13,7 @@ import {
   Modal,
   Popconfirm,
   Select,
+  Slider,
   Space,
   Spin,
   Steps,
@@ -435,6 +436,58 @@ export function formatContextSize(value: number): string {
     return `${Number.isInteger(thousands) ? thousands : thousands.toFixed(1)}k`
   }
   return String(value)
+}
+
+export function SettingsList({ children }: { children: ReactNode }) {
+  return <div className="settings-list">{children}</div>
+}
+
+export function SettingsRow({
+  icon,
+  title,
+  description,
+  control,
+}: {
+  icon: ReactNode
+  title: ReactNode
+  description?: ReactNode
+  control: ReactNode
+}) {
+  return (
+    <div className="settings-row">
+      <span className="settings-row-icon">{icon}</span>
+      <div className="settings-row-text">
+        <div className="settings-row-title">{title}</div>
+        {description && <div className="settings-row-desc">{description}</div>}
+      </div>
+      <div className="settings-row-control">{control}</div>
+    </div>
+  )
+}
+
+export function ContextBudgetSlider({
+  value,
+  onChange,
+}: {
+  value?: number
+  onChange?: (value: number) => void
+}) {
+  const current = value ? Math.round(value / 1000) : 200
+  return (
+    <div className="settings-slider-control">
+      <Slider
+        min={8}
+        max={200}
+        step={4}
+        value={Math.min(200, Math.max(8, current))}
+        tooltip={{ formatter: (next) => `${next}k` }}
+        onChange={(next) => onChange?.(Number(next) * 1000)}
+      />
+      <span className="settings-slider-value">
+        {formatContextSize(current * 1000)}
+      </span>
+    </div>
+  )
 }
 
 export function ContextBudgetKInput({
