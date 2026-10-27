@@ -34,6 +34,12 @@ from ops_agent.db.models.monitoring import (
     MetricSampleRecord,
     MonitorSourceRecord,
 )
+from ops_agent.db.models.checks import (
+    CheckResultRecord,
+    CheckRuleRecord,
+    FindingExceptionRecord,
+    FindingInstanceRecord,
+)
 
 __all__ = [
     "AccessNodeRecord",
@@ -64,4 +70,8 @@ __all__ = [
     "AlertEscalationRuleRecord",
     "AlertInstanceRecord",
     "MonitorSourceRecord",
+    "CheckRuleRecord",
+    "CheckResultRecord",
+    "FindingInstanceRecord",
+    "FindingExceptionRecord",
 ]

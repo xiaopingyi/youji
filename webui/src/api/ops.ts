@@ -576,6 +576,137 @@ export interface OpsMonitorSourcePayload {
   enabled?: boolean
 }
 
+export type OpsCheckSeverity = 'info' | 'warning' | 'critical'
+export type OpsCheckCategory =
+  | 'security_baseline'
+  | 'fault_sign'
+  | 'anomaly'
+  | 'virus'
+export type OpsFindingStatus =
+  | 'open'
+  | 'acknowledged'
+  | 'investigating'
+  | 'resolved'
+  | 'suppressed'
+
+export interface OpsCheckRuleInfo {
+  id: string
+  workspace_id: string | null
+  server_id: string | null
+  name: string
+  category: OpsCheckCategory | string
+  category_title: string
+  severity: OpsCheckSeverity | string
+  description: string | null
+  check_type: string
+  params: Record<string, unknown>
+  remediation: string | null
+  enabled: boolean
+  builtin: boolean
+  heavy: boolean
+  created_at: string | null
+  updated_at: string | null
+}
+
+export interface OpsCheckRulePayload {
+  name: string
+  category: OpsCheckCategory
+  severity: OpsCheckSeverity
+  check_type: string
+  params?: Record<string, unknown>
+  description?: string | null
+  remediation?: string | null
+  workspace_id?: string | null
+  server_id?: string | null
+  enabled?: boolean
+  heavy?: boolean
+}
+
+export interface OpsCheckResultInfo {
+  id: string
+  job_id: string | null
+  workspace_id: string
+  server_id: string
+  rule_id: string
+  rule_name: string
+  category: string
+  severity: string
+  status: 'pass' | 'fail' | 'error' | 'skipped' | string
+  summary: string | null
+  details: Record<string, unknown>
+  evidence: string | null
+  checked_at: string | null
+}
+
+export interface OpsFindingInfo {
+  id: string
+  workspace_id: string
+  server_id: string
+  rule_id: string
+  fingerprint: string
+  title: string
+  category: string
+  category_title: string
+  severity: OpsCheckSeverity | string
+  status: OpsFindingStatus | string
+  first_seen_at: string | null
+  last_seen_at: string | null
+  last_checked_at: string | null
+  resolved_at: string | null
+  details: Record<string, unknown>
+  check_result_id: string | null
+}
+
+export interface OpsFindingDetail {
+  finding: OpsFindingInfo
+  results: OpsCheckResultInfo[]
+}
+
+export interface OpsFindingExceptionInfo {
+  id: string
+  workspace_id: string
+  server_id: string
+  rule_id: string
+  fingerprint: string
+  reason: string
+  created_by: string
+  expires_at: string | null
+  created_at: string | null
+}
+
+export interface OpsCheckCoverageRule {
+  rule_id: string
+  name: string
+  category: string
+  category_title: string
+  severity: string
+  enabled: boolean
+  builtin: boolean
+  heavy: boolean
+  servers_checked: number
+  pass: number
+  fail: number
+  error: number
+  skipped: number
+}
+
+export interface OpsCheckCoverage {
+  servers: string[]
+  rules: OpsCheckCoverageRule[]
+  last_checked_at: string | null
+  summary: {
+    servers: number
+    rules: number
+    enabled_rules: number
+    findings: {
+      open: number
+      acknowledged: number
+      investigating: number
+      active: number
+    }
+  }
+}
+
 const opsP0Api = {
   listProjectResources: (workspaceId: string) =>
     request<OpsResourceInfo[]>(
@@ -885,6 +1016,112 @@ const opsP0Api = {
     request<{ deleted: number; rules: OpsAlertRuleInfo[] }>(
       `/api/ops/alert-rules/reset?workspace_id=${encodeURIComponent(workspaceId)}`,
       { method: 'POST' },
+    ),
+  listCheckRules: (workspaceId?: string) =>
+    request<OpsCheckRuleInfo[]>(
+      `/api/ops/check-rules${
+        workspaceId ? `?workspace_id=${encodeURIComponent(workspaceId)}` : ''
+      }`,
+    ),
+  createCheckRule: (payload: OpsCheckRulePayload) =>
+    request<OpsCheckRuleInfo>('/api/ops/check-rules', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  updateCheckRule: (
+    ruleId: string,
+    payload: Partial<OpsCheckRulePayload>,
+  ) =>
+    request<OpsCheckRuleInfo>(
+      `/api/ops/check-rules/${encodeURIComponent(ruleId)}`,
+      { method: 'PATCH', body: JSON.stringify(payload) },
+    ),
+  deleteCheckRule: (ruleId: string) =>
+    request<{ deleted: boolean; rule_id: string }>(
+      `/api/ops/check-rules/${encodeURIComponent(ruleId)}`,
+      { method: 'DELETE' },
+    ),
+  exportCheckRules: (workspaceId?: string) =>
+    request<{ rules: OpsCheckRulePayload[] }>(
+      `/api/ops/check-rules/export${
+        workspaceId ? `?workspace_id=${encodeURIComponent(workspaceId)}` : ''
+      }`,
+    ),
+  importCheckRules: (payload: {
+    workspace_id?: string | null
+    replace: boolean
+    rules: OpsCheckRulePayload[]
+  }) =>
+    request<{ created: number; rules: OpsCheckRuleInfo[] }>(
+      '/api/ops/check-rules/import',
+      { method: 'POST', body: JSON.stringify(payload) },
+    ),
+  resetCheckRules: (workspaceId: string) =>
+    request<{ deleted: number; rules: OpsCheckRuleInfo[] }>(
+      `/api/ops/check-rules/reset?workspace_id=${encodeURIComponent(workspaceId)}`,
+      { method: 'POST' },
+    ),
+  scanChecks: (workspaceId: string, servers: string[] = []) =>
+    request<OpsJobInfo>(
+      `/api/ops/projects/${encodeURIComponent(workspaceId)}/check-scan`,
+      { method: 'POST', body: JSON.stringify({ servers }) },
+    ),
+  listFindings: (
+    workspaceId: string,
+    filters: {
+      server_id?: string
+      status?: string
+      severity?: string
+      category?: string
+      limit?: number
+    } = {},
+  ) => {
+    const params = new URLSearchParams()
+    if (filters.server_id) params.set('server_id', filters.server_id)
+    if (filters.status) params.set('status', filters.status)
+    if (filters.severity) params.set('severity', filters.severity)
+    if (filters.category) params.set('category', filters.category)
+    if (filters.limit) params.set('limit', String(filters.limit))
+    const suffix = params.toString() ? `?${params.toString()}` : ''
+    return request<OpsFindingInfo[]>(
+      `/api/ops/projects/${encodeURIComponent(workspaceId)}/findings${suffix}`,
+    )
+  },
+  getFinding: (findingId: string) =>
+    request<OpsFindingDetail>(
+      `/api/ops/findings/${encodeURIComponent(findingId)}`,
+    ),
+  updateFindingWorkflow: (findingId: string, state: OpsFindingStatus) =>
+    request<OpsFindingInfo>(
+      `/api/ops/findings/${encodeURIComponent(findingId)}/workflow`,
+      { method: 'POST', body: JSON.stringify({ state }) },
+    ),
+  createFindingException: (
+    findingId: string,
+    payload: { reason: string; expires_at?: string | null },
+  ) =>
+    request<{
+      exception: OpsFindingExceptionInfo
+      finding: OpsFindingInfo | null
+    }>(`/api/ops/findings/${encodeURIComponent(findingId)}/exception`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  listFindingExceptions: (workspaceId: string, serverId?: string) =>
+    request<OpsFindingExceptionInfo[]>(
+      `/api/ops/finding-exceptions?${new URLSearchParams({
+        workspace_id: workspaceId,
+        ...(serverId ? { server_id: serverId } : {}),
+      }).toString()}`,
+    ),
+  deleteFindingException: (exceptionId: string) =>
+    request<{ deleted: boolean; exception_id: string }>(
+      `/api/ops/finding-exceptions/${encodeURIComponent(exceptionId)}`,
+      { method: 'DELETE' },
+    ),
+  getCheckCoverage: (workspaceId: string) =>
+    request<OpsCheckCoverage>(
+      `/api/ops/projects/${encodeURIComponent(workspaceId)}/check-coverage`,
     ),
 }
 

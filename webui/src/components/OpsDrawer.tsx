@@ -36,7 +36,14 @@ import {
   type OpsBackupInfo,
   type OpsBackupRuleInfo,
   type OpsBackupRulePayload,
+  type OpsCheckCoverage,
+  type OpsCheckRuleInfo,
+  type OpsCheckRulePayload,
   type OpsCleanupPlan,
+  type OpsFindingDetail,
+  type OpsFindingExceptionInfo,
+  type OpsFindingInfo,
+  type OpsFindingStatus,
   type OpsJobInfo,
   type OpsMetricInfo,
   type OpsMetricTrend,
@@ -87,6 +94,48 @@ const SEVERITY_OPTIONS = [
   { value: 'info', label: '提示' },
   { value: 'warning', label: '警告' },
   { value: 'critical', label: '严重' },
+]
+
+const CHECK_CATEGORY_OPTIONS = [
+  { value: 'security_baseline', label: '安全基线' },
+  { value: 'fault_sign', label: '故障征兆' },
+  { value: 'anomaly', label: '异常行为' },
+  { value: 'virus', label: '病毒特征' },
+]
+
+const CHECK_TYPE_OPTIONS = [
+  { value: 'ssh_option', label: 'SSH 配置项' },
+  { value: 'empty_passwords', label: '空密码账号' },
+  { value: 'file_mode', label: '文件权限' },
+  { value: 'sudoers_nopasswd', label: 'sudo 免密' },
+  { value: 'authorized_keys_mode', label: 'authorized_keys 权限' },
+  { value: 'cron_mode', label: '计划任务权限' },
+  { value: 'world_writable', label: '全局可写目录' },
+  { value: 'suid_paths', label: '可写目录 SUID' },
+  { value: 'public_ports', label: '公网端口暴露' },
+  { value: 'sysctl', label: '内核参数' },
+  { value: 'firewall_active', label: '防火墙状态' },
+  { value: 'selinux', label: 'SELinux 状态' },
+  { value: 'service_active', label: '服务运行状态' },
+  { value: 'ntp_synced', label: '时间同步' },
+  { value: 'docker_socket', label: 'Docker Socket 权限' },
+  { value: 'root_history', label: 'root 命令历史' },
+  { value: 'ld_preload', label: 'LD_PRELOAD 注入' },
+  { value: 'tmp_exec', label: '临时目录可执行文件' },
+  { value: 'tmp_hidden', label: '临时目录隐藏文件' },
+  { value: 'disk_usage', label: '磁盘使用率' },
+  { value: 'inode_usage', label: 'inode 使用率' },
+  { value: 'failed_services', label: '失败服务' },
+  { value: 'oom_events', label: 'OOM 事件' },
+  { value: 'zombie_processes', label: '僵尸进程' },
+  { value: 'swap_usage', label: 'Swap 使用率' },
+  { value: 'memory_usage', label: '内存使用率' },
+  { value: 'load_high', label: '系统负载' },
+  { value: 'readonly_mounts', label: '只读文件系统' },
+  { value: 'uptime_low', label: '近期重启' },
+  { value: 'miner_process', label: '挖矿/扫描进程' },
+  { value: 'miner_files', label: '挖矿文件' },
+  { value: 'suspicious_cron', label: '可疑计划任务' },
 ]
 
 async function fetchText(url: string): Promise<string> {
@@ -172,6 +221,32 @@ export function OpsDrawer({
   const [ruleImportText, setRuleImportText] = useState('')
   const [ruleImportReplace, setRuleImportReplace] = useState(false)
   const [ruleImporting, setRuleImporting] = useState(false)
+  const [checkCoverage, setCheckCoverage] = useState<OpsCheckCoverage | null>(null)
+  const [findings, setFindings] = useState<OpsFindingInfo[]>([])
+  const [checkLoading, setCheckLoading] = useState(false)
+  const [checkScanning, setCheckScanning] = useState(false)
+  const [findingStatusFilter, setFindingStatusFilter] = useState('active')
+  const [findingSeverityFilter, setFindingSeverityFilter] = useState<string | undefined>()
+  const [findingCategoryFilter, setFindingCategoryFilter] = useState<string | undefined>()
+  const [findingServerFilter, setFindingServerFilter] = useState<string | undefined>()
+  const [findingDetail, setFindingDetail] = useState<OpsFindingDetail | null>(null)
+  const [findingDetailOpen, setFindingDetailOpen] = useState(false)
+  const [checkRules, setCheckRules] = useState<OpsCheckRuleInfo[]>([])
+  const [checkRuleOpen, setCheckRuleOpen] = useState(false)
+  const [checkRuleEditOpen, setCheckRuleEditOpen] = useState(false)
+  const [editingCheckRule, setEditingCheckRule] = useState<OpsCheckRuleInfo | null>(null)
+  const [checkRuleSaving, setCheckRuleSaving] = useState(false)
+  const [checkRuleForm] = Form.useForm()
+  const [checkRuleImportOpen, setCheckRuleImportOpen] = useState(false)
+  const [checkRuleImportText, setCheckRuleImportText] = useState('')
+  const [checkRuleImportReplace, setCheckRuleImportReplace] = useState(false)
+  const [checkRuleImporting, setCheckRuleImporting] = useState(false)
+  const [exceptionTarget, setExceptionTarget] = useState<OpsFindingInfo | null>(null)
+  const [exceptionReason, setExceptionReason] = useState('')
+  const [exceptionDays, setExceptionDays] = useState<number>(30)
+  const [exceptionSaving, setExceptionSaving] = useState(false)
+  const [exceptionList, setExceptionList] = useState<OpsFindingExceptionInfo[]>([])
+  const [exceptionListOpen, setExceptionListOpen] = useState(false)
   const [ruleForm] = Form.useForm()
   const [loading, setLoading] = useState(false)
   const [jobLoading, setJobLoading] = useState(false)
@@ -597,6 +672,283 @@ export function OpsDrawer({
       message.error(`加载告警规则失败：${String(error)}`)
     }
   }, [workspaceId])
+
+  const loadCheckData = useCallback(async () => {
+    if (!workspaceId) {
+      setCheckCoverage(null)
+      setFindings([])
+      setCheckRules([])
+      return
+    }
+    setCheckLoading(true)
+    try {
+      const [coverage, nextRules, nextFindings] = await Promise.all([
+        api.getCheckCoverage(workspaceId),
+        api.listCheckRules(workspaceId),
+        api.listFindings(workspaceId, {
+          status: findingStatusFilter || undefined,
+          severity: findingSeverityFilter,
+          category: findingCategoryFilter,
+          server_id: findingServerFilter,
+        }),
+      ])
+      setCheckCoverage(coverage)
+      setCheckRules(nextRules)
+      setFindings(nextFindings)
+    } catch (error) {
+      message.error(`加载巡检数据失败：${String(error)}`)
+    } finally {
+      setCheckLoading(false)
+    }
+  }, [
+    workspaceId,
+    findingStatusFilter,
+    findingSeverityFilter,
+    findingCategoryFilter,
+    findingServerFilter,
+  ])
+
+  useEffect(() => {
+    if (open && tab === 'checks') void loadCheckData()
+  }, [open, tab, loadCheckData])
+
+  const runCheckScan = async () => {
+    if (!workspaceId) return
+    setCheckScanning(true)
+    try {
+      const job = await api.scanChecks(
+        workspaceId,
+        resources.map((item) => item.resource_id),
+      )
+      message.success(`巡检任务已创建：${job.id.slice(0, 8)}`)
+      await loadCheckData()
+    } catch (error) {
+      message.error(`创建巡检任务失败：${String(error)}`)
+    } finally {
+      setCheckScanning(false)
+    }
+  }
+
+  const setFindingState = async (
+    finding: OpsFindingInfo,
+    state: OpsFindingStatus,
+  ) => {
+    try {
+      await api.updateFindingWorkflow(finding.id, state)
+      await loadCheckData()
+    } catch (error) {
+      message.error(`更新隐患状态失败：${String(error)}`)
+    }
+  }
+
+  const openFinding = async (finding: OpsFindingInfo) => {
+    try {
+      setFindingDetail(await api.getFinding(finding.id))
+      setFindingDetailOpen(true)
+    } catch (error) {
+      message.error(`读取隐患详情失败：${String(error)}`)
+    }
+  }
+
+  const openException = (finding: OpsFindingInfo) => {
+    setExceptionTarget(finding)
+    setExceptionReason('')
+    setExceptionDays(30)
+  }
+
+  const submitException = async () => {
+    if (!exceptionTarget) return
+    const reason = exceptionReason.trim()
+    if (!reason) {
+      message.warning('请填写例外原因')
+      return
+    }
+    setExceptionSaving(true)
+    try {
+      const expiresAt =
+        exceptionDays > 0
+          ? new Date(Date.now() + exceptionDays * 86_400_000).toISOString()
+          : null
+      await api.createFindingException(exceptionTarget.id, {
+        reason,
+        expires_at: expiresAt,
+      })
+      message.success('已加入例外，后续巡检不再告警')
+      setExceptionTarget(null)
+      await loadCheckData()
+    } catch (error) {
+      message.error(`创建例外失败：${String(error)}`)
+    } finally {
+      setExceptionSaving(false)
+    }
+  }
+
+  const openExceptionList = async () => {
+    if (!workspaceId) return
+    setExceptionListOpen(true)
+    try {
+      setExceptionList(await api.listFindingExceptions(workspaceId))
+    } catch (error) {
+      message.error(`加载例外失败：${String(error)}`)
+    }
+  }
+
+  const removeException = async (exception: OpsFindingExceptionInfo) => {
+    try {
+      await api.deleteFindingException(exception.id)
+      message.success('例外已删除，隐患将重新参与巡检')
+      setExceptionList(await api.listFindingExceptions(workspaceId as string))
+      await loadCheckData()
+    } catch (error) {
+      message.error(`删除例外失败：${String(error)}`)
+    }
+  }
+
+  const openCheckRuleEditor = (rule?: OpsCheckRuleInfo) => {
+    setEditingCheckRule(rule || null)
+    checkRuleForm.resetFields()
+    checkRuleForm.setFieldsValue({
+      name: rule?.name || '',
+      category: rule?.category || 'security_baseline',
+      severity: rule?.severity || 'warning',
+      check_type: rule?.check_type || 'disk_usage',
+      params: JSON.stringify(rule?.params ?? {}, null, 2),
+      description: rule?.description || '',
+      remediation: rule?.remediation || '',
+      enabled: rule?.enabled ?? true,
+      heavy: rule?.heavy ?? false,
+    })
+    setCheckRuleEditOpen(true)
+  }
+
+  const saveCheckRule = async () => {
+    if (!workspaceId) return
+    try {
+      const values = (await checkRuleForm.validateFields()) as {
+        name: string
+        category: string
+        severity: string
+        check_type: string
+        params?: string
+        description?: string
+        remediation?: string
+        enabled: boolean
+        heavy: boolean
+      }
+      let params: Record<string, unknown> = {}
+      try {
+        params = values.params ? JSON.parse(values.params) : {}
+      } catch {
+        message.error('params 必须是合法 JSON 对象')
+        return
+      }
+      if (!params || Array.isArray(params) || typeof params !== 'object') {
+        message.error('params 必须是 JSON 对象')
+        return
+      }
+      setCheckRuleSaving(true)
+      const payload: OpsCheckRulePayload = {
+        name: values.name,
+        category: values.category as OpsCheckRulePayload['category'],
+        severity: values.severity as OpsCheckRulePayload['severity'],
+        check_type: values.check_type,
+        params,
+        description: values.description || null,
+        remediation: values.remediation || null,
+        enabled: values.enabled,
+        heavy: values.heavy,
+        workspace_id: editingCheckRule?.workspace_id ?? workspaceId,
+        server_id: editingCheckRule?.server_id ?? null,
+      }
+      if (editingCheckRule) {
+        await api.updateCheckRule(editingCheckRule.id, payload)
+        message.success('巡检规则已更新')
+      } else {
+        await api.createCheckRule(payload)
+        message.success('巡检规则已创建')
+      }
+      setCheckRuleEditOpen(false)
+      await loadCheckData()
+    } catch (error) {
+      if (error instanceof Error) {
+        message.error(`保存巡检规则失败：${error.message}`)
+      }
+    } finally {
+      setCheckRuleSaving(false)
+    }
+  }
+
+  const toggleCheckRule = async (rule: OpsCheckRuleInfo, enabled: boolean) => {
+    try {
+      await api.updateCheckRule(rule.id, { enabled })
+      await loadCheckData()
+    } catch (error) {
+      message.error(`更新巡检规则失败：${String(error)}`)
+    }
+  }
+
+  const removeCheckRule = async (rule: OpsCheckRuleInfo) => {
+    try {
+      await api.deleteCheckRule(rule.id)
+      message.success('巡检规则已删除')
+      await loadCheckData()
+    } catch (error) {
+      message.error(`删除巡检规则失败：${String(error)}`)
+    }
+  }
+
+  const exportCheckRules = async () => {
+    try {
+      const data = await api.exportCheckRules(workspaceId || undefined)
+      const blob = new Blob([JSON.stringify(data, null, 2)], {
+        type: 'application/json;charset=utf-8',
+      })
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = 'check-rules.json'
+      link.click()
+      URL.revokeObjectURL(url)
+    } catch (error) {
+      message.error(`导出巡检规则失败：${String(error)}`)
+    }
+  }
+
+  const importCheckRules = async () => {
+    if (!workspaceId) return
+    try {
+      const parsed = JSON.parse(checkRuleImportText)
+      const list = Array.isArray(parsed) ? parsed : parsed.rules
+      if (!Array.isArray(list)) {
+        throw new Error('JSON 需要是规则数组或 { rules: [...] }')
+      }
+      setCheckRuleImporting(true)
+      const result = await api.importCheckRules({
+        workspace_id: workspaceId,
+        replace: checkRuleImportReplace,
+        rules: list,
+      })
+      message.success(`已导入 ${result.created} 条巡检规则`)
+      setCheckRuleImportOpen(false)
+      setCheckRuleImportText('')
+      await loadCheckData()
+    } catch (error) {
+      message.error(`导入巡检规则失败：${String(error)}`)
+    } finally {
+      setCheckRuleImporting(false)
+    }
+  }
+
+  const resetCheckRules = async () => {
+    if (!workspaceId) return
+    try {
+      const result = await api.resetCheckRules(workspaceId)
+      message.success(`已恢复默认规则，删除 ${result.deleted} 条自定义规则`)
+      await loadCheckData()
+    } catch (error) {
+      message.error(`恢复默认巡检规则失败：${String(error)}`)
+    }
+  }
 
   const openRules = () => {
     setRuleListOpen(true)
@@ -1514,6 +1866,254 @@ export function OpsDrawer({
     </Space>
   )
 
+  const checkSeverityColor = (severity: string) =>
+    severity === 'critical' ? 'red' : severity === 'warning' ? 'orange' : 'blue'
+
+  const findingStatusLabel: Record<string, string> = {
+    open: '待处理',
+    acknowledged: '已确认',
+    investigating: '处理中',
+    resolved: '已解决',
+    suppressed: '已例外',
+  }
+
+  const checksContent = (
+    <Space direction="vertical" size="middle" style={{ width: '100%' }}>
+      <Alert
+        type="info"
+        showIcon
+        message="巡检为确定性只读检查：内置命令采集、规则判定，不使用模型推理。"
+        description="同一隐患按「规则 + 指纹」跨轮次去重；本轮未再命中的活动隐患会自动转为已解决。例外到期后自动失效。"
+      />
+      <Space wrap>
+        <Button
+          icon={<ReloadOutlined />}
+          loading={checkLoading}
+          onClick={() => void loadCheckData()}
+        >
+          刷新
+        </Button>
+        <Button
+          type="primary"
+          loading={checkScanning}
+          onClick={() => void runCheckScan()}
+        >
+          立即巡检
+        </Button>
+        <Button onClick={() => setCheckRuleOpen(true)}>规则库</Button>
+        <Button onClick={() => void openExceptionList()}>例外</Button>
+        <Text type="secondary">
+          {checkCoverage
+            ? `规则 ${checkCoverage.summary.enabled_rules}/${checkCoverage.summary.rules} 启用 · 服务器 ${checkCoverage.summary.servers} 台 · 最后巡检 ${
+                checkCoverage.last_checked_at
+                  ? formatTime(checkCoverage.last_checked_at)
+                  : '未执行'
+              }`
+            : '尚未加载巡检数据'}
+        </Text>
+      </Space>
+      <Space wrap>
+        <Select
+          style={{ width: 140 }}
+          value={findingStatusFilter}
+          onChange={setFindingStatusFilter}
+          options={[
+            { value: 'active', label: '活动隐患' },
+            { value: 'open', label: '待处理' },
+            { value: 'acknowledged', label: '已确认' },
+            { value: 'investigating', label: '处理中' },
+            { value: 'resolved', label: '已解决' },
+            { value: 'suppressed', label: '已例外' },
+            { value: '', label: '全部状态' },
+          ]}
+        />
+        <Select
+          allowClear
+          style={{ width: 140 }}
+          placeholder="级别"
+          value={findingSeverityFilter}
+          onChange={setFindingSeverityFilter}
+          options={[
+            { value: 'critical', label: '严重' },
+            { value: 'warning', label: '警告' },
+            { value: 'info', label: '提示' },
+          ]}
+        />
+        <Select
+          allowClear
+          style={{ width: 150 }}
+          placeholder="分类"
+          value={findingCategoryFilter}
+          onChange={setFindingCategoryFilter}
+          options={[
+            { value: 'security_baseline', label: '安全基线' },
+            { value: 'fault_sign', label: '故障征兆' },
+            { value: 'anomaly', label: '异常行为' },
+            { value: 'virus', label: '病毒特征' },
+          ]}
+        />
+        <Select
+          allowClear
+          style={{ width: 180 }}
+          placeholder="服务器"
+          value={findingServerFilter}
+          onChange={setFindingServerFilter}
+          options={resources.map((item) => ({
+            value: item.resource_id,
+            label: item.resource_id,
+          }))}
+        />
+        <Text type="secondary">
+          活动隐患：
+          {checkCoverage
+            ? `${checkCoverage.summary.findings.active} 条（待处理 ${checkCoverage.summary.findings.open}）`
+            : '—'}
+        </Text>
+      </Space>
+      <Table<OpsFindingInfo>
+        size="small"
+        rowKey="id"
+        loading={checkLoading}
+        dataSource={findings}
+        pagination={{ pageSize: 20, hideOnSinglePage: true }}
+        locale={{ emptyText: '暂无隐患，或本轮巡检未发现问题' }}
+        columns={[
+          {
+            title: '级别',
+            dataIndex: 'severity',
+            width: 90,
+            render: (value) => (
+              <Tag color={checkSeverityColor(String(value))}>{value}</Tag>
+            ),
+          },
+          { title: '服务器', dataIndex: 'server_id', width: 130 },
+          {
+            title: '隐患',
+            dataIndex: 'title',
+            ellipsis: true,
+            render: (value, record) => (
+              <Space direction="vertical" size={0}>
+                <Text>{value}</Text>
+                <Text type="secondary" style={{ fontSize: 12 }}>
+                  {record.category_title} · {record.rule_id}
+                </Text>
+              </Space>
+            ),
+          },
+          {
+            title: '状态',
+            dataIndex: 'status',
+            width: 120,
+            render: (value) => (
+              <Tag color={value === 'open' ? 'red' : value === 'resolved' ? 'green' : 'default'}>
+                {findingStatusLabel[String(value)] || value}
+              </Tag>
+            ),
+          },
+          {
+            title: '首次发现',
+            dataIndex: 'first_seen_at',
+            width: 170,
+            render: (value) => (value ? formatTime(value) : '—'),
+          },
+          {
+            title: '最近发现',
+            dataIndex: 'last_seen_at',
+            width: 170,
+            render: (value) => (value ? formatTime(value) : '—'),
+          },
+          {
+            title: '操作',
+            width: 330,
+            render: (_, record) => (
+              <Space size={0} wrap>
+                <Button type="link" size="small" onClick={() => void openFinding(record)}>
+                  详情
+                </Button>
+                {record.status === 'open' ? (
+                  <Button
+                    type="link"
+                    size="small"
+                    onClick={() => void setFindingState(record, 'acknowledged')}
+                  >
+                    确认
+                  </Button>
+                ) : null}
+                {['open', 'acknowledged'].includes(String(record.status)) ? (
+                  <Button
+                    type="link"
+                    size="small"
+                    onClick={() => void setFindingState(record, 'investigating')}
+                  >
+                    处理中
+                  </Button>
+                ) : null}
+                {!['resolved', 'suppressed'].includes(String(record.status)) ? (
+                  <Button
+                    type="link"
+                    size="small"
+                    onClick={() => void setFindingState(record, 'resolved')}
+                  >
+                    已解决
+                  </Button>
+                ) : null}
+                {record.status !== 'suppressed' ? (
+                  <Button
+                    type="link"
+                    size="small"
+                    danger
+                    onClick={() => openException(record)}
+                  >
+                    例外
+                  </Button>
+                ) : null}
+              </Space>
+            ),
+          },
+        ]}
+      />
+      {checkCoverage ? (
+        <>
+          <Text strong>规则覆盖率</Text>
+          <Table
+            size="small"
+            rowKey="rule_id"
+            dataSource={checkCoverage.rules}
+            pagination={{ pageSize: 10, hideOnSinglePage: true }}
+            columns={[
+              { title: '规则', dataIndex: 'name', ellipsis: true },
+              { title: '分类', dataIndex: 'category_title', width: 110 },
+              {
+                title: '级别',
+                dataIndex: 'severity',
+                width: 80,
+                render: (value) => (
+                  <Tag color={checkSeverityColor(String(value))}>{value}</Tag>
+                ),
+              },
+              {
+                title: '状态',
+                dataIndex: 'enabled',
+                width: 80,
+                render: (value) => (value ? <Tag color="green">启用</Tag> : <Tag>停用</Tag>),
+              },
+              {
+                title: '通过/失败/跳过',
+                width: 150,
+                render: (_, rule) => `${rule.pass} / ${rule.fail} / ${rule.skipped}`,
+              },
+              {
+                title: '覆盖服务器',
+                dataIndex: 'servers_checked',
+                width: 100,
+              },
+            ]}
+          />
+        </>
+      ) : null}
+    </Space>
+  )
+
   const trendValues = (trendData?.points || []).map((item) => item.value_avg)
   const trendMin = trendValues.length ? Math.min(...trendValues) : 0
   const trendMax = trendValues.length ? Math.max(...trendValues) : 0
@@ -1578,6 +2178,7 @@ export function OpsDrawer({
               items={[
                 { key: 'wiki', label: 'Wiki', children: wikiContent },
                 { key: 'monitoring', label: '监控', children: monitoringContent },
+                { key: 'checks', label: '巡检', children: checksContent },
                 { key: 'backups', label: '备份版本', children: backupContent },
                 { key: 'jobs', label: '任务', children: jobsContent },
               ]}
@@ -2620,6 +3221,372 @@ export function OpsDrawer({
             <Empty description="暂无聚合数据（小时/天聚合由 Worker 定期生成）" />
           )}
         </Space>
+      </Modal>
+      <Modal
+        title={exceptionTarget ? `为隐患添加例外：${exceptionTarget.title}` : '添加隐患例外'}
+        open={Boolean(exceptionTarget)}
+        okText="确认例外"
+        cancelText="取消"
+        okButtonProps={{ loading: exceptionSaving }}
+        onOk={() => void submitException()}
+        onCancel={() => setExceptionTarget(null)}
+      >
+        <Space direction="vertical" size="middle" style={{ width: '100%' }}>
+          <Alert
+            type="warning"
+            showIcon
+            message="例外只抑制这一条「规则 + 指纹」，不会关闭规则本身。"
+            description="到期后自动失效；删除例外后隐患会在下一次巡检重新打开。"
+          />
+          <Input.TextArea
+            rows={3}
+            placeholder="填写例外原因，例如：该目录用于构建缓存，已由安全组隔离"
+            value={exceptionReason}
+            onChange={(event) => setExceptionReason(event.target.value)}
+          />
+          <Space>
+            <Text>有效期</Text>
+            <InputNumber
+              min={0}
+              max={3650}
+              value={exceptionDays}
+              addonAfter="天"
+              onChange={(value) => setExceptionDays(value ?? 0)}
+            />
+            <Text type="secondary">0 表示长期有效</Text>
+          </Space>
+        </Space>
+      </Modal>
+      <Modal
+        title="隐患例外"
+        open={exceptionListOpen}
+        onCancel={() => setExceptionListOpen(false)}
+        footer={null}
+        width={1000}
+      >
+        <Table<OpsFindingExceptionInfo>
+          size="small"
+          rowKey="id"
+          dataSource={exceptionList}
+          pagination={false}
+          locale={{ emptyText: '还没有例外' }}
+          columns={[
+            { title: '服务器', dataIndex: 'server_id', width: 130 },
+            { title: '规则', dataIndex: 'rule_id', width: 220, ellipsis: true },
+            { title: '指纹', dataIndex: 'fingerprint', ellipsis: true },
+            { title: '原因', dataIndex: 'reason', ellipsis: true },
+            {
+              title: '到期',
+              dataIndex: 'expires_at',
+              width: 170,
+              render: (value) => (value ? formatTime(value) : '长期'),
+            },
+            {
+              title: '操作',
+              width: 90,
+              render: (_, record) => (
+                <Popconfirm
+                  title="删除例外"
+                  description="删除后该隐患会在下一次巡检重新打开。"
+                  okText="删除"
+                  cancelText="取消"
+                  okButtonProps={{ danger: true }}
+                  onConfirm={() => void removeException(record)}
+                >
+                  <Button size="small" type="link" danger>
+                    删除
+                  </Button>
+                </Popconfirm>
+              ),
+            },
+          ]}
+        />
+      </Modal>
+      <Modal
+        title="巡检规则库"
+        open={checkRuleOpen}
+        onCancel={() => setCheckRuleOpen(false)}
+        footer={null}
+        width={1180}
+      >
+        <Space direction="vertical" size="middle" style={{ width: '100%' }}>
+          <Alert
+            type="info"
+            showIcon
+            message="内置规则可停用但不能删除；自定义规则按项目/服务器生效。"
+            description="巡检命令固定为只读模板，规则只决定如何解释输出。"
+          />
+          <Space wrap>
+            <Button type="primary" onClick={() => openCheckRuleEditor()}>
+              新建规则
+            </Button>
+            <Button onClick={() => void exportCheckRules()}>导出</Button>
+            <Button onClick={() => setCheckRuleImportOpen(true)}>导入</Button>
+            <Popconfirm
+              title="恢复默认规则"
+              description="会删除当前项目的自定义规则，并重新启用全部内置规则。"
+              okText="恢复"
+              cancelText="取消"
+              onConfirm={() => void resetCheckRules()}
+            >
+              <Button danger>恢复默认</Button>
+            </Popconfirm>
+          </Space>
+          <Table<OpsCheckRuleInfo>
+            size="small"
+            rowKey="id"
+            dataSource={checkRules}
+            pagination={{ pageSize: 12, hideOnSinglePage: true }}
+            columns={[
+              {
+                title: '规则',
+                dataIndex: 'name',
+                ellipsis: true,
+                render: (value, record) => (
+                  <Space direction="vertical" size={0}>
+                    <Text>{value}</Text>
+                    <Text type="secondary" style={{ fontSize: 12 }}>
+                      {record.id}
+                    </Text>
+                  </Space>
+                ),
+              },
+              { title: '分类', dataIndex: 'category_title', width: 100 },
+              {
+                title: '级别',
+                dataIndex: 'severity',
+                width: 80,
+                render: (value) => (
+                  <Tag color={checkSeverityColor(String(value))}>{value}</Tag>
+                ),
+              },
+              { title: '检查类型', dataIndex: 'check_type', width: 160 },
+              {
+                title: '标记',
+                width: 120,
+                render: (_, record) => (
+                  <Space size={4}>
+                    {record.builtin ? <Tag>内置</Tag> : <Tag color="blue">自定义</Tag>}
+                    {record.heavy ? <Tag color="orange">重</Tag> : null}
+                  </Space>
+                ),
+              },
+              {
+                title: '启用',
+                width: 80,
+                render: (_, record) => (
+                  <Switch
+                    size="small"
+                    checked={record.enabled}
+                    onChange={(checked) => void toggleCheckRule(record, checked)}
+                  />
+                ),
+              },
+              {
+                title: '操作',
+                width: 130,
+                render: (_, record) => (
+                  <Space size={0}>
+                    <Button
+                      size="small"
+                      type="link"
+                      onClick={() => openCheckRuleEditor(record)}
+                    >
+                      编辑
+                    </Button>
+                    {!record.builtin ? (
+                      <Popconfirm
+                        title="删除规则"
+                        description={`确定删除「${record.name}」？`}
+                        okText="删除"
+                        cancelText="取消"
+                        okButtonProps={{ danger: true }}
+                        onConfirm={() => void removeCheckRule(record)}
+                      >
+                        <Button size="small" type="link" danger>
+                          删除
+                        </Button>
+                      </Popconfirm>
+                    ) : null}
+                  </Space>
+                ),
+              },
+            ]}
+          />
+        </Space>
+      </Modal>
+      <Modal
+        title={editingCheckRule ? '编辑巡检规则' : '新建巡检规则'}
+        open={checkRuleEditOpen}
+        okText="保存"
+        cancelText="取消"
+        okButtonProps={{ loading: checkRuleSaving }}
+        onOk={() => void saveCheckRule()}
+        onCancel={() => setCheckRuleEditOpen(false)}
+        width={720}
+      >
+        <Form form={checkRuleForm} layout="vertical">
+          <Form.Item
+            name="name"
+            label="规则名称"
+            rules={[{ required: true, message: '请输入规则名称' }]}
+          >
+            <Input maxLength={120} />
+          </Form.Item>
+          <Space size="middle" style={{ width: '100%' }} align="start">
+            <Form.Item name="category" label="分类" style={{ width: 220 }}>
+              <Select
+                options={CHECK_CATEGORY_OPTIONS}
+                disabled={Boolean(editingCheckRule?.builtin)}
+              />
+            </Form.Item>
+            <Form.Item name="severity" label="级别" style={{ width: 160 }}>
+              <Select options={SEVERITY_OPTIONS} />
+            </Form.Item>
+            <Form.Item
+              name="check_type"
+              label="检查类型"
+              style={{ width: 260 }}
+              rules={[{ required: true, message: '请选择检查类型' }]}
+            >
+              <Select
+                showSearch
+                optionFilterProp="label"
+                options={CHECK_TYPE_OPTIONS}
+                disabled={Boolean(editingCheckRule?.builtin)}
+              />
+            </Form.Item>
+          </Space>
+          <Form.Item
+            name="params"
+            label="参数（JSON 对象）"
+            tooltip="例如磁盘阈值：{&quot;warning&quot;: 80, &quot;critical&quot;: 90}"
+          >
+            <Input.TextArea rows={5} spellCheck={false} />
+          </Form.Item>
+          <Form.Item name="description" label="说明">
+            <Input.TextArea rows={2} />
+          </Form.Item>
+          <Form.Item name="remediation" label="修复建议">
+            <Input.TextArea rows={2} />
+          </Form.Item>
+          <Space size="large">
+            <Form.Item name="enabled" label="启用" valuePropName="checked">
+              <Switch />
+            </Form.Item>
+            <Form.Item name="heavy" label="重检查（耗时较长）" valuePropName="checked">
+              <Switch />
+            </Form.Item>
+          </Space>
+        </Form>
+      </Modal>
+      <Modal
+        title="导入巡检规则"
+        open={checkRuleImportOpen}
+        okText="导入"
+        cancelText="取消"
+        okButtonProps={{ loading: checkRuleImporting }}
+        onOk={() => void importCheckRules()}
+        onCancel={() => setCheckRuleImportOpen(false)}
+        width={760}
+      >
+        <Space direction="vertical" size="middle" style={{ width: '100%' }}>
+          <Text type="secondary">
+            粘贴规则数组或 {'{ rules: [...] }'}。导入的规则会绑定到当前项目。
+          </Text>
+          <Input.TextArea
+            rows={12}
+            spellCheck={false}
+            value={checkRuleImportText}
+            onChange={(event) => setCheckRuleImportText(event.target.value)}
+          />
+          <Space>
+            <Switch
+              checked={checkRuleImportReplace}
+              onChange={setCheckRuleImportReplace}
+            />
+            <Text>导入前删除当前项目的自定义规则</Text>
+          </Space>
+        </Space>
+      </Modal>
+      <Modal
+        title="隐患详情"
+        open={findingDetailOpen}
+        onCancel={() => setFindingDetailOpen(false)}
+        footer={null}
+        width={960}
+      >
+        {findingDetail ? (
+          <Space direction="vertical" size="middle" style={{ width: '100%' }}>
+            <Space wrap>
+              <Tag color={checkSeverityColor(findingDetail.finding.severity)}>
+                {findingDetail.finding.severity}
+              </Tag>
+              <Tag>{findingStatusLabel[findingDetail.finding.status] || findingDetail.finding.status}</Tag>
+              <Text strong>{findingDetail.finding.title}</Text>
+            </Space>
+            <Text type="secondary">
+              {findingDetail.finding.server_id} · {findingDetail.finding.category_title} ·{' '}
+              {findingDetail.finding.rule_id}
+            </Text>
+            <Text type="secondary">
+              首次发现{' '}
+              {findingDetail.finding.first_seen_at
+                ? formatTime(findingDetail.finding.first_seen_at)
+                : '—'}
+              ；最近发现{' '}
+              {findingDetail.finding.last_seen_at
+                ? formatTime(findingDetail.finding.last_seen_at)
+                : '—'}
+              ；指纹 {findingDetail.finding.fingerprint}
+            </Text>
+            <Text strong>判定详情</Text>
+            <Input.TextArea
+              readOnly
+              rows={6}
+              spellCheck={false}
+              value={JSON.stringify(findingDetail.finding.details, null, 2)}
+            />
+            <Text strong>最近检查记录</Text>
+            <Table
+              size="small"
+              rowKey="id"
+              dataSource={findingDetail.results}
+              pagination={false}
+              columns={[
+                {
+                  title: '状态',
+                  dataIndex: 'status',
+                  width: 90,
+                  render: (value) => <Tag>{value}</Tag>,
+                },
+                { title: '结论', dataIndex: 'summary', ellipsis: true },
+                {
+                  title: '时间',
+                  dataIndex: 'checked_at',
+                  width: 170,
+                  render: (value) => (value ? formatTime(value) : '—'),
+                },
+              ]}
+            />
+            {findingDetail.results.some((item) => item.evidence) ? (
+              <>
+                <Text strong>证据（已脱敏）</Text>
+                <Input.TextArea
+                  readOnly
+                  rows={8}
+                  spellCheck={false}
+                  value={findingDetail.results
+                    .map((item) => item.evidence)
+                    .filter(Boolean)
+                    .join('\n---\n')}
+                />
+              </>
+            ) : null}
+          </Space>
+        ) : (
+          <Empty description="未加载详情" />
+        )}
       </Modal>
     </Drawer>
   )

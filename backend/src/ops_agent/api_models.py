@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any, Literal
 
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field
@@ -695,6 +696,58 @@ class OpsResourceCreateRequest(BaseModel):
 class OpsScanRequest(BaseModel):
     servers: list[str] = Field(default_factory=list, max_length=50)
     mode: Literal["quick", "full"] = "quick"
+
+
+class OpsCheckScanRequest(BaseModel):
+    servers: list[str] = Field(default_factory=list, max_length=50)
+
+
+class OpsCheckRuleCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    category: Literal[
+        "security_baseline", "fault_sign", "anomaly", "virus"
+    ] = "security_baseline"
+    severity: Literal["info", "warning", "critical"] = "warning"
+    check_type: str = Field(min_length=1, max_length=64)
+    params: dict[str, Any] = Field(default_factory=dict)
+    description: str | None = Field(default=None, max_length=2000)
+    remediation: str | None = Field(default=None, max_length=2000)
+    workspace_id: str | None = Field(default=None, max_length=36)
+    server_id: str | None = Field(default=None, max_length=64)
+    enabled: bool = True
+    heavy: bool = False
+
+
+class OpsCheckRuleUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=120)
+    category: Literal[
+        "security_baseline", "fault_sign", "anomaly", "virus"
+    ] | None = None
+    severity: Literal["info", "warning", "critical"] | None = None
+    check_type: str | None = Field(default=None, min_length=1, max_length=64)
+    params: dict[str, Any] | None = None
+    description: str | None = Field(default=None, max_length=2000)
+    remediation: str | None = Field(default=None, max_length=2000)
+    server_id: str | None = Field(default=None, max_length=64)
+    enabled: bool | None = None
+    heavy: bool | None = None
+
+
+class OpsCheckRuleImport(BaseModel):
+    workspace_id: str | None = Field(default=None, max_length=36)
+    replace: bool = False
+    rules: list[OpsCheckRuleCreate] = Field(default_factory=list, max_length=500)
+
+
+class OpsFindingWorkflowRequest(BaseModel):
+    state: Literal[
+        "open", "acknowledged", "investigating", "resolved", "suppressed"
+    ]
+
+
+class OpsFindingExceptionRequest(BaseModel):
+    reason: str = Field(min_length=1, max_length=2000)
+    expires_at: datetime | None = None
 
 
 class OpsWikiNoteRequest(BaseModel):

@@ -1,6 +1,6 @@
 # 运维垂直整体设计：资产、Server Wiki、观测与安全变更
 
-> 状态：整体设计 v4；P0 已完成（含堡垒机/OTP/tssh 命令通道文本能力、PG CI、macOS dmg；Windows 包待 CI runner）；P0 备份/Wiki 前端闭环已完成；备份定时清理已实现（默认关闭）；P1 监控最小闭环、指标聚合/保留、告警只读自动排查、规则编辑/导入导出/维度、告警工作流与趋势、Wiki/证据/事件保留清理、通知渠道支持钉钉/企业微信/飞书/Slack/邮件/通用 Webhook，含投递记录/退避重试、路由与告警升级；P1 已接 Prometheus 与 Zabbix 数据源，自动排查真实模型 E2E 已跑通并完成诊断项超时治理；云监控建议经 Prometheus exporter 接入
+> 状态：整体设计 v4；P0 已完成（含堡垒机/OTP/tssh 命令通道文本能力、PG CI、macOS dmg；Windows 包待 CI runner）；P0 备份/Wiki 前端闭环已完成；备份定时清理已实现（默认关闭）；P1 监控最小闭环、指标聚合/保留、告警只读自动排查、规则编辑/导入导出/维度、告警工作流与趋势、Wiki/证据/事件保留清理、通知渠道支持钉钉/企业微信/飞书/Slack/邮件/通用 Webhook，含投递记录/退避重试、路由与告警升级；P1 已接 Prometheus 与 Zabbix 数据源，自动排查真实模型 E2E 已跑通并完成诊断项超时治理；P2 巡检规则库与隐患生命周期已完成（40 条内置规则、确定性只读采集、隐患去重/自动解决/例外、规则覆盖率与前端巡检页签）；云监控建议经 Prometheus exporter 接入
 > 分支：vertical/ops
 > 日期：2026-10-26
 > 范围：全部运维领域模块、数据归属、交互契约、权限、生命周期及分期验收
@@ -926,3 +926,15 @@ P0 已完成；Windows 安装包需在 CI Windows runner 上产出。P1 主要�
 - **接口/前端**：数据源 CRUD 沿用 `/api/ops/monitor-sources`，`test` 与 `sync` 按 kind 分派；前端数据源弹窗新增类型选择、Zabbix URL/Token 与 item key 输入。
 - **验证**：后端全量 **683 passed / 37 skipped**，前端构建通过；新增 Zabbix JSON-RPC 解析/错误、host/挂载点映射、同步触发告警、API test/sync 用例。未连接真实 Zabbix 实例，需用户提供 URL/Token/版本后做真实联调。
 - **边界**：只读 `item.get.lastvalue`，不同步 Zabbix problem/event、不做历史区间查询、不自动发现主机；云监控仍建议经 Prometheus exporter 接入。
+
+### 24.23 巡检规则库与隐患生命周期（2026-10-27）
+
+- **规则库**：新增 `check_rules` 表，内置 40 条确定性规则，覆盖安全基线（SSH/账号权限/sudo/SUID/端口/内核参数/防火墙/SELinux/审计/时间同步/Docker Socket）、故障征兆（磁盘/inode/失败服务/OOM/僵尸进程/Swap/内存/负载/只读挂载/近期重启）、异常行为（root 历史/临时目录隐藏文件/可疑计划任务）与病毒特征（LD_PRELOAD/临时目录可执行文件/已知挖矿进程与文件）。规则 ID 固定为 `builtin:<key>`，内置规则可停用、不可删除；支持项目/服务器级自定义规则、导入导出与恢复默认。
+- **只读采集**：巡检使用单独的内置只读脚本（`CHECK_COMMAND`），一次 SSH 采集输出所有分节，不依赖也不修改 `collect_server` 的采集快照；命令失败或主机不在授权列表时按服务器失败处理，不把采集失败当作通过。
+- **判定与证据**：规则判定全部是 Python 纯函数（32 种 check_type），单条规则可产出多个隐患（按挂载点、服务、进程、文件路径等拆分）；所有证据先经 `redact_text` 脱敏再入库，单条证据上限 4000 字符。
+- **隐患生命周期**：`finding_instances` 以 `workspace + server + rule + fingerprint` 唯一；重复命中只刷新 `last_seen_at`，不重复创建；本轮未再命中的活动隐患自动转 `resolved`；人工可置 `acknowledged/investigating/resolved/suppressed`。状态机为 open → acknowledged → investigating → resolved，suppressed 仅由例外产生。
+- **例外**：`finding_exceptions` 按同一指纹抑制隐患并保留原因、创建人与到期时间；到期后在下一次判定时自动清理，删除例外会把已抑制隐患重新打开。例外只抑制单条隐患，不关闭规则。
+- **任务与接口**：新增 `check_scan` 后台任务，沿用项目范围校验、任务进度与审计；API 覆盖规则 CRUD/导入导出/恢复默认、发起巡检、隐患列表/详情/工作流/例外、例外列表与删除、规则覆盖率统计。扫描任务串行复用现有 worker。
+- **前端**：运维控制台新增「巡检」页签：发起巡检、按状态/级别/分类/服务器筛选隐患、查看详情与脱敏证据、状态流转、添加/删除例外、规则库管理（启停、编辑、新建、删除自定义规则、导入导出、恢复默认）与规则覆盖率表。
+- **验证**：后端全量 **704 passed / 37 skipped**（新增 `tests/test_ops_checks.py` 11 条：解析、规则判定、内置规则幂等、隐患新建/刷新/自动解决、例外抑制与过期、作用域拒绝、API CRUD/内置保护/导入导出/工作流/覆盖率）；前端 `tsc --noEmit` 通过。未连接真实主机跑全量巡检，命令与解析按 Linux/systemd 目标编写，非 systemd 发行版会出现 skipped 而非误报。
+- **边界**：不自动安装 rootkit/CVE 工具、不爆破口令、不利用漏洞；威胁命中表述为“匹配已知规则/特征”，不把疑似直接定性为恶意程序；重型全盘检查标记 `heavy`，默认随规则启用但可在规则库停用。

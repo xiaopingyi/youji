@@ -19,6 +19,12 @@ from ops_agent.api_models import (
     OpsActionRequest,
     OpsAlertEscalationCreate,
     OpsAlertEscalationUpdate,
+    OpsCheckRuleCreate,
+    OpsCheckRuleImport,
+    OpsCheckRuleUpdate,
+    OpsCheckScanRequest,
+    OpsFindingExceptionRequest,
+    OpsFindingWorkflowRequest,
     OpsMonitorSourceCreate,
     OpsMonitorSourceUpdate,
     OpsAlertRuleCreate,
@@ -37,7 +43,18 @@ from ops_agent.api_views import _approval_dict
 from ops_agent.config import Settings
 from ops_agent.ops.actions import execute_manual_action, request_manual_action
 from ops_agent.ops.backup import BackupService
-from ops_agent.ops.jobs import enqueue_ai_wiki, enqueue_scan, enqueue_wiki_refresh
+from ops_agent.ops.jobs import (
+    enqueue_ai_wiki,
+    enqueue_check_scan,
+    enqueue_scan,
+    enqueue_wiki_refresh,
+)
+from ops_agent.ops.checks import (
+    CHECK_CATEGORIES,
+    CHECK_TYPES,
+    DEFAULT_CHECK_RULES,
+    ensure_default_check_rules,
+)
 from ops_agent.ops.monitoring import (
     CPU_METRIC,
     escalate_alerts,
@@ -253,6 +270,98 @@ def _backup_dict(record: Any) -> dict[str, Any]:
     }
 
 
+def _check_rule_dict(record: Any) -> dict[str, Any]:
+    return {
+        "id": record.id,
+        "workspace_id": record.workspace_id,
+        "server_id": record.server_id,
+        "name": record.name,
+        "category": record.category,
+        "category_title": CHECK_CATEGORIES.get(record.category, record.category),
+        "severity": record.severity,
+        "description": record.description,
+        "check_type": record.check_type,
+        "params": record.params,
+        "remediation": record.remediation,
+        "enabled": record.enabled,
+        "builtin": record.builtin,
+        "heavy": record.heavy,
+        "created_at": _iso(record.created_at),
+        "updated_at": _iso(record.updated_at),
+    }
+
+
+def _check_result_dict(record: Any) -> dict[str, Any]:
+    return {
+        "id": record.id,
+        "job_id": record.job_id,
+        "workspace_id": record.workspace_id,
+        "server_id": record.server_id,
+        "rule_id": record.rule_id,
+        "rule_name": record.rule_name,
+        "category": record.category,
+        "severity": record.severity,
+        "status": record.status,
+        "summary": record.summary,
+        "details": record.details,
+        "evidence": record.evidence,
+        "checked_at": _iso(record.checked_at),
+    }
+
+
+def _finding_dict(record: Any) -> dict[str, Any]:
+    return {
+        "id": record.id,
+        "workspace_id": record.workspace_id,
+        "server_id": record.server_id,
+        "rule_id": record.rule_id,
+        "fingerprint": record.fingerprint,
+        "title": record.title,
+        "category": record.category,
+        "category_title": CHECK_CATEGORIES.get(record.category, record.category),
+        "severity": record.severity,
+        "status": record.status,
+        "first_seen_at": _iso(record.first_seen_at),
+        "last_seen_at": _iso(record.last_seen_at),
+        "last_checked_at": _iso(record.last_checked_at),
+        "resolved_at": _iso(record.resolved_at),
+        "details": record.details,
+        "check_result_id": record.check_result_id,
+    }
+
+
+CHECK_SEVERITIES = {"info", "warning", "critical"}
+
+
+def _validate_check_rule(values: dict[str, Any]) -> dict[str, Any]:
+    name = str(values.get("name") or "").strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="规则名称不能为空")
+    category = str(values.get("category") or "")
+    if category not in CHECK_CATEGORIES:
+        raise HTTPException(status_code=400, detail="不支持的巡检分类")
+    severity = str(values.get("severity") or "warning")
+    if severity not in CHECK_SEVERITIES:
+        raise HTTPException(status_code=400, detail="级别只能是 info/warning/critical")
+    check_type = str(values.get("check_type") or "")
+    if check_type not in CHECK_TYPES:
+        raise HTTPException(status_code=400, detail="不支持的检查类型")
+    params = values.get("params")
+    if params is None:
+        params = {}
+    if not isinstance(params, dict):
+        raise HTTPException(status_code=400, detail="params 必须是对象")
+    return {
+        "name": name,
+        "category": category,
+        "severity": severity,
+        "check_type": check_type,
+        "params": dict(params),
+        "description": values.get("description"),
+        "remediation": values.get("remediation"),
+    }
+
+
 def build_ops_router(deps: ApiDeps) -> APIRouter:
     router = APIRouter(tags=["ops"])
 
@@ -280,6 +389,16 @@ def build_ops_router(deps: ApiDeps) -> APIRouter:
     ) -> None:
         if path_glob and not server_id:
             raise HTTPException(status_code=400, detail="路径规则必须指定服务器")
+        if server_id and not workspace_id:
+            raise HTTPException(status_code=400, detail="服务器级规则必须绑定项目")
+        if server_id:
+            workspace_or_404(str(workspace_id))
+            if server_id not in project_server_ids(repo(), str(workspace_id)):
+                raise HTTPException(status_code=403, detail="服务器不在项目范围")
+
+    def ensure_check_scope(
+        workspace_id: str | None, server_id: str | None
+    ) -> None:
         if server_id and not workspace_id:
             raise HTTPException(status_code=400, detail="服务器级规则必须绑定项目")
         if server_id:
@@ -1490,5 +1609,385 @@ def build_ops_router(deps: ApiDeps) -> APIRouter:
             "content": result.content,
             "approval": _approval_dict(repo().get_approval(approval.id)),
         }
+
+    # ---------- 巡检规则 ----------
+
+    @router.get("/api/ops/check-rules")
+    def list_check_rules(workspace_id: str | None = None) -> list[dict[str, Any]]:
+        if workspace_id:
+            workspace_or_404(workspace_id)
+        ensure_default_check_rules(repo())
+        return [
+            _check_rule_dict(item)
+            for item in repo().list_check_rules(
+                enabled_only=False, workspace_id=workspace_id
+            )
+        ]
+
+    @router.get("/api/ops/check-rules/export")
+    def export_check_rules(workspace_id: str | None = None) -> dict[str, Any]:
+        if workspace_id:
+            workspace_or_404(workspace_id)
+        ensure_default_check_rules(repo())
+        rules = repo().list_check_rules(
+            enabled_only=False, workspace_id=workspace_id
+        )
+        return {
+            "rules": [
+                {
+                    "name": item.name,
+                    "category": item.category,
+                    "severity": item.severity,
+                    "check_type": item.check_type,
+                    "params": item.params,
+                    "description": item.description,
+                    "remediation": item.remediation,
+                    "enabled": item.enabled,
+                    "heavy": item.heavy,
+                    "workspace_id": item.workspace_id,
+                    "server_id": item.server_id,
+                }
+                for item in rules
+            ]
+        }
+
+    @router.post("/api/ops/check-rules/import")
+    def import_check_rules(request: OpsCheckRuleImport) -> dict[str, Any]:
+        if request.workspace_id:
+            workspace_or_404(request.workspace_id)
+        if request.replace:
+            repo().delete_check_rules(
+                workspace_id=request.workspace_id, builtin=False
+            )
+        created: list[dict[str, Any]] = []
+        for item in request.rules:
+            payload = item.model_dump()
+            workspace_id = payload.get("workspace_id") or request.workspace_id
+            server_id = payload.get("server_id")
+            ensure_check_scope(workspace_id, server_id)
+            values = _validate_check_rule(payload)
+            record = repo().create_check_rule(
+                workspace_id=workspace_id,
+                server_id=server_id,
+                builtin=False,
+                enabled=bool(payload.get("enabled", True)),
+                heavy=bool(payload.get("heavy", False)),
+                **values,
+            )
+            created.append(_check_rule_dict(record))
+        return {"created": len(created), "rules": created}
+
+    @router.post("/api/ops/check-rules/reset")
+    def reset_check_rules(workspace_id: str) -> dict[str, Any]:
+        workspace_or_404(workspace_id)
+        deleted = repo().delete_check_rules(
+            workspace_id=workspace_id, builtin=False
+        )
+        ensure_default_check_rules(repo())
+        for rule in DEFAULT_CHECK_RULES:
+            repo().update_check_rule(
+                rule["id"], enabled=rule["enabled"], heavy=rule["heavy"]
+            )
+        rules = repo().list_check_rules(
+            enabled_only=False, workspace_id=workspace_id
+        )
+        return {
+            "deleted": deleted,
+            "rules": [_check_rule_dict(item) for item in rules],
+        }
+
+    @router.post("/api/ops/check-rules", status_code=201)
+    def create_check_rule(request: OpsCheckRuleCreate) -> dict[str, Any]:
+        if request.workspace_id:
+            workspace_or_404(request.workspace_id)
+        ensure_check_scope(request.workspace_id, request.server_id)
+        values = _validate_check_rule(request.model_dump())
+        record = repo().create_check_rule(
+            workspace_id=request.workspace_id,
+            server_id=request.server_id,
+            builtin=False,
+            enabled=request.enabled,
+            heavy=request.heavy,
+            **values,
+        )
+        return _check_rule_dict(record)
+
+    @router.patch("/api/ops/check-rules/{rule_id}")
+    def update_check_rule(
+        rule_id: str, request: OpsCheckRuleUpdate
+    ) -> dict[str, Any]:
+        record = repo().get_check_rule(rule_id)
+        if record is None:
+            raise HTTPException(status_code=404, detail="规则不存在")
+        updates = request.model_dump(exclude_unset=True)
+        if record.builtin and (
+            "check_type" in updates or "category" in updates
+        ):
+            raise HTTPException(
+                status_code=400, detail="内置规则不能修改检查类型或分类"
+            )
+        merged = {
+            "name": record.name,
+            "category": record.category,
+            "severity": record.severity,
+            "check_type": record.check_type,
+            "params": record.params,
+            "description": record.description,
+            "remediation": record.remediation,
+        }
+        merged.update(updates)
+        server_id = updates.get("server_id", record.server_id)
+        ensure_check_scope(record.workspace_id, server_id)
+        values = _validate_check_rule(merged)
+        fields: dict[str, Any] = dict(values)
+        if "server_id" in updates:
+            fields["server_id"] = updates["server_id"]
+        if "enabled" in updates:
+            fields["enabled"] = bool(updates["enabled"])
+        if "heavy" in updates:
+            fields["heavy"] = bool(updates["heavy"])
+        updated = repo().update_check_rule(rule_id, **fields)
+        if updated is None:
+            raise HTTPException(status_code=404, detail="规则不存在")
+        return _check_rule_dict(updated)
+
+    @router.delete("/api/ops/check-rules/{rule_id}")
+    def delete_check_rule(rule_id: str) -> dict[str, Any]:
+        record = repo().get_check_rule(rule_id)
+        if record is None:
+            raise HTTPException(status_code=404, detail="规则不存在")
+        if record.builtin:
+            raise HTTPException(
+                status_code=400, detail="内置规则只能停用，不能删除"
+            )
+        repo().delete_check_rule(rule_id)
+        return {"deleted": True, "rule_id": rule_id}
+
+    # ---------- 巡检执行与隐患 ----------
+
+    @router.post("/api/ops/projects/{workspace_id}/check-scan")
+    def scan_checks(
+        workspace_id: str, request: OpsCheckScanRequest
+    ) -> dict[str, Any]:
+        workspace_or_404(workspace_id)
+        for job in repo().list_ops_jobs(workspace_id, limit=20):
+            if job.job_type == "check_scan" and job.status in {
+                "queued",
+                "running",
+            }:
+                return _job_dict(job)
+        try:
+            job = enqueue_check_scan(
+                repo(),
+                workspace_id=workspace_id,
+                server_ids=request.servers or None,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return _job_dict(job)
+
+    @router.get("/api/ops/projects/{workspace_id}/findings")
+    def list_findings(
+        workspace_id: str,
+        server_id: str | None = None,
+        status: str | None = None,
+        severity: str | None = None,
+        category: str | None = None,
+        limit: int = Query(default=500, ge=1, le=2000),
+    ) -> list[dict[str, Any]]:
+        workspace_or_404(workspace_id)
+        if status and status not in {
+            "active",
+            "open",
+            "acknowledged",
+            "investigating",
+            "resolved",
+            "suppressed",
+        }:
+            raise HTTPException(status_code=400, detail="不支持的隐患状态")
+        if severity and severity not in CHECK_SEVERITIES:
+            raise HTTPException(status_code=400, detail="不支持的级别")
+        if category and category not in CHECK_CATEGORIES:
+            raise HTTPException(status_code=400, detail="不支持的分类")
+        return [
+            _finding_dict(item)
+            for item in repo().list_findings(
+                workspace_id=workspace_id,
+                server_id=server_id,
+                status=status,
+                severity=severity,
+                category=category,
+                limit=limit,
+            )
+        ]
+
+    @router.get("/api/ops/projects/{workspace_id}/check-coverage")
+    def check_coverage(workspace_id: str) -> dict[str, Any]:
+        workspace_or_404(workspace_id)
+        ensure_default_check_rules(repo())
+        servers = project_server_ids(repo(), workspace_id)
+        rules = repo().list_check_rules(
+            enabled_only=False, workspace_id=workspace_id
+        )
+        latest = repo().latest_check_results(workspace_id=workspace_id)
+        by_rule: dict[str, dict[str, Any]] = {}
+        last_checked: Any = None
+        for row in latest:
+            bucket = by_rule.setdefault(
+                row.rule_id,
+                {
+                    "pass": 0,
+                    "fail": 0,
+                    "error": 0,
+                    "skipped": 0,
+                    "servers": set(),
+                },
+            )
+            bucket[row.status] = bucket.get(row.status, 0) + 1
+            bucket["servers"].add(row.server_id)
+            if last_checked is None or row.checked_at > last_checked:
+                last_checked = row.checked_at
+        items: list[dict[str, Any]] = []
+        for rule in rules:
+            bucket = by_rule.get(rule.id, {})
+            items.append(
+                {
+                    "rule_id": rule.id,
+                    "name": rule.name,
+                    "category": rule.category,
+                    "category_title": CHECK_CATEGORIES.get(
+                        rule.category, rule.category
+                    ),
+                    "severity": rule.severity,
+                    "enabled": rule.enabled,
+                    "builtin": rule.builtin,
+                    "heavy": rule.heavy,
+                    "servers_checked": len(bucket.get("servers", set())),
+                    "pass": bucket.get("pass", 0),
+                    "fail": bucket.get("fail", 0),
+                    "error": bucket.get("error", 0),
+                    "skipped": bucket.get("skipped", 0),
+                }
+            )
+        return {
+            "servers": servers,
+            "rules": items,
+            "last_checked_at": _iso(last_checked),
+            "summary": {
+                "servers": len(servers),
+                "rules": len(rules),
+                "enabled_rules": sum(1 for item in rules if item.enabled),
+                "findings": repo().count_findings(workspace_id=workspace_id),
+            },
+        }
+
+    @router.get("/api/ops/findings/{finding_id}")
+    def get_finding(finding_id: str) -> dict[str, Any]:
+        record = repo().get_finding(finding_id)
+        if record is None:
+            raise HTTPException(status_code=404, detail="隐患不存在")
+        results = repo().list_check_results(
+            workspace_id=record.workspace_id,
+            server_id=record.server_id,
+            rule_id=record.rule_id,
+            limit=20,
+        )
+        return {
+            "finding": _finding_dict(record),
+            "results": [_check_result_dict(item) for item in results],
+        }
+
+    @router.post("/api/ops/findings/{finding_id}/workflow")
+    def update_finding_workflow(
+        finding_id: str, request: OpsFindingWorkflowRequest
+    ) -> dict[str, Any]:
+        record = repo().get_finding(finding_id)
+        if record is None:
+            raise HTTPException(status_code=404, detail="隐患不存在")
+        now = datetime.now(timezone.utc)
+        fields: dict[str, Any] = {"status": request.state}
+        if request.state == "resolved":
+            fields["resolved_at"] = now
+        elif request.state in {"open", "acknowledged", "investigating"}:
+            fields["resolved_at"] = None
+        updated = repo().update_finding(record.id, **fields)
+        if updated is None:
+            raise HTTPException(status_code=404, detail="隐患不存在")
+        return _finding_dict(updated)
+
+    @router.post("/api/ops/findings/{finding_id}/exception", status_code=201)
+    def create_finding_exception(
+        finding_id: str, request: OpsFindingExceptionRequest
+    ) -> dict[str, Any]:
+        record = repo().get_finding(finding_id)
+        if record is None:
+            raise HTTPException(status_code=404, detail="隐患不存在")
+        now = datetime.now(timezone.utc)
+        if request.expires_at is not None and request.expires_at <= now:
+            raise HTTPException(status_code=400, detail="例外过期时间必须晚于当前时间")
+        exception = repo().upsert_finding_exception(
+            workspace_id=record.workspace_id,
+            server_id=record.server_id,
+            rule_id=record.rule_id,
+            fingerprint=record.fingerprint,
+            reason=request.reason.strip(),
+            created_by="local-user",
+            expires_at=request.expires_at,
+        )
+        updated = repo().update_finding(
+            record.id, status="suppressed", resolved_at=now
+        )
+        return {
+            "exception": {
+                "id": exception.id,
+                "workspace_id": exception.workspace_id,
+                "server_id": exception.server_id,
+                "rule_id": exception.rule_id,
+                "fingerprint": exception.fingerprint,
+                "reason": exception.reason,
+                "created_by": exception.created_by,
+                "expires_at": _iso(exception.expires_at),
+                "created_at": _iso(exception.created_at),
+            },
+            "finding": _finding_dict(updated) if updated is not None else None,
+        }
+
+    @router.get("/api/ops/finding-exceptions")
+    def list_finding_exceptions(
+        workspace_id: str, server_id: str | None = None
+    ) -> list[dict[str, Any]]:
+        workspace_or_404(workspace_id)
+        return [
+            {
+                "id": item.id,
+                "workspace_id": item.workspace_id,
+                "server_id": item.server_id,
+                "rule_id": item.rule_id,
+                "fingerprint": item.fingerprint,
+                "reason": item.reason,
+                "created_by": item.created_by,
+                "expires_at": _iso(item.expires_at),
+                "created_at": _iso(item.created_at),
+            }
+            for item in repo().list_finding_exceptions(
+                workspace_id=workspace_id, server_id=server_id
+            )
+        ]
+
+    @router.delete("/api/ops/finding-exceptions/{exception_id}")
+    def delete_finding_exception(exception_id: str) -> dict[str, Any]:
+        exception = repo().get_finding_exception_by_id(exception_id)
+        if exception is None:
+            raise HTTPException(status_code=404, detail="例外不存在")
+        repo().delete_finding_exception(exception_id)
+        finding = repo().get_finding_by_key(
+            workspace_id=exception.workspace_id,
+            server_id=exception.server_id,
+            rule_id=exception.rule_id,
+            fingerprint=exception.fingerprint,
+        )
+        if finding is not None and finding.status == "suppressed":
+            repo().update_finding(finding.id, status="open", resolved_at=None)
+        return {"deleted": True, "exception_id": exception_id}
 
     return router
