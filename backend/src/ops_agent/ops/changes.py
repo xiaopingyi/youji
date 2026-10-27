@@ -228,6 +228,81 @@ def create_change(
     )
 
 
+def create_batch_change(
+    repo: Any,
+    settings: Any,
+    *,
+    workspace_id: str,
+    title: str,
+    tool_name: str,
+    arguments: Mapping[str, Any],
+    servers: list[str],
+    summary: str | None = None,
+    impact: str | None = None,
+    verify_tool_name: str | None = None,
+    verify_arguments: Mapping[str, Any] | None = None,
+    rollback_tool_name: str | None = None,
+    rollback_arguments: Mapping[str, Any] | None = None,
+    source: str = "manual",
+    correlation_id: str | None = None,
+    created_by: str | None = None,
+) -> Any:
+    """多主机批量变更：每台服务器生成一组串行步骤。
+
+    服务器顺序即执行顺序；重复别名只保留一次。每台服务器可选附带
+    一个只读核验步骤和一个回滚步骤。
+    """
+    ordered: list[str] = []
+    for item in servers:
+        value = str(item or "").strip()
+        if value and value not in ordered:
+            ordered.append(value)
+    if not ordered:
+        raise ChangeError("批量变更至少需要一台服务器")
+    if len(ordered) > MAX_STEPS:
+        raise ChangeError(f"批量变更的服务器不能超过 {MAX_STEPS} 台")
+    steps: list[dict[str, Any]] = []
+    for server in ordered:
+        steps.append(
+            {
+                "kind": "forward",
+                "tool_name": tool_name,
+                "arguments": {**dict(arguments), "host": server},
+                "summary": f"{server}：{summary or tool_name}",
+            }
+        )
+        if verify_tool_name:
+            steps.append(
+                {
+                    "kind": "verify",
+                    "tool_name": verify_tool_name,
+                    "arguments": {**dict(verify_arguments or {}), "host": server},
+                    "summary": f"{server}：核验 {verify_tool_name}",
+                }
+            )
+        if rollback_tool_name:
+            steps.append(
+                {
+                    "kind": "rollback",
+                    "tool_name": rollback_tool_name,
+                    "arguments": {**dict(rollback_arguments or {}), "host": server},
+                    "summary": f"{server}：回滚 {rollback_tool_name}",
+                }
+            )
+    return create_change(
+        repo,
+        settings,
+        workspace_id=workspace_id,
+        title=title,
+        summary=summary,
+        impact=impact,
+        source=source,
+        correlation_id=correlation_id,
+        created_by=created_by,
+        steps=steps,
+    )
+
+
 def update_change(
     repo: Any,
     settings: Any,

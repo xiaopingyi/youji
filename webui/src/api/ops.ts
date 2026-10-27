@@ -742,6 +742,70 @@ export interface OpsChangePayload {
   steps: OpsChangeStepPayload[]
 }
 
+export interface OpsChangeBatchPayload {
+  workspace_id: string
+  title: string
+  tool_name: string
+  arguments: Record<string, unknown>
+  servers: string[]
+  summary?: string | null
+  impact?: string | null
+  verify_tool_name?: string | null
+  verify_arguments?: Record<string, unknown>
+  rollback_tool_name?: string | null
+  rollback_arguments?: Record<string, unknown>
+  source?: 'manual' | 'agent' | 'scheduled'
+}
+
+export interface OpsRemediationPolicyInfo {
+  id: string
+  workspace_id: string
+  name: string
+  enabled: boolean
+  rule_id: string | null
+  metric: string | null
+  server_id: string | null
+  tool_name: string
+  arguments: Record<string, unknown>
+  verify_tool_name: string | null
+  verify_arguments: Record<string, unknown>
+  rollback_tool_name: string
+  rollback_arguments: Record<string, unknown>
+  dry_run: boolean
+  auto_approve: boolean
+  max_attempts_per_hour: number
+  cooldown_minutes: number
+  allowed_start_hour: number
+  allowed_end_hour: number
+  consecutive_failures: number
+  disabled_reason: string | null
+  last_triggered_at: string | null
+  last_change_id: string | null
+  created_at: string | null
+  updated_at: string | null
+}
+
+export interface OpsRemediationPolicyPayload {
+  workspace_id: string
+  name: string
+  server_id: string
+  rule_id?: string | null
+  metric?: string | null
+  tool_name: string
+  arguments: Record<string, unknown>
+  rollback_tool_name: string
+  rollback_arguments: Record<string, unknown>
+  verify_tool_name?: string | null
+  verify_arguments?: Record<string, unknown>
+  dry_run?: boolean
+  auto_approve?: boolean
+  enabled?: boolean
+  max_attempts_per_hour?: number
+  cooldown_minutes?: number
+  allowed_start_hour?: number
+  allowed_end_hour?: number
+}
+
 export type OpsCheckSeverity = 'info' | 'warning' | 'critical'
 export type OpsCheckCategory =
   | 'security_baseline'
@@ -1296,6 +1360,11 @@ const opsP0Api = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+  createBatchChange: (payload: OpsChangeBatchPayload) =>
+    request<OpsChangeInfo>('/api/ops/changes/batch', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
   getChange: (changeId: string) =>
     request<OpsChangeInfo>(`/api/ops/changes/${encodeURIComponent(changeId)}`),
   updateChange: (changeId: string, payload: Partial<OpsChangePayload>) =>
@@ -1331,6 +1400,33 @@ const opsP0Api = {
   executeChangeRollback: (changeId: string) =>
     request<OpsChangeInfo>(
       `/api/ops/changes/${encodeURIComponent(changeId)}/rollback/execute`,
+      { method: 'POST' },
+    ),
+  listRemediationPolicies: (workspaceId: string) =>
+    request<OpsRemediationPolicyInfo[]>(
+      `/api/ops/auto-remediation?workspace_id=${encodeURIComponent(workspaceId)}`,
+    ),
+  createRemediationPolicy: (payload: OpsRemediationPolicyPayload) =>
+    request<OpsRemediationPolicyInfo>('/api/ops/auto-remediation', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  updateRemediationPolicy: (
+    policyId: string,
+    payload: Partial<OpsRemediationPolicyPayload>,
+  ) =>
+    request<OpsRemediationPolicyInfo>(
+      `/api/ops/auto-remediation/${encodeURIComponent(policyId)}`,
+      { method: 'PATCH', body: JSON.stringify(payload) },
+    ),
+  deleteRemediationPolicy: (policyId: string) =>
+    request<{ id: string; deleted: boolean }>(
+      `/api/ops/auto-remediation/${encodeURIComponent(policyId)}`,
+      { method: 'DELETE' },
+    ),
+  resetRemediationPolicy: (policyId: string) =>
+    request<OpsRemediationPolicyInfo>(
+      `/api/ops/auto-remediation/${encodeURIComponent(policyId)}/reset`,
       { method: 'POST' },
     ),
   sampleMonitoring: (workspaceId: string) =>

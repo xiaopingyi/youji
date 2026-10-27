@@ -23,6 +23,7 @@ from ops_agent.api_models import (
     OpsCheckRuleImport,
     OpsCheckRuleUpdate,
     OpsCheckScanRequest,
+    OpsChangeBatchCreate,
     OpsChangeCreate,
     OpsChangeUpdate,
     OpsDataSourceCreate,
@@ -32,6 +33,8 @@ from ops_agent.api_models import (
     OpsFindingWorkflowRequest,
     OpsMonitorSourceCreate,
     OpsMonitorSourceUpdate,
+    OpsRemediationPolicyCreate,
+    OpsRemediationPolicyUpdate,
     OpsAlertRuleCreate,
     OpsAlertRuleImport,
     OpsAlertRuleUpdate,
@@ -51,6 +54,7 @@ from ops_agent.ops.backup import BackupService
 from ops_agent.ops.changes import (
     ChangeError,
     cancel_change as cancel_change_plan,
+    create_batch_change as create_batch_change_plan,
     create_change as create_change_plan,
     execute_change as execute_change_plan,
     execute_rollback as execute_rollback_plan,
@@ -62,6 +66,13 @@ from ops_agent.ops.data_sources import (
     KIND_LABELS,
     DataSourceError,
     DataSourceService,
+)
+from ops_agent.ops.remediation import (
+    RemediationError,
+    create_policy as create_remediation_policy,
+    delete_policy as delete_remediation_policy,
+    reset_policy as reset_remediation_policy,
+    update_policy as update_remediation_policy,
 )
 from ops_agent.ops.jobs import (
     enqueue_ai_wiki,
@@ -1288,6 +1299,36 @@ def build_ops_router(deps: ApiDeps) -> APIRouter:
         _change_audit(change, "create", f"创建变更「{change.title}」")
         return _change_dict(change)
 
+    @router.post("/api/ops/changes/batch", status_code=201)
+    def create_batch_change(request: OpsChangeBatchCreate) -> dict[str, Any]:
+        workspace_or_404(request.workspace_id)
+        settings = operational_settings_for(request.workspace_id)
+        try:
+            change = create_batch_change_plan(
+                repo(),
+                settings,
+                workspace_id=request.workspace_id,
+                title=request.title,
+                tool_name=request.tool_name,
+                arguments=request.arguments,
+                servers=request.servers,
+                summary=request.summary,
+                impact=request.impact,
+                verify_tool_name=request.verify_tool_name,
+                verify_arguments=request.verify_arguments,
+                rollback_tool_name=request.rollback_tool_name,
+                rollback_arguments=request.rollback_arguments,
+                source=request.source,
+            )
+        except ChangeError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        _change_audit(
+            change,
+            "create_batch",
+            f"创建批量变更「{change.title}」（{len(request.servers)} 台服务器）",
+        )
+        return _change_dict(change)
+
     @router.get("/api/ops/changes/{change_id}")
     def get_change(change_id: str) -> dict[str, Any]:
         return _change_dict(_change_or_404(change_id))
@@ -1379,6 +1420,126 @@ def build_ops_router(deps: ApiDeps) -> APIRouter:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
         _change_audit(updated, "rollback_execute", f"执行回滚「{updated.title}」")
         return _change_dict(updated)
+
+    # ---------- 自动处置策略 ----------
+
+    def _remediation_dict(record: Any) -> dict[str, Any]:
+        return {
+            "id": record.id,
+            "workspace_id": record.workspace_id,
+            "name": record.name,
+            "enabled": record.enabled,
+            "rule_id": record.rule_id,
+            "metric": record.metric,
+            "server_id": record.server_id,
+            "tool_name": record.tool_name,
+            "arguments": dict(record.arguments or {}),
+            "verify_tool_name": record.verify_tool_name,
+            "verify_arguments": dict(record.verify_arguments or {}),
+            "rollback_tool_name": record.rollback_tool_name,
+            "rollback_arguments": dict(record.rollback_arguments or {}),
+            "dry_run": record.dry_run,
+            "auto_approve": record.auto_approve,
+            "max_attempts_per_hour": record.max_attempts_per_hour,
+            "cooldown_minutes": record.cooldown_minutes,
+            "allowed_start_hour": record.allowed_start_hour,
+            "allowed_end_hour": record.allowed_end_hour,
+            "consecutive_failures": record.consecutive_failures,
+            "disabled_reason": record.disabled_reason,
+            "last_triggered_at": _iso(record.last_triggered_at),
+            "last_change_id": record.last_change_id,
+            "created_at": _iso(record.created_at),
+            "updated_at": _iso(record.updated_at),
+        }
+
+    def _remediation_or_404(policy_id: str) -> Any:
+        record = repo().get_remediation_policy(policy_id)
+        if record is None:
+            raise HTTPException(status_code=404, detail="自动处置策略不存在")
+        return record
+
+    def _remediation_audit(record: Any, action: str, summary: str) -> None:
+        repo().record_audit(
+            category="ops",
+            action=f"auto_remediation.{action}",
+            outcome="succeeded",
+            severity="warning",
+            summary=summary,
+            resource_type="auto_remediation",
+            resource_id=record.id,
+            metadata={
+                "workspace_id": record.workspace_id,
+                "server_id": record.server_id,
+                "enabled": record.enabled,
+                "dry_run": record.dry_run,
+                "auto_approve": record.auto_approve,
+            },
+        )
+
+    @router.get("/api/ops/auto-remediation")
+    def list_remediation_policies(
+        workspace_id: str | None = Query(default=None)
+    ) -> list[dict[str, Any]]:
+        if workspace_id:
+            workspace_or_404(workspace_id)
+        return [
+            _remediation_dict(record)
+            for record in repo().list_remediation_policies(
+                workspace_id=workspace_id
+            )
+        ]
+
+    @router.post("/api/ops/auto-remediation", status_code=201)
+    def create_remediation_policy_endpoint(
+        request: OpsRemediationPolicyCreate,
+    ) -> dict[str, Any]:
+        workspace_or_404(request.workspace_id)
+        settings = operational_settings_for(request.workspace_id)
+        try:
+            record = create_remediation_policy(
+                repo(), settings, request.model_dump()
+            )
+        except RemediationError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        _remediation_audit(record, "create", f"创建自动处置策略「{record.name}」")
+        return _remediation_dict(record)
+
+    @router.get("/api/ops/auto-remediation/{policy_id}")
+    def get_remediation_policy(policy_id: str) -> dict[str, Any]:
+        return _remediation_dict(_remediation_or_404(policy_id))
+
+    @router.patch("/api/ops/auto-remediation/{policy_id}")
+    def update_remediation_policy_endpoint(
+        policy_id: str, request: OpsRemediationPolicyUpdate
+    ) -> dict[str, Any]:
+        record = _remediation_or_404(policy_id)
+        settings = operational_settings_for(record.workspace_id)
+        try:
+            updated = update_remediation_policy(
+                repo(), settings, policy_id, request.model_dump(exclude_unset=True)
+            )
+        except RemediationError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        _remediation_audit(updated, "update", f"更新自动处置策略「{updated.name}」")
+        return _remediation_dict(updated)
+
+    @router.delete("/api/ops/auto-remediation/{policy_id}")
+    def delete_remediation_policy_endpoint(policy_id: str) -> dict[str, Any]:
+        record = _remediation_or_404(policy_id)
+        if not delete_remediation_policy(repo(), policy_id):
+            raise HTTPException(status_code=404, detail="自动处置策略不存在")
+        _remediation_audit(record, "delete", f"删除自动处置策略「{record.name}」")
+        return {"id": policy_id, "deleted": True}
+
+    @router.post("/api/ops/auto-remediation/{policy_id}/reset")
+    def reset_remediation_policy_endpoint(policy_id: str) -> dict[str, Any]:
+        _remediation_or_404(policy_id)
+        try:
+            updated = reset_remediation_policy(repo(), policy_id)
+        except RemediationError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        _remediation_audit(updated, "reset", f"重置自动处置策略「{updated.name}」熔断")
+        return _remediation_dict(updated)
 
     # ---------- 告警升级策略 ----------
 

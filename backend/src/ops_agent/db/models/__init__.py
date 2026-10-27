@@ -41,6 +41,7 @@ from ops_agent.db.models.checks import (
     FindingInstanceRecord,
 )
 from ops_agent.db.models.changes import ChangeRecord, ChangeStepRecord
+from ops_agent.db.models.remediation import AutoRemediationPolicyRecord
 from ops_agent.db.models.data_sources import (
     DataSourceRecord,
     QueryExecutionRecord,
@@ -84,4 +85,5 @@ __all__ = [
     "QueryExecutionRecord",
     "ChangeRecord",
     "ChangeStepRecord",
+    "AutoRemediationPolicyRecord",
 ]

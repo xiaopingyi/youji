@@ -19,6 +19,7 @@ import { MinusCircleOutlined, PlusOutlined, ReloadOutlined } from '@ant-design/i
 
 import {
   api,
+  type OpsChangeBatchPayload,
   type OpsChangeInfo,
   type OpsChangePayload,
   type OpsChangeStepInfo,
@@ -174,9 +175,11 @@ export function ChangeSection({ workspaceId, servers }: Props) {
   const [saving, setSaving] = useState(false)
   const [busyId, setBusyId] = useState<string | null>(null)
   const [createOpen, setCreateOpen] = useState(false)
+  const [batchOpen, setBatchOpen] = useState(false)
   const [detail, setDetail] = useState<OpsChangeInfo | null>(null)
   const [detailOpen, setDetailOpen] = useState(false)
   const [form] = Form.useForm()
+  const [batchForm] = Form.useForm()
 
   const load = useCallback(async () => {
     if (!workspaceId) {
@@ -212,6 +215,65 @@ export function ChangeSection({ workspaceId, servers }: Props) {
       ],
     })
     setCreateOpen(true)
+  }
+
+  const openBatch = () => {
+    batchForm.setFieldsValue({
+      title: '',
+      summary: '',
+      tool_name: 'restart_service',
+      argumentsText: JSON.stringify({ service: '' }, null, 2),
+      servers: servers.slice(0, 2),
+      verify_tool_name: 'check_service_status',
+      verifyArgumentsText: JSON.stringify({ service: '' }, null, 2),
+      rollbackToolName: 'restart_service',
+      rollbackArgumentsText: JSON.stringify({ service: '' }, null, 2),
+    })
+    setBatchOpen(true)
+  }
+
+  const submitBatch = async () => {
+    if (!workspaceId) return
+    const values = await batchForm.validateFields()
+    let args: Record<string, unknown>
+    let verifyArgs: Record<string, unknown>
+    let rollbackArgs: Record<string, unknown>
+    try {
+      args = JSON.parse(values.argumentsText || '{}')
+      verifyArgs = JSON.parse(values.verifyArgumentsText || '{}')
+      rollbackArgs = JSON.parse(values.rollbackArgumentsText || '{}')
+    } catch {
+      message.error('参数不是合法 JSON')
+      return
+    }
+    if (!values.servers?.length) {
+      message.error('请选择至少一台服务器')
+      return
+    }
+    const payload: OpsChangeBatchPayload = {
+      workspace_id: workspaceId,
+      title: values.title,
+      summary: values.summary || null,
+      tool_name: values.tool_name,
+      arguments: args,
+      servers: values.servers,
+      verify_tool_name: values.verify_tool_name || null,
+      verify_arguments: values.verify_tool_name ? verifyArgs : {},
+      rollback_tool_name: values.rollbackToolName || null,
+      rollback_arguments: values.rollbackToolName ? rollbackArgs : {},
+    }
+    setSaving(true)
+    try {
+      const created = await api.createBatchChange(payload)
+      message.success(`批量变更已创建（${values.servers.length} 台服务器）`)
+      setBatchOpen(false)
+      await load()
+      await openDetail(created)
+    } catch (error) {
+      message.error(error instanceof Error ? error.message : '创建批量变更失败')
+    } finally {
+      setSaving(false)
+    }
   }
 
   const openDetail = async (change: OpsChangeInfo) => {
@@ -409,6 +471,9 @@ export function ChangeSection({ workspaceId, servers }: Props) {
         <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
           新建变更
         </Button>
+        <Button onClick={openBatch} disabled={servers.length === 0}>
+          批量操作
+        </Button>
         <Typography.Text type="secondary">共 {items.length} 条变更</Typography.Text>
       </Space>
       {items.length === 0 ? (
@@ -581,6 +646,96 @@ export function ChangeSection({ workspaceId, servers }: Props) {
               </Space>
             )}
           </Form.List>
+        </Form>
+      </Modal>
+
+      <Modal
+        title="批量操作（多主机串行）"
+        open={batchOpen}
+        onCancel={() => setBatchOpen(false)}
+        onOk={() => void submitBatch()}
+        confirmLoading={saving}
+        width={680}
+        destroyOnClose
+      >
+        <Alert
+          type="info"
+          showIcon
+          message="每台服务器生成一组执行/核验/回滚步骤"
+          description="服务器顺序即执行顺序，重复别名只保留一次；执行阶段串行，第一台失败会停止后续服务器并如实显示部分成功。"
+          style={{ marginBottom: 12 }}
+        />
+        <Form form={batchForm} layout="vertical">
+          <Form.Item
+            name="title"
+            label="标题"
+            rules={[{ required: true, message: '请输入标题' }]}
+          >
+            <Input maxLength={200} placeholder="例如 批量重启订单服务" />
+          </Form.Item>
+          <Form.Item name="summary" label="说明">
+            <Input.TextArea autoSize={{ minRows: 2, maxRows: 4 }} maxLength={2000} />
+          </Form.Item>
+          <Form.Item
+            name="servers"
+            label="目标服务器（按顺序执行）"
+            rules={[{ required: true, message: '请选择服务器' }]}
+          >
+            <Select
+              mode="multiple"
+              options={servers.map((item) => ({ value: item, label: item }))}
+            />
+          </Form.Item>
+          <Form.Item
+            name="tool_name"
+            label="执行工具"
+            rules={[{ required: true }]}
+          >
+            <Select
+              options={TOOL_PRESETS.filter((item) => item.kind === 'forward').map(
+                (item) => ({ value: item.value, label: item.label }),
+              )}
+              onChange={(value: string) => {
+                const preset = TOOL_PRESETS.find((item) => item.value === value)
+                if (preset) {
+                  batchForm.setFieldValue(
+                    'argumentsText',
+                    JSON.stringify(preset.args, null, 2),
+                  )
+                }
+              }}
+            />
+          </Form.Item>
+          <Form.Item
+            name="argumentsText"
+            label="执行参数 JSON（host 自动按服务器填充）"
+            rules={[{ required: true }]}
+          >
+            <Input.TextArea autoSize={{ minRows: 3, maxRows: 6 }} />
+          </Form.Item>
+          <Form.Item name="verify_tool_name" label="核验工具（可选，只读）">
+            <Select
+              allowClear
+              options={[
+                { value: 'check_service_status', label: '核验：服务状态' },
+                { value: 'check_disk_usage', label: '核验：磁盘使用率' },
+              ]}
+            />
+          </Form.Item>
+          <Form.Item name="verifyArgumentsText" label="核验参数 JSON">
+            <Input.TextArea autoSize={{ minRows: 2, maxRows: 5 }} />
+          </Form.Item>
+          <Form.Item name="rollbackToolName" label="回滚工具（可选）">
+            <Select
+              allowClear
+              options={TOOL_PRESETS.filter((item) => item.kind !== 'verify').map(
+                (item) => ({ value: item.value, label: item.label }),
+              )}
+            />
+          </Form.Item>
+          <Form.Item name="rollbackArgumentsText" label="回滚参数 JSON">
+            <Input.TextArea autoSize={{ minRows: 2, maxRows: 5 }} />
+          </Form.Item>
         </Form>
       </Modal>
 

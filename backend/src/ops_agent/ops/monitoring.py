@@ -773,6 +773,24 @@ def _apply_transitions(
                         "error": f"启动自动排查失败：{type(exc).__name__}: {exc}",
                     }
                 )
+            try:
+                from ops_agent.ops.remediation import maybe_auto_remediate
+
+                maybe_auto_remediate(
+                    repo,
+                    settings,
+                    workspace_id=workspace_id,
+                    server_id=server_id,
+                    alert=transition["alert"],
+                    now=now,
+                )
+            except Exception as exc:
+                errors.append(
+                    {
+                        "server_id": server_id,
+                        "error": f"自动处置失败：{type(exc).__name__}: {exc}",
+                    }
+                )
         if _notify_transition(
             repo,
             notifier,

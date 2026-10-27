@@ -892,6 +892,62 @@ class OpsChangeUpdate(BaseModel):
     steps: list[OpsChangeStepPayload] | None = Field(default=None, max_length=20)
 
 
+class OpsChangeBatchCreate(BaseModel):
+    workspace_id: str = Field(min_length=1, max_length=36)
+    title: str = Field(min_length=1, max_length=200)
+    tool_name: str = Field(min_length=1, max_length=64)
+    arguments: dict[str, Any] = Field(default_factory=dict)
+    servers: list[str] = Field(min_length=1, max_length=20)
+    summary: str | None = Field(default=None, max_length=2000)
+    impact: str | None = Field(default=None, max_length=2000)
+    verify_tool_name: str | None = Field(default=None, max_length=64)
+    verify_arguments: dict[str, Any] = Field(default_factory=dict)
+    rollback_tool_name: str | None = Field(default=None, max_length=64)
+    rollback_arguments: dict[str, Any] = Field(default_factory=dict)
+    source: Literal["manual", "agent", "scheduled"] = "manual"
+
+
+class OpsRemediationPolicyCreate(BaseModel):
+    workspace_id: str = Field(min_length=1, max_length=36)
+    name: str = Field(min_length=1, max_length=120)
+    server_id: str = Field(min_length=1, max_length=64)
+    rule_id: str | None = Field(default=None, max_length=36)
+    metric: str | None = Field(default=None, max_length=64)
+    tool_name: str = Field(min_length=1, max_length=64)
+    arguments: dict[str, Any] = Field(default_factory=dict)
+    rollback_tool_name: str = Field(min_length=1, max_length=64)
+    rollback_arguments: dict[str, Any] = Field(default_factory=dict)
+    verify_tool_name: str | None = Field(default=None, max_length=64)
+    verify_arguments: dict[str, Any] = Field(default_factory=dict)
+    dry_run: bool = True
+    auto_approve: bool = False
+    enabled: bool = True
+    max_attempts_per_hour: int = Field(default=1, ge=1, le=10)
+    cooldown_minutes: int = Field(default=30, ge=1, le=1440)
+    allowed_start_hour: int = Field(default=0, ge=0, le=24)
+    allowed_end_hour: int = Field(default=24, ge=0, le=24)
+
+
+class OpsRemediationPolicyUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=120)
+    server_id: str | None = Field(default=None, min_length=1, max_length=64)
+    rule_id: str | None = Field(default=None, max_length=36)
+    metric: str | None = Field(default=None, max_length=64)
+    tool_name: str | None = Field(default=None, min_length=1, max_length=64)
+    arguments: dict[str, Any] | None = None
+    rollback_tool_name: str | None = Field(default=None, min_length=1, max_length=64)
+    rollback_arguments: dict[str, Any] | None = None
+    verify_tool_name: str | None = Field(default=None, max_length=64)
+    verify_arguments: dict[str, Any] | None = None
+    dry_run: bool | None = None
+    auto_approve: bool | None = None
+    enabled: bool | None = None
+    max_attempts_per_hour: int | None = Field(default=None, ge=1, le=10)
+    cooldown_minutes: int | None = Field(default=None, ge=1, le=1440)
+    allowed_start_hour: int | None = Field(default=None, ge=0, le=24)
+    allowed_end_hour: int | None = Field(default=None, ge=0, le=24)
+
+
 class OpsAlertEscalationCreate(BaseModel):
     name: str = Field(min_length=1, max_length=100)
     workspace_id: str | None = Field(default=None, max_length=36)

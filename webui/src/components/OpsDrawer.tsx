@@ -25,6 +25,7 @@ import { ReloadOutlined, PlusOutlined } from '@ant-design/icons'
 import { WikiDocsPanel } from './WikiDocsPanel'
 import { DataSourceSection } from './DataSourceSection'
 import { ChangeSection } from './ChangeSection'
+import { RemediationSection } from './RemediationSection'
 
 import {
   api,
@@ -2574,6 +2575,16 @@ export function OpsDrawer({
                   label: '变更',
                   children: (
                     <ChangeSection
+                      workspaceId={workspaceId}
+                      servers={resources.map((item) => item.resource_id)}
+                    />
+                  ),
+                },
+                {
+                  key: 'auto-remediation',
+                  label: '自动处置',
+                  children: (
+                    <RemediationSection
                       workspaceId={workspaceId}
                       servers={resources.map((item) => item.resource_id)}
                     />
