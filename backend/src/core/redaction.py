@@ -41,6 +41,13 @@ _CLI_SECRET_RE = re.compile(
 _DB_ATTACHED_PASSWORD_RE = re.compile(
     r"(?i)\b(mysql|mysqldump|mariadb|mariadb-dump)\b([^\n]*?)\s-p([^\s\"']+)"
 )
+_IDENTIFIED_BY_RE = re.compile(
+    r"(?i)\b(identified\s+by)\s+(['\"]?)([^'\"\s;]+)\2"
+)
+_SQL_PASSWORD_ASSIGN_RE = re.compile(
+    r"(?i)\b(set\s+password\s*=\s*|password\s*=\s*)"
+    r"(['\"]?)([^'\"\s;]+)\2"
+)
 _SUDO_STDIN_RE = re.compile(
     r"(?is)\b(echo|printf)\b[^\n|]*?(\|\s*sudo\b[^\n]*?\s(?:-S|--stdin)\b)"
 )
@@ -101,6 +108,8 @@ def redact_text(text: str | None) -> str:
     value = _KEY_VALUE_RE.sub(_key_value, value)
     value = _CLI_SECRET_RE.sub(r"\1\2" + REDACTED + r"\2", value)
     value = _DB_ATTACHED_PASSWORD_RE.sub(r"\1\2 -p" + REDACTED, value)
+    value = _IDENTIFIED_BY_RE.sub(r"\1 \2" + REDACTED + r"\2", value)
+    value = _SQL_PASSWORD_ASSIGN_RE.sub(r"\1\2" + REDACTED + r"\2", value)
     return value
 
 

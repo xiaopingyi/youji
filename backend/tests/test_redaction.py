@@ -140,3 +140,84 @@ def test_logging_filter_keeps_uvicorn_access_args() -> None:
     line = formatter.formatMessage(record)
     assert "secretvalue" not in line
     assert "token=***" in line
+
+
+def test_redact_text_masks_mysql_attached_password() -> None:
+    command = (
+        "sudo -n docker exec mysql mysql -uroot -pSuperSecret "
+        "-e 'CREATE DATABASE zabbix'"
+    )
+    redacted = redact_text(command)
+    assert "SuperSecret" not in redacted
+    assert "-p***" in redacted
+
+
+def test_ensure_approval_stores_redacted_summary() -> None:
+    from sqlalchemy import create_engine
+
+    from core.db import init_db, make_session_factory
+    from ops_agent.repo import SqlRepository
+
+    engine = create_engine("sqlite:///:memory:")
+    init_db(engine)
+    repo = SqlRepository(make_session_factory(engine))
+    session = repo.create_session()
+    run = repo.create_run(session.id, "install zabbix")
+    approval = repo.ensure_approval(
+        run_id=run.id,
+        call_id="call-1",
+        tool_name="run_shell",
+        arguments={"command": "mysql -uroot -pSuperSecret -e 'select 1'"},
+        summary="Shell 命令需要确认：mysql -uroot -pSuperSecret -e 'select 1'",
+    )
+    assert "SuperSecret" not in approval.summary
+    assert "-p***" in approval.summary
+    # 执行参数仍需原文，不在展示摘要里泄露。
+    assert approval.arguments["command"].endswith("select 1'")
+
+
+def test_init_db_redacts_legacy_approval_summary() -> None:
+    from sqlalchemy import create_engine, text
+
+    from core.db import init_db, make_session_factory
+    from ops_agent.repo import SqlRepository
+
+    engine = create_engine("sqlite:///:memory:")
+    init_db(engine)
+    repo = SqlRepository(make_session_factory(engine))
+    session = repo.create_session()
+    run = repo.create_run(session.id, "legacy")
+    approval = repo.ensure_approval(
+        run_id=run.id,
+        call_id="call-legacy",
+        tool_name="run_shell",
+        arguments={"command": "mysql -uroot -pSuperSecret -e 'select 1'"},
+        summary="旧审批摘要：mysql -uroot -pSuperSecret -e 'select 1'",
+    )
+    with engine.begin() as conn:
+        conn.execute(
+            text("UPDATE approvals SET summary = :summary WHERE id = :id"),
+            {
+                "summary": "旧审批摘要：mysql -uroot -pSuperSecret -e 'select 1'",
+                "id": approval.id,
+            },
+        )
+    init_db(engine)
+    with engine.connect() as conn:
+        stored = conn.execute(
+            text("SELECT summary FROM approvals WHERE id = :id"),
+            {"id": approval.id},
+        ).scalar()
+    assert "SuperSecret" not in stored
+    assert "-p***" in stored
+
+
+def test_redact_text_masks_sql_identified_by_password() -> None:
+    text = (
+        "CREATE USER IF NOT EXISTS 'zabbix'@'%' IDENTIFIED BY 'ZbxMon2024!'; "
+        "SET PASSWORD = 'AnotherSecret';"
+    )
+    redacted = redact_text(text)
+    assert "ZbxMon2024" not in redacted
+    assert "AnotherSecret" not in redacted
+    assert "IDENTIFIED BY '***'" in redacted

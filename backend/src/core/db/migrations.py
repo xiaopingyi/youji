@@ -19,6 +19,22 @@ def _ensure_column(engine: Engine, table: str, column: str, definition: str) -> 
         conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {definition}"))
 
 
+def _redact_approval_summaries(engine: Engine) -> None:
+    """历史审批摘要可能包含命令行凭据；启动时按当前规则补齐脱敏。"""
+    from core.redaction import redact_text
+
+    with engine.begin() as conn:
+        rows = conn.execute(text("SELECT id, summary FROM approvals")).fetchall()
+        for approval_id, summary in rows:
+            original = summary or ""
+            redacted = redact_text(original)
+            if redacted != original:
+                conn.execute(
+                    text("UPDATE approvals SET summary = :summary WHERE id = :id"),
+                    {"summary": redacted, "id": approval_id},
+                )
+
+
 def init_db(engine: Engine) -> None:
     from importlib import import_module
 
@@ -333,6 +349,7 @@ def init_db(engine: Engine) -> None:
         "last_escalated_at",
         f"last_escalated_at {last_run_at_type}",
     )
+    _redact_approval_summaries(engine)
     from core.extensions.registry import migrate_database
 
     migrate_database(engine)

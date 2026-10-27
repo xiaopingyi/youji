@@ -784,7 +784,7 @@ class RunRepositoryMixin:
                 call_id=call_id,
                 tool_name=tool_name,
                 arguments=dict(arguments),
-                summary=summary,
+                summary=redact_text(summary),
                 lease_scope=dict(lease_scope) if lease_scope else None,
                 status="pending",
                 expires_at=_now() + timedelta(minutes=ttl_minutes),
