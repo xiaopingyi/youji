@@ -364,11 +364,19 @@
   font-size: 12px;
 }
 
-.budget-stop-card span {
+.budget-stop-card > div span {
   overflow: hidden;
   color: #8a5b17;
   font-size: 10.5px;
   text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.budget-stop-card .ant-btn span {
+  overflow: visible;
+  color: inherit;
+  font-size: inherit;
+  text-overflow: clip;
   white-space: nowrap;
 }
 
