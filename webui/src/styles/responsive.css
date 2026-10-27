@@ -10,12 +10,6 @@
   border-right-color: var(--border-soft);
 }
 
-.settings-brand-mark {
-  color: #fff;
-  background: linear-gradient(135deg, var(--accent) 0%, var(--accent-2) 100%);
-  box-shadow: 0 6px 16px rgba(79, 107, 255, 0.24);
-}
-
 .settings-page-title {
   font-size: 28px;
   font-weight: 700;
@@ -23,9 +17,9 @@
 }
 
 .settings-nav-item.active {
-  border-color: var(--accent-line);
-  background: var(--accent-soft);
-  color: #3b4ed8;
+  border-color: transparent;
+  background: #e4e4e7;
+  color: #1f2329;
 }
 
 .settings-panel {

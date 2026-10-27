@@ -320,6 +320,8 @@ export function SettingsPage(props: SettingsPageProps) {
     customForm,
   } = c
 
+  const [navQuery, setNavQuery] = useState('')
+
   useEffect(() => {
     if (sectionEnabled(section)) return
     const first = NAV_ITEMS.find((item) => sectionEnabled(item.key))
@@ -332,6 +334,17 @@ export function SettingsPage(props: SettingsPageProps) {
       (item) => item.group === group.key && sectionEnabled(item.key),
     ),
   })).filter((group) => group.items.length > 0)
+  const navKeyword = navQuery.trim().toLowerCase()
+  const filteredNavGroups = navKeyword
+    ? visibleNavGroups
+        .map((group) => ({
+          ...group,
+          items: group.items.filter((item) =>
+            `${item.label}${item.hint}`.toLowerCase().includes(navKeyword),
+          ),
+        }))
+        .filter((group) => group.items.length > 0)
+    : visibleNavGroups
 
   const renderSection = () => {
     if (!sectionEnabled(section)) return null
@@ -391,18 +404,18 @@ export function SettingsPage(props: SettingsPageProps) {
           >
             返回应用
           </Button>
-          <div className="settings-brand">
-            <div className="settings-brand-mark">
-              <SettingOutlined />
-            </div>
-            <div className="settings-brand-text">
-              <div className="settings-brand-title">设置中心</div>
-              <div className="settings-brand-sub">Ops Agent Studio</div>
-            </div>
-          </div>
+          <Input
+            allowClear
+            aria-label="搜索设置"
+            className="settings-search"
+            placeholder="搜索设置..."
+            prefix={<SearchOutlined />}
+            value={navQuery}
+            onChange={(event) => setNavQuery(event.target.value)}
+          />
         </div>
         <div className="settings-nav">
-          {visibleNavGroups.map((group) => (
+          {filteredNavGroups.map((group) => (
             <div key={group.key} className="settings-nav-group">
               <div className="settings-nav-group-label">{group.label}</div>
               {group.items.map((item) => (
@@ -414,33 +427,27 @@ export function SettingsPage(props: SettingsPageProps) {
                   onClick={() => setSection(item.key)}
                 >
                   <span className="settings-nav-icon">{item.icon}</span>
-                  <span className="settings-nav-text">
-                    <span className="settings-nav-label">
-                      {item.label}
-                      {item.future && (
-                        <span className="settings-future">规划中</span>
-                      )}
-                    </span>
-                    <span className="settings-nav-hint">{item.hint}</span>
+                  <span className="settings-nav-label">
+                    {item.label}
+                    {item.future && (
+                      <span className="settings-future">规划中</span>
+                    )}
                   </span>
                 </div>
               ))}
             </div>
           ))}
+          {filteredNavGroups.length === 0 && (
+            <div className="settings-nav-empty">没有匹配的设置</div>
+          )}
         </div>
         <div className="settings-sider-footer">
-          <div className="settings-runtime-card">
-            <span
-              className={`status-dot ${status?.needs_setup ? '' : 'ok'}`.trim()}
-            />
-            <div>
-              <strong>{status?.needs_setup ? '配置待完成' : '配置已就绪'}</strong>
-              <span>
-                {storageLabel} · 修改即时生效
-              </span>
-            </div>
-          </div>
-          <div className="settings-version">Ops Agent Studio · 本地配置</div>
+          <span
+            className={`status-dot ${status?.needs_setup ? 'warn' : 'ok'}`}
+          />
+          <span>
+            {status?.needs_setup ? '配置待完成' : '配置已就绪'} · {storageLabel}
+          </span>
         </div>
       </Sider>
       <Content className="settings-content">
