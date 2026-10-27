@@ -55,6 +55,14 @@ from ops_agent.ops.checks import (
     DEFAULT_CHECK_RULES,
     ensure_default_check_rules,
 )
+from ops_agent.ops.reports import (
+    REPORT_PERIODS,
+    build_capacity,
+    build_report,
+    capacity_render_markdown,
+    render_csv,
+    render_markdown,
+)
 from ops_agent.ops.monitoring import (
     CPU_METRIC,
     escalate_alerts,
@@ -1989,5 +1997,116 @@ def build_ops_router(deps: ApiDeps) -> APIRouter:
         if finding is not None and finding.status == "suppressed":
             repo().update_finding(finding.id, status="open", resolved_at=None)
         return {"deleted": True, "exception_id": exception_id}
+
+    @router.get("/api/ops/projects/{workspace_id}/reports")
+    def get_report(
+        workspace_id: str,
+        period: str = Query(default="daily"),
+        timezone_name: str = Query(default="UTC", alias="timezone"),
+    ) -> dict[str, Any]:
+        workspace_or_404(workspace_id)
+        if period not in REPORT_PERIODS:
+            raise HTTPException(status_code=400, detail="周期只能是 daily/weekly/monthly")
+        settings = operational_settings()
+        return build_report(
+            repo(),
+            workspace_id=workspace_id,
+            period=period,
+            timezone_name=timezone_name,
+            sample_interval_seconds=getattr(
+                settings, "monitoring_interval_seconds", 60
+            ),
+        )
+
+    @router.get("/api/ops/projects/{workspace_id}/reports/export")
+    def export_report(
+        workspace_id: str,
+        period: str = Query(default="daily"),
+        fmt: str = Query(default="markdown", alias="format"),
+        timezone_name: str = Query(default="UTC", alias="timezone"),
+    ) -> PlainTextResponse:
+        workspace_or_404(workspace_id)
+        if period not in REPORT_PERIODS:
+            raise HTTPException(status_code=400, detail="周期只能是 daily/weekly/monthly")
+        if fmt not in {"markdown", "csv"}:
+            raise HTTPException(status_code=400, detail="格式只能是 markdown/csv")
+        settings = operational_settings()
+        report = build_report(
+            repo(),
+            workspace_id=workspace_id,
+            period=period,
+            timezone_name=timezone_name,
+            sample_interval_seconds=getattr(
+                settings, "monitoring_interval_seconds", 60
+            ),
+        )
+        if fmt == "csv":
+            return PlainTextResponse(
+                render_csv(report),
+                media_type="text/csv; charset=utf-8",
+                headers={
+                    "Content-Disposition": (
+                        f'attachment; filename="ops-report-{period}.csv"'
+                    )
+                },
+            )
+        return PlainTextResponse(
+            render_markdown(report),
+            media_type="text/markdown; charset=utf-8",
+            headers={
+                "Content-Disposition": (
+                    f'attachment; filename="ops-report-{period}.md"'
+                )
+            },
+        )
+
+    @router.get("/api/ops/projects/{workspace_id}/capacity")
+    def get_capacity(
+        workspace_id: str,
+        metric: str = Query(default="disk.percent"),
+        days: int = Query(default=30, ge=1, le=365),
+        threshold: float | None = Query(default=None),
+    ) -> dict[str, Any]:
+        workspace_or_404(workspace_id)
+        settings = operational_settings()
+        return build_capacity(
+            repo(),
+            workspace_id=workspace_id,
+            metric=metric,
+            days=days,
+            threshold=threshold,
+            sample_interval_seconds=getattr(
+                settings, "monitoring_interval_seconds", 60
+            ),
+        )
+
+    @router.get("/api/ops/projects/{workspace_id}/capacity/export")
+    def export_capacity(
+        workspace_id: str,
+        metric: str = Query(default="disk.percent"),
+        days: int = Query(default=30, ge=1, le=365),
+        threshold: float | None = Query(default=None),
+    ) -> PlainTextResponse:
+        workspace_or_404(workspace_id)
+        settings = operational_settings()
+        payload = build_capacity(
+            repo(),
+            workspace_id=workspace_id,
+            metric=metric,
+            days=days,
+            threshold=threshold,
+            sample_interval_seconds=getattr(
+                settings, "monitoring_interval_seconds", 60
+            ),
+        )
+        return PlainTextResponse(
+            capacity_render_markdown(payload),
+            media_type="text/markdown; charset=utf-8",
+            headers={
+                "Content-Disposition": (
+                    f'attachment; filename="ops-capacity-{metric}.md"'
+                )
+            },
+        )
 
     return router

@@ -707,6 +707,128 @@ export interface OpsCheckCoverage {
   }
 }
 
+export type OpsReportPeriod = 'daily' | 'weekly' | 'monthly'
+
+export interface OpsReportServer {
+  server_id: string
+  sample_count: number
+  expected_samples: number
+  coverage_ratio: number
+  availability: 'unknown' | 'estimated' | string
+  last_sample_at: string | null
+  cpu_avg: number | null
+  memory_avg: number | null
+  load_avg: number | null
+  disk_max: number | null
+  disk_mounts: { mount: string; value: number }[]
+  failed_services_max: number | null
+}
+
+export interface OpsReport {
+  workspace_id: string
+  period: OpsReportPeriod
+  title: string
+  start: string
+  end: string
+  timezone: string
+  generated_at: string
+  formula_version: string
+  coverage: {
+    servers: number
+    servers_with_samples: number
+    servers_missing: string[]
+    sample_count: number
+    expected_samples_per_server: number
+    coverage_ratio: number
+    sample_interval_seconds: number
+  }
+  servers: OpsReportServer[]
+  alerts: {
+    opened: number
+    recovered: number
+    active_now: number
+    mttr_seconds: number | null
+    mttr_samples: number
+    by_severity: Record<string, number>
+  }
+  findings: {
+    opened: number
+    resolved: number
+    active_now: number
+    by_severity: Record<string, number>
+    by_category: Record<string, number>
+  }
+  backups: {
+    created: number
+    verified: number
+    failed: number
+    pinned: number
+    total_bytes: number
+  }
+  jobs: {
+    total: number
+    succeeded: number
+    partial: number
+    failed: number
+    running: number
+    by_type: Record<string, number>
+  }
+  notes: string[]
+}
+
+export interface OpsCapacitySeries {
+  server_id: string
+  metric: string
+  dimensions: Record<string, unknown>
+  dimensions_key: string
+  threshold: number
+  last_value: number
+  sample_count: number
+  expected_samples: number
+  coverage_ratio: number
+  window_start: string
+  window_end: string
+  first_sample_at: string | null
+  last_sample_at: string | null
+  span_hours: number
+  method: string
+  formula_version: string
+  status:
+    | 'insufficient_data'
+    | 'exceeded'
+    | 'stable'
+    | 'no_forecast'
+    | 'low_confidence'
+    | 'forecast'
+    | string
+  reason: string
+  slope_per_day: number | null
+  r2: number | null
+  days_to_threshold: number | null
+  predicted_at: string | null
+}
+
+export interface OpsCapacity {
+  workspace_id: string
+  metric: string
+  days: number
+  threshold: number
+  start: string
+  end: string
+  formula_version: string
+  sample_interval_seconds: number
+  servers: string[]
+  series: OpsCapacitySeries[]
+  summary: {
+    series: number
+    by_status: Record<string, number>
+    min_samples: number
+    min_span_hours: number
+    min_r2: number
+  }
+  notes: string[]
+}
+
 const opsP0Api = {
   listProjectResources: (workspaceId: string) =>
     request<OpsResourceInfo[]>(
@@ -1123,6 +1245,35 @@ const opsP0Api = {
     request<OpsCheckCoverage>(
       `/api/ops/projects/${encodeURIComponent(workspaceId)}/check-coverage`,
     ),
+  getReport: (
+    workspaceId: string,
+    period: OpsReportPeriod = 'daily',
+    timezone = 'UTC',
+  ) =>
+    request<OpsReport>(
+      `/api/ops/projects/${encodeURIComponent(workspaceId)}/reports?${new URLSearchParams(
+        { period, timezone },
+      ).toString()}`,
+    ),
+  getCapacity: (
+    workspaceId: string,
+    options: {
+      metric?: string
+      days?: number
+      threshold?: number | null
+    } = {},
+  ) => {
+    const params = new URLSearchParams({
+      metric: options.metric || 'disk.percent',
+      days: String(options.days ?? 30),
+    })
+    if (options.threshold !== null && options.threshold !== undefined) {
+      params.set('threshold', String(options.threshold))
+    }
+    return request<OpsCapacity>(
+      `/api/ops/projects/${encodeURIComponent(workspaceId)}/capacity?${params.toString()}`,
+    )
+  },
 }
 
 export const opsApi = {
