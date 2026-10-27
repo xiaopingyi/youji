@@ -97,10 +97,8 @@ import {
   NAV_ITEMS,
   SERVER_TEST_STAGE_LABELS,
   SettingsEmpty,
-  SettingsList,
   SettingsMeta,
   SettingsPanel,
-  SettingsRow,
   SettingsStatusBadge,
   contextSourceLabel,
   copyText,
@@ -132,88 +130,8 @@ export function ModelSection({ c }: { c: SettingsController }) {
     openProviderModels,
     openProviderModal,
     testProvider,
-    defaultsForm,
-    defaults,
-    saving,
-    saveDefaults,
   } = c
-  const [promptOpen, setPromptOpen] = useState(false)
-  const promptValue = Form.useWatch('default_system_prompt', defaultsForm) as
-    | string
-    | undefined
-  const promptPreview = promptValue?.trim()
-    ? promptValue.trim().slice(0, 32) +
-      (promptValue.trim().length > 32 ? '…' : '')
-    : '留空则使用内置运维提示词。'
-  return (
-    <div className="settings-section-stack">
-      <Form form={defaultsForm} layout="vertical" className="settings-form">
-        <SettingsPanel
-          icon={<BookOutlined />}
-          title="默认系统提示词"
-          description="新会话默认使用；智能体发布版本中的提示词优先。"
-        >
-          <SettingsList>
-            <SettingsRow
-              icon={<BookOutlined />}
-              title="系统提示词"
-              description={promptPreview}
-              control={
-                <Button size="small" onClick={() => setPromptOpen(true)}>
-                  编辑
-                </Button>
-              }
-            />
-          </SettingsList>
-        </SettingsPanel>
-        <Modal
-          title="默认系统提示词"
-          open={promptOpen}
-          onCancel={() => setPromptOpen(false)}
-          footer={[
-            <Button key="done" type="primary" onClick={() => setPromptOpen(false)}>
-              完成
-            </Button>,
-          ]}
-        >
-          <p className="settings-modal-hint">
-            智能体发布版本中的提示词优先；留空则使用内置运维提示词。
-          </p>
-          <Form.Item name="default_system_prompt" noStyle>
-            <Input.TextArea
-              autoSize={{ minRows: 8, maxRows: 16 }}
-              placeholder="例如：你是负责线上稳定性的运维助手，回答必须基于工具返回的真实数据。"
-            />
-          </Form.Item>
-        </Modal>
-        <div className="settings-action-bar">
-          <span className="settings-action-hint">
-            <InfoCircleOutlined /> 保存后立即对新会话生效
-          </span>
-          <Space>
-            <Button
-              onClick={() => {
-                if (!defaults) return
-                defaultsForm.setFieldsValue({
-                  ...defaults,
-                  default_provider_id: defaults.default_provider_id ?? undefined,
-                  default_system_prompt: defaults.default_system_prompt ?? '',
-                })
-              }}
-            >
-              还原修改
-            </Button>
-            <Button
-              type="primary"
-              loading={saving}
-              onClick={() => void saveDefaults()}
-            >
-              保存配置
-            </Button>
-          </Space>
-        </div>
-      </Form>
-      {providers.length === 0 ? (
+  return providers.length === 0 ? (
         <SettingsPanel
         icon={<ApiOutlined />}
         title="模型连接"
@@ -406,7 +324,5 @@ export function ModelSection({ c }: { c: SettingsController }) {
           </article>
         ))}
       </div>
-      )}
-    </div>
   )
 }
