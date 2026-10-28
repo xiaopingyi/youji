@@ -294,6 +294,27 @@ def test_default_rules_registered_with_stable_ids() -> None:
     assert repo.get_check_rule("builtin:disk_usage_high").enabled is False
 
 
+def test_default_rules_survive_concurrent_seed() -> None:
+    """并发首次加载时，唯一约束冲突不应让规则列表返回 500。"""
+    from sqlalchemy.exc import IntegrityError
+
+    repo = _repo()
+    original = repo.create_check_rule
+    state = {"first": True}
+
+    def racing_create(**fields):
+        if state["first"]:
+            state["first"] = False
+            original(**fields)
+            # 模拟另一个请求抢先插入了同一 builtin 主键。
+            raise IntegrityError("insert", {}, Exception("UNIQUE constraint failed"))
+        return original(**fields)
+
+    repo.create_check_rule = racing_create  # type: ignore[method-assign]
+    ensure_default_check_rules(repo)
+    assert len(repo.list_check_rules()) == len(DEFAULT_CHECK_RULES)
+
+
 def test_scan_creates_updates_and_resolves_findings(monkeypatch) -> None:
     repo = _repo()
     workspace_id = _workspace(repo)

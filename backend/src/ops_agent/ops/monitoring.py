@@ -5,8 +5,11 @@ from __future__ import annotations
 import fnmatch
 import hashlib
 import json
+import threading
 from datetime import datetime, timedelta, timezone
 from typing import Any
+
+from sqlalchemy.exc import IntegrityError
 
 from ops_agent.config import Settings
 from ops_agent.ops.scope import resolve_server_scope
@@ -71,6 +74,7 @@ DEFAULT_RULES = (
 )
 
 _DISK_SKIP_TYPES = {"tmpfs", "devtmpfs", "squashfs"}
+_DEFAULT_ALERT_RULES_LOCK = threading.Lock()
 
 
 def _now() -> datetime:
@@ -78,14 +82,18 @@ def _now() -> datetime:
 
 
 def ensure_default_alert_rules(repo: Any, *, only_missing: bool = False) -> None:
-    existing = repo.list_alert_rules(enabled_only=False)
-    if existing and not only_missing:
-        return
-    names = {rule.name for rule in existing}
-    for rule in DEFAULT_RULES:
-        if only_missing and rule["name"] in names:
-            continue
-        repo.create_alert_rule(builtin=True, enabled=True, workspace_id=None, **rule)
+    with _DEFAULT_ALERT_RULES_LOCK:
+        existing = repo.list_alert_rules(enabled_only=False)
+        if existing and not only_missing:
+            return
+        names = {rule.name for rule in existing}
+        for rule in DEFAULT_RULES:
+            if only_missing and rule["name"] in names:
+                continue
+            try:
+                repo.create_alert_rule(builtin=True, enabled=True, workspace_id=None, **rule)
+            except IntegrityError:
+                continue
 
 
 def _sections(raw: str) -> dict[str, str]:

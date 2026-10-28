@@ -1018,3 +1018,9 @@ P0 已完成；Windows 安装包需在 CI Windows runner 上产出。P1 主要�
 - **接口与前端**：新增管理接口 `GET/POST /api/ops/agent-endpoints`、`GET/PATCH/DELETE /api/ops/agent-endpoints/{id}`、`POST .../rotate`、`GET .../jobs`；被控端接口 `/api/agent/enroll`、`/api/agent/heartbeat`、`/api/agent/me`、`/api/agent/jobs/claim`、`/api/agent/jobs/{id}/result`。运维抽屉新增「Agent 接入」页签：端点列表、注册/重签令牌、启停、删除、任务记录与一次性令牌展示。
 - **验证**：新增 `tests/test_ops_agent_transport.py` 8 条，覆盖端点作用域与别名唯一性、注册令牌单次/过期/停用、心跳、原子领取、结果截断/幂等/归属、状态归一化、网关执行与回退/停用报错/超时、API 401/403 语义、客户端允许/拒绝/截断/超时/状态文件权限。后端全量 **751 passed / 37 skipped**。
 - **边界**：Agent 通道解决的是传输可达性，不替代工具策略、审批与变更中心；被控端仍需按最小权限运行。暂不提供自动升级、证书双向认证、任务取消、断点续传、多后端高可用与流量压缩；任务输出保留跟随 `agent_jobs`，当前未接入统一保留清理。
+
+### 24.32 内置规则并发写入修复（2026-10-28）
+
+- **问题**：巡检页签首次打开时并行请求「隐患列表 / 规则列表 / 覆盖率」，三处都会补写内置规则；两个请求同时插入同一 `builtin:*` 主键时，后到者触发 UNIQUE 约束，规则接口返回 500，页面显示「加载巡检数据失败」。
+- **修复**：`ensure_default_check_rules` 与 `ensure_default_alert_rules` 增加进程内互斥锁，并把「唯一约束冲突」视为已由其他请求写入而跳过；跨进程部署时同样不会因为竞争失败。
+- **验证**：新增 `test_default_rules_survive_concurrent_seed` 回归用例，模拟并发插入后仍能补齐全部内置规则；后端全量 **752 passed / 37 skipped**。

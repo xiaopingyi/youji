@@ -8,9 +8,12 @@
 from __future__ import annotations
 
 import hashlib
+import threading
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Callable
+
+from sqlalchemy.exc import IntegrityError
 
 from core.redaction import redact_text
 
@@ -487,16 +490,44 @@ DEFAULT_CHECK_RULES: tuple[dict[str, Any], ...] = (
 )
 
 
+_DEFAULT_RULES_LOCK = threading.Lock()
+
+
 def ensure_default_check_rules(repo: Any, *, only_missing: bool = False) -> None:
-    """写入内置规则；已有规则保留用户启停状态。"""
-    existing = {item.id: item for item in repo.list_check_rules()}
-    for rule in DEFAULT_CHECK_RULES:
-        record = existing.get(rule["id"])
-        if record is None:
-            repo.create_check_rule(
-                id=rule["id"],
-                workspace_id=None,
-                server_id=None,
+    """写入内置规则；已有规则保留用户启停状态。
+
+    并发调用（多个页签同时加载、多个 worker）时，另一处可能刚好插入同一
+    ``builtin:*`` 主键；这里把唯一约束冲突视为“已被写入”，不让首次加载
+    因竞争返回 500。
+    """
+    with _DEFAULT_RULES_LOCK:
+        existing = {item.id: item for item in repo.list_check_rules()}
+        for rule in DEFAULT_CHECK_RULES:
+            record = existing.get(rule["id"])
+            if record is None:
+                try:
+                    repo.create_check_rule(
+                        id=rule["id"],
+                        workspace_id=None,
+                        server_id=None,
+                        name=rule["name"],
+                        category=rule["category"],
+                        severity=rule["severity"],
+                        description=rule["description"],
+                        check_type=rule["check_type"],
+                        params=dict(rule["params"]),
+                        remediation=rule["remediation"],
+                        enabled=rule["enabled"],
+                        builtin=True,
+                        heavy=rule["heavy"],
+                    )
+                except IntegrityError:
+                    continue
+                continue
+            if only_missing:
+                continue
+            repo.update_check_rule(
+                record.id,
                 name=rule["name"],
                 category=rule["category"],
                 severity=rule["severity"],
@@ -504,25 +535,9 @@ def ensure_default_check_rules(repo: Any, *, only_missing: bool = False) -> None
                 check_type=rule["check_type"],
                 params=dict(rule["params"]),
                 remediation=rule["remediation"],
-                enabled=rule["enabled"],
-                builtin=True,
                 heavy=rule["heavy"],
+                builtin=True,
             )
-            continue
-        if only_missing:
-            continue
-        repo.update_check_rule(
-            record.id,
-            name=rule["name"],
-            category=rule["category"],
-            severity=rule["severity"],
-            description=rule["description"],
-            check_type=rule["check_type"],
-            params=dict(rule["params"]),
-            remediation=rule["remediation"],
-            heavy=rule["heavy"],
-            builtin=True,
-        )
 
 
 # ---------------------------------------------------------------------------
