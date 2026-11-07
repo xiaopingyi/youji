@@ -31,6 +31,27 @@ def _iso(value: datetime | None) -> str | None:
     return value.isoformat() if value is not None else None
 
 
+def allowed_mcp_server_ids(
+    records: list[Any],
+    *,
+    workspace_id: str | None,
+    selected_ids: list[str] | None,
+) -> list[str]:
+    """会话可见的 MCP：启用 + 工作区匹配 + 会话显式选择。"""
+    selected = set(selected_ids) if selected_ids is not None else None
+    allowed: list[str] = []
+    for record in records:
+        if not bool(getattr(record, "enabled", False)):
+            continue
+        if selected is not None and record.id not in selected:
+            continue
+        scope = getattr(record, "workspace_id", None)
+        if scope and scope != workspace_id:
+            continue
+        allowed.append(record.id)
+    return allowed
+
+
 class McpSettingsService:
     def __init__(self, repo: Any, secret_box: SecretBox | None = None) -> None:
         self.repo = repo
@@ -63,6 +84,7 @@ class McpSettingsService:
             ),
             "timeout_seconds": record.timeout_seconds,
             "preset_id": getattr(record, "preset_id", None),
+            "workspace_id": getattr(record, "workspace_id", None),
             "created_at": _iso(record.created_at),
             "updated_at": _iso(record.updated_at),
         }
@@ -111,6 +133,13 @@ class McpSettingsService:
         if not 5 <= timeout_seconds <= 300:
             raise SettingsError("MCP 超时必须在 5-300 秒之间")
         enabled = bool(payload.get("enabled", existing.enabled if existing else True))
+        workspace_id = payload.get(
+            "workspace_id",
+            getattr(existing, "workspace_id", None) if existing else None,
+        )
+        workspace_id = str(workspace_id).strip() if workspace_id else None
+        if workspace_id and self.repo.get_workspace(workspace_id) is None:
+            raise SettingsError("MCP 所属工作区不存在")
         description = str(
             payload.get("description", existing.description if existing else "") or ""
         ).strip() or None
@@ -124,6 +153,7 @@ class McpSettingsService:
             "trust_readonly_annotations": trust_readonly_annotations,
             "timeout_seconds": timeout_seconds,
             "enabled": enabled,
+            "workspace_id": workspace_id,
         }
 
     def _env_ciphertext(
@@ -163,6 +193,33 @@ class McpSettingsService:
         record = self.repo.update_mcp_server(server_id, **values)
         if record is None:
             raise SettingsNotFound("MCP Server 不存在")
+        return self.server_dict(record)
+
+    def duplicate_server(self, server_id: str, name: str) -> dict[str, Any]:
+        existing = self.repo.get_mcp_server(server_id)
+        if existing is None:
+            raise SettingsNotFound("MCP Server 不存在")
+        new_name = str(name or "").strip()
+        if not _NAME_RE.match(new_name):
+            raise SettingsError("MCP 名称只能包含字母、数字、点、下划线和短横线")
+        if self.repo.get_mcp_server_by_name(new_name) is not None:
+            raise SettingsError(f"MCP 名称 {new_name} 已存在")
+        record = self.repo.create_mcp_server(
+            name=new_name,
+            description=existing.description,
+            command=existing.command,
+            args=list(existing.args or []),
+            env_ciphertext=existing.env_ciphertext,
+            enabled=existing.enabled,
+            approval_mode=existing.approval_mode,
+            allowed_tools=list(existing.allowed_tools or []),
+            trust_readonly_annotations=bool(
+                getattr(existing, "trust_readonly_annotations", False)
+            ),
+            timeout_seconds=existing.timeout_seconds,
+            preset_id=None,
+            workspace_id=getattr(existing, "workspace_id", None),
+        )
         return self.server_dict(record)
 
     def delete_server(self, server_id: str) -> bool:

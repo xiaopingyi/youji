@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Ops Agent · 设置 · 连接管理</title>
+<link rel="stylesheet" href="./current.css">
+</head>
+<body>
+<div class="settings">
+  <aside class="set-side">
+    <div class="set-back">
+      <svg class="icon" viewBox="0 0 24 24"><path d="M15 5 8 12l7 7"/></svg>
+      返回应用
+    </div>
+    <div class="set-search">
+      <svg class="icon-sm" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/></svg>
+      搜索设置…
+    </div>
+    <nav class="set-nav">
+      <div class="set-item"><svg class="icon" viewBox="0 0 24 24"><path d="M4 12h4l2-6 4 12 2-6h4"/></svg>模型服务</div>
+      <div class="set-item active"><svg class="icon" viewBox="0 0 24 24"><path d="M4 7h16v10H4z"/><path d="M8 11h8"/></svg>连接管理</div>
+      <div class="set-item"><svg class="icon" viewBox="0 0 24 24"><path d="M4 5h16v14H4z"/><path d="M8 9h8"/></svg>外部应用</div>
+      <div class="set-item"><svg class="icon" viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z"/></svg>运行与审批</div>
+      <div class="set-item"><svg class="icon" viewBox="0 0 24 24"><path d="M5 4h14v16H5z"/><path d="M8 8h8M8 12h5"/></svg>命令执行策略</div>
+      <div class="set-item"><svg class="icon" viewBox="0 0 24 24"><path d="M4 5h16v14H4z"/><path d="M8 9h8M8 13h5"/></svg>知识库</div>
+      <div class="set-item"><svg class="icon" viewBox="0 0 24 24"><path d="M4 19V5"/><path d="M4 19h16"/><path d="M8 15v-4M12 15V7M16 15v-6"/></svg>用量与计费</div>
+      <div class="set-item"><svg class="icon" viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z"/></svg>审计日志</div>
+      <div class="set-item"><svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v8"/></svg>外观</div>
+      <div class="set-item"><svg class="icon" viewBox="0 0 24 24"><path d="M5 4h14v16H5z"/><path d="M8 8h8"/></svg>高级诊断</div>
+    </nav>
+    <div class="set-status"><i></i>配置已就绪 · 本地 SQLite</div>
+  </aside>
+
+  <main class="set-main">
+    <div class="set-content wide">
+      <div class="set-head">
+        <div>
+          <h1>连接管理</h1>
+          <p>管理目标服务器、接入节点、连接链路和凭据；左侧选择主机，右侧查看连接详情。</p>
+        </div>
+        <div class="actions">
+          <button class="btn secondary">
+            <svg class="icon" viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m8 7 4-4 4 4"/><path d="M4 15v4h16v-4"/></svg>
+            从 SSH 导入
+          </button>
+          <button class="btn primary">
+            <svg class="icon" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+            添加服务器
+          </button>
+        </div>
+      </div>
+
+      <div class="work2">
+        <section class="listpane">
+          <div class="list-head">
+            <div class="list-search">
+              <svg class="icon-sm" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/></svg>
+              搜索主机、地址或分组
+            </div>
+            <button class="list-add" aria-label="添加服务器">+</button>
+          </div>
+          <div class="list-scroll">
+            <div class="list-label"><span>甲骨文</span><span>4</span></div>
+            <div class="list-item">
+              <span class="li-icon"><svg class="icon" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="6" rx="1.5"/><rect x="3" y="14" width="18" height="6" rx="1.5"/></svg></span>
+              <span class="li-main"><b>xinjiao</b><small>140.245.55.195 · ubuntu</small></span>
+              <span class="li-status"></span>
+            </div>
+            <div class="list-item">
+              <span class="li-icon"><svg class="icon" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="6" rx="1.5"/><rect x="3" y="14" width="18" height="6" rx="1.5"/></svg></span>
+              <span class="li-main"><b>tokyo</b><small>140.238.63.251 · ubuntu</small></span>
+              <span class="li-status"></span>
+            </div>
+            <div class="list-item">
+              <span class="li-icon"><svg class="icon" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="6" rx="1.5"/><rect x="3" y="14" width="18" height="6" rx="1.5"/></svg></span>
+              <span class="li-main"><b>shengluosai</b><small>159.54.173.102 · root</small></span>
+              <span class="li-status"></span>
+            </div>
+            <div class="list-item">
+              <span class="li-icon"><svg class="icon" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="6" rx="1.5"/><rect x="3" y="14" width="18" height="6" rx="1.5"/></svg></span>
+              <span class="li-main"><b>xinjiao2</b><small>149.118.52.68 · ubuntu</small></span>
+              <span class="li-status off"></span>
+            </div>
+
+            <div class="list-label"><span>残联</span><span>2</span></div>
+            <div class="list-item active">
+              <span class="li-icon"><svg class="icon" viewBox="0 0 24 24"><path d="M12 3v18M5 8h14"/><path d="M5 8v8M19 8v8"/></svg></span>
+              <span class="li-main"><b>hw-253</b><small>192.168.228.5 · 经跳板</small></span>
+              <span class="li-status"></span>
+            </div>
+            <div class="list-item">
+              <span class="li-icon"><svg class="icon" viewBox="0 0 24 24"><path d="M12 3v18M5 8h14"/><path d="M5 8v8M19 8v8"/></svg></span>
+              <span class="li-main"><b>hw-254</b><small>172.16.72.105 · 经跳板</small></span>
+              <span class="li-status"></span>
+            </div>
+
+            <div class="list-label"><span>NAS</span><span>1</span></div>
+            <div class="list-item">
+              <span class="li-icon"><svg class="icon" viewBox="0 0 24 24"><path d="M4 6h16v12H4z"/><path d="M8 10h8M8 14h5"/></svg></span>
+              <span class="li-main"><b>nas</b><small>192.168.1.226 · 家庭网络</small></span>
+              <span class="li-status"></span>
+            </div>
+          </div>
+          <div class="list-foot"><span>7 台主机 · 在线 6</span><span>3 个工作区</span></div>
+        </section>
+
+        <section class="detailpane">
+          <div class="detail-head">
+            <div class="detail-icon">
+              <svg class="icon" viewBox="0 0 24 24"><path d="M12 3v18M5 8h14"/><path d="M5 8v8M19 8v8"/></svg>
+            </div>
+            <div class="detail-title">
+              <h2>hw-253 <span class="tag">医养护</span> <span class="tag">标准链路</span></h2>
+              <p>root@192.168.228.5:22 · <span style="color:#157347">在线</span> · 最近 15:18</p>
+            </div>
+            <div class="detail-actions">
+              <button class="btn secondary">打开终端</button>
+              <button class="btn ghost">测试连接</button>
+              <button class="icon-btn plain" aria-label="更多">
+                <svg class="icon" viewBox="0 0 24 24"><circle cx="6" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="18" cy="12" r="1"/></svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="detail-body">
+            <div class="detail-section">
+              <div class="detail-section-head"><b>连接</b><span class="state-pill ok"><i></i>可连接 · 86ms</span></div>
+              <div class="kv2">
+                <div class="kv-row"><span>主机</span><b>192.168.228.5</b></div>
+                <div class="kv-row"><span>端口</span><b>22</b></div>
+                <div class="kv-row"><span>用户</span><b>root</b></div>
+                <div class="kv-row"><span>认证</span><b class="sans">密码 · 已保存</b></div>
+                <div class="kv-row"><span>连接方式</span><b class="sans">经跳板机</b></div>
+                <div class="kv-row"><span>最近检测</span><b>2026-11-04 15:18</b></div>
+              </div>
+            </div>
+
+            <div class="detail-section">
+              <div class="detail-section-head"><b>连接链路</b><span>3 跳</span></div>
+              <div class="chain">
+                <span class="chain-node">jump-190 · 公司台式机</span>
+                <span class="chain-arrow">→</span>
+                <span class="chain-node">hw-253 · 堡垒机</span>
+                <span class="chain-arrow">→</span>
+                <span class="chain-node host">192.168.228.5 · 目标</span>
+              </div>
+              <div class="mini-note">经 hw-253 堡垒机访问 192.168.228.5 服务器；节点与口令在「接入节点」中维护。</div>
+            </div>
+
+            <div class="detail-section">
+              <div class="detail-section-head"><b>归属与权限</b><span>影响任务上下文</span></div>
+              <div class="kv2">
+                <div class="kv-row"><span>工作区</span><b class="sans">医养护</b></div>
+                <div class="kv-row"><span>标签</span><b class="sans">标准链路 · 互联网</b></div>
+                <div class="kv-row"><span>可重启服务</span><b class="sans">ops-agent-demo.service</b></div>
+                <div class="kv-row"><span>命令策略</span><b class="sans">写操作需审批</b></div>
+              </div>
+            </div>
+
+            <div class="detail-section">
+              <div class="detail-section-head"><b>最近操作</b><span>审计</span></div>
+              <div class="attention-row" style="padding-left:0;padding-right:0">
+                <span class="sev info"></span>
+                <span class="a-main"><b>连接测试成功 · 86ms</b><span>由 易小平 触发 · 密码认证</span></span>
+                <span class="a-time">15:18</span>
+              </div>
+              <div class="attention-row" style="padding-left:0;padding-right:0">
+                <span class="sev info"></span>
+                <span class="a-main"><b>采集任务完成 · 24 项指标</b><span>Agent 只读采集 · 无写操作</span></span>
+                <span class="a-time">14:52</span>
+              </div>
+            </div>
+
+            <div class="action-row" style="justify-content:flex-end;padding-top:14px">
+              <button class="btn ghost">删除连接</button>
+              <button class="btn secondary">查看 Wiki</button>
+              <button class="btn primary">编辑连接</button>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+</div>
+</body>
+</html>

@@ -28,7 +28,6 @@ import {
   message,
 } from 'antd'
 import {
-  AppstoreOutlined,
   ArrowDownOutlined,
   BarChartOutlined,
   BookOutlined,
@@ -68,8 +67,6 @@ import {
   ThunderboltFilled,
   WarningOutlined,
 } from '@ant-design/icons'
-import ReactMarkdown from 'react-markdown'
-import remarkGfm from 'remark-gfm'
 import zhCN from 'antd/locale/zh_CN'
 
 import {
@@ -94,10 +91,6 @@ import { ContextMeter } from '../components/ContextMeter'
 import { InlineRunProcess } from '../components/InlineRunProcess'
 import { ModelPicker } from '../components/ModelPicker'
 import { RunPlanPill } from '../components/RunPlanPill'
-import {
-  WorkbenchPanel,
-  type WorkbenchPanelTab,
-} from '../components/WorkbenchPanel'
 import { buildRunPlan } from '../runPlan'
 import {
   ACTIVE_STATUSES,
@@ -110,13 +103,9 @@ import {
   formatTime,
 } from '../status'
 import { useAppController, type AppController } from './useAppController'
+import { WorkspaceModal } from '../components/WorkspaceModal'
 import {
   KnowledgeDrawer,
-  WorkshopDrawer,
-  OpsDrawer,
-  DashboardDrawer,
-  AutomationDrawer,
-  WorkspaceDrawer,
   ContextDrawer,
   SettingsPage,
   EVENT_KINDS,
@@ -153,32 +142,20 @@ import {
 
 export function AppDrawers({ c }: { c: AppController }) {
   const {
-    handleUseExpert,
     activeSessionId,
     knowledgeOpen,
     setKnowledgeOpen,
     knowledgeTab,
-    workshopOpen,
-    setWorkshopOpen,
-    automationOpen,
-    setAutomationOpen,
+    knowledgeQuery,
     workspaceOpen,
     setWorkspaceOpen,
+    workspaceEditingId,
     contextOpen,
     setContextOpen,
-    dashboardOpen,
-    setDashboardOpen,
-    opsOpen,
-    setOpsOpen,
     workspaces,
-    agents,
     projects,
-    projectAlias,
-    refreshSessions,
     refreshSessionContext,
-    refreshAgents,
     refreshWorkspaces,
-    openSession,
     selectWorkspace,
     updateSessionSettings,
     activeSession,
@@ -193,51 +170,13 @@ export function AppDrawers({ c }: { c: AppController }) {
               workspaces={workspaces}
               defaultWorkspaceId={contextWorkspaceId}
               defaultTab={knowledgeTab}
+              initialQuery={knowledgeQuery}
               activeSessionId={activeSessionId}
               activeSessionWorkspaceId={activeSession?.workspace_id ?? null}
               activeSessionShareMemory={activeSession?.share_memory}
               onToggleShareMemory={(value) =>
                 void updateSessionSettings({ share_memory: value })
               }
-            />
-          )}
-          {workshopOpen && (
-            <WorkshopDrawer
-              open
-              onClose={() => setWorkshopOpen(false)}
-              onChanged={() => void refreshAgents()}
-              onUseAgent={handleUseExpert}
-            />
-          )}
-          {dashboardOpen && (
-            <DashboardDrawer open onClose={() => setDashboardOpen(false)} />
-          )}
-          {opsOpen && (
-            <OpsDrawer
-              open
-              onClose={() => setOpsOpen(false)}
-              workspaces={workspaces}
-              defaultWorkspaceId={contextWorkspaceId}
-              projects={projects}
-              onOpenSession={openSession}
-            />
-          )}
-          {automationOpen && (
-            <AutomationDrawer
-              open
-              onClose={() => setAutomationOpen(false)}
-              agents={agents}
-              workspaces={workspaces}
-              projects={projects}
-              defaultWorkspaceId={contextWorkspaceId}
-              defaultProjectAlias={projectAlias || null}
-              onOpenSession={(sessionId) => {
-                setAutomationOpen(false)
-                void refreshSessions().then((list) => {
-                  const target = list.find((item) => item.id === sessionId)
-                  void openSession(sessionId, target?.workspace_id)
-                })
-              }}
             />
           )}
           {contextOpen && activeSessionId && (
@@ -252,15 +191,17 @@ export function AppDrawers({ c }: { c: AppController }) {
             />
           )}
           {workspaceOpen && (
-            <WorkspaceDrawer
+            <WorkspaceModal
               open
-              onClose={() => setWorkspaceOpen(false)}
-              activeWorkspaceId={contextWorkspaceId}
+              workspace={
+                workspaces.find((item) => item.id === workspaceEditingId) ??
+                null
+              }
               projects={projects}
-              onChanged={() => void refreshWorkspaces()}
-              onSelectWorkspace={(nextWorkspaceId) => {
-                setWorkspaceOpen(false)
-                void selectWorkspace(nextWorkspaceId)
+              onClose={() => setWorkspaceOpen(false)}
+              onSaved={(saved, created) => {
+                void refreshWorkspaces()
+                if (created) void selectWorkspace(saved.id)
               }}
             />
           )}

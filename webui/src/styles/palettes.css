@@ -1,0 +1,533 @@
+/* 可切换配色：默认「石墨」不带 data-palette 属性，值在 tokens-sidebar.css / dark.css 里。
+ * 层叠规则：
+ *   :root[data-palette='x']                      覆盖 :root 的浅色值
+ *   :root[data-theme='dark'][data-palette='x']   覆盖 dark.css 的深色值
+ * 所以本文件必须排在 dark.css 之后。
+ * 只改颜色，不改字号/圆角/间距/布局——配色切换不该动版式。
+ * 每套都要同时给出浅色与深色，且保持文字对背景 >= 4.5:1。
+ */
+
+/* ========== 黛蓝 ink：蓝灰中性 + 深靛主操作 ========== */
+
+:root[data-palette='ink'] {
+  --accent: #2a52c4;
+  --accent-strong: #2346ab;
+  --accent-hover: #2346ab;
+  --accent-active: #1c3a90;
+  --accent-link: #2a52c4;
+  --accent-2: #5a7be8;
+  --accent-soft: #e9eefb;
+  --accent-line: #d3ddf6;
+  --accent-text: #1d3f96;
+
+  --canvas: #eef1f6;
+  --surface: #ffffff;
+  --surface-soft: #f4f6fa;
+  --surface-hover: #e6ebf3;
+  --border: #dee4ee;
+  --border-soft: #e8edf4;
+  --border-strong: #c7d1e2;
+  --gray-active: #e2e8f3;
+
+  --text: #1b2230;
+  --text-primary: #1b2230;
+  --text-secondary: #414a5c;
+  --text-tertiary: #5b6478;
+  --text-desc: #666f82;
+  --text-muted: #6f788c;
+  --text-faint: #a3aab9;
+
+  --code-bg: #1b2230;
+  --code-text: #dfe4ee;
+  --code-pre-bg: #f2f5fa;
+  --code-pre-text: #1b2230;
+  --code-pre-border: #dfe5ef;
+
+  --btn-primary-bg: #1b2230;
+  --btn-primary-bg-hover: #2d3750;
+
+  --antd-bg-layout: #f3f6fa;
+  --antd-bg-elevated: #ffffff;
+  --antd-text-secondary: #414a5c;
+  --antd-text-tertiary: #a3aab9;
+  --antd-border: #e6ebf3;
+  --antd-border-soft: #eef1f6;
+  --antd-fill-tertiary: #eef1f6;
+  --antd-selected-bg: #e6ebf3;
+  --antd-focus-shadow: 0 0 0 3px rgba(27, 34, 48, 0.06);
+}
+
+:root[data-theme='dark'][data-palette='ink'] {
+  --accent: #5b7cf0;
+  --accent-strong: #7a95f5;
+  --accent-hover: #7a95f5;
+  --accent-active: #4a68d8;
+  --accent-link: #8aa2f7;
+  --accent-2: #7f9bf5;
+  --accent-soft: rgba(91, 124, 240, 0.16);
+  --accent-line: rgba(91, 124, 240, 0.32);
+  --accent-text: #b5c4fb;
+
+  --canvas: #10141c;
+  --surface: #191e28;
+  --surface-soft: #141821;
+  --surface-hover: #242b38;
+  --border: #333b4a;
+  --border-soft: #262d39;
+  --border-strong: #455064;
+  --gray-active: #2a3242;
+
+  --text: #e9ecf2;
+  --text-primary: #e9ecf2;
+  --text-secondary: #c6cbd6;
+  --text-tertiary: #a4aab8;
+  --text-desc: #969cab;
+  --text-muted: #8b919f;
+  --text-faint: #6f7583;
+
+  --code-bg: #12161e;
+  --code-text: #e2e6ee;
+  --code-pre-bg: #12161e;
+  --code-pre-text: #e2e6ee;
+  --code-pre-border: #262d39;
+
+  --btn-primary-bg: #e9ecf2;
+  --btn-primary-bg-hover: #ffffff;
+  --btn-primary-text: #1b2230;
+
+  --antd-bg-layout: #10141c;
+  --antd-bg-elevated: #212836;
+  --antd-text-secondary: #c6cbd6;
+  --antd-text-tertiary: #8b919f;
+  --antd-border: #333b4a;
+  --antd-border-soft: #262d39;
+  --antd-fill-tertiary: #242b38;
+  --antd-selected-bg: #242b38;
+  --antd-focus-shadow: 0 0 0 3px rgba(91, 124, 240, 0.2);
+}
+
+/* ========== 紫罗兰 iris：紫灰中性 + 紫主操作 ========== */
+
+:root[data-palette='iris'] {
+  --accent: #6a4ae0;
+  --accent-strong: #5a3ac8;
+  --accent-hover: #5a3ac8;
+  --accent-active: #4a2fae;
+  --accent-link: #6a4ae0;
+  --accent-2: #a273f5;
+  --accent-soft: #f0ecfd;
+  --accent-line: #ddd2fb;
+  --accent-text: #5536bb;
+
+  --canvas: #f2f1f5;
+  --surface: #ffffff;
+  --surface-soft: #f6f5fa;
+  --surface-hover: #ebe9f2;
+  --border: #e5e3ec;
+  --border-soft: #efedf4;
+  --border-strong: #d3d0de;
+  --gray-active: #e9e6f3;
+
+  --text: #201f28;
+  --text-primary: #201f28;
+  --text-secondary: #464551;
+  --text-tertiary: #605e6d;
+  --text-desc: #696875;
+  --text-muted: #767583;
+  --text-faint: #a8a7b3;
+
+  --code-bg: #201f28;
+  --code-text: #e2e0ea;
+  --code-pre-bg: #f4f3f9;
+  --code-pre-text: #201f28;
+  --code-pre-border: #e5e3ec;
+
+  --btn-primary-bg: #201f28;
+  --btn-primary-bg-hover: #38364a;
+
+  --antd-bg-layout: #f6f5f9;
+  --antd-bg-elevated: #ffffff;
+  --antd-text-secondary: #464551;
+  --antd-text-tertiary: #a8a7b3;
+  --antd-border: #ebe9f2;
+  --antd-border-soft: #f1f0f5;
+  --antd-fill-tertiary: #f1f0f5;
+  --antd-selected-bg: #ebe9f2;
+  --antd-focus-shadow: 0 0 0 3px rgba(32, 31, 40, 0.06);
+}
+
+:root[data-theme='dark'][data-palette='iris'] {
+  --accent: #9b7cf5;
+  --accent-strong: #b39bff;
+  --accent-hover: #b39bff;
+  --accent-active: #8159e8;
+  --accent-link: #b39bff;
+  --accent-2: #c0a3ff;
+  --accent-soft: rgba(155, 124, 245, 0.16);
+  --accent-line: rgba(155, 124, 245, 0.32);
+  --accent-text: #c3b0fb;
+
+  --canvas: #141218;
+  --surface: #1d1b22;
+  --surface-soft: #18171c;
+  --surface-hover: #2a2731;
+  --border: #3a3742;
+  --border-soft: #2c2933;
+  --border-strong: #4d4957;
+  --gray-active: #322f3a;
+
+  --text: #eceaf1;
+  --text-primary: #eceaf1;
+  --text-secondary: #c9c6d2;
+  --text-tertiary: #a8a5b2;
+  --text-desc: #9a97a4;
+  --text-muted: #8e8b98;
+  --text-faint: #74717c;
+
+  --code-bg: #161419;
+  --code-text: #e8e6ee;
+  --code-pre-bg: #161419;
+  --code-pre-text: #e8e6ee;
+  --code-pre-border: #2c2933;
+
+  --btn-primary-bg: #eceaf1;
+  --btn-primary-bg-hover: #ffffff;
+  --btn-primary-text: #201f28;
+
+  --antd-bg-layout: #141218;
+  --antd-bg-elevated: #26232e;
+  --antd-text-secondary: #c9c6d2;
+  --antd-text-tertiary: #8e8b98;
+  --antd-border: #3a3742;
+  --antd-border-soft: #2c2933;
+  --antd-fill-tertiary: #2a2731;
+  --antd-selected-bg: #2a2731;
+  --antd-focus-shadow: 0 0 0 3px rgba(155, 124, 245, 0.2);
+}
+
+/* ========== 暖纸 paper：米色暖中性 + 陶土主操作 ========== */
+
+:root[data-palette='paper'] {
+  --accent: #b45a2b;
+  --accent-strong: #96481f;
+  --accent-hover: #96481f;
+  --accent-active: #7d3b19;
+  --accent-link: #a04f24;
+  --accent-2: #d08a4e;
+  --accent-soft: #f8ede5;
+  --accent-line: #f0dccd;
+  --accent-text: #8f4520;
+
+  --canvas: #f4f1ea;
+  --surface: #fffdf8;
+  --surface-soft: #f7f4ee;
+  --surface-hover: #ece7dc;
+  --border: #e5dfd2;
+  --border-soft: #eee9df;
+  --border-strong: #d5cbb8;
+  --gray-active: #eae3d5;
+
+  --text: #26211a;
+  --text-primary: #26211a;
+  --text-secondary: #4b443a;
+  --text-tertiary: #635b4e;
+  --text-desc: #6b6355;
+  --text-muted: #7a7263;
+  --text-faint: #ada493;
+
+  --code-bg: #26211a;
+  --code-text: #ece5d8;
+  --code-pre-bg: #f6f2e9;
+  --code-pre-text: #26211a;
+  --code-pre-border: #e6dfd0;
+
+  --btn-primary-bg: #26211a;
+  --btn-primary-bg-hover: #3c352a;
+
+  /* 陶土与琥珀太接近，警告色往芥末方向挪一档保持可辨 */
+  --warning: #b7791f;
+  --warning-text: #8a5a12;
+  --warning-soft: #fbf3df;
+  --warning-line: #f0dfae;
+
+  --antd-bg-layout: #f7f4ed;
+  --antd-bg-elevated: #fffdf8;
+  --antd-text-secondary: #4b443a;
+  --antd-text-tertiary: #ada493;
+  --antd-border: #ece7dc;
+  --antd-border-soft: #f1ece1;
+  --antd-fill-tertiary: #f1ece1;
+  --antd-selected-bg: #ece7dc;
+  --antd-focus-shadow: 0 0 0 3px rgba(38, 33, 26, 0.06);
+}
+
+:root[data-theme='dark'][data-palette='paper'] {
+  --accent: #e0854a;
+  --accent-strong: #eb9a63;
+  --accent-hover: #eb9a63;
+  --accent-active: #c8712f;
+  --accent-link: #eb9a63;
+  --accent-2: #f0b184;
+  --accent-soft: rgba(224, 133, 74, 0.16);
+  --accent-line: rgba(224, 133, 74, 0.32);
+  --accent-text: #f0b184;
+
+  --canvas: #16130e;
+  --surface: #1f1b15;
+  --surface-soft: #1a1712;
+  --surface-hover: #2b251d;
+  --border: #3b342a;
+  --border-soft: #2d271f;
+  --border-strong: #4d4438;
+  --gray-active: #332c22;
+
+  --text: #f0ece4;
+  --text-primary: #f0ece4;
+  --text-secondary: #cdc7bb;
+  --text-tertiary: #a9a294;
+  --text-desc: #9c9587;
+  --text-muted: #8f8878;
+  --text-faint: #6f6a5e;
+
+  --code-bg: #12100c;
+  --code-text: #ece5d8;
+  --code-pre-bg: #12100c;
+  --code-pre-text: #ece5d8;
+  --code-pre-border: #2d271f;
+
+  --btn-primary-bg: #f0ece4;
+  --btn-primary-bg-hover: #ffffff;
+  --btn-primary-text: #26211a;
+
+  --warning: #d99a3c;
+  --warning-text: #e2b06a;
+  --warning-soft: rgba(217, 154, 60, 0.15);
+  --warning-line: rgba(217, 154, 60, 0.34);
+
+  --antd-bg-layout: #16130e;
+  --antd-bg-elevated: #292319;
+  --antd-text-secondary: #cdc7bb;
+  --antd-text-tertiary: #8f8878;
+  --antd-border: #3b342a;
+  --antd-border-soft: #2d271f;
+  --antd-fill-tertiary: #2b251d;
+  --antd-selected-bg: #2b251d;
+  --antd-focus-shadow: 0 0 0 3px rgba(224, 133, 74, 0.2);
+}
+
+/* ========== 素黑 mono：纯灰阶，主操作靠深浅不靠色相 ========== */
+
+:root[data-palette='mono'] {
+  --accent: #2b2f36;
+  --accent-strong: #1f2329;
+  --accent-hover: #1f2329;
+  --accent-active: #14171b;
+  --accent-link: #2b2f36;
+  --accent-2: #55595f;
+  --accent-soft: #e8e9eb;
+  --accent-line: #d6d8dc;
+  --accent-text: #24272c;
+
+  --canvas: #f2f2f2;
+  --surface: #ffffff;
+  --surface-soft: #f5f5f5;
+  --surface-hover: #ebebeb;
+  --border: #e5e5e5;
+  --border-soft: #eeeeee;
+  --border-strong: #d3d3d6;
+  --gray-active: #e8e8ea;
+
+  --text: #1d1e21;
+  --text-primary: #1d1e21;
+  --text-secondary: #45464a;
+  --text-tertiary: #5f6065;
+  --text-desc: #6a6b70;
+  --text-muted: #76777c;
+  --text-faint: #a7a8ac;
+
+  --code-bg: #1d1e21;
+  --code-text: #e4e4e6;
+  --code-pre-bg: #f4f4f5;
+  --code-pre-text: #1d1e21;
+  --code-pre-border: #e5e5e5;
+
+  --btn-primary-bg: #1d1e21;
+  --btn-primary-bg-hover: #34363a;
+
+  /* 主操作失去色相后，「运行中」必须更显眼，否则状态读不出来 */
+  --status-running: #0a7f8c;
+  --status-running-text: #076570;
+  --status-running-soft: #dceff2;
+
+  --antd-bg-layout: #f6f6f7;
+  --antd-bg-elevated: #ffffff;
+  --antd-text-secondary: #45464a;
+  --antd-text-tertiary: #a7a8ac;
+  --antd-border: #ebebeb;
+  --antd-border-soft: #f1f1f2;
+  --antd-fill-tertiary: #f1f1f2;
+  --antd-selected-bg: #ebebeb;
+  --antd-focus-shadow: 0 0 0 3px rgba(29, 30, 33, 0.07);
+}
+
+:root[data-theme='dark'][data-palette='mono'] {
+  --accent: #c9cbd2;
+  --accent-strong: #dde0e6;
+  --accent-hover: #dde0e6;
+  --accent-active: #a9abb4;
+  --accent-link: #dde0e6;
+  --accent-2: #9a9da5;
+  --accent-soft: rgba(210, 212, 220, 0.14);
+  --accent-line: rgba(210, 212, 220, 0.28);
+  --accent-text: #dfe1e7;
+
+  --canvas: #131315;
+  --surface: #1d1d20;
+  --surface-soft: #18181a;
+  --surface-hover: #29292d;
+  --border: #39393f;
+  --border-soft: #2b2b30;
+  --border-strong: #4a4a52;
+  --gray-active: #313137;
+
+  --text: #ececee;
+  --text-primary: #ececee;
+  --text-secondary: #c9c9cf;
+  --text-tertiary: #a9a9b1;
+  --text-desc: #9a9aa3;
+  --text-muted: #8e8e97;
+  --text-faint: #74747c;
+
+  --code-bg: #111113;
+  --code-text: #e8e8ec;
+  --code-pre-bg: #111113;
+  --code-pre-text: #e8e8ec;
+  --code-pre-border: #2b2b30;
+
+  --btn-primary-bg: #ececee;
+  --btn-primary-bg-hover: #ffffff;
+  --btn-primary-text: #1d1e21;
+
+  --status-running: #4fd0dc;
+  --status-running-text: #7fdde6;
+  --status-running-soft: rgba(79, 208, 220, 0.15);
+
+  --antd-bg-layout: #131315;
+  --antd-bg-elevated: #26262b;
+  --antd-text-secondary: #c9c9cf;
+  --antd-text-tertiary: #8e8e97;
+  --antd-border: #39393f;
+  --antd-border-soft: #2b2b30;
+  --antd-fill-tertiary: #29292d;
+  --antd-selected-bg: #29292d;
+  --antd-focus-shadow: 0 0 0 3px rgba(210, 212, 220, 0.18);
+}
+
+/* ========== 配色选择器 ========== */
+
+/* 和 SettingsRow 一样的行高与分隔线，左边留出图标列 */
+.settings-palette-block {
+  padding: 13px 0;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.settings-palette-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.settings-palette-heading {
+  min-width: 0;
+}
+
+.palette-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-top: 12px;
+  padding-left: 42px;
+}
+
+.palette-option {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 16px;
+  cursor: pointer;
+}
+
+/* 三条预览：页面底 / 卡片 / 主操作色 */
+.palette-swatch {
+  display: flex;
+  gap: 3px;
+  width: 56px;
+  height: 30px;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--surface);
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.palette-swatch i {
+  flex: 1;
+  border-radius: 3px;
+}
+
+.palette-swatch i:last-child {
+  flex: none;
+  width: 8px;
+}
+
+.palette-option:hover .palette-swatch {
+  border-color: var(--border-strong);
+}
+
+.palette-option.is-selected .palette-swatch {
+  border-color: var(--accent);
+}
+
+.palette-option:focus-visible .palette-swatch {
+  outline: none;
+  box-shadow: var(--antd-focus-shadow);
+}
+
+.palette-option.is-selected .palette-option-label {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.palette-option.is-selected .palette-option-label::after {
+  content: '✓';
+  margin-left: 5px;
+  color: var(--accent);
+}
+
+/* 侧栏快捷菜单里的配色项：色点 + 名称 + 勾 */
+.palette-menu-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 92px;
+}
+
+.palette-menu-dot {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--border);
+}
+
+.palette-menu-check {
+  margin-inline-start: auto;
+  color: var(--accent);
+  font-size: 12px;
+}

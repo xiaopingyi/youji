@@ -17,6 +17,20 @@ class SettingsTests(unittest.TestCase):
         self.assertEqual(settings.configured_providers, ("OpenAI", "Gemini"))
         self.assertEqual(settings.ssh_auth_sock, "/tmp/agent.sock")
 
+    def test_worker_concurrency_is_clamped(self) -> None:
+        self.assertEqual(
+            Settings.from_env({"OPS_AGENT_WORKER_CONCURRENCY": "3"}).worker_concurrency,
+            3,
+        )
+        self.assertEqual(
+            Settings.from_env({"OPS_AGENT_WORKER_CONCURRENCY": "99"}).worker_concurrency,
+            32,
+        )
+        self.assertEqual(
+            Settings.from_env({"OPS_AGENT_WORKER_CONCURRENCY": "0"}).worker_concurrency,
+            1,
+        )
+
     def test_repr_does_not_expose_secrets(self) -> None:
         settings = Settings.from_env(
             {

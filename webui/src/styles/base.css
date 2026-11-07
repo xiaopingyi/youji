@@ -13,6 +13,8 @@ body,
 
 .sider {
   border-right: 1px solid var(--border);
+  /* 左侧栏整体跟随「菜单字号」设置 */
+  font-size: var(--sidebar-font-size, 13px);
 }
 
 .sider .ant-layout-sider-children {
@@ -186,20 +188,22 @@ body,
 }
 
 .settings-nav-group-label {
-  padding: 0 10px 6px;
+  padding: 0 8px 6px;
   color: var(--text-muted);
-  font-size: 13px;
-  font-weight: 500;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.06em;
   line-height: 16px;
 }
 
 .settings-nav-item {
   display: flex;
   align-items: center;
-  gap: 9px;
-  padding: 7px 10px;
+  gap: 8px;
+  min-height: 32px;
+  padding: 0 8px;
   border: none;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
   color: var(--text-secondary);
   cursor: pointer;
   transition:
@@ -215,8 +219,8 @@ body,
   display: grid;
   flex: none;
   place-items: center;
-  width: 18px;
-  height: 18px;
+  width: 16px;
+  height: 16px;
   color: var(--text-tertiary);
   font-size: 15px;
 }
@@ -230,7 +234,7 @@ body,
   align-items: center;
   gap: 6px;
   min-width: 0;
-  font-size: 14px;
+  font-size: var(--text-md);
   font-weight: 500;
   line-height: 20px;
 }
@@ -271,7 +275,7 @@ body,
 .settings-content {
   height: 100vh;
   overflow: auto;
-  padding: 32px 40px 80px;
+  padding: 24px 32px 64px;
 }
 
 .settings-content-inner {
@@ -298,7 +302,7 @@ body,
   align-items: flex-start;
   justify-content: space-between;
   gap: 16px 24px;
-  margin-bottom: 20px;
+  margin-bottom: 24px;
 }
 
 .settings-page-heading {
@@ -322,9 +326,9 @@ body,
 
 .settings-page-desc {
   max-width: 680px;
-  margin: 7px 0 0;
+  margin: 6px 0 0;
   color: var(--text-desc);
-  font-size: 14px;
+  font-size: var(--text-md);
   line-height: 1.7;
 }
 
@@ -377,14 +381,14 @@ body,
 .settings-form-panels {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 16px;
 }
 
 .settings-panel {
   overflow: hidden;
   border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  box-shadow: 0 1px 2px rgba(31, 35, 41, 0.03);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-soft);
 }
 
 .settings-panel-head {
@@ -454,9 +458,9 @@ body,
 .settings-resource-card {
   padding: 14px 16px;
   border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-xl);
   background: var(--surface);
-  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.03);
+  box-shadow: var(--shadow-soft);
   transition:
     border-color 0.15s ease,
     box-shadow 0.15s ease;
@@ -464,7 +468,7 @@ body,
 
 .settings-resource-card:hover {
   border-color: var(--accent-line);
-  box-shadow: 0 8px 24px rgba(16, 24, 40, 0.06);
+  box-shadow: var(--shadow-float);
 }
 
 .settings-card-head {
@@ -540,7 +544,7 @@ body,
   gap: 10px 18px;
   margin-top: 13px;
   padding-top: 12px;
-  border-top: 1px dashed var(--border);
+  border-top: 1px solid var(--border-soft);
 }
 
 .settings-meta-grid-compact {
@@ -981,7 +985,7 @@ body,
   align-items: center;
   gap: 12px;
   padding: 13px 0;
-  border-bottom: 1px dashed var(--border);
+  border-bottom: 1px solid var(--border-soft);
 }
 
 .settings-row:first-child {
@@ -1063,7 +1067,7 @@ body,
   justify-content: flex-end;
   gap: 8px;
   padding-top: 12px;
-  border-top: 1px dashed var(--border);
+  border-top: 1px solid var(--border-soft);
 }
 
 .settings-slider-control {
@@ -1196,4 +1200,49 @@ body,
   .settings-page-actions {
     padding-top: 12px;
   }
+}
+
+.settings-slider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 240px;
+}
+
+.settings-slider .ant-slider {
+  flex: 1;
+  margin: 0;
+}
+
+.settings-slider .settings-row-value {
+  min-width: 44px;
+  text-align: right;
+}
+
+/* ---- 全局细滚动条：6px、透明轨道、悬停才显示 ---- */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+
+*:hover {
+  scrollbar-color: var(--text-faint) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  border-radius: 3px;
+  background: transparent;
+}
+
+*:hover::-webkit-scrollbar-thumb {
+  background: var(--text-faint);
 }

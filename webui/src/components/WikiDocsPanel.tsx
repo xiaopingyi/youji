@@ -1,26 +1,28 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { Button, Empty, Input, Space, Spin, Tag } from 'antd'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Button, Dropdown, Empty, Input, Space, Spin, Tag } from 'antd'
 import {
+  BookOutlined,
   CloudServerOutlined,
   CodeOutlined,
-  DownOutlined,
   DownloadOutlined,
   EditOutlined,
   EyeOutlined,
-  FileTextOutlined,
+  FullscreenExitOutlined,
+  FullscreenOutlined,
   HistoryOutlined,
   MenuFoldOutlined,
   MenuUnfoldOutlined,
+  MoreOutlined,
   OrderedListOutlined,
-  ReadOutlined,
+  SearchOutlined,
   ReloadOutlined,
-  RightOutlined,
   ThunderboltOutlined,
 } from '@ant-design/icons'
 import ReactMarkdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 
 import { MarkdownPre } from './MarkdownCodeBlock'
+import { HoverScrollArea } from './HoverScrollArea'
 
 import type {
   OpsResourceInfo,
@@ -29,48 +31,8 @@ import type {
 } from '../api'
 import { formatTime } from '../status'
 
-const CATEGORY_ORDER = [
-  'identity',
-  'services',
-  'network',
-  'storage',
-  'runtime',
-  'security',
-  'monitoring',
-  'changes',
-]
+type ChapterKey = 'overview' | 'architecture' | 'servers' | 'ai'
 
-const CATEGORY_LABELS: Record<string, string> = {
-  identity: '身份与访问',
-  services: '服务与端口',
-  network: '网络与暴露面',
-  storage: '存储与容量',
-  runtime: '运行时与依赖',
-  security: '安全与合规',
-  monitoring: '监控与健康',
-  changes: '变更与事件',
-}
-
-const CATEGORY_SOURCES: Record<string, string> = {
-  identity: 'OS、内核、架构、uptime、连接状态',
-  services: 'systemd 单元、失败服务、容器摘要、监听端口',
-  network: '网卡、路由、DNS、监听范围、证书',
-  storage: 'df、inode、挂载点、容量风险',
-  runtime: '运行时版本、包版本、定时器',
-  security: '当前用户、sshd 指令、登录用户、sudo 规则',
-  monitoring: '指标摘要、告警、采样缺口',
-  changes: '系统启动时间、最近登录、已记录变更',
-}
-
-type ChapterKey = 'overview' | 'quickstart' | 'servers' | 'ai' | 'appendix'
-
-const CHAPTERS: { key: ChapterKey; label: string }[] = [
-  { key: 'overview', label: '项目概览' },
-  { key: 'quickstart', label: '快速开始' },
-  { key: 'servers', label: '服务器' },
-  { key: 'ai', label: 'AI 手册' },
-  { key: 'appendix', label: '附录' },
-]
 
 interface TocItem {
   level: number
@@ -82,7 +44,7 @@ interface ServerGroup {
   serverId: string
   role: string | null
   environment: string | null
-  pages: OpsWikiPageInfo[]
+  page: OpsWikiPageInfo | null
 }
 
 interface Props {
@@ -106,10 +68,6 @@ interface Props {
   onOpenVersions: () => void
   onReload: () => void
   onGenerateAi: () => void
-}
-
-function categoryLabel(category: string) {
-  return CATEGORY_LABELS[category] ?? category
 }
 
 function flattenText(node: unknown): string {
@@ -139,6 +97,13 @@ function stripInlineMarkdown(text: string) {
     .trim()
 }
 
+function nextHeadingId(text: string, seen: Map<string, number>) {
+  const base = headingId(text)
+  const count = seen.get(base) ?? 0
+  seen.set(base, count + 1)
+  return count === 0 ? base : `${base}-${count}`
+}
+
 function splitDocument(markdown: string) {
   const lines = markdown.split('\n')
   if (lines[0]?.startsWith('# ')) {
@@ -147,29 +112,40 @@ function splitDocument(markdown: string) {
   }
   const body = lines.join('\n')
   const toc: TocItem[] = []
-  for (const line of body.split('\n')) {
+  // 行号从 1 开始，与 react-markdown 的 node.position.start.line 对齐
+  const headingIds = new Map<number, string>()
+  const seen = new Map<string, number>()
+  body.split('\n').forEach((line, index) => {
     const match = /^(#{2,3})\s+(.+)$/.exec(line.trim())
-    if (!match) continue
+    if (!match) return
     const text = stripInlineMarkdown(match[2])
-    if (!text) continue
-    toc.push({ level: match[1].length, text, id: headingId(text) })
-  }
-  return { body, toc }
+    if (!text) return
+    const id = nextHeadingId(text, seen)
+    toc.push({ level: match[1].length, text, id })
+    headingIds.set(index + 1, id)
+  })
+  return { body, toc, headingIds }
 }
 
-const markdownComponents: Components = {
-  pre: MarkdownPre,
-  h2: ({ children }) => (
-    <h2 id={headingId(flattenText(children))}>{children}</h2>
-  ),
-  h3: ({ children }) => (
-    <h3 id={headingId(flattenText(children))}>{children}</h3>
-  ),
-  table: ({ children }) => (
-    <div className="wiki-docs-table">
-      <table>{children}</table>
-    </div>
-  ),
+// 按源码行号取 id：避免渲染期计数在 StrictMode 下被重复执行
+function makeMarkdownComponents(headingIds: Map<number, string>): Components {
+  const idFor = (children: unknown, line: number | undefined) =>
+    (line !== undefined ? headingIds.get(line) : undefined) ??
+    headingId(flattenText(children))
+  return {
+    pre: MarkdownPre,
+    h2: ({ children, node }) => (
+      <h2 id={idFor(children, node?.position?.start.line)}>{children}</h2>
+    ),
+    h3: ({ children, node }) => (
+      <h3 id={idFor(children, node?.position?.start.line)}>{children}</h3>
+    ),
+    table: ({ children }) => (
+      <div className="wiki-docs-table">
+        <table>{children}</table>
+      </div>
+    ),
+  }
 }
 
 function latestPageTime(pages: OpsWikiPageInfo[]) {
@@ -204,21 +180,35 @@ export function WikiDocsPanel({
 }: Props) {
   const [chapter, setChapter] = useState<ChapterKey>('overview')
   const [view, setView] = useState<'preview' | 'source'>('preview')
-  const [tocVisible, setTocVisible] = useState(true)
   const [noteOpen, setNoteOpen] = useState(false)
-  const [collapsedServers, setCollapsedServers] = useState<Set<string>>(
-    new Set(),
-  )
   const [treeCollapsed, setTreeCollapsed] = useState(false)
+  const [sidebarTab, setSidebarTab] = useState<'outline' | 'docs'>('outline')
+  const [fullscreen, setFullscreen] = useState(false)
+  const [activeHeading, setActiveHeading] = useState<string | null>(null)
+  const scrollRef = useRef<HTMLDivElement>(null)
   const initializedWorkspace = useRef<string | null>(null)
 
   useEffect(() => {
     setChapter('overview')
     setView('preview')
-    setTocVisible(true)
     setNoteOpen(false)
-    setCollapsedServers(new Set())
+    setActiveHeading(null)
+    setSidebarTab('outline')
   }, [workspaceId])
+
+  useEffect(() => {
+    if (!fullscreen) return
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setFullscreen(false)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.body.style.overflow = previousOverflow
+      window.removeEventListener('keydown', onKeyDown)
+    }
+  }, [fullscreen])
 
   useEffect(() => {
     if (!workspaceId || initializedWorkspace.current === workspaceId) return
@@ -238,9 +228,11 @@ export function WikiDocsPanel({
     setChapter(
       page.category === 'manual'
         ? 'ai'
-        : page.scope_type === 'project'
-          ? 'overview'
-          : 'servers',
+        : page.category === 'architecture'
+          ? 'architecture'
+          : page.scope_type === 'project'
+            ? 'overview'
+            : 'servers',
     )
   }, [selectedPageId, pages])
 
@@ -252,45 +244,47 @@ export function WikiDocsPanel({
         serverId: resource.resource_id,
         role: resource.role,
         environment: resource.environment,
-        pages: [],
+        page: null,
       })
     }
+    // 合并后每台服务器只有一份手册，不再按九类页面拆分
     for (const page of pages) {
-      if (page.scope_type !== 'server' || page.category === 'manual') continue
+      if (page.scope_type !== 'server' || page.category !== 'handbook') continue
       const existing = map.get(page.scope_id)
-      if (existing) existing.pages.push(page)
+      if (existing) existing.page = page
       else {
         map.set(page.scope_id, {
           serverId: page.scope_id,
           role: null,
           environment: null,
-          pages: [page],
+          page,
         })
       }
     }
-    return [...map.values()].map((group) => ({
-      ...group,
-      pages: [...group.pages].sort(
-        (left, right) =>
-          CATEGORY_ORDER.indexOf(left.category) -
-          CATEGORY_ORDER.indexOf(right.category),
-      ),
-    }))
+    return [...map.values()]
   }, [pages, resources])
 
   const projectPage =
     pages.find(
       (page) => page.scope_type === 'project' && page.category === 'overview',
     ) ?? null
+  const architecturePage =
+    pages.find(
+      (page) =>
+        page.scope_type === 'project' && page.category === 'architecture',
+    ) ?? null
   const aiPages = pages.filter((page) => page.category === 'manual')
   const projectAiPage =
     aiPages.find((page) => page.scope_type === 'project') ?? null
   const serverAiPages = aiPages.filter((page) => page.scope_type === 'server')
-  const missingCount = groups.filter((group) => group.pages.length === 0).length
-  const scannedCount = groups.length - missingCount
+  const missingCount = groups.filter((group) => !group.page).length
   const parsed = useMemo(
     () => splitDocument(pageDetail?.content_md ?? ''),
     [pageDetail?.content_md],
+  )
+  const markdownComponents = useMemo(
+    () => makeMarkdownComponents(parsed.headingIds),
+    [parsed.headingIds],
   )
   const lastUpdated =
     pageDetail?.freshness_at ??
@@ -301,207 +295,82 @@ export function WikiDocsPanel({
     setChapter(
       page.category === 'manual'
         ? 'ai'
-        : page.scope_type === 'project'
-          ? 'overview'
-          : 'servers',
+        : page.category === 'architecture'
+          ? 'architecture'
+          : page.scope_type === 'project'
+            ? 'overview'
+            : 'servers',
     )
     onSelectPage(page.id)
-    if (page.scope_type === 'server') {
-      setCollapsedServers((previous) => {
-        if (!previous.has(page.scope_id)) return previous
-        const next = new Set(previous)
-        next.delete(page.scope_id)
-        return next
-      })
-    }
   }
 
   const openChapter = (next: ChapterKey) => {
     setChapter(next)
     if (next === 'overview') onSelectPage(projectPage?.id ?? null)
+    else if (next === 'architecture') onSelectPage(architecturePage?.id ?? null)
     else onSelectPage(null)
   }
 
-  const toggleServer = (serverId: string) => {
-    setCollapsedServers((previous) => {
-      const next = new Set(previous)
-      if (next.has(serverId)) next.delete(serverId)
-      else next.add(serverId)
-      return next
-    })
-  }
-
-  const showLanding = chapter === 'servers' && !selectedPageId
-  const showQuickstart = chapter === 'quickstart'
-  const showAppendix = chapter === 'appendix'
   const showAi = chapter === 'ai' && !selectedPageId
   const waitingDetail = Boolean(selectedPageId) && !pageDetail
 
-  const quickstart = (
-    <div className="wiki-docs-doc">
-      <div className="wiki-docs-doc-head">
-        <div className="wiki-docs-eyebrow">指南</div>
-        <h1>快速开始</h1>
-      </div>
-      <div className="wiki-docs-body">
-        <h2>Wiki 从哪里来</h2>
-        <p>
-          左侧页面由只读采集器根据服务器实际状态确定性生成，不调用模型，也不写入推断结论。
-          采集器读取 OS、服务、端口、网络、磁盘、运行时、SSH 配置与登录记录，再按八个类别投影成 Markdown。
-        </p>
-        <h2>生成与刷新</h2>
-        <ol>
-          <li>在「工作区」里把服务器加入当前空间，绑定后会自动提交一次只读快扫。</li>
-          <li>快扫完成后自动生成项目概览和每台服务器的八类页面。</li>
-          <li>需要重新采集时，到「任务」页点击「采集全部服务器」。</li>
-          <li>只读取已有事实重新生成，可以点左上角的刷新按钮重新加载页面。</li>
-          <li>需要模型综述时，到「AI 手册」页生成；内容带证据索引与推断标记，会消耗模型额度。</li>
-        </ol>
-        <h2>阅读约定</h2>
-        <ul>
-          <li>每页顶部标记最后采集时间；没有采集到的字段显示为空，不做猜测。</li>
-          <li>监听 0.0.0.0 不等于互联网可达；没有外部连通验证时不会推断公网暴露。</li>
-          <li>权限不足或缺少软件记为未知，不当作通过或安全。</li>
-          <li>人工备注与采集事实分开保存，备注不会覆盖事实字段。</li>
-        </ul>
-        <h2>当前覆盖</h2>
-        {groups.length === 0 ? (
-          <p className="wiki-docs-muted">当前空间还没有绑定服务器。</p>
-        ) : (
-          <table>
-            <thead>
-              <tr>
-                <th>服务器</th>
-                <th>角色 / 环境</th>
-                <th>页面</th>
-                <th>最后采集</th>
-                <th>状态</th>
-              </tr>
-            </thead>
-            <tbody>
-              {groups.map((group) => (
-                <tr key={group.serverId}>
-                  <td>{group.serverId}</td>
-                  <td>{group.role || group.environment || '—'}</td>
-                  <td>{group.pages.length} / 8</td>
-                  <td>
-                    {group.pages.length
-                      ? formatTime(latestPageTime(group.pages))
-                      : '—'}
-                  </td>
-                  <td>
-                    {group.pages.length === 0 ? (
-                      <Tag color="orange">待采集</Tag>
-                    ) : group.pages.length < 8 ? (
-                      <Tag color="blue">部分采集</Tag>
-                    ) : (
-                      <Tag color="green">已生成</Tag>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
-    </div>
-  )
+  const scrollToHeading = (id: string) => {
+    const container = scrollRef.current
+    if (!container) return
+    const target = container.querySelector<HTMLElement>(`#${CSS.escape(id)}`)
+    if (!target) return
+    const top =
+      target.getBoundingClientRect().top -
+      container.getBoundingClientRect().top +
+      container.scrollTop -
+      12
+    container.scrollTo({ top, behavior: 'smooth' })
+  }
 
-  const appendix = (
-    <div className="wiki-docs-doc">
-      <div className="wiki-docs-doc-head">
-        <div className="wiki-docs-eyebrow">附录</div>
-        <h1>章节与数据来源</h1>
-      </div>
-      <div className="wiki-docs-body">
-        <h2>八类服务器页面</h2>
-        <table>
-          <thead>
-            <tr>
-              <th>章节</th>
-              <th>包含内容</th>
-            </tr>
-          </thead>
-          <tbody>
-            {CATEGORY_ORDER.map((category) => (
-              <tr key={category}>
-                <td>{categoryLabel(category)}</td>
-                <td>{CATEGORY_SOURCES[category]}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        <h2>确定性说明</h2>
-        <p>
-          本 Wiki 是采集事实的确定性投影：相同输入生成相同内容，不包含模型推断。
-          拓扑关系只记录已声明或已观测的连接，不根据地址和端口猜测业务依赖。
-        </p>
-        <h2>版本与备注</h2>
-        <p>
-          每个页面按有效事实变化生成版本，支持查看、pin 和恢复历史版本；
-          人工备注单独保存，可随页面导出 Markdown。
-        </p>
-      </div>
-    </div>
-  )
+  const jumpToHeading = (id: string) => {
+    setActiveHeading(id)
+    if (view !== 'preview') {
+      setView('preview')
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => scrollToHeading(id)),
+      )
+      return
+    }
+    scrollToHeading(id)
+  }
 
-  const landing = (
-    <div className="wiki-docs-doc">
-      <div className="wiki-docs-doc-head">
-        <div className="wiki-docs-eyebrow">章节</div>
-        <h1>服务器</h1>
-      </div>
-      <p className="wiki-docs-lead">
-        已绑定 {groups.length} 台服务器，已生成页面 {scannedCount} 台
-        {missingCount > 0 ? `，待采集 ${missingCount} 台` : ''}。
-      </p>
-      {groups.length === 0 ? (
-        <Empty description="当前空间还没有绑定服务器" />
-      ) : (
-        <div className="wiki-server-grid">
-          {groups.map((group) => (
-            <div key={group.serverId} className="wiki-server-card">
-              <div className="wiki-server-card-head">
-                <span className="wiki-server-icon">
-                  <CloudServerOutlined />
-                </span>
-                <div>
-                  <strong>{group.serverId}</strong>
-                  <div className="wiki-server-meta">
-                    {group.role || group.environment || '未设置角色'}
-                    {group.pages.length
-                      ? ` · 最后采集 ${formatTime(latestPageTime(group.pages))}`
-                      : ' · 尚未采集'}
-                  </div>
-                </div>
-                <Tag>{group.pages.length} / 8</Tag>
-              </div>
-              <div className="wiki-server-pages">
-                {CATEGORY_ORDER.map((category) => {
-                  const page = group.pages.find(
-                    (item) => item.category === category,
-                  )
-                  return page ? (
-                    <button
-                      key={category}
-                      type="button"
-                      onClick={() => openPage(page)}
-                    >
-                      {categoryLabel(category)}
-                    </button>
-                  ) : (
-                    <span key={category} className="is-missing">
-                      {categoryLabel(category)}
-                    </span>
-                  )
-                })}
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-  )
+  useEffect(() => {
+    const container = scrollRef.current
+    const ids = parsed.toc.map((item) => item.id)
+    if (!container || ids.length === 0) {
+      setActiveHeading(null)
+      return
+    }
+    let frame = 0
+    const update = () => {
+      frame = 0
+      const threshold = container.getBoundingClientRect().top + 24
+      let current = ids[0]
+      for (const id of ids) {
+        const target = container.querySelector<HTMLElement>(
+          `#${CSS.escape(id)}`,
+        )
+        if (!target) continue
+        if (target.getBoundingClientRect().top <= threshold) current = id
+        else break
+      }
+      setActiveHeading(current)
+    }
+    const onScroll = () => {
+      if (!frame) frame = requestAnimationFrame(update)
+    }
+    update()
+    container.addEventListener('scroll', onScroll, { passive: true })
+    return () => {
+      container.removeEventListener('scroll', onScroll)
+      if (frame) cancelAnimationFrame(frame)
+    }
+  }, [parsed.toc, view, pageDetail?.id])
 
   const renderAiCard = (page: OpsWikiPageInfo, label: string) => {
     const meta = (page.content_json ?? {}) as {
@@ -568,7 +437,7 @@ export function WikiDocsPanel({
     </div>
   )
 
-  const document = pageDetail ? (
+  const documentView = pageDetail ? (
     <div className="wiki-docs-doc">
       <div className="wiki-docs-doc-head">
         <div className="wiki-docs-eyebrow">
@@ -583,18 +452,6 @@ export function WikiDocsPanel({
         </div>
         <h1>{pageDetail.title}</h1>
       </div>
-      {tocVisible && parsed.toc.length > 0 ? (
-        <div className="wiki-docs-toc">
-          <div className="wiki-docs-toc-title">目录</div>
-          <ol>
-            {parsed.toc.map((item, index) => (
-              <li key={`${item.id}-${index}`} className={item.level === 3 ? 'is-sub' : undefined}>
-                <a href={`#${item.id}`}>{item.text}</a>
-              </li>
-            ))}
-          </ol>
-        </div>
-      ) : null}
       {view === 'preview' ? (
         <div className="wiki-docs-body">
           <ReactMarkdown
@@ -631,19 +488,76 @@ export function WikiDocsPanel({
     </div>
   ) : null
 
+  const renderDocItem = ({
+    itemKey,
+    label,
+    meta,
+    icon,
+    active = false,
+    disabled = false,
+    tag,
+    onClick,
+  }: {
+    itemKey: string
+    label: string
+    meta: string
+    icon: ReactNode
+    active?: boolean
+    disabled?: boolean
+    tag?: string
+    onClick: () => void
+  }) => (
+    <button
+      key={itemKey}
+      type="button"
+      className={`wiki-docs-nav-item${active ? ' is-active' : ''}${
+        disabled ? ' is-disabled' : ''
+      }`}
+      title={label}
+      disabled={disabled}
+      onClick={onClick}
+    >
+      <span className="wiki-docs-nav-icon">{icon}</span>
+      <span className="wiki-docs-nav-main">
+        <b>{label}</b>
+        <small>{meta}</small>
+      </span>
+      {tag ? (
+        <span className={`wiki-docs-nav-tag${tag === 'AI' ? ' is-ai' : ''}`}>
+          {tag}
+        </span>
+      ) : null}
+    </button>
+  )
+
   return (
-    <div className={`wiki-docs ${treeCollapsed ? 'is-tree-collapsed' : ''}`}>
+    <div
+      className={`wiki-docs${treeCollapsed ? ' is-tree-collapsed' : ''}${
+        fullscreen ? ' is-fullscreen' : ''
+      }`}
+    >
       <aside className="wiki-docs-sidebar">
+        <div className="wiki-docs-sidebar-head">
+          <div>
+            <div className="wiki-docs-sidebar-title">Wiki</div>
+            <div className="wiki-docs-sidebar-meta">
+              {groups.length} 台服务器 · {pages.length} 篇文档
+            </div>
+          </div>
+        </div>
         <div className="wiki-docs-search">
-          <Input.Search
+          <Input
+            className="wiki-docs-search-input"
+            prefix={<SearchOutlined />}
             placeholder="搜索 Wiki 页面"
             allowClear
             value={searchValue}
             onChange={(event) => onSearchValue(event.target.value)}
-            onSearch={() => onSearch()}
+            onPressEnter={() => onSearch()}
           />
           <Button
             type="text"
+            size="small"
             icon={<ReloadOutlined />}
             loading={refreshing}
             title="重新加载 Wiki"
@@ -673,8 +587,8 @@ export function WikiDocsPanel({
                     {page.category === 'manual'
                       ? 'AI 手册'
                       : page.scope_type === 'server'
-                        ? '服务器页'
-                        : '项目页'}
+                        ? '服务器手册'
+                        : '项目信息'}
                     {page.freshness_at
                       ? ` · ${formatTime(page.freshness_at)}`
                       : ''}
@@ -684,162 +598,190 @@ export function WikiDocsPanel({
             )}
           </div>
         ) : (
-          <div className="wiki-docs-tree">
-            <div className="wiki-docs-tree-head">
-              <span className="wiki-docs-tree-title">
-                <ReadOutlined />
-                <strong>Server Wiki</strong>
-              </span>
-              <span
-                className={`wiki-docs-tree-badge ${
-                  missingCount > 0 ? 'is-warn' : ''
-                }`}
-              >
-                {missingCount > 0 ? `待采集 ${missingCount}` : '已同步'}
-              </span>
-            </div>
-            <button
-              type="button"
-              className={`wiki-docs-nav ${
-                chapter === 'overview' ? 'is-active' : ''
-              }`}
-              onClick={() => openChapter('overview')}
-            >
-              <FileTextOutlined /> 项目概览
-            </button>
-            <button
-              type="button"
-              className={`wiki-docs-nav ${
-                chapter === 'quickstart' ? 'is-active' : ''
-              }`}
-              onClick={() => openChapter('quickstart')}
-            >
-              <ReadOutlined /> 快速开始
-            </button>
-            <div className="wiki-docs-group">
+          <>
+            <div className="wiki-docs-side-tabs">
               <button
                 type="button"
-                className={`wiki-docs-nav ${
-                  chapter === 'servers' ? 'is-active' : ''
-                }`}
-                onClick={() => openChapter('servers')}
+                className={sidebarTab === 'outline' ? 'is-active' : ''}
+                onClick={() => setSidebarTab('outline')}
               >
-                <CloudServerOutlined /> 服务器
-                <span className="wiki-docs-count">{groups.length}</span>
+                目录
               </button>
-              {groups.map((group) => {
-                const collapsed = collapsedServers.has(group.serverId)
-                return (
-                  <div key={group.serverId} className="wiki-docs-server-group">
-                    <button
-                      type="button"
-                      className="wiki-docs-server"
-                      onClick={() => toggleServer(group.serverId)}
-                    >
-                      {collapsed ? <RightOutlined /> : <DownOutlined />}
-                      <span className="wiki-docs-server-name">
-                        {group.serverId}
-                      </span>
-                      {group.pages.length === 0 ? (
-                        <span className="wiki-docs-muted">未采集</span>
-                      ) : (
-                        <span className="wiki-docs-count">
-                          {group.pages.length}
-                        </span>
-                      )}
-                    </button>
-                    {!collapsed ? (
-                      <div className="wiki-docs-server-pages">
-                        {group.pages.length === 0 ? (
-                          <div className="wiki-docs-empty">尚未采集</div>
-                        ) : (
-                          group.pages.map((page) => (
-                            <button
-                              key={page.id}
-                              type="button"
-                              className={`wiki-docs-page ${
-                                selectedPageId === page.id ? 'is-active' : ''
-                              }`}
-                              onClick={() => openPage(page)}
-                            >
-                              {categoryLabel(page.category)}
-                            </button>
-                          ))
-                        )}
-                      </div>
-                    ) : null}
-                  </div>
-                )
-              })}
-            </div>
-            <div className="wiki-docs-group">
               <button
                 type="button"
-                className={`wiki-docs-nav ${
-                  chapter === 'ai' ? 'is-active' : ''
-                }`}
-                onClick={() => openChapter('ai')}
+                className={sidebarTab === 'docs' ? 'is-active' : ''}
+                onClick={() => setSidebarTab('docs')}
               >
-                <ThunderboltOutlined /> AI 手册
-                <span className="wiki-docs-count">{aiPages.length}</span>
+                文档 <span>{pages.length}</span>
               </button>
-              {aiPages.length === 0 ? (
-                <div className="wiki-docs-empty">尚未生成</div>
+            </div>
+            {sidebarTab === 'docs' ? (
+            <HoverScrollArea className="wiki-docs-nav">
+              <div className="wiki-docs-nav-section">
+                <div className="wiki-docs-nav-label">
+                  <span>项目</span>
+                  <span>2</span>
+                </div>
+                {renderDocItem({
+                  itemKey: 'project-overview',
+                  label: '项目概览',
+                  meta: projectPage?.freshness_at
+                    ? `项目 · ${formatTime(projectPage.freshness_at)}`
+                    : '尚未生成',
+                  icon: <BookOutlined />,
+                  active: selectedPageId === projectPage?.id,
+                  disabled: !projectPage,
+                  onClick: () => openChapter('overview'),
+                })}
+                {renderDocItem({
+                  itemKey: 'project-architecture',
+                  label: '架构与接入',
+                  meta: architecturePage?.freshness_at
+                    ? `项目 · ${formatTime(architecturePage.freshness_at)}`
+                    : '尚未生成',
+                  icon: <BookOutlined />,
+                  active: selectedPageId === architecturePage?.id,
+                  disabled: !architecturePage,
+                  onClick: () => openChapter('architecture'),
+                })}
+              </div>
+              <div className="wiki-docs-nav-section">
+                <div className="wiki-docs-nav-label">
+                  <span>AI 手册</span>
+                  <span>{aiPages.length + 1}</span>
+                </div>
+                {renderDocItem({
+                  itemKey: 'ai-landing',
+                  label: 'AI 手册总览',
+                  meta: `${aiPages.length} 份手册`,
+                  icon: <ThunderboltOutlined />,
+                  active: showAi,
+                  onClick: () => openChapter('ai'),
+                })}
+                {projectAiPage
+                  ? renderDocItem({
+                      itemKey: projectAiPage.id,
+                      label: '项目 AI 手册',
+                      meta: 'AI 生成 · 项目',
+                      icon: <ThunderboltOutlined />,
+                      active: selectedPageId === projectAiPage.id,
+                      tag: 'AI',
+                      onClick: () => openPage(projectAiPage),
+                    })
+                  : null}
+                {serverAiPages.map((page) =>
+                  renderDocItem({
+                    itemKey: page.id,
+                    label: page.title,
+                    meta: `AI 生成 · ${page.scope_id}`,
+                    icon: <ThunderboltOutlined />,
+                    active: selectedPageId === page.id,
+                    tag: 'AI',
+                    onClick: () => openPage(page),
+                  }),
+                )}
+              </div>
+              <div className="wiki-docs-nav-section">
+                <div className="wiki-docs-nav-label">
+                  <span>服务器手册</span>
+                  <span>{groups.length}</span>
+                </div>
+                {groups.map((group) =>
+                  renderDocItem({
+                    itemKey: group.serverId,
+                    label: group.serverId,
+                    meta: group.page
+                      ? `${group.role || group.environment || '服务器'} · ${
+                          group.page.freshness_at
+                            ? formatTime(group.page.freshness_at)
+                            : '已采集'
+                        }`
+                      : '尚未采集',
+                    icon: <CloudServerOutlined />,
+                    active: Boolean(
+                      group.page && selectedPageId === group.page.id,
+                    ),
+                    disabled: !group.page,
+                    tag: group.page ? undefined : '未采集',
+                    onClick: () => {
+                      if (group.page) openPage(group.page)
+                    },
+                  }),
+                )}
+              </div>
+            </HoverScrollArea>
+            ) : (
+            <HoverScrollArea className="wiki-docs-outline-pane">
+              <div className="wiki-docs-current">
+                <div>
+                  <b>
+                    {showAi
+                      ? 'AI 手册总览'
+                      : pageDetail?.title || '选择文档'}
+                  </b>
+                  <span>
+                    {showAi
+                      ? `${aiPages.length} 份手册`
+                      : pageDetail?.scope_type === 'server'
+                        ? `服务器 · ${pageDetail.scope_id}`
+                        : pageDetail
+                          ? '项目文档'
+                          : '从文档列表选择'}
+                  </span>
+                </div>
+                <button type="button" onClick={() => setSidebarTab('docs')}>
+                  切换
+                </button>
+              </div>
+              <div className="wiki-docs-outline">
+              <div className="wiki-docs-outline-head">
+                <span>
+                  <OrderedListOutlined /> 本文目录
+                </span>
+                {parsed.toc.length > 0 ? <span>{parsed.toc.length}</span> : null}
+              </div>
+              {showAi ? (
+                <div className="wiki-docs-empty">
+                  AI 手册总览没有章节；选择一份手册查看目录
+                </div>
+              ) : parsed.toc.length === 0 ? (
+                <div className="wiki-docs-empty">
+                  {waitingDetail ? '正在加载文档…' : '当前文档没有章节'}
+                </div>
               ) : (
-                <>
-                  {projectAiPage ? (
+                <nav aria-label="文档目录">
+                  {parsed.toc.map((item) => (
                     <button
+                      key={item.id}
                       type="button"
-                      className={`wiki-docs-page ${
-                        selectedPageId === projectAiPage.id ? 'is-active' : ''
-                      }`}
-                      onClick={() => openPage(projectAiPage)}
+                      className={`wiki-docs-outline-link ${
+                        item.level === 3 ? 'is-sub' : ''
+                      } ${activeHeading === item.id ? 'is-active' : ''}`}
+                      title={item.text}
+                      onClick={() => jumpToHeading(item.id)}
                     >
-                      项目手册
-                    </button>
-                  ) : null}
-                  {serverAiPages.map((page) => (
-                    <button
-                      key={page.id}
-                      type="button"
-                      className={`wiki-docs-page ${
-                        selectedPageId === page.id ? 'is-active' : ''
-                      }`}
-                      onClick={() => openPage(page)}
-                    >
-                      {page.scope_id}
+                      {item.text}
                     </button>
                   ))}
-                </>
+                </nav>
               )}
             </div>
-            <button
-              type="button"
-              className={`wiki-docs-nav ${
-                chapter === 'appendix' ? 'is-active' : ''
-              }`}
-              onClick={() => openChapter('appendix')}
-            >
-              <OrderedListOutlined /> 附录
-            </button>
-          </div>
+          </HoverScrollArea>
+            )}
+          </>
         )}
+        <div className="wiki-docs-sidebar-foot">
+          <span>{groups.length} 台服务器</span>
+          <span>
+            {groups.length === 0
+              ? '尚未绑定服务器'
+              : missingCount > 0
+                ? `${missingCount} 台未采集`
+                : '全部已采集'}
+          </span>
+        </div>
       </aside>
       <section className="wiki-docs-main">
-        <nav className="wiki-docs-tabs" aria-label="Wiki 章节">
-          {CHAPTERS.map((item) => (
-            <button
-              key={item.key}
-              type="button"
-              className={`wiki-docs-tab ${
-                chapter === item.key ? 'is-active' : ''
-              }`}
-              onClick={() => openChapter(item.key)}
-            >
-              {item.label}
-            </button>
-          ))}
-        </nav>
         <div className="wiki-docs-toolbar">
           <span className="wiki-docs-updated">
             最近更新：{lastUpdated ? formatTime(lastUpdated) : '—'}
@@ -852,7 +794,7 @@ export function WikiDocsPanel({
               icon={
                 treeCollapsed ? <MenuUnfoldOutlined /> : <MenuFoldOutlined />
               }
-              title={treeCollapsed ? '显示页面目录' : '隐藏页面目录'}
+              title={treeCollapsed ? '显示目录栏' : '隐藏目录栏'}
               onClick={() => setTreeCollapsed((value) => !value)}
             />
             <Button
@@ -871,77 +813,83 @@ export function WikiDocsPanel({
               title="查看 Markdown 源码"
               onClick={() => setView('source')}
             />
-            <Button
-              type="text"
-              size="small"
-              className={`wiki-docs-tool ${tocVisible ? 'is-active' : ''}`}
-              icon={<OrderedListOutlined />}
-              title="显示目录"
-              onClick={() => setTocVisible((value) => !value)}
-            />
-            <Button
-              type="text"
-              size="small"
-              className="wiki-docs-tool"
-              icon={<ThunderboltOutlined />}
-              title="生成 AI 运维手册"
-              loading={aiGenerating}
-              disabled={groups.length === 0}
-              onClick={onGenerateAi}
-            />
-            <Button
-              type="text"
-              size="small"
-              className={`wiki-docs-tool ${noteOpen ? 'is-active' : ''}`}
-              icon={<EditOutlined />}
-              title="人工备注"
-              disabled={!pageDetail}
-              onClick={() => setNoteOpen((value) => !value)}
-            />
-            <Button
-              type="text"
-              size="small"
-              className="wiki-docs-tool"
-              icon={<HistoryOutlined />}
-              title="版本历史"
-              disabled={!pageDetail}
-              onClick={onOpenVersions}
-            />
-            <Button
-              type="text"
-              size="small"
-              className="wiki-docs-tool"
-              icon={<DownloadOutlined />}
-              title="导出 Markdown"
-              disabled={!pageDetail}
-              onClick={onExport}
-            />
+            <Dropdown
+              trigger={['click']}
+              menu={{
+                items: [
+                  {
+                    key: 'ai',
+                    icon: <ThunderboltOutlined />,
+                    label: '生成 AI 运维手册',
+                    disabled: groups.length === 0,
+                  },
+                  {
+                    key: 'note',
+                    icon: <EditOutlined />,
+                    label: noteOpen ? '关闭人工备注' : '人工备注',
+                    disabled: !pageDetail,
+                  },
+                  {
+                    key: 'history',
+                    icon: <HistoryOutlined />,
+                    label: '版本历史',
+                    disabled: !pageDetail,
+                  },
+                  {
+                    key: 'export',
+                    icon: <DownloadOutlined />,
+                    label: '导出 Markdown',
+                    disabled: !pageDetail,
+                  },
+                  { type: 'divider' as const },
+                  {
+                    key: 'fullscreen',
+                    icon: fullscreen ? (
+                      <FullscreenExitOutlined />
+                    ) : (
+                      <FullscreenOutlined />
+                    ),
+                    label: fullscreen ? '退出全屏' : '全屏阅读',
+                  },
+                ],
+                onClick: ({ key }) => {
+                  if (key === 'ai') onGenerateAi()
+                  else if (key === 'note') setNoteOpen((value) => !value)
+                  else if (key === 'history') onOpenVersions()
+                  else if (key === 'export') onExport()
+                  else if (key === 'fullscreen') setFullscreen((value) => !value)
+                },
+              }}
+            >
+              <Button
+                type="text"
+                size="small"
+                className={`wiki-docs-tool${noteOpen ? ' is-active' : ''}`}
+                icon={<MoreOutlined />}
+                title="更多操作"
+                aria-label="更多操作"
+              />
+            </Dropdown>
           </Space>
         </div>
-        <div className="wiki-docs-scroll">
-          {showQuickstart
-            ? quickstart
-            : showAppendix
-              ? appendix
-              : showAi
-                ? aiLanding
-                : showLanding
-                  ? landing
-                  : waitingDetail
-                    ? (
-                        <div className="wiki-docs-loading">
-                          <Spin />
-                        </div>
-                      )
-                    : document ?? (
-                        <Empty
-                          description={
-                            pages.length === 0
-                              ? '当前空间还没有 Wiki 页面；绑定服务器并采集后会自动生成'
-                              : '选择左侧页面查看确定性事实'
-                          }
-                        />
-                      )}
+        <div className="wiki-docs-scroll" ref={scrollRef}>
+          {showAi
+            ? aiLanding
+            : waitingDetail
+              ? (
+                  <div className="wiki-docs-loading">
+                    <Spin />
+                  </div>
+                )
+              : documentView ?? (
+                  <Empty
+                    description={
+                      pages.length === 0
+                        ? '当前空间还没有 Wiki 页面；绑定服务器并采集后会自动生成'
+                        : '选择左侧页面查看运维手册'
+                    }
+                  />
+                )}
         </div>
       </section>
     </div>

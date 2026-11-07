@@ -7,6 +7,7 @@ from typing import Any
 
 from sqlalchemy import delete, func, select
 
+from core.db import RunEventRecord, RunRecord
 from ops_agent.db.models import (
     AlertInstanceRecord,
     FileOperationRecord,
@@ -15,6 +16,7 @@ from ops_agent.db.models import (
     WikiPageRecord,
     WikiVersionRecord,
 )
+from ops_agent.repositories.base import TERMINAL_STATUSES
 
 
 def _now() -> datetime:
@@ -142,3 +144,29 @@ class RetentionRepositoryMixin:
             "jobs": max(0, int(jobs or 0)),
             "file_operations": max(0, int(operations or 0)),
         }
+
+    def prune_run_events(
+        self, *, retention_days: int, now: datetime | None = None
+    ) -> dict[str, int]:
+        """清掉已结束运行的历史事件；消息与最终回答在另外的表，不受影响。"""
+        current = now or _now()
+        cutoff = current - timedelta(days=max(1, int(retention_days)))
+        deleted_events = 0
+        with self._sf() as session:
+            run_ids = list(
+                session.scalars(
+                    select(RunRecord.id).where(
+                        RunRecord.status.in_(TERMINAL_STATUSES),
+                        RunRecord.finished_at.is_not(None),
+                        RunRecord.finished_at < cutoff,
+                    )
+                )
+            )
+            for start in range(0, len(run_ids), 500):
+                chunk = run_ids[start : start + 500]
+                deleted = session.execute(
+                    delete(RunEventRecord).where(RunEventRecord.run_id.in_(chunk))
+                ).rowcount
+                deleted_events += max(0, int(deleted or 0))
+            session.commit()
+        return {"runs": len(run_ids), "events": deleted_events}

@@ -19,7 +19,6 @@ from sqlalchemy import (
     UniqueConstraint,
     func,
 )
-from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from core.db.base import (
@@ -29,6 +28,22 @@ from core.db.base import (
     Base,
     EmbeddingVector,
     UTCDateTime,
+)
+
+# 累计快照事件：每行都是「到目前为止的全文」，同一段里只有最新一行有意义
+CUMULATIVE_EVENT_KINDS = frozenset(
+    {"assistant_delta", "assistant_thinking", "tool_output_delta"}
+)
+# 这些事件夹在快照之间不切分「段」，与读侧折叠口径保持一致
+SNAPSHOT_NEUTRAL_KINDS = frozenset(
+    {
+        "context_usage",
+        "status",
+        "plan_updated",
+        "approval_decided",
+        "context_compacting",
+        "context_compacted",
+    }
 )
 
 class SessionRecord(Base):
@@ -42,6 +57,15 @@ class SessionRecord(Base):
     permission_mode: Mapped[str] = mapped_column(
         String(16), default="auto", nullable=False
     )
+    plan_approval: Mapped[bool] = mapped_column(
+        Boolean, default=False, nullable=False
+    )
+    goal_mode: Mapped[bool] = mapped_column(
+        Boolean, default=False, nullable=False
+    )
+    goal_max_rounds: Mapped[int] = mapped_column(
+        Integer, default=10, nullable=False
+    )
     share_memory: Mapped[bool] = mapped_column(
         Boolean, default=True, nullable=False
     )
@@ -52,6 +76,71 @@ class SessionRecord(Base):
     created_at: Mapped[datetime] = mapped_column(
         UTCDateTime(), server_default=func.now(), nullable=False
     )
+
+
+class TaskStateRecord(Base):
+    """任务级工作记忆：可重建的物化视图，不替代 session_events。"""
+
+    __tablename__ = "task_states"
+
+    session_id: Mapped[str] = mapped_column(
+        ForeignKey("sessions.id", ondelete="CASCADE"), primary_key=True
+    )
+    version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    status: Mapped[str] = mapped_column(String(24), default="idle", nullable=False)
+    goal: Mapped[str | None] = mapped_column(Text)
+    constraints: Mapped[list[Any]] = mapped_column(JSON_TYPE, default=list)
+    decisions: Mapped[list[Any]] = mapped_column(JSON_TYPE, default=list)
+    plan: Mapped[list[Any]] = mapped_column(JSON_TYPE, default=list)
+    plan_approved: Mapped[bool] = mapped_column(
+        Boolean, default=False, nullable=False
+    )
+    goal_status: Mapped[str] = mapped_column(
+        String(16), default="idle", nullable=False
+    )
+    goal_rounds: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    goal_max_rounds: Mapped[int] = mapped_column(
+        Integer, default=10, nullable=False
+    )
+    open_questions: Mapped[list[Any]] = mapped_column(JSON_TYPE, default=list)
+    artifacts: Mapped[list[Any]] = mapped_column(JSON_TYPE, default=list)
+    summary: Mapped[str | None] = mapped_column(Text)
+    summary_covers_event_id: Mapped[int] = mapped_column(
+        Integer, default=0, nullable=False
+    )
+    last_event_id: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    last_run_id: Mapped[str | None] = mapped_column(String(36))
+    parent_session_id: Mapped[str | None] = mapped_column(String(36), index=True)
+    forked_from_event_id: Mapped[int | None] = mapped_column(Integer)
+    updated_at: Mapped[datetime] = mapped_column(
+        UTCDateTime(), server_default=func.now(), onupdate=func.now(), nullable=False
+    )
+
+
+class FileCheckpointRecord(Base):
+    """工作区文件写入前的快照，用于按 Run 回滚。"""
+
+    __tablename__ = "file_checkpoints"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    session_id: Mapped[str] = mapped_column(
+        ForeignKey("sessions.id", ondelete="CASCADE"), index=True
+    )
+    run_id: Mapped[str | None] = mapped_column(String(36), index=True)
+    workspace_id: Mapped[str | None] = mapped_column(String(36), index=True)
+    path: Mapped[str] = mapped_column(Text)
+    operation: Mapped[str] = mapped_column(String(16))
+    before_exists: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    before_content: Mapped[str | None] = mapped_column(Text)
+    before_mode: Mapped[int | None] = mapped_column(Integer)
+    before_sha256: Mapped[str | None] = mapped_column(String(64))
+    after_sha256: Mapped[str | None] = mapped_column(String(64))
+    size_bytes: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    status: Mapped[str] = mapped_column(String(16), default="available", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        UTCDateTime(), server_default=func.now(), nullable=False
+    )
+    restored_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
 
 
 class MessageRecord(Base):
@@ -105,6 +194,7 @@ class RunRecord(Base):
     )
     question_message_id: Mapped[int | None] = mapped_column(BigInteger)
     agent_version_id: Mapped[str | None] = mapped_column(String(36))
+    parent_run_id: Mapped[str | None] = mapped_column(String(36), index=True)
     scheduled_task_id: Mapped[str | None] = mapped_column(String(36), index=True)
     status: Mapped[str] = mapped_column(String(24), index=True)
     cancel_requested: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)

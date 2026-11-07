@@ -1,4 +1,4 @@
-"""共享 SQLAlchemy 基类与自定义类型。"""
+"""共享 SQLAlchemy 基类与自定义类型（仅 SQLite）。"""
 
 from __future__ import annotations
 
@@ -6,12 +6,10 @@ from datetime import datetime, timezone
 from typing import Any
 
 from sqlalchemy import JSON, BigInteger, DateTime, Integer, TypeDecorator
-from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase
-from pgvector.sqlalchemy import Vector
 
 EMBEDDING_DIM = 1024
-JSON_TYPE = JSONB().with_variant(JSON(), "sqlite")
+JSON_TYPE = JSON()
 BIGINT_PK = BigInteger().with_variant(Integer, "sqlite")
 
 
@@ -22,7 +20,7 @@ class UTCDateTime(TypeDecorator):
     cache_ok = True
 
     def load_dialect_impl(self, dialect: Any) -> Any:
-        return dialect.type_descriptor(DateTime(timezone=dialect.name == "postgresql"))
+        return dialect.type_descriptor(DateTime())
 
     def process_bind_param(self, value: Any, dialect: Any) -> Any:
         if value is None:
@@ -30,7 +28,7 @@ class UTCDateTime(TypeDecorator):
         if value.tzinfo is None:
             value = value.replace(tzinfo=timezone.utc)
         value = value.astimezone(timezone.utc)
-        return value.replace(tzinfo=None) if dialect.name == "sqlite" else value
+        return value.replace(tzinfo=None)
 
     def process_result_value(self, value: Any, dialect: Any) -> Any:
         if value is None:
@@ -40,14 +38,12 @@ class UTCDateTime(TypeDecorator):
         return value.astimezone(timezone.utc)
 
 class EmbeddingVector(TypeDecorator):
-    """PG 使用 pgvector，SQLite 使用 JSON 文本，由 Python 做余弦检索。"""
+    """向量以 JSON 文本存储，由 Python 做余弦检索。"""
 
     impl = JSON
     cache_ok = True
 
     def load_dialect_impl(self, dialect: Any) -> Any:
-        if dialect.name == "postgresql":
-            return dialect.type_descriptor(Vector(EMBEDDING_DIM))
         return dialect.type_descriptor(JSON())
 
     def process_bind_param(self, value: Any, dialect: Any) -> Any:

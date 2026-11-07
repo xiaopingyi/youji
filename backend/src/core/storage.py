@@ -1,4 +1,4 @@
-"""存储模式解析：本地 SQLite 默认，PostgreSQL 作为显式服务端模式。"""
+"""存储模式解析：仅支持本地 SQLite；PostgreSQL 模式已冻结（分支保留但不再启用）。"""
 
 from __future__ import annotations
 
@@ -35,17 +35,21 @@ def context_refs_dir() -> Path:
     return path
 
 
+POSTGRES_DISABLED_MESSAGE = (
+    "当前版本仅支持 SQLite：PostgreSQL 模式已冻结。"
+    "如需多人共用一个后端，请先实现服务端 + 同步服务，再评估服务端数据库选型。"
+)
+
+
 def ensure_database_url(settings: Settings) -> Settings:
     mode = (settings.storage or "auto").lower()
     url = settings.database_url
-    if mode == "postgres":
-        if not url or not url.startswith("postgresql"):
-            raise RuntimeError("OPS_AGENT_STORAGE=postgres 需要配置 PostgreSQL 连接串")
-        return settings
+    if mode == "postgres" or (url or "").startswith("postgresql"):
+        raise RuntimeError(POSTGRES_DISABLED_MESSAGE)
     if mode not in LOCAL_STORAGE_MODES:
-        raise RuntimeError("OPS_AGENT_STORAGE 只能是 local、postgres 或 auto")
+        raise RuntimeError("OPS_AGENT_STORAGE 只能是 local 或 auto（PostgreSQL 已冻结）")
     if mode == "local" or not url:
         return dataclasses.replace(settings, database_url=default_sqlite_url())
-    if is_sqlite_url(url) or url.startswith("postgresql"):
+    if is_sqlite_url(url):
         return settings
-    raise RuntimeError("无法识别的数据库连接串，请使用 sqlite:/// 或 postgresql://")
+    raise RuntimeError("无法识别的数据库连接串，请使用 sqlite:/// 本地数据库")

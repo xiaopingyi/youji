@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Ops Agent · 设置 · 模型服务</title>
+<link rel="stylesheet" href="./current.css">
+</head>
+<body>
+<div class="settings">
+  <aside class="set-side">
+    <div class="set-back">
+      <svg class="icon" viewBox="0 0 24 24"><path d="M15 5 8 12l7 7"/></svg>
+      返回应用
+    </div>
+    <div class="set-search">
+      <svg class="icon-sm" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/></svg>
+      搜索设置…
+    </div>
+    <nav class="set-nav">
+      <div class="set-item active"><svg class="icon" viewBox="0 0 24 24"><path d="M4 12h4l2-6 4 12 2-6h4"/></svg>模型服务</div>
+      <div class="set-item"><svg class="icon" viewBox="0 0 24 24"><path d="M4 7h16v10H4z"/><path d="M8 11h8"/></svg>连接管理</div>
+      <div class="set-item"><svg class="icon" viewBox="0 0 24 24"><path d="M4 5h16v14H4z"/><path d="M8 9h8"/></svg>外部应用</div>
+      <div class="set-item"><svg class="icon" viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z"/></svg>运行与审批</div>
+      <div class="set-item"><svg class="icon" viewBox="0 0 24 24"><path d="M5 4h14v16H5z"/><path d="M8 8h8M8 12h5"/></svg>命令执行策略</div>
+      <div class="set-item"><svg class="icon" viewBox="0 0 24 24"><path d="M4 5h16v14H4z"/><path d="M8 9h8M8 13h5"/></svg>知识库</div>
+      <div class="set-item"><svg class="icon" viewBox="0 0 24 24"><path d="M4 19V5"/><path d="M4 19h16"/><path d="M8 15v-4M12 15V7M16 15v-6"/></svg>用量与计费</div>
+      <div class="set-item"><svg class="icon" viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z"/></svg>审计日志</div>
+      <div class="set-item"><svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v8"/></svg>外观</div>
+      <div class="set-item"><svg class="icon" viewBox="0 0 24 24"><path d="M5 4h14v16H5z"/><path d="M8 8h8"/></svg>高级诊断</div>
+    </nav>
+    <div class="set-status"><i></i>配置已就绪 · 本地 SQLite</div>
+  </aside>
+
+  <main class="set-main">
+    <div class="set-content wide">
+      <div class="set-head">
+        <div>
+          <h1>模型服务</h1>
+          <p>管理 OpenAI 兼容服务、模型目录与计费单价；左侧选择服务商，右侧查看连接和模型。</p>
+        </div>
+        <div class="actions">
+          <button class="btn secondary">
+            <svg class="icon" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 5v6h-6"/></svg>
+            测试全部
+          </button>
+          <button class="btn primary">
+            <svg class="icon" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+            添加模型服务
+          </button>
+        </div>
+      </div>
+
+      <div class="work2">
+        <section class="listpane">
+          <div class="list-head">
+            <div class="list-search">
+              <svg class="icon-sm" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/></svg>
+              搜索服务商或模型
+            </div>
+            <button class="list-add" aria-label="添加服务商">+</button>
+          </div>
+          <div class="list-scroll">
+            <div class="list-label"><span>服务商</span><span>3</span></div>
+            <div class="list-item active">
+              <span class="li-icon"><svg class="icon" viewBox="0 0 24 24"><path d="M4 12h4l2-6 4 12 2-6h4"/></svg></span>
+              <span class="li-main"><b>Pipio <span class="li-default">默认</span></b><small>OpenAI · 3 个模型</small></span>
+              <span class="li-status"></span>
+            </div>
+            <div class="list-item">
+              <span class="li-icon"><svg class="icon" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8 10h8M8 14h5"/></svg></span>
+              <span class="li-main"><b>公司自建</b><small>OpenAI · 1 个模型</small></span>
+              <span class="li-status"></span>
+            </div>
+            <div class="list-item">
+              <span class="li-icon"><svg class="icon" viewBox="0 0 24 24"><path d="M6 18 18 6M8 6h10v10"/></svg></span>
+              <span class="li-main"><b>codex.lsme.top</b><small>OpenAI · 1 个模型</small></span>
+              <span class="li-status warn"></span>
+            </div>
+            <div class="list-label" style="margin-top:6px"><span>最近使用</span><span>5</span></div>
+            <div class="list-item">
+              <span class="li-icon"><svg class="icon" viewBox="0 0 24 24"><path d="M5 4h14v16H5z"/><path d="M8 8h8M8 12h5"/></svg></span>
+              <span class="li-main"><b>deepseek-v4.1-flash</b><small>Pipio · 1M 上下文</small></span>
+            </div>
+            <div class="list-item">
+              <span class="li-icon"><svg class="icon" viewBox="0 0 24 24"><path d="M5 4h14v16H5z"/><path d="M8 8h8M8 12h5"/></svg></span>
+              <span class="li-main"><b>Qwen3.8-27B</b><small>Pipio · 81.9k 上下文</small></span>
+            </div>
+            <div class="list-item">
+              <span class="li-icon"><svg class="icon" viewBox="0 0 24 24"><path d="M5 4h14v16H5z"/><path d="M8 8h8M8 12h5"/></svg></span>
+              <span class="li-main"><b>deepseek-v4.1-flash-1017</b><small>codex.lsme.top · 1M</small></span>
+            </div>
+            <div class="list-item">
+              <span class="li-icon"><svg class="icon" viewBox="0 0 24 24"><path d="M5 4h14v16H5z"/><path d="M8 8h8M8 12h5"/></svg></span>
+              <span class="li-main"><b>Qwen3.8-27B-1017</b><small>公司自建 · 81.9k 上下文</small></span>
+            </div>
+            <div class="list-item">
+              <span class="li-icon"><svg class="icon" viewBox="0 0 24 24"><path d="M5 4h14v16H5z"/><path d="M8 8h8M8 12h5"/></svg></span>
+              <span class="li-main"><b>deepseek-chat</b><small>公司自建 · 128k 上下文</small></span>
+            </div>
+          </div>
+          <div class="list-foot"><span>3 个服务商 · 5 个模型</span><span>2 个默认</span></div>
+        </section>
+
+        <section class="detailpane">
+          <div class="detail-head">
+            <div class="detail-icon">
+              <svg class="icon" viewBox="0 0 24 24"><path d="M4 12h4l2-6 4 12 2-6h4"/></svg>
+            </div>
+            <div class="detail-title">
+              <h2>Pipio <span class="state-pill accent">默认</span></h2>
+              <p>OpenAI 兼容 · https://pipio.io/v1</p>
+            </div>
+            <div class="detail-actions">
+              <button class="btn secondary">测试连接</button>
+              <button class="btn ghost">编辑</button>
+              <button class="icon-btn plain" aria-label="更多">
+                <svg class="icon" viewBox="0 0 24 24"><circle cx="6" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="18" cy="12" r="1"/></svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="detail-body">
+            <div class="detail-section">
+              <div class="detail-section-head"><b>连接</b><span class="state-pill ok"><i></i>正常 · 312ms</span></div>
+              <div class="kv2">
+                <div class="kv-row"><span>Base URL</span><b>https://pipio.io/v1</b></div>
+                <div class="kv-row"><span>API Key</span><b>sk-••••••••••4f2a</b></div>
+                <div class="kv-row"><span>请求超时</span><b>60s</b></div>
+                <div class="kv-row"><span>最近检测</span><b>2026-11-04 21:46</b></div>
+              </div>
+            </div>
+
+            <div class="detail-section">
+              <div class="detail-section-head"><b>模型目录</b><span>3 个模型 · 可单独设置单价</span></div>
+              <table class="model-table">
+                <thead><tr><th>模型</th><th>上下文</th><th>能力</th><th class="num">输入单价</th><th class="num">输出单价</th><th>状态</th></tr></thead>
+                <tbody>
+                  <tr>
+                    <td><b style="font-weight:550;color:#1d2025">deepseek-v4.1-flash</b><br><span class="mono">deepseek-v4.1-flash</span></td>
+                    <td>1M</td><td>Reasoning</td><td class="num">$0.14</td><td class="num">$0.28</td>
+                    <td><span class="state-pill accent">默认</span></td>
+                  </tr>
+                  <tr>
+                    <td><b style="font-weight:550;color:#1d2025">Qwen3.8-27B</b><br><span class="mono">Qwen3.8-27B</span></td>
+                    <td>81.9k</td><td>对话</td><td class="num">$0.09</td><td class="num">$0.18</td>
+                    <td><span class="state-pill neutral">可用</span></td>
+                  </tr>
+                  <tr>
+                    <td><b style="font-weight:550;color:#1d2025">deepseek-v4.1-flash-1017</b><br><span class="mono">deepseek-v4.1-flash-1017</span></td>
+                    <td>1M</td><td>Reasoning</td><td class="num">—</td><td class="num">—</td>
+                    <td><span class="state-pill warn">未计价</span></td>
+                  </tr>
+                </tbody>
+              </table>
+              <div class="mini-note">未配置单价的模型仍可使用，但费用不会计入统计。</div>
+            </div>
+
+            <div class="detail-section">
+              <div class="detail-section-head"><b>默认与计费</b><span>影响新任务</span></div>
+              <div class="kv2">
+                <div class="kv-row"><span>默认模型</span><b class="sans">deepseek-v4.1-flash</b></div>
+                <div class="kv-row"><span>备用模型</span><b class="sans">Qwen3.8-27B</b></div>
+                <div class="kv-row"><span>计费币种</span><b>USD</b></div>
+                <div class="kv-row"><span>单价来源</span><b class="sans">手动配置</b></div>
+              </div>
+            </div>
+
+            <div class="action-row" style="justify-content:flex-end;padding-top:14px">
+              <button class="btn ghost">删除服务</button>
+              <button class="btn secondary">保存更改</button>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+</div>
+</body>
+</html>

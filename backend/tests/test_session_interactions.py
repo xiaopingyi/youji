@@ -107,6 +107,50 @@ def test_edit_rejects_when_run_active_or_message_is_not_last_user() -> None:
     assert repo.get_run(active.id).status == "queued"
 
 
+def test_move_queued_message_reorders_waiting_runs() -> None:
+    client, repo = make_client()
+    session = repo.create_session("队列排序")
+    active = repo.create_run(session.id, "正在执行")
+    first = repo.create_run(session.id, "第一条等待")
+    second = repo.create_run(session.id, "第二条等待")
+    assert repo.claim_next_run().id == active.id
+
+    moved = client.post(
+        f"/api/runs/{second.id}/move", json={"direction": "up"}
+    )
+    assert moved.status_code == 200
+    ordered = [item["id"] for item in moved.json()]
+    assert ordered.index(second.id) < ordered.index(first.id)
+
+    moved_down = client.post(
+        f"/api/runs/{second.id}/move", json={"direction": "down"}
+    )
+    assert moved_down.status_code == 200
+    ordered = [item["id"] for item in moved_down.json()]
+    assert ordered.index(first.id) < ordered.index(second.id)
+
+    not_queued = client.post(
+        f"/api/runs/{active.id}/move", json={"direction": "up"}
+    )
+    assert not_queued.status_code == 409
+
+
+def test_active_runs_include_session_and_pending_approval_count() -> None:
+    client, repo = make_client()
+    session = repo.create_session("监控中的会话")
+    run = repo.create_run(session.id, "等待审批的任务")
+    assert repo.claim_next_run().id == run.id
+    repo.update_run_status(run.id, "waiting_approval")
+
+    response = client.get("/api/runs/active")
+    assert response.status_code == 200
+    items = response.json()
+    assert len(items) == 1
+    assert items[0]["id"] == run.id
+    assert items[0]["session_title"] == "监控中的会话"
+    assert items[0]["pending_approvals"] == 0
+
+
 def test_update_and_delete_queued_message() -> None:
     client, repo = make_client()
     session = repo.create_session("队列编辑删除")
@@ -140,3 +184,53 @@ def test_update_and_delete_queued_message() -> None:
 
     not_queued = client.delete(f"/api/runs/{active.id}/queued")
     assert not_queued.status_code == 409
+
+
+def test_task_state_api_and_rebuild() -> None:
+    client, repo = make_client()
+    session = repo.create_session("任务状态接口")
+    repo.append_session_event(
+        session.id,
+        kind="message",
+        role="user",
+        content="检查磁盘",
+    )
+
+    response = client.get(f"/api/sessions/{session.id}/task-state")
+    assert response.status_code == 200
+    state = response.json()
+    assert state["session_id"] == session.id
+    assert state["goal"] == "任务状态接口"
+    assert state["last_event_id"] > 0
+
+    rebuilt = client.post(f"/api/sessions/{session.id}/task-state/rebuild")
+    assert rebuilt.status_code == 200
+    assert rebuilt.json()["session_id"] == session.id
+
+
+def test_needs_me_aggregates_pending_approval_and_failed_run() -> None:
+    client, repo = make_client()
+    session = repo.create_session("待审批会话")
+    run = repo.create_run(session.id, "重启服务")
+    assert repo.claim_next_run().id == run.id
+    repo.ensure_approval(
+        run_id=run.id,
+        call_id="approval-call",
+        tool_name="restart_service",
+        arguments={"host": "xinjiapo", "service": "nginx"},
+        summary="重启 nginx",
+    )
+    repo.update_run_status(run.id, "waiting_approval")
+
+    failed_session = repo.create_session("失败会话")
+    failed_run = repo.create_run(failed_session.id, "失败任务")
+    repo.claim_next_run()
+    repo.finish_run(failed_run.id, status="failed", error="模型不可用")
+
+    items = client.get("/api/needs-me").json()
+
+    assert any(item["kind"] == "approval" and item["summary"] == "重启 nginx" for item in items)
+    assert any(
+        item["kind"] == "failed" and item["session_id"] == failed_session.id
+        for item in items
+    )

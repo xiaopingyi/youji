@@ -83,14 +83,43 @@ def _key_value(match: re.Match[str]) -> str:
     return f"{key}{separator}{quote}{REDACTED}{quote}"
 
 
+def _redact_if(
+    pattern: re.Pattern[str],
+    repl: Any,
+    value: str,
+    lowered: str,
+    anchors: tuple[str, ...],
+    require_all: bool = False,
+) -> str:
+    """锚点字符串都不出现时正则必然不匹配，跳过可省掉大段日志的重复扫描。
+
+    require_all=False：任一锚点命中就跑正则；True：全部命中才跑。
+    锚点一律用小写副本判断，是超集判定，只会多跑不会漏遮罩。
+    """
+    if all(item in lowered for item in anchors) if require_all else any(
+        item in lowered for item in anchors
+    ):
+        return pattern.sub(repl, value)
+    return value
+
+
 def redact_command(command: str | None) -> str:
     """遮罩通过 stdin 提供给 sudo 的密码，再套用通用脱敏规则。"""
     if not command:
         return ""
     value = str(command)
-    value = _SUDO_STDIN_RE.sub(r"\1 [REDACTED] \2", value)
-    value = _SUDO_HERE_STRING_RE.sub(r"\1[REDACTED]", value)
-    value = _SUDO_HEREDOC_RE.sub(r"\1[REDACTED]\4", value)
+    lowered = value.lower()
+    value = _redact_if(
+        _SUDO_STDIN_RE,
+        r"\1 [REDACTED] \2",
+        value,
+        lowered,
+        ("echo", "printf", "sudo"),
+    )
+    value = _redact_if(_SUDO_HERE_STRING_RE, r"\1[REDACTED]", value, lowered, ("<<<",))
+    value = _redact_if(
+        _SUDO_HEREDOC_RE, r"\1[REDACTED]\4", value, lowered, ("sudo", "<<"), True
+    )
     return redact_text(value)
 
 
@@ -98,18 +127,45 @@ def redact_text(text: str | None) -> str:
     if not text:
         return text or ""
     value = str(text)
-    value = _PRIVATE_KEY_RE.sub("[PRIVATE KEY REDACTED]", value)
-    value = _AUTH_HEADER_RE.sub(r"\1" + REDACTED, value)
-    value = _BEARER_RE.sub(r"\1" + REDACTED, value)
-    value = _COOKIE_RE.sub(r"\1" + REDACTED, value)
-    value = _URL_CREDENTIALS_RE.sub(r"\1" + REDACTED + r"\3", value)
-    value = _JWT_RE.sub(REDACTED, value)
-    value = _AWS_KEY_RE.sub("AKIA" + REDACTED, value)
-    value = _KEY_VALUE_RE.sub(_key_value, value)
-    value = _CLI_SECRET_RE.sub(r"\1\2" + REDACTED + r"\2", value)
-    value = _DB_ATTACHED_PASSWORD_RE.sub(r"\1\2 -p" + REDACTED, value)
-    value = _IDENTIFIED_BY_RE.sub(r"\1 \2" + REDACTED + r"\2", value)
-    value = _SQL_PASSWORD_ASSIGN_RE.sub(r"\1\2" + REDACTED + r"\2", value)
+    lowered = value.lower()
+    value = _redact_if(
+        _PRIVATE_KEY_RE, "[PRIVATE KEY REDACTED]", value, lowered, ("-----begin",)
+    )
+    value = _redact_if(_AUTH_HEADER_RE, r"\1" + REDACTED, value, lowered, ("authorization",))
+    value = _redact_if(_BEARER_RE, r"\1" + REDACTED, value, lowered, ("bearer",))
+    value = _redact_if(_COOKIE_RE, r"\1" + REDACTED, value, lowered, ("cookie",))
+    value = _redact_if(
+        _URL_CREDENTIALS_RE, r"\1" + REDACTED + r"\3", value, lowered, ("://",)
+    )
+    value = _redact_if(_JWT_RE, REDACTED, value, lowered, ("eyj",))
+    value = _redact_if(_AWS_KEY_RE, "AKIA" + REDACTED, value, lowered, ("akia",))
+    value = _redact_if(
+        _KEY_VALUE_RE,
+        _key_value,
+        value,
+        lowered,
+        ("key", "secret", "password", "passwd", "pwd", "token"),
+    )
+    value = _redact_if(
+        _CLI_SECRET_RE,
+        r"\1\2" + REDACTED + r"\2",
+        value,
+        lowered,
+        ("password", "passwd", "token", "api", "secret"),
+    )
+    value = _redact_if(
+        _DB_ATTACHED_PASSWORD_RE,
+        r"\1\2 -p" + REDACTED,
+        value,
+        lowered,
+        ("mysql", "mariadb"),
+    )
+    value = _redact_if(
+        _IDENTIFIED_BY_RE, r"\1 \2" + REDACTED + r"\2", value, lowered, ("identified",)
+    )
+    value = _redact_if(
+        _SQL_PASSWORD_ASSIGN_RE, r"\1\2" + REDACTED + r"\2", value, lowered, ("password",)
+    )
     return value
 
 

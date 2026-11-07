@@ -21,6 +21,7 @@ from ops_agent.api_models import (
     MessageFeedbackRequest,
     SessionUpdateRequest,
 )
+from ops_agent.api_snapshots import messages_payload, session_snapshot_payload
 from ops_agent.api_views import (
     _attachment_dict,
     _attachment_text,
@@ -42,6 +43,7 @@ from core.session_context import (
     inspect_session_context,
 )
 from core.session_export import build_session_markdown, session_export_filename
+from core.task_state import get_or_build_task_state, rebuild_task_state
 from core.project_memory import apply_session_sharing
 from ops_agent.ops.actions import MANUAL_ACTION_SESSION_TITLE
 from ops_agent.settings_service import ConfigurationError
@@ -86,10 +88,26 @@ def build_sessions_router(deps: ApiDeps) -> APIRouter:
             model_entry_id=request.model_entry_id,
             workspace_id=request.workspace_id,
             project_alias=request.project_alias,
+            project_aliases=request.project_aliases or None,
             permission_mode=request.permission_mode,
+            plan_approval=request.plan_approval,
+            goal_mode=request.goal_mode,
+            goal_max_rounds=request.goal_max_rounds,
             share_memory=request.share_memory,
         )
         return _session_dict(record)
+
+    @router.post("/api/sessions/{session_id}/branch", status_code=201)
+    def branch_session(
+        session_id: str, repo: Any = Depends(deps.get_repo)
+    ) -> dict[str, Any]:
+        if repo.get_session(session_id) is None:
+            raise HTTPException(status_code=404, detail="会话不存在")
+        try:
+            created = repo.branch_session(session_id)
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        return _session_dict(created)
 
     @router.patch("/api/sessions/{session_id}")
     def update_session(
@@ -124,8 +142,31 @@ def build_sessions_router(deps: ApiDeps) -> APIRouter:
         elif "model_provider_id" in request.model_fields_set:
             updates["model_provider_id"] = request.model_provider_id
             updates["model_entry_id"] = None
-        if "project_alias" in request.model_fields_set:
+        if "project_aliases" in request.model_fields_set:
+            updates["project_aliases"] = request.project_aliases or []
+        elif "project_alias" in request.model_fields_set:
             updates["project_alias"] = request.project_alias
+        if "skill_item_ids" in request.model_fields_set:
+            skill_ids = [str(item) for item in (request.skill_item_ids or [])]
+            for skill_id in skill_ids:
+                item = repo.get_library_item(skill_id)
+                if item is None or item.kind != "skill":
+                    raise HTTPException(status_code=400, detail="所选技能不存在")
+                if repo.latest_library_version(skill_id) is None:
+                    raise HTTPException(
+                        status_code=400, detail="所选技能还没有已发布版本"
+                    )
+            updates["skill_item_ids"] = skill_ids
+        if "mcp_server_ids" in request.model_fields_set:
+            mcp_ids = request.mcp_server_ids
+            if mcp_ids is not None:
+                mcp_ids = [str(item) for item in mcp_ids]
+                for server_id in mcp_ids:
+                    if repo.get_mcp_server(server_id) is None:
+                        raise HTTPException(
+                            status_code=400, detail="所选 MCP 服务不存在"
+                        )
+            updates["mcp_server_ids"] = mcp_ids
         if "workspace_id" in request.model_fields_set:
             if (
                 request.workspace_id
@@ -135,6 +176,12 @@ def build_sessions_router(deps: ApiDeps) -> APIRouter:
             updates["workspace_id"] = request.workspace_id
         if request.permission_mode is not None:
             updates["permission_mode"] = request.permission_mode
+        if "plan_approval" in request.model_fields_set:
+            updates["plan_approval"] = bool(request.plan_approval)
+        if "goal_mode" in request.model_fields_set:
+            updates["goal_mode"] = bool(request.goal_mode)
+        if "goal_max_rounds" in request.model_fields_set:
+            updates["goal_max_rounds"] = int(request.goal_max_rounds or 10)
         if "share_memory" in request.model_fields_set:
             updates["share_memory"] = bool(request.share_memory)
         record = repo.update_session(session_id, **updates)
@@ -258,6 +305,22 @@ def build_sessions_router(deps: ApiDeps) -> APIRouter:
             headers=headers,
         )
 
+    @router.get("/api/sessions/{session_id}/task-state")
+    def get_task_state(
+        session_id: str, repo: Any = Depends(deps.get_repo)
+    ) -> dict[str, Any]:
+        if repo.get_session(session_id) is None:
+            raise HTTPException(status_code=404, detail="会话不存在")
+        return get_or_build_task_state(repo, session_id).as_dict()
+
+    @router.post("/api/sessions/{session_id}/task-state/rebuild")
+    def rebuild_session_task_state(
+        session_id: str, repo: Any = Depends(deps.get_repo)
+    ) -> dict[str, Any]:
+        if repo.get_session(session_id) is None:
+            raise HTTPException(status_code=404, detail="会话不存在")
+        return rebuild_task_state(repo, session_id).as_dict()
+
     @router.get("/api/sessions/{session_id}/context")
     def get_session_context(
         session_id: str, repo: Any = Depends(deps.get_repo)
@@ -315,34 +378,16 @@ def build_sessions_router(deps: ApiDeps) -> APIRouter:
     ) -> list[dict[str, Any]]:
         if repo.get_session(session_id) is None:
             raise HTTPException(status_code=404, detail="会话不存在")
-        run_by_message = repo.assistant_message_run_ids(session_id)
-        usage_by_run = repo.run_usage_totals(
-            sorted(set(run_by_message.values()))
-        )
-        feedback_by_message = {
-            record.message_id: record
-            for record in repo.list_message_feedback(session_id)
-        }
-        result = []
-        for message in repo.list_messages(session_id):
-            attachments = [
-                _attachment_dict(record)
-                for record in repo.list_attachments_by_ids(
-                    list(getattr(message, "attachment_ids", None) or [])
-                )
-            ]
-            run_id = run_by_message.get(message.id)
-            feedback = feedback_by_message.get(message.id)
-            result.append(
-                _message_dict(
-                    message,
-                    attachments,
-                    run_id=run_id,
-                    usage=usage_by_run.get(run_id) if run_id else None,
-                    feedback=_feedback_dict(feedback) if feedback else None,
-                )
-            )
-        return result
+        return messages_payload(repo, session_id)
+
+    @router.get("/api/sessions/{session_id}/snapshot")
+    def session_snapshot(
+        session_id: str, repo: Any = Depends(deps.get_repo)
+    ) -> dict[str, Any]:
+        """一次返回消息、运行与运行历史，供切换会话时原子加载。"""
+        if repo.get_session(session_id) is None:
+            raise HTTPException(status_code=404, detail="会话不存在")
+        return session_snapshot_payload(repo, session_id)
 
     @router.put("/api/sessions/{session_id}/messages/{message_id}/feedback")
     def upsert_message_feedback(

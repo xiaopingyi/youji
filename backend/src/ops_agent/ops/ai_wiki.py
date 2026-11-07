@@ -6,6 +6,8 @@ import json
 from datetime import datetime, timezone
 from typing import Any
 
+from email.utils import parsedate_to_datetime
+
 from core.llm import build_chat_client
 from ops_agent.ops.wiki import CATEGORY_TITLES
 
@@ -24,6 +26,8 @@ SENSITIVE_KEY_PARTS = (
     "api_key",
     "access_key",
 )
+# 配置原文体积大，只让模型看摘要（路径、站点与解析结果），不塞进 prompt
+PROMPT_EXCLUDED_FACT_KEYS = {"deploy_scripts", "nginx_configs"}
 
 SERVER_SYSTEM_PROMPT = """你是资深 SRE 和运维架构师。你会收到一台服务器的只读采集事实，请生成中文 Markdown 运维手册。
 
@@ -68,7 +72,8 @@ PROJECT_SYSTEM_PROMPT = """你是资深 SRE 和运维架构师。你会收到一
 ## 5. 排障入口
 ## 6. 未知与待补采
 6. 面向值班工程师，语言简洁：全文控制在 1500 字以内，每节最多 5 个要点，表格最多 6 行；证据索引由系统追加，不要自己写。
-7. 排障建议只包含只读排查。"""
+7. 排障建议只包含只读排查。
+8. 「架构与依赖」一节必须优先使用摘要中的 `domains`、`dependencies`、`compose_services`、`exposed_ports`、`cert_days_min`、`containers` 字段：写清谁对外提供服务、依赖哪个数据库/缓存、哪些证书即将到期；没有采集到的连接不得补全。"""
 
 PROJECT_HEADINGS = (
     "## 1.",
@@ -190,6 +195,8 @@ def _server_evidence(repo: Any, workspace_id: str, server_id: str) -> dict[str, 
     for fact in facts:
         if _sensitive_key(fact.fact_key):
             continue
+        if fact.fact_key in PROMPT_EXCLUDED_FACT_KEYS:
+            continue
         if len(evidence) >= MAX_FACTS_IN_PROMPT:
             break
         evidence.append(
@@ -231,6 +238,24 @@ def _server_summary(evidence: dict[str, Any]) -> dict[str, Any]:
             max_disk = max(max_disk, float(str(disk.get("use_percent") or "0").rstrip("%")))
         except (AttributeError, TypeError, ValueError):
             continue
+    sites = values.get("nginx_sites") or []
+    certs = values.get("certs") or []
+    containers = values.get("containers") or []
+    compose_services = values.get("compose_services") or []
+    container_env = values.get("container_env") or []
+    middleware = values.get("middleware") or []
+    exposed = [
+        item
+        for item in (ports if isinstance(ports, list) else [])
+        if str(item.get("address") or "").startswith("0.0.0.0")
+    ]
+    cert_days: list[int] = []
+    for cert in certs if isinstance(certs, list) else []:
+        try:
+            expires = parsedate_to_datetime(str(cert.get("not_after") or ""))
+            cert_days.append((expires - _now()).days)
+        except (TypeError, ValueError):
+            continue
     return {
         "server_id": evidence["server_id"],
         "role": evidence.get("role"),
@@ -240,7 +265,44 @@ def _server_summary(evidence: dict[str, Any]) -> dict[str, Any]:
         "running_services": len(running) if isinstance(running, list) else 0,
         "failed_services": len(failed) if isinstance(failed, list) else 0,
         "listening_ports": len(ports) if isinstance(ports, list) else 0,
+        "exposed_ports": [
+            f"{item.get('port')}/{item.get('proto')}" for item in exposed
+        ][:8],
         "max_disk_percent": round(max_disk, 1),
+        "domains": [
+            str(name)
+            for site in sites if isinstance(site, dict)
+            for name in (site.get("server_names") or [])
+            if name not in {"_", "localhost", "127.0.0.1"}
+        ][:6],
+        "cert_days_min": min(cert_days) if cert_days else None,
+        "middleware": [
+            str(item.get("name")) for item in middleware if isinstance(item, dict)
+        ][:8],
+        "containers": [
+            {
+                "name": item.get("name"),
+                "image": item.get("image"),
+                "status": item.get("status"),
+            }
+            for item in containers
+            if isinstance(item, dict)
+        ][:8],
+        "compose_services": [
+            {
+                "name": item.get("name"),
+                "depends_on": item.get("depends_on"),
+            }
+            for item in compose_services
+            if isinstance(item, dict)
+        ][:8],
+        "dependencies": [
+            f"{item.get('container') or '—'} · {item.get('key')}"
+            for item in container_env
+            if isinstance(item, dict)
+        ][:8],
+        "cron_count": len(values.get("cron") or []),
+        "timer_count": len(values.get("timers") or []),
         "active_alerts": evidence["alert_count"],
         "last_observed": evidence.get("last_observed"),
         "fact_count": evidence["fact_count"],

@@ -286,3 +286,59 @@ def test_workspace_delete_archives_instead_of_globalizing(tmp_path) -> None:
     assert response.json()["archived"] is True
     assert repo.get_session(session.id).workspace_id == workspace.id
     assert repo.get_workspace(workspace.id).archived_at is not None
+
+
+def test_context_search_scopes_types_and_limits_each_type(tmp_path) -> None:
+    """外层搜索按类型分通道：单类型只回该类型，且每类型条数受 per_type_limit 约束。"""
+    repo = make_repo(tmp_path)
+    workspace = make_workspace(repo, tmp_path, "项目A")
+    session = repo.create_session("会话A", workspace_id=workspace.id)
+    add_run_message(repo, session.id, "生产数据库是 PG15", "已记录生产数据库 PG15。")
+    for index in range(3):
+        add_manual_memory(
+            repo,
+            None,
+            workspace_id=workspace.id,
+            content=f"生产数据库 PG15 备份策略 {index}",
+            entity="生产数据库",
+            predicate=f"备份策略{index}",
+        )
+    client = TestClient(create_app(repo=repo, embedder=FakeEmbedder()))
+    query = "生产数据库 PG15 备份"
+
+    memory_only = client.post(
+        f"/api/workspaces/{workspace.id}/context/search",
+        json={
+            "query": query,
+            "types": ["memory"],
+            "limit": 6,
+            "per_type_limit": 2,
+        },
+    )
+    assert memory_only.status_code == 200
+    memory_items = memory_only.json()["items"]
+    assert memory_items
+    assert {item["type"] for item in memory_items} == {"memory"}
+    assert len(memory_items) <= 2
+
+    memory_and_history = client.post(
+        f"/api/workspaces/{workspace.id}/context/search",
+        json={
+            "query": query,
+            "types": ["memory", "history"],
+            "limit": 6,
+            "per_type_limit": 3,
+        },
+    )
+    assert memory_and_history.status_code == 200
+    kinds = {item["type"] for item in memory_and_history.json()["items"]}
+    assert "memory" in kinds
+    assert "history" in kinds
+    assert "knowledge" not in kinds
+
+    history_items = [
+        item
+        for item in memory_and_history.json()["items"]
+        if item["type"] == "history"
+    ]
+    assert history_items[0]["session_id"] == session.id

@@ -13,12 +13,15 @@ from core.db.base import (
 )
 from core.db.engine import (
     is_sqlite_url,
-    make_checkpoint_conninfo,
     make_engine,
     make_session_factory,
 )
 from core.db.models import (
+    CUMULATIVE_EVENT_KINDS,
+    SNAPSHOT_NEUTRAL_KINDS,
     SessionRecord,
+    TaskStateRecord,
+    FileCheckpointRecord,
     MessageRecord,
     MessageFeedbackRecord,
     RunRecord,
@@ -60,6 +63,8 @@ from core.db.models import (
 from core.db.migrations import _ensure_column, init_db
 
 __all__ = [
+    "CUMULATIVE_EVENT_KINDS",
+    "SNAPSHOT_NEUTRAL_KINDS",
     "BIGINT_PK",
     "EMBEDDING_DIM",
     "JSON_TYPE",
@@ -67,12 +72,13 @@ __all__ = [
     "EmbeddingVector",
     "UTCDateTime",
     "is_sqlite_url",
-    "make_checkpoint_conninfo",
     "make_engine",
     "make_session_factory",
     "_ensure_column",
     "init_db",
     "SessionRecord",
+    "TaskStateRecord",
+    "FileCheckpointRecord",
     "MessageRecord",
     "MessageFeedbackRecord",
     "RunRecord",

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import os
 import subprocess
@@ -9,6 +10,9 @@ import tempfile
 import time
 from pathlib import Path
 from typing import Any
+
+from core.run_context import CURRENT_RUN_ID, watch_process
+from core.tool_stream import collect_process_output
 
 from ops_agent.config import ServerTarget, Settings
 
@@ -45,6 +49,173 @@ def ssh_argv(target: ServerTarget | None, alias: str, command: str) -> list[str]
                 args += ["-p", str(target.ssh_port)]
     args += [destination, command]
     return args
+
+
+def supports_persistent_shell(target: ServerTarget | None, alias: str) -> bool:
+    """能否为这台主机维持一条常驻 shell 通道。
+
+    普通 ssh / 系统 ssh 跳板链路走 Popen；密码认证走 paramiko 通道。
+    tssh 兼容模式只是文件传输用途，这里先尝试 ssh，连不上会自动退回一次性命令。
+    """
+    if target is not None:
+        if getattr(target, "jump_chain", ()) and not _can_use_system_chain(target):
+            return False
+    from ops_agent.ops.agent_transport import agent_owns_alias
+
+    if agent_owns_alias(alias):
+        return False
+    return not persistent_shell_recently_failed(alias)
+
+
+_PERSISTENT_FAILURE_TTL_SECONDS = 600.0
+_persistent_failures: dict[str, float] = {}
+
+
+def mark_persistent_shell_failed(alias: str) -> None:
+    """ssh 通道起不来：一段时间内直接用一次性路径，避免每条命令都先失败一次。"""
+    _persistent_failures[alias] = time.monotonic()
+
+
+def mark_persistent_shell_ok(alias: str) -> None:
+    _persistent_failures.pop(alias, None)
+
+
+def persistent_shell_recently_failed(alias: str) -> bool:
+    at = _persistent_failures.get(alias)
+    if at is None:
+        return False
+    if time.monotonic() - at < _PERSISTENT_FAILURE_TTL_SECONDS:
+        return True
+    _persistent_failures.pop(alias, None)
+    return False
+
+
+def _persistent_chain_config_path(target: ServerTarget) -> Path:
+    from core.storage import data_dir
+
+    digest = hashlib.sha256(
+        f"{target.alias}|{target.address}|{target.ssh_user}".encode()
+    ).hexdigest()[:16]
+    directory = data_dir() / "ssh-chains"
+    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    return directory / f"{digest}.conf"
+
+
+def persistent_shell_argv(
+    target: ServerTarget | None, alias: str, dialect: str
+) -> list[str]:
+    """常驻 shell 的 ssh 启动参数。"""
+    shell = "/bin/bash --noprofile --norc" if dialect == "bash" else "/bin/sh"
+    if target is not None and getattr(target, "jump_chain", ()):
+        # 跳板链路：写到数据目录的 ssh config，会话期间一直可用
+        config_path = _persistent_chain_config_path(target)
+        config = build_system_chain_config(target)
+        try:
+            current = config_path.read_text(encoding="utf-8")
+        except OSError:
+            current = ""
+        if current != config:
+            config_path.write_text(config, encoding="utf-8")
+            config_path.chmod(0o600)
+        argv = [
+            "/usr/bin/ssh",
+            "-F",
+            str(config_path),
+            "-o",
+            "BatchMode=yes",
+            "-o",
+            "ConnectTimeout=8",
+            "ops-agent-target",
+            shell,
+        ]
+        return argv
+    argv = ssh_argv(target, alias, shell)
+    if target is not None and getattr(target, "compat_mode", "native") in (
+        "tssh",
+        "native_tssh",
+    ):
+        # 兼容通道通常面对老主机：放行旧的 ssh-rsa 主机密钥/公钥算法
+        argv[1:1] = [
+            "-o",
+            "HostKeyAlgorithms=+ssh-rsa",
+            "-o",
+            "PubkeyAcceptedAlgorithms=+ssh-rsa",
+        ]
+    return argv
+
+
+def spawn_persistent_shell(
+    target: ServerTarget | None, alias: str, dialect: str
+) -> subprocess.Popen[bytes]:
+    """打开一条远端 shell 通道：ssh -T host 'bash/sh'，stdin/stdout 收放命令。"""
+    return subprocess.Popen(
+        persistent_shell_argv(target, alias, dialect),
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        start_new_session=True,
+    )
+
+
+class ParamikoTransport:
+    """密码认证主机的常驻 shell 通道（paramiko exec_command，无 PTY）。"""
+
+    def __init__(self, target: ServerTarget, shell: str) -> None:
+        import socket
+
+        self._socket = socket
+        self._client = connect_paramiko(target)
+        self._stdin, self._stdout, self._stderr = self._client.exec_command(
+            shell, timeout=10
+        )
+        self._channel = self._stdout.channel
+        self._channel.settimeout(0.2)
+
+    def write(self, data: bytes) -> None:
+        self._channel.sendall(data)
+
+    def read(self, timeout: float) -> bytes | None:
+        self._channel.settimeout(max(0.0, timeout))
+        try:
+            return self._channel.recv(4096)
+        except self._socket.timeout:
+            return None
+        except OSError:
+            return b""
+
+    def poll(self) -> int | None:
+        try:
+            if self._channel.closed or self._channel.exit_status_ready():
+                return 0
+        except Exception:
+            return 0
+        return None
+
+    def close(self) -> None:
+        try:
+            self._channel.close()
+        except Exception:
+            pass
+        try:
+            self._client.close()
+        except Exception:
+            pass
+
+
+def persistent_transport_factory(
+    target: ServerTarget | None, alias: str, dialect: str
+):
+    """返回一个「建立常驻通道」的工厂，供 shell 会话按需重建。"""
+    from core.shell_session import PopenTransport
+
+    shell = "/bin/bash --noprofile --norc" if dialect == "bash" else "/bin/sh"
+
+    def factory():
+        if target is not None and getattr(target, "auth_method", "agent") == "password":
+            return ParamikoTransport(target, shell)
+        return PopenTransport(spawn_persistent_shell(target, alias, dialect))
+
+    return factory
 
 
 def _can_use_system_chain(target: ServerTarget) -> bool:
@@ -111,18 +282,44 @@ def run_remote_system_chain(
         config_path = Path(temporary) / "config"
         config_path.write_text(config, encoding="utf-8")
         config_path.chmod(0o600)
+        argv = [
+            "/usr/bin/ssh",
+            "-F",
+            str(config_path),
+            "-o",
+            "BatchMode=yes",
+            "-o",
+            "ConnectTimeout=8",
+            "ops-agent-target",
+            command,
+        ]
+        if CURRENT_RUN_ID.get():
+            process = subprocess.Popen(
+                argv,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                stdin=subprocess.DEVNULL,
+                start_new_session=True,
+            )
+            stop_watch, cancelled = watch_process(process)
+            try:
+                stdout, stderr = process.communicate(timeout=timeout)
+            except subprocess.TimeoutExpired:
+                try:
+                    process.kill()
+                except OSError:
+                    pass
+                stdout, stderr = process.communicate()
+            finally:
+                stop_watch.set()
+            if cancelled.is_set():
+                from core.loop import AgentCancelled
+
+                raise AgentCancelled("运行已取消，远程命令已终止")
+            return stdout, stderr
         completed = subprocess.run(
-            [
-                "/usr/bin/ssh",
-                "-F",
-                str(config_path),
-                "-o",
-                "BatchMode=yes",
-                "-o",
-                "ConnectTimeout=8",
-                "ops-agent-target",
-                command,
-            ],
+            argv,
             capture_output=True,
             text=True,
             timeout=timeout,
@@ -172,6 +369,27 @@ def run_remote(
         return _format_output(stdout, stderr, max_output_chars)
     if target is not None and getattr(target, "auth_method", "agent") == "password":
         stdout, stderr = _run_remote_password(target, command, timeout)
+        return _format_output(stdout, stderr, max_output_chars)
+    if CURRENT_RUN_ID.get():
+        # 运行中的命令可被「停止」立即打断：独立进程组 + 取消 watcher
+        process = subprocess.Popen(
+            ssh_argv(target, alias, command),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            stdin=subprocess.DEVNULL,
+            start_new_session=True,
+        )
+        stop_watch, cancelled = watch_process(process)
+        try:
+            stdout, stderr, _timed_out = collect_process_output(
+                process, timeout=timeout
+            )
+        finally:
+            stop_watch.set()
+        if cancelled.is_set():
+            from core.loop import AgentCancelled
+
+            raise AgentCancelled("运行已取消，远程命令已终止")
         return _format_output(stdout, stderr, max_output_chars)
     completed = subprocess.run(
         ssh_argv(target, alias, command),
@@ -239,9 +457,8 @@ def _negotiated_new_host_keys(
     ]
 
 
-def _run_remote_password(
-    target: ServerTarget, command: str, timeout: int
-) -> tuple[str, str]:
+def connect_paramiko(target: ServerTarget, *, timeout: int = 8):
+    """密码认证的 paramiko 连接；首次主机指纹会记录到 known_hosts。"""
     try:
         import paramiko
     except ImportError as exc:
@@ -255,19 +472,26 @@ def _run_remote_password(
     client.set_missing_host_key_policy(policy)
     known_hosts_path = Path.home() / ".ssh" / "known_hosts"
     connect_timeout = max(1, min(8, timeout))
+    client.connect(
+        hostname=target.address,
+        port=target.ssh_port or 22,
+        username=target.ssh_user,
+        password=target.password,
+        timeout=connect_timeout,
+        banner_timeout=connect_timeout,
+        auth_timeout=connect_timeout,
+        look_for_keys=False,
+        allow_agent=False,
+    )
+    _remember_new_host_keys(_negotiated_new_host_keys(client, policy), known_hosts_path)
+    return client
+
+
+def _run_remote_password(
+    target: ServerTarget, command: str, timeout: int
+) -> tuple[str, str]:
+    client = connect_paramiko(target, timeout=timeout)
     try:
-        client.connect(
-            hostname=target.address,
-            port=target.ssh_port or 22,
-            username=target.ssh_user,
-            password=target.password,
-            timeout=connect_timeout,
-            banner_timeout=connect_timeout,
-            auth_timeout=connect_timeout,
-            look_for_keys=False,
-            allow_agent=False,
-        )
-        _remember_new_host_keys(_negotiated_new_host_keys(client, policy), known_hosts_path)
         _stdin, stdout, stderr = client.exec_command(command, timeout=timeout)
         out = stdout.read().decode("utf-8", "replace")
         err = stderr.read().decode("utf-8", "replace")

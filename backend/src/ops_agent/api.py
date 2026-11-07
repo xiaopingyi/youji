@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import time
 from contextlib import asynccontextmanager
 from typing import Any
 
@@ -13,6 +14,7 @@ from ops_agent.api_deps import ApiDeps, build_embedder, build_repo
 from ops_agent.api_routers.audit import build_audit_router
 from ops_agent.api_routers.agent import build_agent_router
 from ops_agent.api_routers.automation import build_automation_router
+from ops_agent.api_routers.config_plans import build_config_plans_router
 from ops_agent.api_routers.extensions import build_extensions_router
 from ops_agent.api_routers.knowledge import build_knowledge_router
 from ops_agent.api_routers.memory import build_memory_router
@@ -22,6 +24,12 @@ from ops_agent.api_routers.sessions import build_sessions_router
 from ops_agent.api_routers.settings import build_settings_router
 from ops_agent.api_routers.workspaces import build_workspaces_router
 from ops_agent.external_tools import build_external_tools_router
+from core.api_auth import (
+    add_api_auth,
+    api_auth_disabled,
+    get_api_token,
+    load_or_create_api_token,
+)
 from core.redaction import install_log_redaction
 from core.secret_store import SecretBox
 
@@ -151,37 +159,87 @@ def _record_http_audit(
     )
 
 
+# 未授权请求可能被批量探测，审计按路径限频，避免写库被放大
+_last_auth_audit: dict[str, float] = {}
+_AUTH_AUDIT_INTERVAL_SECONDS = 5.0
+
+
+def _record_auth_denied(repo: Any, scope: Any) -> None:
+    path = str(scope.get("path", ""))[:128]
+    now = time.monotonic()
+    if now - _last_auth_audit.get(path, 0.0) < _AUTH_AUDIT_INTERVAL_SECONDS:
+        return
+    _last_auth_audit[path] = now
+    method = str(scope.get("method", ""))
+    repo.record_audit(
+        category="security",
+        action="api.auth_denied",
+        outcome="denied",
+        severity="warning",
+        summary="本地 API 鉴权失败",
+        resource_type="api",
+        resource_id=path,
+        source="api",
+        metadata={"method": method, "path": path},
+        error_code="401",
+    )
+
+
 def create_app(
     repo: Any | None = None,
     embedder: Any | None = None,
     secret_box: SecretBox | None = None,
+    require_auth: bool = False,
+    api_token: str | None = None,
 ) -> FastAPI:
     install_log_redaction()
 
     @asynccontextmanager
     async def _lifespan(_app: FastAPI):
         install_log_redaction()
+        if require_auth and api_token is None and not api_auth_disabled():
+            # 启动即落盘，Electron 在健康检查通过后即可读取
+            load_or_create_api_token()
         from ops_agent.ops.agent_transport import configure_agent_gateway
 
         configure_agent_gateway(deps.get_repo())
+        deps.prewarm_tool_catalog()
         try:
             yield
         finally:
             configure_agent_gateway(None)
 
     app = FastAPI(title="Ops Agent API", lifespan=_lifespan)
+    deps = ApiDeps(repo=repo, embedder=embedder, secret_box=secret_box)
+
+    def _on_auth_denied(scope: Any) -> None:
+        try:
+            _record_auth_denied(deps.get_repo(), scope)
+        except Exception:
+            logger.exception("写入鉴权失败审计时出错")
+
+    if api_token is not None:
+        token_provider = lambda: api_token  # noqa: E731
+    elif require_auth:
+        token_provider = get_api_token
+    else:
+        token_provider = lambda: None  # noqa: E731
+    # 先注册鉴权，再注册 CORS：后注册的在外层，401 响应才能带上 CORS 头
+    add_api_auth(app, token_provider=token_provider, on_denied=_on_auth_denied)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=[
+            "http://localhost:5174",
+            "http://127.0.0.1:5174",
             "http://localhost:5173",
             "http://127.0.0.1:5173",
             # Electron 以 file:// 加载界面时，浏览器会发送 Origin: null
             "null",
         ],
-        allow_methods=["*"],
-        allow_headers=["*"],
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+        allow_headers=["Content-Type", "Authorization", "Last-Event-ID"],
+        allow_credentials=False,
     )
-    deps = ApiDeps(repo=repo, embedder=embedder, secret_box=secret_box)
 
     @app.middleware("http")
     async def _audit_config_requests(request: Request, call_next: Any) -> Any:
@@ -210,6 +268,7 @@ def create_app(
     app.include_router(build_knowledge_router(deps))
     app.include_router(build_automation_router(deps))
     app.include_router(build_workspaces_router(deps))
+    app.include_router(build_config_plans_router(deps))
     app.include_router(build_memory_router(deps))
     app.include_router(build_ops_router(deps))
     app.include_router(build_agent_router(deps))
@@ -222,6 +281,8 @@ def create_app(
     return app
 
 
-app = create_app()
+# uvicorn 与桌面模式都加载这个实例，因此默认开启鉴权；
+# 测试里直接调用 create_app(...) 仍保持无鉴权。
+app = create_app(require_auth=True)
 
 __all__ = ["app", "create_app", "build_repo", "build_embedder"]

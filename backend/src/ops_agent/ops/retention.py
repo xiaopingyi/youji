@@ -40,9 +40,18 @@ def maintain_retention(
         max_records=500,
         now=now,
     )
+    retention_days = int(
+        getattr(settings, "run_event_retention_days", 180) or 0
+    )
+    run_events = (
+        repo.prune_run_events(retention_days=retention_days, now=now)
+        if retention_days > 0
+        else {"runs": 0, "events": 0}
+    )
     return {
         "wiki_versions": wiki_versions,
         "evidence": evidence,
         "events": events,
         "deliveries": deliveries,
+        "run_events": run_events,
     }

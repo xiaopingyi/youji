@@ -27,15 +27,15 @@
 }
 
 .sider .side-section-title {
-  color: var(--text-tertiary);
-  font-size: 13px;
-  font-weight: 500;
-  letter-spacing: 0.01em;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  letter-spacing: 0.02em;
 }
 
 .sider .side-section-count {
   color: var(--text-faint);
-  font-size: 13px;
+  font-size: 1em;
   font-variant-numeric: tabular-nums;
 }
 
@@ -50,7 +50,7 @@
   border-radius: var(--radius-sm);
   background: transparent;
   color: var(--text-faint);
-  font-size: 13px;
+  font-size: 1em;
   cursor: pointer;
   transition:
     background 0.15s ease,
@@ -96,7 +96,7 @@
   place-items: center;
   flex-shrink: 0;
   color: var(--text-desc);
-  font-size: 13px;
+  font-size: 1em;
   transition: color 0.15s ease;
 }
 
@@ -117,7 +117,7 @@
   background: transparent;
   color: var(--text-tertiary);
   font: inherit;
-  font-size: 13px;
+  font-size: 1em;
   text-align: left;
   cursor: pointer;
   transition:
@@ -184,7 +184,7 @@
 .sider .session-pin {
   flex-shrink: 0;
   color: var(--text-desc);
-  font-size: 12px;
+  font-size: 0.92em;
 }
 
 .sider .session-item.is-unread .session-title {
@@ -200,17 +200,19 @@
   gap: 6px;
 }
 
-.sider .session-time {
-  color: var(--text-faint);
-  font-size: 12px;
-  line-height: 16px;
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-
 .sider .session-tail-spin {
   color: var(--text-muted);
-  font-size: 12px;
+  font-size: 0.92em;
+}
+
+/* 等待审批/等待工具仍是活动任务，用同款转圈加警示色，避免被误认为已结束 */
+.sider .session-tail-spin.is-waiting {
+  color: var(--warning);
+}
+
+.sider .session-tail-queued {
+  color: var(--text-faint);
+  font-size: 0.92em;
 }
 
 .sider .session-tail-dot {
@@ -257,7 +259,7 @@
   border-radius: var(--radius-sm);
   background: transparent;
   color: var(--text-desc);
-  font-size: 14px;
+  font-size: 1.08em;
   cursor: pointer;
   opacity: 0;
   transition:
@@ -283,7 +285,7 @@
 .session-delete-modal p {
   margin: 0 0 10px;
   color: var(--text);
-  font-size: 14px;
+  font-size: 1.08em;
 }
 
 .session-delete-warning {
@@ -291,7 +293,7 @@
   border-radius: var(--radius-md);
   background: var(--warning-soft);
   color: var(--warning-text);
-  font-size: 14px;
+  font-size: 1.08em;
   line-height: 1.6;
 }
 
@@ -312,7 +314,7 @@
   border-radius: var(--radius-sm);
   background: transparent;
   color: var(--text-muted);
-  font-size: 13px;
+  font-size: 1em;
   cursor: pointer;
   transition:
     background 0.15s ease,
@@ -327,7 +329,7 @@
 .sider .session-groups {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 6px;
   padding-bottom: 4px;
 }
 
@@ -344,6 +346,73 @@
   min-width: 0;
   height: 30px;
   padding: 0 8px;
+  border-radius: var(--radius-sm);
+  cursor: grab;
+  transition: background 0.15s ease;
+}
+
+.sider .session-group-head:hover {
+  background: var(--surface-hover);
+}
+
+/* 拖动排序：原位变淡作为占位，跟随指针的浮动行由 .workspace-drag-ghost 渲染 */
+.sider .session-group.is-dragging {
+  position: relative;
+}
+
+.sider .session-group.is-dragging .session-group-head {
+  background: transparent;
+  box-shadow: none;
+  opacity: 0.4;
+  cursor: grabbing;
+}
+
+.sider .session-group.is-dragging .session-group-list {
+  opacity: 0.25;
+}
+
+/* 插入位置提示线 */
+.sider .session-group.is-dragging::before {
+  content: '';
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  top: -1px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+.workspace-drag-ghost {
+  position: fixed;
+  z-index: 2200;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  max-width: 240px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  box-shadow: var(--shadow-float);
+  color: var(--text);
+  font-size: var(--sidebar-font-size, 13px);
+  transform: translateY(-50%);
+}
+
+.workspace-drag-ghost-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+body.is-workspace-dragging,
+body.is-workspace-dragging * {
+  cursor: grabbing !important;
+  user-select: none !important;
 }
 
 .sider .session-group-icon {
@@ -353,7 +422,7 @@
   place-items: center;
   flex-shrink: 0;
   color: var(--text-desc);
-  font-size: 14px;
+  font-size: 1.08em;
 }
 
 .sider .session-group-title {
@@ -362,7 +431,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--text-secondary);
-  font-size: 14px;
+  font-size: 1.08em;
   font-weight: 500;
   line-height: 20px;
   letter-spacing: 0.01em;
@@ -385,14 +454,14 @@
 
 .sider .session-group-count {
   color: var(--text-muted);
-  font-size: 12px;
+  font-size: 0.92em;
   line-height: 16px;
   font-variant-numeric: tabular-nums;
 }
 
 .sider .session-group-running {
   color: var(--accent);
-  font-size: 12px;
+  font-size: 0.92em;
 }
 
 .sider .session-group-unread {
@@ -402,7 +471,7 @@
   border-radius: var(--radius-full);
   background: var(--accent);
   color: #fff;
-  font-size: 12px;
+  font-size: 0.92em;
   font-weight: 600;
   line-height: 15px;
   text-align: center;
@@ -419,7 +488,7 @@
   border-radius: var(--radius-sm);
   background: transparent;
   color: var(--text-muted);
-  font-size: 13px;
+  font-size: 1em;
   cursor: pointer;
   opacity: 0;
   transition:
@@ -439,7 +508,7 @@
   border-radius: var(--radius-sm);
   background: transparent;
   color: var(--text-muted);
-  font-size: 14px;
+  font-size: 1.08em;
   cursor: pointer;
   opacity: 0;
   transition:
@@ -493,7 +562,7 @@
 .sider .session-group-chevron {
   flex-shrink: 0;
   color: var(--text-faint);
-  font-size: 12px;
+  font-size: 0.92em;
   transition: color 0.15s ease;
 }
 
@@ -507,7 +576,7 @@
   align-items: center;
   gap: 3px;
   flex-shrink: 0;
-  font-size: 12px;
+  font-size: 0.92em;
   line-height: 15px;
   white-space: nowrap;
 }
@@ -537,3 +606,4 @@
   width: auto;
   white-space: nowrap;
 }
+

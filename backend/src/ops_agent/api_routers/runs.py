@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
+import os
+import re
 from typing import Any
 
 import anyio
@@ -15,16 +18,89 @@ from ops_agent.api_models import (
     CreateRunRequest,
     DecisionRequest,
     EditQueuedRunRequest,
+    MoveQueuedRunRequest,
+    RestoreFileCheckpointRequest,
 )
+from ops_agent.api_snapshots import run_history_payload
 from ops_agent.api_views import (
     _approval_dict,
     _client_tool_dict,
+    _iso,
     _lease_dict,
     _run_dict,
 )
 from ops_agent.repo import TERMINAL_STATUSES
-from core.redaction import redact_payload
+from agent_ext_workspace.checkpoints import (
+    FileCheckpointConflict,
+    file_checkpoint_diff,
+    restore_workspace_checkpoint,
+)
+from agent_ext_workspace.workspaces import WorkspaceError
+from core.event_bus import run_event_bus
+from core.redaction import redact_text
+from core.run_context import request_cancel as signal_run_cancel
 from ops_agent.repositories.base import ACTIVE_STATUSES
+
+
+def _event_poll_seconds() -> float:
+    try:
+        return max(1.0, float(os.environ.get("OPS_AGENT_EVENT_POLL_SECONDS", "5")))
+    except ValueError:
+        return 5.0
+
+
+# 事件总线负责即时唤醒；这个超时只用于跨进程无通知通道时的兜底查询
+EVENT_POLL_SECONDS = _event_poll_seconds()
+HEARTBEAT_EVERY_TIMEOUTS = 3
+
+
+SESSION_TITLE_MAX_CHARS = 32
+
+
+def _derive_session_title(question: str) -> str:
+    text = re.sub(r"\s+", " ", str(question or "")).strip()
+    text = text.lstrip("#>-* ").strip()
+    if not text:
+        return ""
+    if len(text) > SESSION_TITLE_MAX_CHARS:
+        text = text[:SESSION_TITLE_MAX_CHARS].rstrip() + "…"
+    return text
+
+
+def _apply_session_title(repo: Any, session_id: str, question: str) -> None:
+    title = _derive_session_title(question)
+    if not title:
+        return
+    auto_title = getattr(repo, "auto_title_session", None)
+    if callable(auto_title):
+        auto_title(session_id, title)
+
+
+def _remember_outside_roots(repo: Any, record: Any) -> list[str]:
+    """把审批时确认过的越界目录写回该服务器的可读目录配置。"""
+    event = getattr(record, "policy_decision", None)
+    if not isinstance(event, dict):
+        return []
+    arguments = getattr(record, "arguments", None) or {}
+    host = str(event.get("target_host") or arguments.get("host") or "")
+    if not host:
+        return []
+    target = repo.get_server_target_by_alias(host)
+    if target is None:
+        return []
+    existing = [str(item) for item in (getattr(target, "read_roots", None) or [])]
+    added: list[str] = []
+    for raw in event.get("suggested_roots") or []:
+        root = str(raw).strip().rstrip("/")
+        if not root.startswith("/") or root == "/" or ".." in root.split("/"):
+            continue
+        if root in existing or root in added:
+            continue
+        added.append(root)
+    if not added:
+        return []
+    repo.update_server_target(target.id, read_roots=(existing + added)[:50])
+    return added
 
 
 def build_runs_router(deps: ApiDeps) -> APIRouter:
@@ -54,6 +130,7 @@ def build_runs_router(deps: ApiDeps) -> APIRouter:
             agent_version_id=agent_version_id,
             attachment_ids=[record.id for record in attachments],
         )
+        _apply_session_title(repo, session_id, request.question)
         return _run_dict(repo.get_run(run.id))
 
     @router.get("/api/sessions/{session_id}/runs")
@@ -61,6 +138,98 @@ def build_runs_router(deps: ApiDeps) -> APIRouter:
         if repo.get_session(session_id) is None:
             raise HTTPException(status_code=404, detail="会话不存在")
         return [_run_dict(r) for r in repo.list_runs(session_id)]
+
+    @router.get("/api/needs-me")
+    def list_needs_me(
+        repo: Any = Depends(deps.get_repo),
+    ) -> list[dict[str, Any]]:
+        sessions = {item.id: item for item in repo.list_sessions()}
+        items: list[dict[str, Any]] = []
+
+        def session_title(session_id: str) -> str:
+            return getattr(sessions.get(session_id), "title", "") or ""
+
+        for run in repo.list_active_runs():
+            for approval in repo.list_approvals(run.id):
+                if approval.status != "pending":
+                    continue
+                items.append(
+                    {
+                        "id": approval.id,
+                        "kind": "approval",
+                        "session_id": run.session_id,
+                        "run_id": run.id,
+                        "session_title": session_title(run.session_id),
+                        "question": run.question,
+                        "summary": redact_text(
+                            str(getattr(approval, "summary", "") or "")
+                        ),
+                        "status": run.status,
+                        "created_at": _iso(getattr(approval, "created_at", None)),
+                    }
+                )
+            if run.status == "waiting_client_tool":
+                items.append(
+                    {
+                        "id": run.id,
+                        "kind": "question",
+                        "session_id": run.session_id,
+                        "run_id": run.id,
+                        "session_title": session_title(run.session_id),
+                        "question": run.question,
+                        "summary": "等待客户端工具返回结果",
+                        "status": run.status,
+                        "created_at": _iso(run.created_at),
+                    }
+                )
+
+        for session in repo.list_sessions():
+            if not session.unread:
+                continue
+            runs = repo.list_runs(session.id)
+            last = runs[-1] if runs else None
+            if last is None or last.status != "failed":
+                continue
+            items.append(
+                {
+                    "id": f"failed:{last.id}",
+                    "kind": "failed",
+                    "session_id": session.id,
+                    "run_id": last.id,
+                    "session_title": session.title or "",
+                    "question": last.question,
+                    "summary": redact_text(str(last.error or "运行失败")),
+                    "status": last.status,
+                    "created_at": _iso(last.finished_at or last.created_at),
+                }
+            )
+
+        items.sort(key=lambda item: item.get("created_at") or "", reverse=True)
+        return items
+
+    @router.get("/api/runs/active")
+    def list_active_runs(
+        repo: Any = Depends(deps.get_repo),
+    ) -> list[dict[str, Any]]:
+        sessions = {item.id: item for item in repo.list_sessions()}
+        result: list[dict[str, Any]] = []
+        for run in repo.list_active_runs():
+            item = _run_dict(run)
+            session = sessions.get(run.session_id)
+            pending = sum(
+                1
+                for approval in repo.list_approvals(run.id)
+                if approval.status == "pending"
+            )
+            item.update(
+                {
+                    "session_title": getattr(session, "title", "") or "",
+                    "workspace_id": getattr(session, "workspace_id", None),
+                    "pending_approvals": pending,
+                }
+            )
+            result.append(item)
+        return result
 
     @router.get("/api/runs/{run_id}")
     def get_run(run_id: str, repo: Any = Depends(deps.get_repo)) -> dict[str, Any]:
@@ -74,6 +243,8 @@ def build_runs_router(deps: ApiDeps) -> APIRouter:
         status = repo.request_cancel(run_id)
         if status is None:
             raise HTTPException(status_code=404, detail="运行不存在")
+        # 同进程内立即打断正在执行的长命令，不必等工具自己超时
+        signal_run_cancel(run_id)
         return {"id": run_id, "status": status}
 
     @router.post("/api/sessions/{session_id}/stop")
@@ -83,6 +254,8 @@ def build_runs_router(deps: ApiDeps) -> APIRouter:
         if repo.get_session(session_id) is None:
             raise HTTPException(status_code=404, detail="会话不存在")
         result = repo.stop_session(session_id)
+        for run_id in result.get("stopped_run_ids") or []:
+            signal_run_cancel(str(run_id))
         repo.record_audit(
             category="execution",
             action="session.stopped",
@@ -165,6 +338,19 @@ def build_runs_router(deps: ApiDeps) -> APIRouter:
             )
         return _run_dict(run)
 
+    @router.post("/api/runs/{run_id}/move")
+    def move_queued_run(
+        run_id: str,
+        request: MoveQueuedRunRequest,
+        repo: Any = Depends(deps.get_repo),
+    ) -> list[dict[str, Any]]:
+        queued = repo.move_queued_run(run_id, request.direction)
+        if queued is None:
+            raise HTTPException(
+                status_code=409, detail="只有等待中的消息可以调整顺序"
+            )
+        return [_run_dict(item) for item in queued]
+
     @router.delete("/api/runs/{run_id}/queued")
     def delete_queued_run(
         run_id: str, repo: Any = Depends(deps.get_repo)
@@ -175,6 +361,63 @@ def build_runs_router(deps: ApiDeps) -> APIRouter:
             )
         return {"id": run_id, "deleted": True}
 
+
+    @router.get("/api/sessions/{session_id}/file-checkpoints")
+    def list_file_checkpoints(
+        session_id: str, repo: Any = Depends(deps.get_repo)
+    ) -> list[dict[str, Any]]:
+        if repo.get_session(session_id) is None:
+            raise HTTPException(status_code=404, detail="会话不存在")
+        return [
+            repo.checkpoint_dict(record)
+            for record in repo.list_file_checkpoints(session_id)
+        ]
+
+    @router.get("/api/file-checkpoints/{checkpoint_id}/diff")
+    def get_file_checkpoint_diff(
+        checkpoint_id: str, repo: Any = Depends(deps.get_repo)
+    ) -> dict[str, Any]:
+        try:
+            return file_checkpoint_diff(repo, checkpoint_id)
+        except WorkspaceError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @router.post("/api/file-checkpoints/{checkpoint_id}/restore")
+    def restore_file_checkpoint(
+        checkpoint_id: str,
+        request: RestoreFileCheckpointRequest,
+        repo: Any = Depends(deps.get_repo),
+    ) -> dict[str, Any]:
+        record = repo.get_file_checkpoint(checkpoint_id)
+        if record is None:
+            raise HTTPException(status_code=404, detail="检查点不存在")
+        try:
+            restored = restore_workspace_checkpoint(
+                repo, checkpoint_id, force=request.force
+            )
+        except FileCheckpointConflict as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        except WorkspaceError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        try:
+            repo.record_audit(
+                category="execution",
+                action="file.checkpoint_restored",
+                outcome="succeeded",
+                severity="warning",
+                summary=f"回滚文件：{record.path}",
+                session_id=record.session_id,
+                run_id=record.run_id,
+                resource_type="file",
+                resource_id=checkpoint_id,
+            )
+        except Exception:
+            pass
+        return restored
 
     @router.get("/api/runs/{run_id}/approvals")
     def list_approvals(run_id: str, repo: Any = Depends(deps.get_repo)) -> list[dict[str, Any]]:
@@ -205,6 +448,13 @@ def build_runs_router(deps: ApiDeps) -> APIRouter:
             if current == "expired":
                 raise HTTPException(status_code=409, detail="审批已过期，需要重新发起")
             raise HTTPException(status_code=409, detail=f"审批已处于 {current} 状态，不能重复决策")
+        remembered: list[str] = []
+        if (
+            request.decision == "approved"
+            and request.remember_roots
+            and record is not None
+        ):
+            remembered = _remember_outside_roots(repo, record)
         lease = (
             repo.get_lease_by_approval(approval_id)
             if request.decision == "approved" and request.lease_minutes > 0
@@ -214,6 +464,7 @@ def build_runs_router(deps: ApiDeps) -> APIRouter:
             "outcome": outcome,
             "approval": _approval_dict(record),
             "lease": _lease_dict(lease) if lease is not None else None,
+            "remembered_roots": remembered,
         }
 
     @router.get("/api/runs/{run_id}/client-tools")
@@ -235,6 +486,17 @@ def build_runs_router(deps: ApiDeps) -> APIRouter:
         if run is None:
             raise HTTPException(status_code=404, detail="运行不存在")
         if run.status != "waiting_client_tool":
+            # 前端在 SSE 重连/回放时会重复上报同一个结果，已处理过的调用直接返回原结果
+            existing = next(
+                (
+                    item
+                    for item in repo.list_client_tool_calls(run_id)
+                    if item.call_id == call_id
+                ),
+                None,
+            )
+            if existing is not None and existing.status in {"completed", "consumed"}:
+                return _client_tool_dict(existing)
             raise HTTPException(status_code=409, detail="运行当前不在等待客户端工具结果")
         record = repo.finish_client_tool_call(
             run_id=run_id,
@@ -263,11 +525,7 @@ def build_runs_router(deps: ApiDeps) -> APIRouter:
     ) -> list[dict[str, Any]]:
         if repo.get_run(run_id) is None:
             raise HTTPException(status_code=404, detail="运行不存在")
-        return [
-            {"seq": event.seq, "kind": event.kind, "payload": redact_payload(event.payload)}
-            for event in repo.list_events(run_id, after_seq=0)
-            if event.kind not in {"assistant_delta", "assistant_thinking"}
-        ]
+        return run_history_payload(repo, run_id)
 
     @router.get("/api/runs/{run_id}/events")
     async def stream_events(
@@ -288,18 +546,38 @@ def build_runs_router(deps: ApiDeps) -> APIRouter:
 
         async def generate() -> Any:
             last = start
-            while True:
-                events = await anyio.to_thread.run_sync(
-                    lambda: repo.list_events(run_id, after_seq=last)
-                )
-                for event in events:
-                    last = event.seq
-                    data = json.dumps(event.payload, ensure_ascii=False)
-                    yield f"id: {event.seq}\nevent: {event.kind}\ndata: {data}\n\n"
-                current = await anyio.to_thread.run_sync(repo.get_run, run_id)
-                if current is not None and current.status in TERMINAL_STATUSES and not events:
-                    break
-                await anyio.sleep(0.4)
+            subscription = run_event_bus.subscribe(run_id)
+            idle_timeouts = 0
+            try:
+                while True:
+                    # 先清信号再查库：查询期间产生的事件会让 wait 立刻返回
+                    subscription.clear()
+                    events = await anyio.to_thread.run_sync(
+                        lambda: repo.list_events(run_id, after_seq=last)
+                    )
+                    for event in events:
+                        last = event.seq
+                        data = json.dumps(event.payload, ensure_ascii=False)
+                        yield f"id: {event.seq}\nevent: {event.kind}\ndata: {data}\n\n"
+                    current = await anyio.to_thread.run_sync(repo.get_run, run_id)
+                    if (
+                        current is not None
+                        and current.status in TERMINAL_STATUSES
+                        and not events
+                    ):
+                        break
+                    try:
+                        await asyncio.wait_for(
+                            subscription.wait(), timeout=EVENT_POLL_SECONDS
+                        )
+                        idle_timeouts = 0
+                    except asyncio.TimeoutError:
+                        idle_timeouts += 1
+                        if idle_timeouts >= HEARTBEAT_EVERY_TIMEOUTS:
+                            idle_timeouts = 0
+                            yield ": keep-alive\n\n"
+            finally:
+                subscription.close()
 
         return StreamingResponse(
             generate(),

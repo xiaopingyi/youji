@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+import threading
 import time
 from typing import Any
 
@@ -25,6 +27,14 @@ from ops_agent.settings_service import (
 from core.storage import ensure_database_url
 from core.tool_catalog import ToolDescriptor
 from ops_agent.tools import build_registry
+
+logger = logging.getLogger(__name__)
+
+# MCP 工具发现会拉起全部 stdio server，失败超时时单次可达数十秒。
+# 快照单独缓存并允许过期后先用旧值、再后台刷新，避免目录请求被阻塞。
+MCP_CATALOG_TTL_SECONDS = 300.0
+MCP_CATALOG_RETRY_SECONDS = 30.0
+TOOL_CATALOG_TTL_SECONDS = 30.0
 
 
 def build_repo() -> SqlRepository:
@@ -62,8 +72,19 @@ class ApiDeps:
             "mcp_service": None,
             "custom_tool_service": None,
             "notification_service": None,
-            "tool_catalog": None,
         }
+        self._catalog_lock = threading.Lock()
+        self._catalog_build_lock = threading.Lock()
+        self._catalog_gen = 0
+        self._catalog_payload: dict[str, Any] | None = None
+        self._catalog_expires_at = 0.0
+        self._mcp_gen = 0
+        self._mcp_tools: dict[str, Any] = {}
+        self._mcp_warnings: list[dict[str, str]] = []
+        self._mcp_built = False
+        self._mcp_expires_at = 0.0
+        self._mcp_force = False
+        self._mcp_refreshing = False
 
     def get_repo(self) -> Any:
         if self._cached["repo"] is None:
@@ -124,35 +145,44 @@ class ApiDeps:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     def invalidate_tool_catalog(self) -> None:
-        self._cached["tool_catalog"] = None
+        """让内置/自定义工具目录下次请求重建；MCP 快照继续复用。"""
+        with self._catalog_lock:
+            self._catalog_gen += 1
+            self._catalog_payload = None
+
+    def invalidate_mcp_catalog(self) -> None:
+        """MCP 配置变化：后台重新发现，下一次目录请求等待新快照。"""
+        with self._catalog_lock:
+            self._catalog_gen += 1
+            self._catalog_payload = None
+            self._mcp_gen += 1
+            self._mcp_expires_at = 0.0
+            self._mcp_force = True
+        self._start_mcp_refresh()
 
     def invalidate_runtime(self) -> None:
         self._cached["embedder"] = None
         self.invalidate_tool_catalog()
 
+    def prewarm_tool_catalog(self) -> None:
+        """启动后后台预热 MCP 快照，避免首个目录请求承担 server 启动耗时。"""
+        self._start_mcp_refresh()
+
     def tool_catalog_payload(self) -> dict[str, Any]:
         now = time.monotonic()
-        cached_catalog = self._cached.get("tool_catalog")
-        if isinstance(cached_catalog, tuple) and cached_catalog[0] > now:
-            return cached_catalog[1]
+        with self._catalog_lock:
+            cached = self._catalog_payload
+            if cached is not None and now < self._catalog_expires_at:
+                return cached
+            generation = self._catalog_gen
+        mcp_tools, warnings = self._mcp_catalog_snapshot()
         try:
             embedder = self.get_embedder()
         except HTTPException:
             embedder = None
-        repo = self.get_repo()
-        tools = build_registry(repo=repo, embedder=embedder)
+        tools = build_registry(repo=self.get_repo(), embedder=embedder)
         tools.update(self.get_custom_tool_service().build_runtime_tools())
-        warnings: list[dict[str, str]] = []
-        manager = McpManager(repo.list_mcp_servers(), self.get_secret_box())
-        try:
-            manager.start()
-            tools.update(manager.tools)
-            warnings = [
-                {"server_id": server_id, "message": message}
-                for server_id, message in manager.errors.items()
-            ]
-        finally:
-            manager.close()
+        tools.update(mcp_tools)
         payload = {
             "tools": [
                 {
@@ -163,5 +193,98 @@ class ApiDeps:
             ],
             "warnings": warnings,
         }
-        self._cached["tool_catalog"] = (time.monotonic() + 60, payload)
+        with self._catalog_lock:
+            if generation == self._catalog_gen:
+                self._catalog_payload = payload
+                self._catalog_expires_at = (
+                    time.monotonic() + TOOL_CATALOG_TTL_SECONDS
+                )
         return payload
+
+    def _mcp_catalog_snapshot(self) -> tuple[dict[str, Any], list[dict[str, str]]]:
+        with self._catalog_lock:
+            fresh = self._mcp_built and time.monotonic() < self._mcp_expires_at
+            force = self._mcp_force
+        if not self._mcp_built or (force and not fresh):
+            self._refresh_mcp_catalog()
+        elif not fresh:
+            self._start_mcp_refresh()
+        with self._catalog_lock:
+            return dict(self._mcp_tools), list(self._mcp_warnings)
+
+    def _start_mcp_refresh(self) -> None:
+        with self._catalog_lock:
+            if self._mcp_refreshing:
+                return
+            self._mcp_refreshing = True
+        thread = threading.Thread(
+            target=self._refresh_mcp_catalog,
+            name="tool-catalog-mcp",
+            daemon=True,
+        )
+        try:
+            thread.start()
+        except Exception:
+            with self._catalog_lock:
+                self._mcp_refreshing = False
+            logger.exception("启动 MCP 工具目录刷新线程失败")
+
+    def _refresh_mcp_catalog(self) -> None:
+        try:
+            with self._catalog_build_lock:
+                with self._catalog_lock:
+                    fresh = (
+                        self._mcp_built
+                        and not self._mcp_force
+                        and time.monotonic() < self._mcp_expires_at
+                    )
+                    generation = self._mcp_gen
+                if fresh:
+                    return
+                try:
+                    tools, warnings = self._build_mcp_tools()
+                except Exception:
+                    logger.exception("刷新 MCP 工具目录失败")
+                    with self._catalog_lock:
+                        self._mcp_expires_at = (
+                            time.monotonic() + MCP_CATALOG_RETRY_SECONDS
+                        )
+                        if not self._mcp_built:
+                            self._mcp_built = True
+                            self._mcp_tools = {}
+                            self._mcp_warnings = [
+                                {
+                                    "server_id": "mcp",
+                                    "message": "MCP 工具目录刷新失败，稍后重试",
+                                }
+                            ]
+                    return
+                with self._catalog_lock:
+                    self._mcp_tools = tools
+                    self._mcp_warnings = warnings
+                    self._mcp_built = True
+                    if generation == self._mcp_gen:
+                        self._mcp_force = False
+                        self._mcp_expires_at = (
+                            time.monotonic() + MCP_CATALOG_TTL_SECONDS
+                        )
+                    else:
+                        self._mcp_expires_at = 0.0
+                    self._catalog_payload = None
+        finally:
+            with self._catalog_lock:
+                self._mcp_refreshing = False
+
+    def _build_mcp_tools(self) -> tuple[dict[str, Any], list[dict[str, str]]]:
+        manager = McpManager(
+            self.get_repo().list_mcp_servers(), self.get_secret_box()
+        )
+        try:
+            manager.start()
+            warnings = [
+                {"server_id": server_id, "message": message}
+                for server_id, message in manager.errors.items()
+            ]
+            return dict(manager.tools), warnings
+        finally:
+            manager.close()

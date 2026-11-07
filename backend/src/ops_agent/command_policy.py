@@ -14,6 +14,7 @@ from dataclasses import dataclass, field, replace
 from typing import Any, Literal, Mapping, Sequence
 
 from core.redaction import redact_text
+from core.shell_safety import SENSITIVE_EXACT_PATHS, is_sensitive_path
 
 SHELL_TOOLS = frozenset({"run_command", "run_shell"})
 STRUCTURED_FAMILIES: dict[str, dict[str, Any]] = {
@@ -168,28 +169,6 @@ _CRITICAL_ROOTS = frozenset(
 )
 _SYSTEM_ROOTS = _CRITICAL_ROOTS - {"/"}
 _WILDCARD_TARGETS = frozenset({"*", "/*", ".", "..", "~", "$home", "${home}"})
-_SENSITIVE_EXACT_PATHS = frozenset(
-    {"/etc/shadow", "/etc/gshadow", "/etc/sudoers", "/etc/sudoers.d"}
-)
-_SENSITIVE_NAME_PATTERNS = (    ".env",
-    ".env.*",
-    "*.pem",
-    "*.key",
-    "*.p12",
-    "*.pfx",
-    "id_rsa",
-    "id_dsa",
-    "id_ecdsa",
-    "id_ed25519",
-    "id_rsa.*",
-    "*credential*",
-    "*secret*",
-    ".netrc",
-    ".pgpass",
-    ".my.cnf",
-    ".npmrc",
-    ".htpasswd",
-)
 _CRITICAL_WRITE_ROOTS = frozenset(
     {"/etc", "/boot", "/usr", "/bin", "/sbin", "/lib", "/lib64", "/root", "/dev", "/proc", "/sys"}
 )
@@ -611,11 +590,7 @@ def _sensitive_path(path: str) -> bool:
     normalized = _norm_path(path)
     if normalized is None:
         return False
-    lowered = normalized.lower()
-    if lowered in _SENSITIVE_EXACT_PATHS or lowered.startswith("/etc/sudoers.d/"):
-        return True
-    name = posixpath.basename(lowered)
-    return any(fnmatch.fnmatchcase(name, pattern) for pattern in _SENSITIVE_NAME_PATTERNS)
+    return is_sensitive_path(normalized)
 
 
 def _write_targets(executable: str, argv: Sequence[str]) -> list[str]:
@@ -958,7 +933,7 @@ def _system_hits(node: CommandNode) -> list[tuple[str, str, str]]:
         )
     if executable in _WRITE_TARGET_COMMANDS:
         for target in _write_targets(executable, node.argv):
-            if target in _SENSITIVE_EXACT_PATHS or target.startswith("/etc/sudoers.d/"):
+            if is_sensitive_path(target):
                 hits.append(
                     (
                         "deny",
@@ -1225,6 +1200,11 @@ def decide_command(
         return _decision(
             effect="ask", code="policy_unresolved",
             reason=reason, matched=matched, **base,
+            metadata={
+                "uncertain_rule_ids": [
+                    rule.id for rule in uncertain_hits.values()
+                ]
+            },
         )
 
     return _decision(

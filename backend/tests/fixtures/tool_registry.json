@@ -1,4 +1,77 @@
 {
+  "AskUserQuestion": {
+    "defer_loading": false,
+    "description": "当你确实需要用户在几个方案或操作之间拍板，且无法从上下文、代码或安全默认值推断时，向用户发起结构化提问。用户会在界面上直接点选或输入答案；不要在正文里列 A/B/C 让用户手打。规则：一次 1-4 个问题，每题 2-4 个选项；选项 label 简短，description 说明影响或代价；可多选时设 multiSelect=true；推荐项放在第一个并在 label 末尾标注（推荐）。不要用它确认工具授权、审批或“是否继续”，这些有专门按钮；能自行判断的事不要问。用户跳过时按合理默认继续，并在结论中说明假设。",
+    "destructive": false,
+    "domain": "client",
+    "executor": "client",
+    "name": "AskUserQuestion",
+    "parameters": {
+      "properties": {
+        "questions": {
+          "description": "要问用户的问题列表",
+          "items": {
+            "properties": {
+              "header": {
+                "description": "短标题（可选，最多 24 字）",
+                "type": "string"
+              },
+              "multiSelect": {
+                "description": "是否允许多选",
+                "type": "boolean"
+              },
+              "options": {
+                "items": {
+                  "properties": {
+                    "description": {
+                      "description": "选项说明（可选，影响/代价）",
+                      "type": "string"
+                    },
+                    "label": {
+                      "description": "选项文字（简短）",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "label"
+                  ],
+                  "type": "object"
+                },
+                "maxItems": 4,
+                "minItems": 2,
+                "type": "array"
+              },
+              "question": {
+                "description": "完整问题，说明需要用户决定什么",
+                "type": "string"
+              }
+            },
+            "required": [
+              "question",
+              "options"
+            ],
+            "type": "object"
+          },
+          "maxItems": 4,
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "required": [
+        "questions"
+      ],
+      "type": "object"
+    },
+    "read_only": true,
+    "requires_approval": false,
+    "source": "client",
+    "tags": [
+      "client",
+      "readonly",
+      "interaction"
+    ],
+    "version": "1.0"
+  },
   "check_disk_usage": {
     "defer_loading": false,
     "description": "检查目标服务器根分区的磁盘使用率（只读）。",
@@ -60,6 +133,35 @@
     ],
     "version": "1.0"
   },
+  "check_subagent": {
+    "defer_loading": false,
+    "description": "查询当前运行派发的后台子任务状态和最终答复。只用于 dispatch_subagent(background=true) 返回的 child_run_id。",
+    "destructive": false,
+    "domain": "agent",
+    "executor": "server",
+    "name": "check_subagent",
+    "parameters": {
+      "properties": {
+        "run_id": {
+          "description": "派发时返回的 child_run_id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "run_id"
+      ],
+      "type": "object"
+    },
+    "read_only": true,
+    "requires_approval": false,
+    "source": "builtin",
+    "tags": [
+      "agent",
+      "delegate",
+      "readonly"
+    ],
+    "version": "1.0"
+  },
   "client__echo": {
     "defer_loading": false,
     "description": "客户端回显工具：由桌面/网页客户端执行，把 text 原样返回。用于验证客户端工具协议，不访问服务器。",
@@ -108,9 +210,310 @@
     ],
     "version": "1.0"
   },
+  "complete_goal": {
+    "defer_loading": false,
+    "description": "目标模式专用：当目标已经满足验收标准时调用，停止自动续跑并记录完成证据。不要在目标未完成或仍有阻塞时调用。",
+    "destructive": false,
+    "domain": "meta",
+    "executor": "server",
+    "name": "complete_goal",
+    "parameters": {
+      "properties": {
+        "evidence": {
+          "description": "验证证据，例如测试结果、命令输出摘要",
+          "type": "string"
+        },
+        "summary": {
+          "description": "目标已完成的简要说明",
+          "type": "string"
+        }
+      },
+      "required": [
+        "summary"
+      ],
+      "type": "object"
+    },
+    "read_only": true,
+    "requires_approval": false,
+    "source": "builtin",
+    "tags": [
+      "meta",
+      "goal",
+      "readonly"
+    ],
+    "version": "1.0"
+  },
+  "config_apply": {
+    "defer_loading": false,
+    "description": "执行一个已生成且用户已确认的配置计划。必须提供 config_plan 返回的 plan_id。该工具始终需要人工审批；计划缺少密钥或存在冲突时不会执行。",
+    "destructive": false,
+    "domain": "config",
+    "executor": "server",
+    "name": "config_apply",
+    "parameters": {
+      "properties": {
+        "plan_id": {
+          "type": "string"
+        },
+        "summary": {
+          "description": "计划摘要，用于审批卡片展示",
+          "type": "string"
+        }
+      },
+      "required": [
+        "plan_id"
+      ],
+      "type": "object"
+    },
+    "read_only": false,
+    "requires_approval": true,
+    "source": "builtin",
+    "tags": [
+      "config",
+      "provision",
+      "approval"
+    ],
+    "version": "1.0"
+  },
+  "config_list": {
+    "defer_loading": false,
+    "description": "查询当前 Agent 的配置对象：工作区、服务器、接入节点（跳板/堡垒机）、连接链路、交互流程、OTP 凭据和分组。只读，不返回密码或 OTP 种子。新建配置前先用它检查是否已存在、复用已有对象。",
+    "destructive": false,
+    "domain": "config",
+    "executor": "server",
+    "name": "config_list",
+    "parameters": {
+      "properties": {
+        "kind": {
+          "enum": [
+            "workspaces",
+            "servers",
+            "access_nodes",
+            "connection_links",
+            "interaction_profiles",
+            "otp_credentials",
+            "groups"
+          ],
+          "type": "string"
+        },
+        "query": {
+          "description": "按名称/别名/地址过滤",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "type": "object"
+    },
+    "read_only": true,
+    "requires_approval": false,
+    "source": "builtin",
+    "tags": [
+      "config",
+      "readonly",
+      "workspace",
+      "server",
+      "jump",
+      "bastion"
+    ],
+    "version": "1.0"
+  },
+  "config_plan": {
+    "defer_loading": false,
+    "description": "把自然语言配置需求整理成结构化计划（草稿），不写配置。先调用 config_list 检查已有对象；缺少的字段在结果 missing 中返回，冲突在 conflicts 中返回；需要密码时只返回 secret_requests，绝对不要在聊天里索取或接收密码。计划生成后请把标题、步骤、缺失/冲突/密钥需求展示给用户，等待用户确认后再调用 config_apply。",
+    "destructive": false,
+    "domain": "config",
+    "executor": "server",
+    "name": "config_plan",
+    "parameters": {
+      "properties": {
+        "operations": {
+          "description": "按顺序执行的新建操作。支持的 op：create_workspace、create_access_node、create_server、create_interaction_profile、create_connection_link、bind_server、test_server。引用后面步骤创建的对象时按名称/别名引用。",
+          "items": {
+            "additionalProperties": true,
+            "properties": {
+              "account_prompt": {
+                "type": "string"
+              },
+              "address": {
+                "type": "string"
+              },
+              "alias": {
+                "description": "服务器别名",
+                "type": "string"
+              },
+              "auth_method": {
+                "enum": [
+                  "key",
+                  "password",
+                  "agent"
+                ],
+                "type": "string"
+              },
+              "compat_mode": {
+                "enum": [
+                  "native",
+                  "tssh",
+                  "native_tssh"
+                ],
+                "type": "string"
+              },
+              "config_alias": {
+                "description": "本机 ~/.ssh/config 别名",
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              },
+              "environment": {
+                "type": "string"
+              },
+              "expected_address": {
+                "type": "string"
+              },
+              "group_name": {
+                "type": "string"
+              },
+              "identity_file": {
+                "type": "string"
+              },
+              "interaction_profile_name": {
+                "type": "string"
+              },
+              "interaction_vars": {
+                "type": "object"
+              },
+              "jump_target": {
+                "description": "跳板服务器别名",
+                "type": "string"
+              },
+              "kind": {
+                "enum": [
+                  "jump",
+                  "bastion"
+                ],
+                "type": "string"
+              },
+              "name": {
+                "description": "工作区/接入节点/流程/链路名称",
+                "type": "string"
+              },
+              "nodes": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "op": {
+                "enum": [
+                  "create_workspace",
+                  "create_access_node",
+                  "create_server",
+                  "create_interaction_profile",
+                  "create_connection_link",
+                  "bind_server",
+                  "test_server"
+                ],
+                "type": "string"
+              },
+              "otp_credential_id": {
+                "type": "string"
+              },
+              "password_prompt": {
+                "type": "string"
+              },
+              "resource_strategy": {
+                "enum": [
+                  "index",
+                  "match"
+                ],
+                "type": "string"
+              },
+              "resource_value": {
+                "type": "string"
+              },
+              "reuse_existing": {
+                "description": "同名对象已存在时复用而不是报冲突",
+                "type": "boolean"
+              },
+              "role": {
+                "type": "string"
+              },
+              "server": {
+                "description": "服务器别名/ID",
+                "type": "string"
+              },
+              "ssh_port": {
+                "type": "integer"
+              },
+              "ssh_user": {
+                "type": "string"
+              },
+              "steps": {
+                "description": "交互流程步骤，每行 pattern => send",
+                "type": "string"
+              },
+              "target": {
+                "description": "链路目标服务器别名",
+                "type": "string"
+              },
+              "timeout_seconds": {
+                "type": "integer"
+              },
+              "workspace": {
+                "description": "工作区名称/ID",
+                "type": "string"
+              }
+            },
+            "required": [
+              "op"
+            ],
+            "type": "object"
+          },
+          "maxItems": 30,
+          "minItems": 1,
+          "type": "array"
+        },
+        "scan": {
+          "description": "保留字段；v1 不自动扫描",
+          "type": "boolean"
+        },
+        "test": {
+          "description": "为新建服务器追加连接测试步骤，默认 true",
+          "type": "boolean"
+        },
+        "title": {
+          "description": "计划标题",
+          "type": "string"
+        },
+        "workspace_id": {
+          "description": "计划关联的工作区 ID（可选）",
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "operations"
+      ],
+      "type": "object"
+    },
+    "read_only": true,
+    "requires_approval": false,
+    "source": "builtin",
+    "tags": [
+      "config",
+      "plan",
+      "workspace",
+      "server",
+      "jump",
+      "bastion"
+    ],
+    "version": "1.0"
+  },
   "dispatch_subagent": {
     "defer_loading": false,
-    "description": "把一个独立任务派给已发布的子智能体执行，并返回子智能体的最终答复。子智能体使用自己的提示词、工具集和模型，不继承当前对话历史。",
+    "description": "把一个独立任务派给已发布的子智能体执行。子智能体使用自己的提示词、工具集和模型，不继承当前对话历史。background=true 时立即返回 child_run_id，子任务独立执行，之后用 check_subagent 查询结果；background=false 时等待并返回最终答复。",
     "destructive": false,
     "domain": "agent",
     "executor": "server",
@@ -120,6 +523,10 @@
         "agent_id": {
           "description": "已发布智能体的 ID",
           "type": "string"
+        },
+        "background": {
+          "description": "是否后台执行；默认 false（等待结果）",
+          "type": "boolean"
         },
         "task": {
           "description": "完整、独立的任务描述，子智能体只能看到这段文字",
@@ -734,6 +1141,85 @@
     ],
     "version": "1.0"
   },
+  "propose_batch_change": {
+    "defer_loading": false,
+    "description": "把多主机部署/更新整理成变更计划（草稿），本身不执行任何远端操作。用于需要在一组服务器上串行执行同一操作的场景：每台服务器生成一个执行步骤，可选一个只读核验步骤和一个回滚步骤。计划会出现在运维控制台的变更页，由用户检查、提交并逐台审批后才执行。生成前必须先与用户确认目标服务器、执行命令、核验与回滚方式。",
+    "destructive": false,
+    "domain": "change",
+    "executor": "server",
+    "name": "propose_batch_change",
+    "parameters": {
+      "properties": {
+        "arguments": {
+          "additionalProperties": true,
+          "description": "执行工具参数；host 会按每台服务器自动填充",
+          "type": "object"
+        },
+        "impact": {
+          "description": "预计影响",
+          "type": "string"
+        },
+        "rollback_arguments": {
+          "additionalProperties": true,
+          "description": "回滚参数；host 自动填充",
+          "type": "object"
+        },
+        "rollback_tool_name": {
+          "description": "可选回滚工具",
+          "type": "string"
+        },
+        "servers": {
+          "description": "目标服务器别名，顺序即执行顺序，重复项会去重",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "summary": {
+          "description": "变更说明",
+          "type": "string"
+        },
+        "title": {
+          "description": "变更标题",
+          "type": "string"
+        },
+        "tool_name": {
+          "description": "执行工具，例如 run_shell / restart_service / docker_container_action / k8s_rollout / remote_file_write",
+          "type": "string"
+        },
+        "verify_arguments": {
+          "additionalProperties": true,
+          "description": "核验参数；host 自动填充",
+          "type": "object"
+        },
+        "verify_tool_name": {
+          "description": "可选只读核验工具，例如 check_service_status / check_disk_usage / run_command",
+          "type": "string"
+        },
+        "workspace_id": {
+          "description": "项目 ID；省略时使用当前会话绑定项目",
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "tool_name",
+        "servers",
+        "arguments"
+      ],
+      "type": "object"
+    },
+    "read_only": false,
+    "requires_approval": false,
+    "source": "builtin",
+    "tags": [
+      "ops",
+      "change",
+      "plan"
+    ],
+    "version": "1.0"
+  },
   "remote_file_delete": {
     "defer_loading": false,
     "description": "删除远程文件；删除前自动备份。",
@@ -909,7 +1395,7 @@
   },
   "run_command": {
     "defer_loading": false,
-    "description": "在目标服务器执行受控只读命令。允许 docker ps/inspect/logs/stats、find、grep、tail/head/cat/ls/stat/du/wc、systemctl status/cat/show、journalctl、ss/ps/df/free/uptime/ip。禁止引号外的管道、重定向、命令串联和写操作；路径必须在允许目录内。适合定位容器/服务单元、查找并读取业务日志。",
+    "description": "在目标服务器执行受控只读命令。允许 docker ps/inspect/logs/stats、find、grep、tail/head/cat/ls/stat/du/wc、systemctl status/cat/show、journalctl、ss/ps/df/free/uptime/ip。禁止引号外的管道、重定向、命令串联和写操作；路径应在该服务器的可读目录内，目录外会进入人工审批。适合定位容器/服务单元、查找并读取业务日志。",
     "destructive": false,
     "domain": "diagnostic",
     "executor": "server",
@@ -1018,7 +1504,7 @@
   },
   "run_shell": {
     "defer_loading": false,
-    "description": "完全访问模式的通用 Shell：在授权主机执行任意命令，支持管道、重定向、后台服务操作和 sudo -n。命令会先经过安全策略：灾难性命令（如 rm -rf /、格式化磁盘、关机）直接拒绝，命中用户规则时拒绝或请求确认。不要使用交互式命令；sudo 需要主机为当前 SSH 用户配置 NOPASSWD。",
+    "description": "完全访问模式的通用 Shell：在授权主机执行任意命令，支持管道、重定向、后台服务操作和 sudo -n。命令会先经过安全策略：灾难性命令（如 rm -rf /、格式化磁盘、关机）直接拒绝，命中用户规则时拒绝或请求确认。同一运行内会复用一条远端 shell（tssh 兼容主机会过一次堡垒机菜单后保持）：环境变量、工作目录和 shell 变量都会保留，不必每条命令都写 cd 或重新 export/激活虚拟环境；超时或会话退出后会自动重建。一条命令里可以组合多个互不依赖的检查（管道、重定向、&& 或小脚本）。不要使用交互式命令；sudo 需要主机为当前 SSH 用户配置 NOPASSWD。",
     "destructive": true,
     "domain": "shell",
     "executor": "server",
@@ -1027,6 +1513,10 @@
       "properties": {
         "command": {
           "description": "任意 Shell 命令，支持管道和重定向，例如 sudo -n systemctl restart nginx 或 apt-get update && apt-get install -y htop",
+          "type": "string"
+        },
+        "cwd": {
+          "description": "要切换到的目录；省略则沿用当前目录",
           "type": "string"
         },
         "host": {
@@ -1090,6 +1580,38 @@
     "source": "builtin",
     "tags": [
       "rag",
+      "readonly"
+    ],
+    "version": "1.0"
+  },
+  "search_wiki": {
+    "defer_loading": false,
+    "description": "检索本项目的运维 Wiki（项目信息、架构与接入、各服务器运维手册）。回答主机状态、服务与端口、部署、Nginx、存储、安全、备份等问题前应先检索 Wiki；Wiki 里已有的事实不要重复上机采集。只读操作。检索到相关页面后，用 wiki_read 获取完整内容（本工具只返回摘要）。",
+    "destructive": false,
+    "domain": "knowledge",
+    "executor": "server",
+    "name": "search_wiki",
+    "parameters": {
+      "properties": {
+        "query": {
+          "description": "检索关键词，如服务名、主机名、端口",
+          "type": "string"
+        },
+        "top_k": {
+          "description": "返回条数（1-10，默认 5）",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "query"
+      ],
+      "type": "object"
+    },
+    "read_only": true,
+    "requires_approval": false,
+    "source": "builtin",
+    "tags": [
+      "wiki",
       "readonly"
     ],
     "version": "1.0"
@@ -1179,7 +1701,7 @@
   },
   "wiki_read": {
     "defer_loading": false,
-    "description": "读取 Wiki 页面原文；可传 page_id，或 server_id + category。",
+    "description": "读取 Wiki 页面完整原文；可传 page_id，或 server_id + category。search_wiki 只返回摘要，需要完整部署/重启/配置信息时调用本工具。在查询服务器之前，先用 search_wiki 检索，再用本工具读取完整内容。",
     "destructive": false,
     "domain": "wiki",
     "executor": "server",
@@ -1247,7 +1769,7 @@
   },
   "wiki_search": {
     "defer_loading": false,
-    "description": "检索当前项目的 Server Wiki 页面（确定性事实）。",
+    "description": "检索当前项目的 Server Wiki 页面（确定性事实）。回答主机状态、服务部署、端口、重启方式等问题前先调用本工具；找到相关页面后用 wiki_read 获取完整内容。",
     "destructive": false,
     "domain": "wiki",
     "executor": "server",
@@ -1399,7 +1921,7 @@
   },
   "workspace_shell": {
     "defer_loading": false,
-    "description": "在本地工作区目录执行 Shell 命令。所有路径必须位于当前工作区根目录内：<WORKSPACE>。相对路径基于第一个根目录，也可以直接传工作区内的绝对路径。命令始终需要人工审批；它可能访问工作区之外的本地文件，请谨慎使用。",
+    "description": "在本地工作区目录执行 Shell 命令。所有路径必须位于当前工作区根目录内：<WORKSPACE>。相对路径基于第一个根目录，也可以直接传工作区内的绝对路径。同一运行内复用同一个 shell：工作目录、环境变量和 shell 变量会跨命令保留，不必每次重复 cd。互不依赖的检查尽量合并到一条命令里。命令始终需要人工审批；它可能访问工作区之外的本地文件，请谨慎使用。需要多步修改同一脚本/配置时，先读取确认，再一次把全部修改、重启和验证写进同一条命令（一个脚本/heredoc），避免拆成多次调用导致反复审批。",
     "destructive": true,
     "domain": "workspace",
     "executor": "server",
@@ -1411,7 +1933,7 @@
           "type": "string"
         },
         "cwd": {
-          "description": "工作目录，默认第一个工作区根目录",
+          "description": "要切换到的目录；省略或 . 表示沿用当前目录",
           "type": "string"
         },
         "max_output_chars": {

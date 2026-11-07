@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import {
   Alert,
   Button,
+  Empty,
   Form,
   Input,
   InputNumber,
@@ -254,26 +255,23 @@ export function RemediationSection({ workspaceId, servers }: Props) {
     rules.find((item) => item.id === ruleId)?.name ?? ruleId ?? '—'
 
   return (
-    <Space direction="vertical" size="middle" style={{ width: '100%' }}>
-      <Alert
-        type="warning"
-        showIcon
-        message="受限自动处置"
-        description="默认 dry-run，只创建变更草稿等待人工审批。只有关闭 dry-run 并打开自动批准，且通过冷却时间、每小时次数、允许时段与熔断约束后才会自动执行。自动处置只允许重启类动作，必须绑定具体服务器、告警规则与回滚步骤；所有动作仍进入统一变更中心并写审计。"
-      />
-      <Space wrap>
+    <div className="ops-stack">
+      <div className="ops-toolbar">
         <Button icon={<ReloadOutlined />} loading={loading} onClick={() => void load()}>
           刷新
         </Button>
         <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
           新建策略
         </Button>
-        <Typography.Text type="secondary">
-          共 {policies.length} 条策略；可用服务器 {servers.length} 台
-        </Typography.Text>
-      </Space>
+      </div>
+      <div className="ops-section">
+        <div className="ops-section-head">
+          <span className="ops-section-title">处置策略</span>
+          <span className="ops-section-count">{policies.length}</span>
+          <span className="ops-section-sub">可用服务器 {servers.length} 台</span>
+        </div>
       {policies.length === 0 ? (
-        <Typography.Text type="secondary">当前项目还没有自动处置策略。</Typography.Text>
+        <Empty className="ops-empty-card" description="当前项目还没有自动处置策略" />
       ) : (
         <Table<OpsRemediationPolicyInfo>
           size="small"
@@ -398,6 +396,7 @@ export function RemediationSection({ workspaceId, servers }: Props) {
           ]}
         />
       )}
+      </div>
 
       <Modal
         title={editing ? '编辑自动处置策略' : '新建自动处置策略'}
@@ -548,6 +547,6 @@ export function RemediationSection({ workspaceId, servers }: Props) {
           </Space>
         </Form>
       </Modal>
-    </Space>
+    </div>
   )
 }

@@ -5,11 +5,13 @@ import {
   Suspense,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
   type ClipboardEvent as ReactClipboardEvent,
   type CSSProperties,
+  type MutableRefObject,
   type PointerEvent as ReactPointerEvent,
 } from 'react'
 import {
@@ -23,18 +25,15 @@ import {
   Popover,
   Select,
   Spin,
-  Tag,
   Tooltip,
   message,
   theme as antdTheme,
 } from 'antd'
 import {
-  AppstoreOutlined,
   ArrowDownOutlined,
   BarChartOutlined,
   BookOutlined,
   CloseOutlined,
-  CloudServerOutlined,
   CodeOutlined,
   EnterOutlined,
   DeleteOutlined,
@@ -62,14 +61,13 @@ import {
   RightOutlined,
   RobotOutlined,
   ScheduleOutlined,
+  SearchOutlined,
   SendOutlined,
   SettingOutlined,
   SwapOutlined,
   ThunderboltFilled,
   WarningOutlined,
 } from '@ant-design/icons'
-import ReactMarkdown from 'react-markdown'
-import remarkGfm from 'remark-gfm'
 import zhCN from 'antd/locale/zh_CN'
 
 import {
@@ -90,20 +88,19 @@ import {
   type WorkspaceInfo,
 } from './api'
 import type { SectionKey } from './components/SettingsPage'
+import { ChatSearchBar } from './components/ChatSearchBar'
 import { ContextMeter } from './components/ContextMeter'
 import { InlineRunProcess } from './components/InlineRunProcess'
-import { MarkdownPre } from './components/MarkdownCodeBlock'
+import { LazyMarkdown } from './components/LazyMarkdown'
 import { ModelPicker } from './components/ModelPicker'
 import { RunPlanPill } from './components/RunPlanPill'
 import {
   WorkbenchPanel,
-  type WorkbenchPanelTab,
 } from './components/WorkbenchPanel'
 import { buildRunPlan } from './runPlan'
 import {
   ACTIVE_STATUSES,
   SESSION_STATUS_TEXT,
-  STATUS_COLOR,
   STATUS_TEXT,
   TERMINAL_STATUSES,
   formatMessageTime,
@@ -112,15 +109,27 @@ import {
 } from './status'
 import { AppDrawers } from './app/AppDrawers'
 import { ComposerArea } from './app/ComposerArea'
+import {
+  SessionMessageViewport,
+  type ViewportApi,
+} from './app/SessionMessageViewport'
+import {
+  buildInterjectionMap,
+  type TurnViewData,
+} from './app/sessionTurns'
 import { SessionSidebar } from './app/SessionSidebar'
 import { useAppController } from './app/useAppController'
+import {
+  useStreamActivity,
+  useStreamPresence,
+  useStreamText,
+} from './app/streamStore'
 import { useTheme } from './app/useTheme'
+import { useThemeTokens } from './app/palettes'
 import {
   KnowledgeDrawer,
-  WorkshopDrawer,
-  DashboardDrawer,
-  AutomationDrawer,
-  WorkspaceDrawer,
+  WorkshopPage,
+  AutomationPage,
   ContextDrawer,
   SettingsPage,
   EVENT_KINDS,
@@ -151,14 +160,185 @@ import {
   MIN_PANEL_WIDTH,
   MAX_PANEL_WIDTH,
   storedNumber,
+  OpsPage,
+  preloadOpsPage,
   Sider,
   Content,
 } from './app/shared'
+import { LazyBoundary } from './app/LazyBoundary'
+
+const loadCommandPalette = () => import('./app/CommandPalette')
+const CommandPalette = lazy(() =>
+  loadCommandPalette().then((module) => ({
+    default: module.CommandPalette,
+  })),
+)
+
+type ChatSearchMatch = { messageId: number }
+
+function findChatSearchMatches(
+  list: MessageInfo[],
+  query: string,
+): ChatSearchMatch[] {
+  const needle = query.trim().toLowerCase()
+  if (!needle) return []
+  const matches: ChatSearchMatch[] = []
+  for (const item of list) {
+    const content = String(item.content || '').toLowerCase()
+    let from = 0
+    while (true) {
+      const at = content.indexOf(needle, from)
+      if (at < 0) break
+      matches.push({ messageId: item.id })
+      from = at + Math.max(1, needle.length)
+    }
+  }
+  return matches
+}
+
+function applyChatSearchHighlight(element: HTMLElement, query: string) {
+  try {
+    const css = CSS as unknown as { highlights?: Map<string, unknown> }
+    const HighlightCtor = (
+      window as unknown as {
+        Highlight?: new (...ranges: Range[]) => unknown
+      }
+    ).Highlight
+    if (!css?.highlights || !HighlightCtor) return
+    const needle = query.trim().toLowerCase()
+    if (!needle) return
+    const ranges: Range[] = []
+    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
+    let node = walker.nextNode()
+    while (node && ranges.length < 200) {
+      const text = node.textContent || ''
+      const lower = text.toLowerCase()
+      let from = 0
+      while (ranges.length < 200) {
+        const at = lower.indexOf(needle, from)
+        if (at < 0) break
+        const range = document.createRange()
+        range.setStart(node, at)
+        range.setEnd(node, at + needle.length)
+        ranges.push(range)
+        from = at + Math.max(1, needle.length)
+      }
+      node = walker.nextNode()
+    }
+    if (ranges.length > 0) {
+      css.highlights.set('chat-search', new HighlightCtor(...ranges))
+    } else {
+      css.highlights.delete('chat-search')
+    }
+  } catch {
+    // 高亮是增强项，失败时不影响搜索
+  }
+}
+
+function clearChatSearchHighlight() {
+  try {
+    const css = CSS as unknown as { highlights?: Map<string, unknown> }
+    css?.highlights?.delete('chat-search')
+  } catch {
+    // ignore
+  }
+}
+
+/** 流式正文单独订阅快照：0.1s 一次的高频更新只重渲染这一块。 */
+function StreamingMessage({
+  narration,
+  scrollRef,
+  stickRef,
+  onGrow,
+}: {
+  narration: string
+  scrollRef: MutableRefObject<HTMLDivElement | null>
+  stickRef: MutableRefObject<boolean>
+  onGrow: () => void
+}) {
+  const text = useStreamText()
+  useLayoutEffect(() => {
+    if (!text) return
+    const element = scrollRef.current
+    if (!element) return
+    if (stickRef.current) {
+      element.scrollTop = element.scrollHeight
+    } else {
+      // 未跟随时内容变高，滚动按钮/历史位置也要同步（没有滚动事件）
+      onGrow()
+    }
+  }, [text, onGrow, scrollRef, stickRef])
+  // 最近一步旁白已经由执行过程渲染，避免重复
+  if (!text || text.trim() === narration) return null
+  return (
+    <div className="message-row assistant streaming-message">
+      <div className="message-body">
+        <div className="message-content streaming-content markdown-body">
+          <LazyMarkdown>{text}</LazyMarkdown>
+        </div>
+      </div>
+    </div>
+  )
+}
 
 export default function App() {
   const c = useAppController()
-  const { mode: themeMode, setMode: setThemeMode, resolved: resolvedTheme } = useTheme()
+  // 只订阅“有/没有流式内容”，正文快照由 StreamingMessage 自己订阅
+  const streamPresent = useStreamPresence()
+  const streamActivity = useStreamActivity()
+
+  // 预热 Markdown 分块，避免首次切换会话时先闪出纯文本再替换
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void import('./components/MarkdownBody')
+    }, 300)
+    return () => window.clearTimeout(timer)
+  }, [])
+  const {
+    mode: themeMode,
+    setMode: setThemeMode,
+    resolved: resolvedTheme,
+    colorPalette,
+    setColorPalette,
+  } = useTheme()
+  /* antd 的种子色跟着 CSS 变量走，配色切换只需要改 palettes.css */
+  const themeSeed = useThemeTokens([resolvedTheme, colorPalette])
   const darkTheme = resolvedTheme === 'dark'
+  const [paletteOpen, setPaletteOpen] = useState(false)
+  const [paletteMounted, setPaletteMounted] = useState(false)
+  const [chatSearchOpen, setChatSearchOpen] = useState(false)
+  const [chatSearchQuery, setChatSearchQuery] = useState('')
+  const [chatSearchIndex, setChatSearchIndex] = useState(0)
+  const [chatSearchMatches, setChatSearchMatches] = useState<ChatSearchMatch[]>([])
+  const [searchActiveMessageId, setSearchActiveMessageId] = useState<number | null>(null)
+  const lastSearchQueryRef = useRef('')
+  const searchJumpSeqRef = useRef(0)
+
+  // 空闲时预取低频页面，避开首屏关键路径
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void preloadOpsPage()
+      void loadCommandPalette()
+    }, 1200)
+    return () => window.clearTimeout(timer)
+  }, [])
+
+  useEffect(() => {
+    if (paletteOpen) setPaletteMounted(true)
+  }, [paletteOpen])
+
+  useEffect(() => {
+    const handleShortcut = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'k') {
+        return
+      }
+      event.preventDefault()
+      setPaletteOpen((value) => !value)
+    }
+    window.addEventListener('keydown', handleShortcut)
+    return () => window.removeEventListener('keydown', handleShortcut)
+  }, [])
+
   const {
     handleUseExpert,
     compactCurrentContext,
@@ -166,12 +346,13 @@ export default function App() {
     defaultEditor,
     defaultSftp,
     defaultTerminal,
-    activeEnvironmentLabel,
     showRunPanel,
     sessions,
     setSessions,
     activeSessionId,
     setActiveSessionId,
+    keepAliveSessions,
+    keepAliveSnapshots,
     messages,
     setMessages,
     runs,
@@ -184,18 +365,16 @@ export default function App() {
     setRunEventHistory,
     selectedRunId,
     setSelectedRunId,
-    streamText,
     setStreamText,
-    thinkingText,
     setThinkingText,
     question,
     setQuestion,
     busy,
     setBusy,
+    sessionSwitching,
     deciding,
     setDeciding,
     leases,
-    setLeases,
     knowledgeOpen,
     setKnowledgeOpen,
     knowledgeTab,
@@ -204,24 +383,19 @@ export default function App() {
     setWorkshopOpen,
     automationOpen,
     setAutomationOpen,
-    workspaceOpen,
-    setWorkspaceOpen,
+    openWorkspaceModal,
     contextOpen,
     setContextOpen,
     sessionContext,
     setSessionContext,
     contextCompacting,
     setContextCompacting,
-    dashboardOpen,
-    setDashboardOpen,
     externalTools,
     setExternalTools,
     launchingExternal,
     setLaunchingExternal,
     panelOpen,
     setPanelOpen,
-    panelTab,
-    setPanelTab,
     sidebarWidth,
     setSidebarWidth,
     panelWidth,
@@ -250,13 +424,16 @@ export default function App() {
     setModels,
     sessionModelId,
     setSessionModelId,
-    permissionMode,
     setPermissionMode,
     fullAccessConfirmOpen,
     setFullAccessConfirmOpen,
     pendingPermissionMode,
     projects,
     setProjects,
+    opsOpen,
+    setOpsOpen,
+    opsSection,
+    setOpsSection,
     projectAlias,
     setProjectAlias,
     attachments,
@@ -323,6 +500,7 @@ export default function App() {
     refreshSessions,
     markSessionRead,
     handleMessagesScroll,
+    bindScrollIntent,
     scrollMessagesToBottom,
     jumpToHistoryTurn,
     startComposerResize,
@@ -389,283 +567,183 @@ export default function App() {
     sessionAttachments,
     inspectedRun,
     inspectedEvents,
+    resourceSearchOpen,
+    setResourceSearchOpen,
     openWorkbenchPanel,
     selectInspectedRun,
     launchExternal,
     continueAfterBudget,
   } = c
 
+  // 虚拟列表挂载前就注册定位入口，搜索跳转定义在列表项之前
+  const scrollToMessageRef = useRef<(messageId: number) => boolean>(() => false)
+  // 每个保活视图注册自己的定位接口，搜索/历史导航只作用在当前会话
+  const viewportApisRef = useRef(new Map<string, ViewportApi>())
 
-  return (
-    <ConfigProvider
-      locale={zhCN}
-      button={{ autoInsertSpace: false }}
-      theme={{
-        algorithm: darkTheme ? antdTheme.darkAlgorithm : antdTheme.defaultAlgorithm,
-        token: {
-          borderRadius: 8,
-          colorPrimary: darkTheme ? '#6b82ff' : '#4f6bff',
-          colorPrimaryHover: darkTheme ? '#8aa0ff' : '#3f59e8',
-          colorPrimaryActive: darkTheme ? '#5871e8' : '#3348cf',
-          colorInfo: darkTheme ? '#6b82ff' : '#4f6bff',
-          colorLink: darkTheme ? '#8aa0ff' : '#4f6bff',
-          ...(darkTheme
-            ? {
-                colorBgBase: '#141416',
-                colorBgLayout: '#141416',
-                colorBgContainer: '#1e1e22',
-                colorBgElevated: '#26262c',
-                colorText: '#ececef',
-                colorTextSecondary: '#c9c9d0',
-                colorTextTertiary: '#8e8e98',
-                colorBorder: '#3a3a42',
-                colorBorderSecondary: '#2c2c33',
-                colorFillTertiary: '#2a2a30',
-              }
-            : {
-                colorBgLayout: '#f7f7f8',
-                colorBgContainer: '#ffffff',
-                colorBgElevated: '#ffffff',
-                colorText: '#1f2329',
-                colorTextSecondary: '#43464b',
-                colorTextTertiary: '#a1a1a6',
-                colorBorder: '#ececef',
-                colorBorderSecondary: '#f2f2f4',
-                colorFillTertiary: '#f2f2f4',
-              }),
-          controlHeight: 34,
-          fontSize: 14,
-          boxShadowSecondary: darkTheme
-            ? '0 8px 24px rgba(0, 0, 0, 0.45)'
-            : '0 8px 24px rgba(16, 24, 40, 0.08)',
-          fontFamily:
-            '-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Microsoft YaHei", sans-serif',
-        },
-        components: {
-          Button: {
-            fontWeight: 500,
-            primaryShadow: 'none',
-            defaultShadow: 'none',
-          },
-          Input: {
-            activeShadow: darkTheme
-              ? '0 0 0 3px rgba(107, 130, 255, 0.2)'
-              : '0 0 0 3px rgba(16, 24, 40, 0.05)',
-          },
-          Select: {
-            optionSelectedBg: darkTheme ? '#2a2a31' : '#ececef',
-          },
-          Modal: {
-            borderRadiusLG: 8,
-            titleFontSize: 15,
-          },
-          Drawer: {
-            paddingLG: 24,
-          },
-          Tabs: {
-            inkBarColor: darkTheme ? '#6b82ff' : '#4f6bff',
-            itemSelectedColor: darkTheme ? '#ececef' : '#1f2329',
-            itemColor: darkTheme ? '#c9c9d0' : '#43464b',
-            horizontalItemPadding: '0 0 10px',
-          },
-        },
-      }}
-    >
-      {settingsOpen ? (
-        <Suspense
-          fallback={
-            <div className="page-loading">
-              <Spin />
-            </div>
-          }
-        >
-          <SettingsPage
-            firstRun={settingsFirstRun}
-            initialSection={settingsSection}
-            themeMode={themeMode}
-            onThemeModeChange={setThemeMode}
-            onClose={() => {
-              setSettingsOpen(false)
-              void refreshSetupStatus()
-              void refreshModels()
-              void refreshProjects()
-              void refreshExternalTools()
-            }}
-            onChanged={() => void refreshSetupStatus()}
-            onOpenMonitoring={() => {
-              setSettingsOpen(false)
-              setDashboardOpen(true)
-            }}
-            onOpenKnowledge={() => {
-              setSettingsOpen(false)
-              setKnowledgeOpen(true)
-            }}
-          />
-        </Suspense>
-      ) : (
-      <Layout className="app">
-        <SessionSidebar
-          c={c}
-          themeMode={themeMode}
-          onThemeModeChange={setThemeMode}
-        />
-        <Content className="content">
-          {!sidebarCollapsed && (
-            <div
-              className="column-resizer content-resizer"
-              role="separator"
-              aria-orientation="vertical"
-              title="拖动调整左栏宽度"
-              onPointerDown={(event) => startColumnResize(event, 'sidebar')}
-            />
-          )}
-          <header className="topbar">
-            <div className="topbar-left">
-              <div className="topbar-title-row">
-                <span className="topbar-title">
-                  {activeSession?.title || '运维会话'}
-                </span>
-              </div>
-              <div className="topbar-meta">
-                {activeRun ? (
-                  <Tag color={STATUS_COLOR[activeRun.status]}>
-                    {STATUS_TEXT[activeRun.status] ?? activeRun.status}
-                  </Tag>
-                ) : (
-                  <span className="topbar-ready">
-                    <span className="status-dot ok" />
-                    就绪
-                  </span>
-                )}
-                <Dropdown
-                  trigger={['click']}
-                  menu={{
-                    items: [
-                      {
-                        key: 'open',
-                        label: `用 ${defaultEditor?.name || '默认应用'} 打开目录`,
-                        disabled: !activeWorkspace,
-                      },
-                      { key: 'knowledge', label: '打开项目知识库与记忆', disabled: !activeWorkspace },
-                      { key: 'workspace', label: '管理工作区' },
-                    ],
-                    onClick: ({ key }) => {
-                      if (key === 'open') void launchExternal('open_workspace')
-                      else if (key === 'knowledge') setKnowledgeOpen(true)
-                      else if (key === 'workspace') setWorkspaceOpen(true)
-                    },
-                  }}
-                >
-                  <button type="button" className="topbar-context-button">
-                    <FolderOpenOutlined />
-                    <span>{activeWorkspaceLabel}</span>
-                    <DownOutlined />
-                  </button>
-                </Dropdown>
-                <Dropdown
-                  trigger={['click']}
-                  menu={{
-                    items: [
-                      {
-                        key: 'ssh',
-                        label: `用 ${defaultTerminal?.name || '默认终端'} 打开 SSH`,
-                        disabled: !activeEnvironment,
-                      },
-                      {
-                        key: 'sftp',
-                        label: `用 ${defaultSftp?.name || '默认客户端'} 打开 SFTP`,
-                        disabled: !activeEnvironment,
-                      },
-                      { key: 'external-settings', label: '配置外部应用' },
-                    ],
-                    onClick: ({ key }) => {
-                      if (key === 'ssh') void launchExternal('ssh')
-                      else if (key === 'sftp') void launchExternal('sftp')
-                      else openSettings(false, 'external')
-                    },
-                  }}
-                >
-                  <button type="button" className="topbar-context-button">
-                    <CloudServerOutlined />
-                    <span>{activeEnvironmentLabel}</span>
-                    <DownOutlined />
-                  </button>
-                </Dropdown>
-                {permissionMode === 'full' && (
-                  <Tag color="red" icon={<WarningOutlined />}>
-                    完全访问
-                  </Tag>
-                )}
-              </div>
-            </div>
-            <div className="topbar-actions">
-              <Dropdown.Button
-                className="topbar-open-button"
-                size="small"
-                icon={<DownOutlined />}
-                loading={launchingExternal}
-                disabled={!activeEnvironment && !activeWorkspace}
-                onClick={() =>
-                  void launchExternal(
-                    activeEnvironment ? 'ssh' : 'open_workspace',
-                  )
-                }
-                menu={{
-                  items: [
-                    {
-                      key: 'ssh',
-                      label: `${defaultTerminal?.name || '终端'} · SSH`,
-                      disabled: !activeEnvironment,
-                    },
-                    {
-                      key: 'sftp',
-                      label: `${defaultSftp?.name || 'SFTP'} · SFTP`,
-                      disabled: !activeEnvironment,
-                    },
-                    {
-                      key: 'workspace',
-                      label: `${defaultEditor?.name || '默认应用'} · 工作区目录`,
-                      disabled: !activeWorkspace,
-                    },
-                    { type: 'divider' },
-                    { key: 'settings', label: '配置打开方式…' },
-                  ],
-                  onClick: ({ key }) => {
-                    if (key === 'ssh' || key === 'sftp') void launchExternal(key)
-                    else if (key === 'workspace') void launchExternal('open_workspace')
-                    else openSettings(false, 'external')
-                  },
-                }}
-              >
-                <CodeOutlined />
-                {activeEnvironment
-                  ? defaultTerminal?.name || '打开终端'
-                  : defaultEditor?.name || '打开目录'}
-              </Dropdown.Button>
-              <Button
-                className={`topbar-panel-toggle ${panelOpen ? 'is-active' : ''}`}
-                size="small"
-                icon={panelOpen ? <MenuFoldOutlined /> : <MenuUnfoldOutlined />}
-                title={panelOpen ? '收起面板（⌘J）' : '展开面板（⌘J）'}
-                aria-label={panelOpen ? '收起面板' : '展开面板'}
-                aria-expanded={panelOpen}
-                onClick={() => setPanelOpen((value) => !value)}
-              />
-            </div>
-          </header>
-          <div
-            className={`main ${showRunPanel ? 'with-run-panel' : ''}`}
-            style={{ '--workbench-panel-width': `${panelWidth}px` } as CSSProperties}
-          >
-            <div className="conversation-column">
-              <div className="messages-viewport">
-              <div
-                className="messages-scroll"
-                ref={messagesScrollRef}
-                onScroll={handleMessagesScroll}
-              >
-                <div className="messages-inner">
-                  {setupStatus?.needs_setup && (
+  const scheduleChatSearchJump = useCallback(
+    (messageId: number, query: string) => {
+      setSearchActiveMessageId(messageId)
+      const seq = searchJumpSeqRef.current + 1
+      searchJumpSeqRef.current = seq
+      const attempt = (count: number) => {
+        if (searchJumpSeqRef.current !== seq) return
+        // 虚拟列表只渲染可视区，先滚到目标项再查 DOM
+        scrollToMessageRef.current(messageId)
+        const element = messagesScrollRef.current?.querySelector<HTMLElement>(
+          `[data-message-id="${messageId}"]`,
+        )
+        if (element) {
+          element.scrollIntoView({ block: 'center', behavior: 'smooth' })
+          applyChatSearchHighlight(element, query)
+          return
+        }
+        if (count < 6) {
+          window.setTimeout(() => attempt(count + 1), 120)
+        }
+      }
+      window.setTimeout(() => attempt(0), 60)
+    },
+    [messagesScrollRef],
+  )
+
+  const openChatSearch = useCallback(() => {
+    setChatSearchOpen(true)
+    if (chatSearchQuery.trim()) {
+      lastSearchQueryRef.current = '\u0000'
+    }
+  }, [chatSearchQuery])
+
+  const closeChatSearch = useCallback(() => {
+    searchJumpSeqRef.current += 1
+    setChatSearchOpen(false)
+    setSearchActiveMessageId(null)
+    clearChatSearchHighlight()
+    lastSearchQueryRef.current = ''
+  }, [])
+
+  const stepChatSearch = useCallback(
+    (delta: number) => {
+      if (chatSearchMatches.length === 0) return
+      const next =
+        (chatSearchIndex + delta + chatSearchMatches.length) %
+        chatSearchMatches.length
+      setChatSearchIndex(next)
+      scheduleChatSearchJump(
+        chatSearchMatches[next].messageId,
+        chatSearchQuery,
+      )
+    },
+    [
+      chatSearchIndex,
+      chatSearchMatches,
+      chatSearchQuery,
+      scheduleChatSearchJump,
+    ],
+  )
+
+  useEffect(() => {
+    if (!chatSearchOpen) return
+    const items = findChatSearchMatches(messages, chatSearchQuery)
+    setChatSearchMatches(items)
+    const query = chatSearchQuery.trim()
+    const changed = query !== lastSearchQueryRef.current
+    lastSearchQueryRef.current = query
+    if (changed) {
+      clearChatSearchHighlight()
+      setSearchActiveMessageId(null)
+      setChatSearchIndex(0)
+      if (query && items.length > 0) {
+        scheduleChatSearchJump(items[0].messageId, query)
+      }
+      return
+    }
+    setChatSearchIndex((prev) =>
+      items.length === 0 ? 0 : Math.min(prev, items.length - 1),
+    )
+  }, [chatSearchOpen, chatSearchQuery, messages, scheduleChatSearchJump])
+
+  useEffect(() => {
+    const handler = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && chatSearchOpen) {
+        event.preventDefault()
+        closeChatSearch()
+        return
+      }
+      if (
+        !(event.metaKey || event.ctrlKey) ||
+        event.shiftKey ||
+        event.key.toLowerCase() !== 'f'
+      ) {
+        return
+      }
+      if (!activeSessionId || settingsOpen || opsOpen) return
+      event.preventDefault()
+      openChatSearch()
+    }
+    window.addEventListener('keydown', handler)
+    return () => window.removeEventListener('keydown', handler)
+  }, [
+    activeSessionId,
+    chatSearchOpen,
+    closeChatSearch,
+    openChatSearch,
+    opsOpen,
+    settingsOpen,
+  ])
+
+  useEffect(() => {
+    closeChatSearch()
+  }, [activeSessionId, closeChatSearch])
+
+  // 保活视图：当前会话 + 已经渲染过并留下快照的历史会话
+  const paneSessionIds = useMemo(() => {
+    const ids: string[] = []
+    for (const item of keepAliveSessions) {
+      if (item.id === activeSessionId || item.id in keepAliveSnapshots) {
+        ids.push(item.id)
+      }
+    }
+    if (activeSessionId && !ids.includes(activeSessionId)) {
+      ids.unshift(activeSessionId)
+    }
+    return ids
+  }, [activeSessionId, keepAliveSessions, keepAliveSnapshots])
+
+  const registerViewportApi = useCallback(
+    (sessionId: string, api: ViewportApi | null) => {
+      if (api) viewportApisRef.current.set(sessionId, api)
+      else viewportApisRef.current.delete(sessionId)
+    },
+    [],
+  )
+
+  // 滚动状态（贴底跟随、回底按钮、历史高亮）只作用于当前会话的滚动容器
+  const handleActiveScrollerChange = useCallback(
+    (sessionId: string, element: HTMLDivElement | null) => {
+      if (!element) {
+        // 当前会话已经换人，旧视图的卸载不能把新容器清掉
+        if (activeSessionIdRef.current !== sessionId) return
+        messagesScrollRef.current = null
+        bindScrollIntent(null)
+        return
+      }
+      messagesScrollRef.current = element
+      bindScrollIntent(element)
+    },
+    [activeSessionIdRef, bindScrollIntent, messagesScrollRef],
+  )
+
+  const onMessagesScroll = useCallback(() => {
+    handleMessagesScroll()
+  }, [handleMessagesScroll])
+
+  const scrollToMessage = useCallback((messageId: number) => {
+    const api = viewportApisRef.current.get(String(activeSessionIdRef.current))
+    return api ? api.scrollToMessage(messageId) : false
+  }, [activeSessionIdRef])
+  scrollToMessageRef.current = scrollToMessage
+
+  const setupBanner = setupStatus?.needs_setup ? (
                     <div className="setup-banner">
                       <div className="setup-banner-left">
                         <span className="setup-banner-icon">
@@ -684,8 +762,9 @@ export default function App() {
                         去设置
                       </Button>
                     </div>
-                  )}
-                  {messages.length === 0 && !streamText && !thinkingText ? (
+  ) : null
+
+  const welcomeNode = (
                     <div className="welcome">
                       <div className="welcome-eyebrow">OPS COPILOT</div>
                       <div className="welcome-mark">
@@ -716,20 +795,90 @@ export default function App() {
                         Enter 发送 · Shift + Enter 换行 · 支持上传日志与配置文件
                       </div>
                     </div>
-                  ) : (
-                    <>
-                      {conversationTurns.map((turn) => (
-                        <Fragment key={turn.userId}>
+  )
+
+  // 插话消息按来源运行 id 映射，供运行内部按 user_injection 位置渲染
+  const interjectionMessageByRun = useMemo(
+    () => buildInterjectionMap(messages, runs),
+    [runs, messages],
+  )
+
+  const turnView = useMemo<TurnViewData>(
+    () => ({
+      runs,
+      activeRun,
+      events,
+      runEventHistory,
+      interjectionMessageByRun,
+      hasSessionActivity,
+      canEditLastMessage,
+      lastUserMessageId,
+    }),
+    [
+      runs,
+      activeRun,
+      events,
+      runEventHistory,
+      interjectionMessageByRun,
+      hasSessionActivity,
+      canEditLastMessage,
+      lastUserMessageId,
+    ],
+  )
+
+  const renderTurnItem = useCallback(
+    (turn: ConversationTurn, view: TurnViewData) => {
+      const deliveredInterjectionIds = new Set<number>()
+      turn.runs.forEach(({ run }) => {
+        const runEvents =
+          run.id === view.activeRun?.id
+            ? view.events
+            : view.runEventHistory[run.id] || []
+        for (const event of runEvents) {
+          if (event.kind !== 'user_injection') continue
+          const sourceIds = Array.isArray(event.payload.source_run_ids)
+            ? event.payload.source_run_ids
+            : []
+          for (const sourceId of sourceIds) {
+            const message = view.interjectionMessageByRun.get(String(sourceId))
+            if (message) deliveredInterjectionIds.add(message.id)
+          }
+        }
+      })
+      const remainingInterjections = turn.interjections.filter(
+        (item) => !deliveredInterjectionIds.has(item.id),
+      )
+      const renderInterjectionRow = (item: MessageInfo) => (
+        <MessageRow
+          key={`interjection-${item.id}`}
+          item={item}
+          editable={false}
+          editing={false}
+          editValue=""
+          editSaving={false}
+          located={false}
+          searchHit={searchActiveMessageId === item.id}
+          onStartEdit={() => {}}
+          onEditChange={() => {}}
+          onCancelEdit={() => {}}
+          onSubmitEdit={() => {}}
+          onFeedback={updateMessageFeedback}
+          onClearFeedback={clearMessageFeedback}
+        />
+      )
+      return (
+        <Fragment key={turn.userId}>
                           <MessageRow
                             item={turn.user}
                             editable={
-                              canEditLastMessage &&
-                              turn.user.id === lastUserMessageId
+                              view.canEditLastMessage &&
+                              turn.user.id === view.lastUserMessageId
                             }
                             editing={editingMessageId === turn.user.id}
                             editValue={editDraft}
                             editSaving={editSaving}
                             located={historyLocatedId === turn.user.id}
+                            searchHit={searchActiveMessageId === turn.user.id}
                             onStartEdit={() => startEditMessage(turn.user)}
                             onEditChange={setEditDraft}
                             onCancelEdit={cancelEditMessage}
@@ -742,28 +891,37 @@ export default function App() {
                               <InlineRunProcess
                                 run={run}
                                 events={
-                                  run.id === activeRun?.id
-                                    ? events
-                                    : runEventHistory[run.id] || []
+                                  run.id === view.activeRun?.id
+                                    ? view.events
+                                    : view.runEventHistory[run.id] || []
+                                }
+                                renderInterjection={(sourceRunIds) =>
+                                  sourceRunIds.map((sourceId) => {
+                                    const message =
+                                      view.interjectionMessageByRun.get(sourceId)
+                                    return message
+                                      ? renderInterjectionRow(message)
+                                      : null
+                                  })
                                 }
                                 deciding={deciding}
                                 continuing={continuingBudget}
                                 canContinue={
-                                  run.id === runs[0]?.id && !hasSessionActivity
+                                  run.id === view.runs[0]?.id &&
+                                  !view.hasSessionActivity
                                 }
                                 onDecide={handleDecide}
-                                onOpenDetails={() =>
-                                  openWorkbenchPanel('run', run.id)
-                                }
                                 onContinue={(compact) => void continueAfterBudget(compact)}
                                 onOpenBudgetSettings={() =>
                                   openSettings(false, 'approval')
                                 }
+                                onSendMessage={(text) => void send(text)}
                               />
                               {assistants.map((item) => (
                                 <MessageRow
                                   key={item.id}
                                   item={item}
+                                  searchHit={searchActiveMessageId === item.id}
                                   onFeedback={updateMessageFeedback}
                                   onClearFeedback={clearMessageFeedback}
                                 />
@@ -774,64 +932,484 @@ export default function App() {
                             <MessageRow
                               key={item.id}
                               item={item}
+                              searchHit={searchActiveMessageId === item.id}
                               onFeedback={updateMessageFeedback}
                               onClearFeedback={clearMessageFeedback}
                             />
                           ))}
+                          {remainingInterjections.map(renderInterjectionRow)}
                         </Fragment>
-                      ))}
-                      {activeRun &&
-                        activeRun.question_message_id == null &&
-                        !conversationTurns.some((turn) =>
-                          turn.runs.some(
-                            (entry) => entry.run.id === activeRun.id,
-                          ),
-                        ) && (
-                          <InlineRunProcess
-                            run={activeRun}
-                            events={events}
-                            deciding={deciding}
-                            continuing={continuingBudget}
-                            canContinue={
-                              activeRun.id === runs[0]?.id &&
-                              !hasSessionActivity
-                            }
-                            onDecide={handleDecide}
-                            onOpenDetails={() =>
-                              openWorkbenchPanel('run', activeRun.id)
-                            }
-                            onContinue={() => void continueAfterBudget()}
-                            onOpenBudgetSettings={() =>
-                              openSettings(false, 'approval')
-                            }
-                          />
-                        )}
-                      {(streamText || thinkingText) && (
-                        <div className="message-row assistant streaming-message">
-                          <div className="message-body">
-                            {thinkingText && (
-                              <details className="thinking-block" open={!streamText}>
-                                <summary>思考过程</summary>
-                                <div className="thinking-content">{thinkingText}</div>
-                              </details>
-                            )}
-                            {streamText && (
-                              <div className="message-content streaming-content markdown-body">
-                                <ReactMarkdown
-                                  remarkPlugins={[remarkGfm]}
-                                  components={{ pre: MarkdownPre }}
-                                >
-                                  {streamText}
-                                </ReactMarkdown>
-                              </div>
-                            )}
-                          </div>
-                        </div>
-                      )}
-                    </>
-                  )}
-                </div>
+      )
+    },
+    [
+      cancelEditMessage,
+      clearMessageFeedback,
+      continueAfterBudget,
+      continuingBudget,
+      deciding,
+      editDraft,
+      editingMessageId,
+      editSaving,
+      handleDecide,
+      historyLocatedId,
+      openSettings,
+      openWorkbenchPanel,
+      searchActiveMessageId,
+      send,
+      startEditMessage,
+      submitEditMessage,
+      updateMessageFeedback,
+    ],
+  )
+
+  // 流式内容和无归属的运行过程作为临时的列表末项，与普通消息一起按流式布局排布
+  // 最近一步的旁白已经作为执行过程的段输出渲染，避免和流式文本重复
+  const lastStepNarration = useMemo(() => {
+    for (let index = events.length - 1; index >= 0; index -= 1) {
+      if (events[index].kind === 'agent_step') {
+        return String(events[index].payload.narration ?? '').trim()
+      }
+    }
+    return ''
+  }, [events])
+
+  const showLiveRun =
+    activeRun != null &&
+    activeRun.question_message_id == null &&
+    !conversationTurns.some((turn) =>
+      turn.runs.some((entry) => entry.run.id === activeRun.id),
+    )
+  const showLiveStream = streamPresent
+
+  const liveRunNode =
+    showLiveRun && activeRun ? (
+      <InlineRunProcess
+        run={activeRun}
+        events={events}
+        deciding={deciding}
+        continuing={continuingBudget}
+        canContinue={activeRun.id === runs[0]?.id && !hasSessionActivity}
+        onDecide={handleDecide}
+        onContinue={() => void continueAfterBudget()}
+        onOpenBudgetSettings={() => openSettings(false, 'approval')}
+        onSendMessage={(text) => void send(text)}
+      />
+    ) : null
+
+  const liveStreamNode = showLiveStream ? (
+    <StreamingMessage
+      narration={lastStepNarration}
+      scrollRef={messagesScrollRef}
+      stickRef={stickToBottomRef}
+      onGrow={handleMessagesScroll}
+    />
+  ) : null
+
+  return (
+    <ConfigProvider
+      locale={zhCN}
+      button={{ autoInsertSpace: false }}
+      theme={{
+        algorithm: darkTheme ? antdTheme.darkAlgorithm : antdTheme.defaultAlgorithm,
+        token: {
+          borderRadius: 8,
+          colorPrimary: themeSeed.accent,
+          colorPrimaryHover: themeSeed.accentHover,
+          colorPrimaryActive: themeSeed.accentActive,
+          colorInfo: themeSeed.accent,
+          colorLink: themeSeed.accentLink,
+          /* 种子色全部来自 CSS 变量：配色切换只改 palettes.css，antd 自动跟随 */
+          ...(darkTheme ? { colorBgBase: themeSeed.canvas } : null),
+          colorBgLayout: themeSeed.bgLayout,
+          colorBgContainer: themeSeed.surface,
+          colorBgElevated: themeSeed.bgElevated,
+          colorText: themeSeed.text,
+          colorTextSecondary: themeSeed.textSecondary,
+          colorTextTertiary: themeSeed.textTertiary,
+          colorBorder: themeSeed.border,
+          colorBorderSecondary: themeSeed.borderSoft,
+          colorFillTertiary: themeSeed.fillTertiary,
+          controlHeight: 34,
+          fontSize: 14,
+          boxShadowSecondary: darkTheme
+            ? '0 8px 24px rgba(0, 0, 0, 0.45)'
+            : '0 8px 24px rgba(16, 24, 40, 0.08)',
+          fontFamily:
+            '-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Microsoft YaHei", sans-serif',
+        },
+        components: {
+          Button: {
+            fontWeight: 500,
+            primaryShadow: 'none',
+            defaultShadow: 'none',
+          },
+          Input: {
+            activeShadow: themeSeed.focusShadow,
+          },
+          Select: {
+            optionSelectedBg: themeSeed.selectedBg,
+          },
+          Modal: {
+            borderRadiusLG: 8,
+            titleFontSize: 15,
+          },
+          Drawer: {
+            paddingLG: 24,
+          },
+          Tabs: {
+            inkBarColor: themeSeed.accent,
+            itemSelectedColor: themeSeed.text,
+            itemColor: themeSeed.textSecondary,
+            horizontalItemPadding: '0 0 10px',
+          },
+        },
+      }}
+    >
+      {settingsOpen ? (
+        <Suspense
+          fallback={
+            <div className="page-loading">
+              <Spin />
+            </div>
+          }
+        >
+          <SettingsPage
+            firstRun={settingsFirstRun}
+            initialSection={settingsSection}
+            themeMode={themeMode}
+            onThemeModeChange={setThemeMode}
+            themeResolved={resolvedTheme}
+            colorPalette={colorPalette}
+            onColorPaletteChange={setColorPalette}
+            onClose={() => {
+              setSettingsOpen(false)
+              void refreshSetupStatus()
+              void refreshModels()
+              void refreshProjects()
+              void refreshExternalTools()
+            }}
+            onChanged={() => void refreshSetupStatus()}
+            onOpenKnowledge={() => {
+              setSettingsOpen(false)
+              setKnowledgeOpen(true)
+            }}
+          />
+        </Suspense>
+      ) : (
+      <Layout className="app">
+        <SessionSidebar
+          c={c}
+          onOpenPalette={() => setPaletteOpen(true)}
+          themeMode={themeMode}
+          onThemeModeChange={setThemeMode}
+          themeResolved={resolvedTheme}
+          colorPalette={colorPalette}
+          onColorPaletteChange={setColorPalette}
+        />
+        <Content className="content">
+          {!sidebarCollapsed && (
+            <div
+              className="column-resizer content-resizer"
+              role="separator"
+              aria-orientation="vertical"
+              title="拖动调整左栏宽度"
+              onPointerDown={(event) => startColumnResize(event, 'sidebar')}
+            />
+          )}
+          {opsOpen ? (
+            <LazyBoundary>
+              <Suspense
+                fallback={
+                  <div className="page-loading">
+                    <Spin />
+                  </div>
+                }
+              >
+                <OpsPage
+                  open
+                  section={opsSection}
+                  onSectionChange={setOpsSection}
+                  onClose={() => setOpsOpen(false)}
+                  workspaces={workspaces}
+                  defaultWorkspaceId={contextWorkspaceId}
+                  projects={projects}
+                  onOpenSession={openSession}
+                  onOpenConnections={() => openSettings(false, 'connections')}
+                  sidebarCollapsed={sidebarCollapsed}
+                  onExpandSidebar={() => setSidebarCollapsed(false)}
+                />
+              </Suspense>
+            </LazyBoundary>
+          ) : automationOpen ? (
+            <Suspense fallback={null}>
+              <AutomationPage
+                onClose={() => setAutomationOpen(false)}
+                sidebarCollapsed={sidebarCollapsed}
+                onExpandSidebar={() => setSidebarCollapsed(false)}
+                agents={agents}
+                workspaces={workspaces}
+                projects={projects}
+                defaultWorkspaceId={contextWorkspaceId}
+                defaultProjectAlias={projectAlias || null}
+                onOpenSession={openSession}
+              />
+            </Suspense>
+          ) : workshopOpen ? (
+            <Suspense fallback={null}>
+              <WorkshopPage
+                onClose={() => setWorkshopOpen(false)}
+                sidebarCollapsed={sidebarCollapsed}
+                onExpandSidebar={() => setSidebarCollapsed(false)}
+                onChanged={() => void refreshAgents()}
+                onUseAgent={handleUseExpert}
+                defaultTab={c.workshopTab}
+              />
+            </Suspense>
+          ) : (
+          <>
+          <header className="topbar">
+            {/* 侧栏完全收起后没有任何残留，展开入口就落在这里 */}
+            {sidebarCollapsed && (
+              <Button
+                className="topbar-sidebar-reveal"
+                size="small"
+                type="text"
+                icon={<MenuUnfoldOutlined />}
+                title="展开侧栏（⌘B）"
+                aria-label="展开侧栏"
+                onClick={() => setSidebarCollapsed(false)}
+              />
+            )}
+            <div className="topbar-left">
+              {/* 一枚 chip 承载全部语境：工作区图标 + 会话标题 + 运行状态点 + ··· 菜单。
+                  服务器与权限在输入框工具栏，顶栏不再重复。 */}
+              <div
+                className="topbar-context-chip"
+                title={`${activeSession?.title || '运维会话'} · 工作区 ${activeWorkspaceLabel}`}
+              >
+                <FolderOpenOutlined
+                  className="topbar-chip-icon"
+                  aria-hidden="true"
+                />
+                <span className="topbar-chip-title">
+                  {activeSession?.title || '运维会话'}
+                </span>
+                {activeRun && ACTIVE_STATUSES.has(activeRun.status) && (
+                  <i
+                    className={`topbar-chip-dot is-${sessionStatusTone(activeRun.status)}`}
+                    title={STATUS_TEXT[activeRun.status] ?? activeRun.status}
+                  />
+                )}
+                <Dropdown
+                  trigger={['click']}
+                  placement="bottomRight"
+                  menu={{
+                    items: [
+                      {
+                        type: 'group',
+                        label: `工作区 · ${activeWorkspaceLabel}`,
+                        children: [
+                          {
+                            key: 'open',
+                            icon: <FolderOpenOutlined />,
+                            label: `用 ${defaultEditor?.name || '默认应用'} 打开目录`,
+                            disabled: !activeWorkspace,
+                          },
+                          {
+                            key: 'knowledge',
+                            icon: <FileTextOutlined />,
+                            label: '项目知识库与记忆',
+                            disabled: !activeWorkspace,
+                          },
+                          {
+                            key: 'workspace',
+                            icon: <PlusOutlined />,
+                            label: '新建工作区',
+                          },
+                        ],
+                      },
+                      { type: 'divider' },
+                      {
+                        type: 'group',
+                        label: '会话',
+                        children: [
+                          {
+                            key: 'rename',
+                            icon: <EditOutlined />,
+                            label: '重命名',
+                            disabled: !activeSession,
+                          },
+                          {
+                            key: 'pin',
+                            icon: activeSession?.pinned ? (
+                              <PushpinFilled />
+                            ) : (
+                              <PushpinOutlined />
+                            ),
+                            label: activeSession?.pinned ? '取消置顶' : '置顶',
+                            disabled: !activeSession,
+                          },
+                          {
+                            key: 'export',
+                            icon: <DownloadOutlined />,
+                            label: '导出记录',
+                            disabled: !activeSession,
+                          },
+                        ],
+                      },
+                    ],
+                    onClick: ({ key }) => {
+                      if (key === 'open') void launchExternal('open_workspace')
+                      else if (key === 'knowledge') setKnowledgeOpen(true)
+                      else if (key === 'workspace') openWorkspaceModal(null)
+                      else if (key === 'rename' && activeSession) startRename(activeSession)
+                      else if (key === 'pin' && activeSession) void togglePin(activeSession)
+                      else if (key === 'export' && activeSession) void exportSession(activeSession)
+                    },
+                  }}
+                >
+                  <button
+                    type="button"
+                    className="topbar-chip-more"
+                    aria-label="工作区与会话操作"
+                    title="工作区与会话"
+                  >
+                    <EllipsisOutlined />
+                  </button>
+                </Dropdown>
               </div>
+            </div>
+            <div className="topbar-actions">
+              <Dropdown
+                trigger={['click']}
+                placement="bottomRight"
+                menu={{
+                  items: [
+                    {
+                      key: 'ssh',
+                      icon: <CodeOutlined />,
+                      label: `${defaultTerminal?.name || '终端'} · SSH`,
+                      disabled: !activeEnvironment,
+                    },
+                    {
+                      key: 'sftp',
+                      icon: <GlobalOutlined />,
+                      label: `${defaultSftp?.name || 'SFTP'} · SFTP`,
+                      disabled: !activeEnvironment,
+                    },
+                    {
+                      key: 'workspace',
+                      icon: <FolderOpenOutlined />,
+                      label: `${defaultEditor?.name || '默认应用'} · 工作区目录`,
+                      disabled: !activeWorkspace,
+                    },
+                    { type: 'divider' },
+                    { key: 'settings', icon: <SettingOutlined />, label: '配置打开方式…' },
+                  ],
+                  onClick: ({ key }) => {
+                    if (key === 'ssh' || key === 'sftp') void launchExternal(key)
+                    else if (key === 'workspace') void launchExternal('open_workspace')
+                    else openSettings(false, 'external')
+                  },
+                }}
+              >
+                <button
+                  type="button"
+                  className="topbar-icon-button"
+                  aria-label="打开终端或目录"
+                  title={
+                    launchingExternal
+                      ? '正在打开…'
+                      : activeEnvironment
+                        ? `用 ${defaultTerminal?.name || '终端'} 打开 SSH`
+                        : `用 ${defaultEditor?.name || '默认应用'} 打开目录`
+                  }
+                  disabled={(!activeEnvironment && !activeWorkspace) || launchingExternal}
+                >
+                  {launchingExternal ? (
+                    <LoadingOutlined />
+                  ) : (
+                    <CodeOutlined />
+                  )}
+                  <DownOutlined className="topbar-icon-caret" aria-hidden="true" />
+                </button>
+              </Dropdown>
+              <Button
+                className="topbar-search-toggle"
+                size="small"
+                icon={<SearchOutlined />}
+                title="搜索当前对话（⌘F）"
+                aria-label="搜索当前对话"
+                onClick={openChatSearch}
+              />
+              <button
+                type="button"
+                className={`topbar-icon-button topbar-panel-toggle${panelOpen ? ' is-active' : ''}`}
+                title={panelOpen ? '收起面板（⌘J）' : '展开面板（⌘J）'}
+                aria-label={panelOpen ? '收起面板' : '展开面板'}
+                aria-expanded={panelOpen}
+                onClick={() => setPanelOpen((value) => !value)}
+              >
+                {panelOpen ? <MenuFoldOutlined /> : <MenuUnfoldOutlined />}
+              </button>
+            </div>
+          </header>
+          <div
+            className={`main ${showRunPanel ? 'with-run-panel' : ''}`}
+            style={{ '--workbench-panel-width': `${panelWidth}px` } as CSSProperties}
+          >
+            <div className="conversation-column">
+              <div className="messages-viewport">
+                {paneSessionIds.length === 0 ? (
+                  <div className="session-view">
+                    <div className="messages-scroll">
+                      <div className="messages-flow">
+                        <div className="messages-inner">
+                          {setupBanner}
+                          {welcomeNode}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  paneSessionIds.map((sessionId) => (
+                    <SessionMessageViewport
+                      key={sessionId}
+                      sessionId={sessionId}
+                      active={sessionId === activeSessionId}
+                      settling={sessionSwitching}
+                      snapshot={keepAliveSnapshots[sessionId] ?? null}
+                      turns={conversationTurns}
+                      view={turnView}
+                      messagesCount={messages.length}
+                      streamActivity={streamActivity}
+                      liveRunNode={liveRunNode}
+                      liveStreamNode={liveStreamNode}
+                      setupBanner={setupBanner}
+                      welcomeNode={welcomeNode}
+                      renderTurnItem={renderTurnItem}
+                      stickToBottomRef={stickToBottomRef}
+                      onActiveScrollerChange={handleActiveScrollerChange}
+                      onScroll={onMessagesScroll}
+                      registerApi={registerViewportApi}
+                    />
+                  ))
+                )}
+              {sessionSwitching && (
+                <div className="messages-settling" aria-hidden="true">
+                  <Spin size="small" />
+                </div>
+              )}
+              <ChatSearchBar
+                open={chatSearchOpen}
+                query={chatSearchQuery}
+                index={chatSearchIndex}
+                total={chatSearchMatches.length}
+                onQueryChange={setChatSearchQuery}
+                onNext={() => stepChatSearch(1)}
+                onPrev={() => stepChatSearch(-1)}
+                onClose={closeChatSearch}
+              />
               {historyTurns.length > 1 && (
                 <nav className="message-history" aria-label="对话历史">
                   {historyTurns.map((turn, index) => {
@@ -902,7 +1480,12 @@ export default function App() {
                           }
                           onClick={() => {
                             setHistoryPreviewId(null)
-                            jumpToHistoryTurn(turn.userId)
+                            scrollToMessage(turn.userId)
+                            window.requestAnimationFrame(() =>
+                              window.requestAnimationFrame(() =>
+                                jumpToHistoryTurn(turn.userId),
+                              ),
+                            )
                           }}
                         >
                           <span className="message-history-dash" />
@@ -925,33 +1508,42 @@ export default function App() {
                   onPointerDown={(event) => startColumnResize(event, 'panel')}
                 />
                 <WorkbenchPanel
-                  tab={panelTab}
-                  onTabChange={setPanelTab}
                   workspace={activeWorkspace}
-                  environment={activeEnvironment}
-                  runs={runs}
                   activeRun={inspectedRun}
                   events={inspectedEvents}
-                  attachments={sessionAttachments}
-                  deciding={deciding}
-                  onDecide={handleDecide}
-                  onSelectRun={(run) => void selectInspectedRun(run)}
-                  onLaunchWorkspace={(folderIndex) =>
-                    void launchExternal('open_workspace', folderIndex)
-                  }
-                  onLaunchEnvironment={(action) => void launchExternal(action)}
-                  onOpenKnowledge={(tab = 'documents') => { setKnowledgeTab(tab); setKnowledgeOpen(true) }}
-                  onOpenWorkspace={() => setWorkspaceOpen(true)}
+                  activeSessionId={activeSessionId}
+                  leases={leases}
+                  onRevokeLease={(leaseId) => void revokeLease(leaseId)}
+                  searchOpen={resourceSearchOpen}
+                  onSearchClose={() => setResourceSearchOpen(false)}
+                  onOpenKnowledge={(tab = 'documents') => {
+                    setKnowledgeTab(tab)
+                    setKnowledgeOpen(true)
+                  }}
                   onExport={() => {
                     if (activeSession) void exportSession(activeSession)
                   }}
-                  onClose={() => setPanelOpen(false)}
+                  onClose={() => {
+                    setPanelOpen(false)
+                    setResourceSearchOpen(false)
+                  }}
                 />
               </>
             )}
           </div>
+          </>
+          )}
         </Content>
         <AppDrawers c={c} />
+        {paletteMounted ? (
+          <Suspense fallback={null}>
+            <CommandPalette
+              open={paletteOpen}
+              onClose={() => setPaletteOpen(false)}
+              c={c}
+            />
+          </Suspense>
+        ) : null}
       <Modal
         open={fullAccessConfirmOpen}
         onCancel={cancelFullAccess}

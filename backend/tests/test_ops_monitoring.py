@@ -102,6 +102,33 @@ __OPS_FAILED__
     assert metrics["services.failed_count"]["value"] == 2.0
 
 
+def test_parse_metrics_skips_container_and_firmware_mounts() -> None:
+    raw = """__OPS_CPU__
+ 1  0  0 1000 200 300 0 0 0 0 100 200  5  3 92  0  0
+__OPS_MEM__
+MemTotal:       1000 kB
+MemFree:         100 kB
+MemAvailable:    200 kB
+__OPS_LOAD__
+0.42 0.30 0.20 1/100 1234
+__OPS_DF__
+overlay overlay 100000 45000 55000 45% /var/lib/docker/overlay2/abc/merged
+overlay overlay 100000 45000 55000 45% /var/lib/docker/overlay2/def/merged
+efivarfs efivarfs 1000 60 940 6% /sys/firmware/efi/efivars
+/dev/sda1 ext4 100000 45000 55000 45% /
+/dev/sda1 ext4 100000 45000 55000 45% /var/lib/docker/containers/bind
+/dev/sda16 ext4 20000 4400 15600 22% /boot
+/dev/sda15 vfat 1000 70 930 7% /boot/efi
+__OPS_FAILED__
+0"""
+    disks = [
+        (item["dimensions"]["mount"], item["value"])
+        for item in parse_metrics(raw, NOW)
+        if item["metric"] == DISK_METRIC
+    ]
+    assert disks == [("/", 45.0), ("/boot", 22.0), ("/boot/efi", 7.0)]
+
+
 def test_cpu_alert_fires_dedupes_and_recovers() -> None:
     repo = _repo()
     workspace_id = _workspace(repo)
@@ -279,11 +306,11 @@ __OPS_FAILED__
     page = next(
         item
         for item in repo.list_wiki_pages(workspace_id, scope_type="server")
-        if item.category == "monitoring"
+        if item.category == "handbook"
     )
-    assert "监控与健康" in page.content_md
+    assert "## 监控与健康" in page.content_md
     assert "活动告警" in page.content_md
-    assert "尚未启用" not in page.content_md
+    assert "监控模块尚未启用" not in page.content_md
 
 
 def test_metric_rollups_and_retention() -> None:

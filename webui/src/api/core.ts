@@ -1,5 +1,5 @@
-import { auditQuery, request, withBase } from './client'
-import type { AgentInfo, AgentVersionInfo, ApprovalInfo, AttachmentInfo, AuditLogFilters, AuditLogInfo, AuditLogPage, AvailableModelInfo, ClientToolCallInfo, ContextCompactResult, ContextRefInfo, CustomToolInfo, CustomToolPayload, CustomToolTestResult, DocumentInfo, EmbeddingSettingsInfo, EmbeddingSettingsPayload, EmbeddingTestResult, EvalResultInfo, EvalRunInfo, KnowledgeHit, LeaseInfo, LibraryItemInfo, LibraryVersionInfo, McpPresetInfo, McpServerInfo, McpServerPayload, McpToolInfo, MemoryInfo, MemoryListInfo, MemoryStatusInfo, MessageFeedbackInfo, MessageFeedbackInput, MessageInfo, ModelProviderInfo, ModelProviderPayload, NotificationChannelInfo, NotificationDeliveryInfo, NotificationRouteInfo, ProjectContextResult, ProviderModelFetchResult, ProviderModelInfo, ProviderModelPayload, ProviderModelTestResult, ProviderTestResult, RunEventInfo, RunInfo, ScheduledRunInfo, ScheduledTaskInfo, ScheduledTaskPayload, SessionContextInfo, SessionInfo, SettingsDefaults, SettingsStatus, ToolCatalogInfo, UsageAlerts, UsageSummary } from './types'
+import { auditQuery, authFetch, request, withBase } from './client'
+import type { ActiveRunInfo, AgentInfo, AgentVersionInfo, ApprovalInfo, AttachmentInfo, AuditLogFilters, AuditLogInfo, AuditLogPage, AvailableModelInfo, ClientToolCallInfo, ContextCompactResult, ContextRefInfo, CustomToolInfo, CustomToolPayload, CustomToolTestResult, DocumentInfo, EmbeddingSettingsInfo, EmbeddingSettingsPayload, EmbeddingTestResult, EvalResultInfo, EvalRunInfo, FileCheckpointDiff, FileCheckpointInfo, KnowledgeHit, LeaseInfo, LibraryItemInfo, LibraryVersionInfo, McpPresetInfo, McpServerInfo, McpServerPayload, McpToolInfo, MemoryInfo, MemoryListInfo, MemoryStatusInfo, MessageFeedbackInfo, MessageFeedbackInput, MessageInfo, ModelCandidatesFetchRequest, ModelProviderInfo, NeedsMeItem, ModelProviderPayload, NotificationChannelInfo, NotificationDeliveryInfo, NotificationRouteInfo, ProjectContextResult, ProviderModelFetchResult, ProviderModelInfo, ProviderModelPayload, ProviderModelTestResult, ProviderTestResult, RunEventInfo, RunInfo, ScheduledRunInfo, ScheduledTaskInfo, ScheduledTaskPayload, SessionContextInfo, SessionInfo, SessionSnapshotInfo, SettingsDefaults, SettingsStatus, SkillPresetInfo, TaskStateInfo, ToolCatalogInfo, UsageAlerts, UsageSummary } from './types'
 
 export const coreApi = {
     listSessionLeases: (sessionId: string) =>
@@ -16,10 +16,16 @@ export const coreApi = {
       `/api/sessions/${sessionId}/context/compact`,
       { method: 'POST' },
     ),
+    getSessionSnapshot: (sessionId: string) =>
+    request<SessionSnapshotInfo>(
+      `/api/sessions/${encodeURIComponent(sessionId)}/snapshot`,
+    ),
     listSessions: (workspaceId?: string | null) =>
     request<SessionInfo[]>(
       `/api/sessions${workspaceId ? `?workspace_id=${encodeURIComponent(workspaceId)}` : ''}`,
     ),
+    branchSession: (sessionId: string) =>
+    request<SessionInfo>(`/api/sessions/${sessionId}/branch`, { method: 'POST' }),
     createSession: (
     title?: string,
     modelProviderId?: string | null,
@@ -46,8 +52,14 @@ export const coreApi = {
       model_entry_id?: string | null
       workspace_id?: string | null
       project_alias?: string | null
+      project_aliases?: string[]
       permission_mode?: string
+      plan_approval?: boolean
+      goal_mode?: boolean
+      goal_max_rounds?: number
       share_memory?: boolean
+      skill_item_ids?: string[]
+      mcp_server_ids?: string[] | null
     },
   ) =>
     request<SessionInfo>(`/api/sessions/${sessionId}`, {
@@ -63,8 +75,8 @@ export const coreApi = {
       method: 'POST',
     }),
     exportSession: async (sessionId: string): Promise<Blob> => {
-    const response = await fetch(
-      withBase(`/api/sessions/${encodeURIComponent(sessionId)}/export`),
+    const response = await authFetch(
+      `/api/sessions/${encodeURIComponent(sessionId)}/export`,
     )
     if (!response.ok) {
       throw new Error(`${response.status} ${await response.text()}`)
@@ -106,6 +118,23 @@ export const coreApi = {
       { method: 'DELETE' },
     ),
     listRuns: (sessionId: string) => request<RunInfo[]>(`/api/sessions/${sessionId}/runs`),
+    listActiveRuns: () => request<ActiveRunInfo[]>('/api/runs/active'),
+    listNeedsMe: () => request<NeedsMeItem[]>('/api/needs-me'),
+    listFileCheckpoints: (sessionId: string) =>
+    request<FileCheckpointInfo[]>(`/api/sessions/${sessionId}/file-checkpoints`),
+    fileCheckpointDiff: (checkpointId: string) =>
+    request<FileCheckpointDiff>(`/api/file-checkpoints/${checkpointId}/diff`),
+    restoreFileCheckpoint: (checkpointId: string, force = false) =>
+    request<FileCheckpointInfo>(`/api/file-checkpoints/${checkpointId}/restore`, {
+      method: 'POST',
+      body: JSON.stringify({ force }),
+    }),
+    getTaskState: (sessionId: string) =>
+    request<TaskStateInfo>(`/api/sessions/${sessionId}/task-state`),
+    rebuildTaskState: (sessionId: string) =>
+    request<TaskStateInfo>(`/api/sessions/${sessionId}/task-state/rebuild`, {
+      method: 'POST',
+    }),
     createRun: (sessionId: string, question: string, agentId?: string, attachmentIds: string[] = []) =>
     request<RunInfo>(`/api/sessions/${sessionId}/runs`, {
       method: 'POST',
@@ -135,6 +164,11 @@ export const coreApi = {
       method: 'PATCH',
       body: JSON.stringify({ content }),
     }),
+    moveQueuedRun: (runId: string, direction: 'up' | 'down') =>
+    request<RunInfo[]>(`/api/runs/${runId}/move`, {
+      method: 'POST',
+      body: JSON.stringify({ direction }),
+    }),
     deleteQueuedRun: (runId: string) =>
     request<{ id: string; deleted: boolean }>(
       `/api/runs/${runId}/queued`,
@@ -150,12 +184,13 @@ export const coreApi = {
     approvalId: string,
     decision: 'approved' | 'rejected',
     leaseMinutes = 0,
+    rememberRoots = false,
   ) =>
     request<{ outcome: string; approval: ApprovalInfo; lease: LeaseInfo | null }>(
       `/api/approvals/${approvalId}/decision`,
       {
         method: 'POST',
-        body: JSON.stringify({ decision, lease_minutes: leaseMinutes }),
+        body: JSON.stringify({ decision, lease_minutes: leaseMinutes, remember_roots: rememberRoots }),
       },
     ),
     listClientTools: (runId: string) =>
@@ -184,10 +219,11 @@ export const coreApi = {
     request<{ id: string; deleted: boolean }>(`/api/knowledge/documents/${documentId}`, {
       method: 'DELETE',
     }),
-    searchKnowledge: (query: string, topK = 5, workspaceId?: string | null) =>
+    searchKnowledge: (query: string, topK = 5, workspaceId?: string | null, signal?: AbortSignal) =>
     request<KnowledgeHit[]>('/api/knowledge/search', {
       method: 'POST',
       body: JSON.stringify({ query, top_k: topK, workspace_id: workspaceId || null }),
+      signal,
     }),
     listMemories: (workspaceId: string, status?: string) =>
     request<MemoryListInfo>(
@@ -230,12 +266,14 @@ export const coreApi = {
       query: string
       types?: Array<'memory' | 'knowledge' | 'history'>
       limit?: number
+      per_type_limit?: number
       environment_alias?: string | null
     },
+    signal?: AbortSignal,
   ) =>
     request<ProjectContextResult>(
       `/api/workspaces/${workspaceId}/context/search`,
-      { method: 'POST', body: JSON.stringify(payload) },
+      { method: 'POST', body: JSON.stringify(payload), signal },
     ),
     listLibrary: (kind?: 'prompt' | 'skill') =>
     request<LibraryItemInfo[]>(`/api/library${kind ? `?kind=${kind}` : ''}`),
@@ -258,6 +296,12 @@ export const coreApi = {
     request<LibraryVersionInfo>(`/api/library/${itemId}/publish`, { method: 'POST' }),
     deleteLibraryItem: (itemId: string) =>
     request<{ id: string; deleted: boolean }>(`/api/library/${itemId}`, { method: 'DELETE' }),
+    listSkillPresets: () => request<SkillPresetInfo[]>('/api/skill-presets'),
+    installSkillPreset: (presetId: string) =>
+    request<{ item: LibraryItemInfo; created: boolean }>(
+      `/api/skill-presets/${presetId}/install`,
+      { method: 'POST' },
+    ),
     listAgents: () => request<AgentInfo[]>('/api/agents'),
     listNotificationChannels: () =>
     request<NotificationChannelInfo[]>('/api/notifications/channels'),
@@ -400,8 +444,8 @@ export const coreApi = {
     format: 'jsonl' | 'csv',
     params: AuditLogFilters = {},
   ): Promise<Blob> => {
-    const response = await fetch(
-      withBase(`/api/audit-logs/export?${auditQuery({ ...params, format })}`),
+    const response = await authFetch(
+      `/api/audit-logs/export?${auditQuery({ ...params, format })}`,
     )
     if (!response.ok) {
       throw new Error(`${response.status} ${await response.text()}`)
@@ -444,6 +488,11 @@ export const coreApi = {
       `/api/settings/model-providers/${providerId}/models/fetch`,
       { method: 'POST' },
     ),
+    fetchModelCandidates: (payload: ModelCandidatesFetchRequest) =>
+    request<ProviderModelFetchResult>('/api/settings/model-candidates/fetch', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
     addProviderModels: (providerId: string, models: ProviderModelPayload[]) =>
     request<{
       added: ProviderModelInfo[]
@@ -478,8 +527,8 @@ export const coreApi = {
       method: 'POST',
     }),
     exportOtpBackup: async (password: string): Promise<Blob> => {
-    const response = await fetch(
-      withBase('/api/settings/otp-credentials/export-backup'),
+    const response = await authFetch(
+      '/api/settings/otp-credentials/export-backup',
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -521,6 +570,11 @@ export const coreApi = {
     request<McpServerInfo>(`/api/settings/mcp-servers/${serverId}`, {
       method: 'PUT',
       body: JSON.stringify(payload),
+    }),
+    duplicateMcpServer: (serverId: string, name: string) =>
+    request<McpServerInfo>(`/api/settings/mcp-servers/${serverId}/duplicate`, {
+      method: 'POST',
+      body: JSON.stringify({ name }),
     }),
     deleteMcpServer: (serverId: string) =>
     request<{ id: string; deleted: boolean }>(`/api/settings/mcp-servers/${serverId}`, {

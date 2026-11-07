@@ -70,7 +70,20 @@ def _session_dict(record: Any) -> dict[str, Any]:
         "model_entry_id": getattr(record, "model_entry_id", None),
         "workspace_id": getattr(record, "workspace_id", None),
         "project_alias": getattr(record, "project_alias", None),
+        "project_aliases": list(
+            getattr(record, "project_aliases", None)
+            or ([getattr(record, "project_alias", None)] if getattr(record, "project_alias", None) else [])
+        ),
+        "skill_item_ids": list(getattr(record, "skill_item_ids", []) or []),
+        "mcp_server_ids": (
+            list(record.mcp_server_ids)
+            if getattr(record, "mcp_server_ids", None) is not None
+            else None
+        ),
         "permission_mode": getattr(record, "permission_mode", "auto") or "auto",
+        "plan_approval": bool(getattr(record, "plan_approval", False)),
+        "goal_mode": bool(getattr(record, "goal_mode", False)),
+        "goal_max_rounds": int(getattr(record, "goal_max_rounds", 10) or 10),
         "share_memory": bool(getattr(record, "share_memory", True)),
         "pinned": bool(getattr(record, "pinned", False)),
         "unread": bool(getattr(record, "unread", False)),
@@ -158,6 +171,7 @@ def _run_dict(record: Any) -> dict[str, Any]:
         "error": redact_text(record.error) if record.error else None,
         "cancel_requested": record.cancel_requested,
         "agent_version_id": record.agent_version_id,
+        "parent_run_id": getattr(record, "parent_run_id", None),
         "attachment_ids": list(getattr(record, "attachment_ids", None) or []),
         "created_at": _iso(record.created_at),
         "started_at": _iso(record.started_at),
@@ -259,7 +273,11 @@ def _workspace_dict(record: Any, session_count: int | None = None) -> dict[str, 
         "description": getattr(record, "description", None),
         "folders": list(getattr(record, "folders", None) or []),
         "instructions": getattr(record, "instructions", None),
+        "icon": getattr(record, "icon", None),
+        "color": getattr(record, "color", None),
+        "index_enabled": bool(getattr(record, "index_enabled", True)),
         "enabled": bool(getattr(record, "enabled", True)),
+        "sort_order": int(getattr(record, "sort_order", 0) or 0),
         "retrieval_revision": int(getattr(record, "retrieval_revision", 0) or 0),
         "archived_at": _iso(getattr(record, "archived_at", None)),
         "session_count": session_count,
@@ -275,6 +293,8 @@ def _library_item_dict(record: Any, latest_version: int | None = None) -> dict[s
         "name": record.name,
         "description": record.description,
         "draft_content": record.draft_content,
+        "catalog_key": getattr(record, "catalog_key", None),
+        "permissions": dict(getattr(record, "permissions", None) or {}),
         "latest_version": latest_version,
         "created_at": _iso(record.created_at),
         "updated_at": _iso(record.updated_at),

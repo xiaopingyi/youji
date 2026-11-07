@@ -14,6 +14,7 @@ from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 from typing import Any, Iterable
 
+from ops_agent.ops.monitoring import is_noise_disk_mount
 from ops_agent.ops.scope import project_server_ids
 
 REPORT_PERIODS = {"daily": 1, "weekly": 7, "monthly": 30}
@@ -53,6 +54,14 @@ def _avg(values: Iterable[float]) -> float | None:
     if not items:
         return None
     return round(sum(items) / len(items), 4)
+
+
+def _noise_disk_sample(item: Any) -> bool:
+    dims = item.dimensions or {}
+    return is_noise_disk_mount(
+        str(dims.get("mount") or dims.get("mountpoint") or ""),
+        str(dims.get("filesystem") or dims.get("device") or ""),
+    )
 
 
 def _max(values: Iterable[float]) -> float | None:
@@ -130,12 +139,15 @@ def build_report(
         rows = by_server.get(server_id, [])
         metrics: dict[str, list[float]] = defaultdict(list)
         for item in rows:
+            if item.metric == "disk.percent" and _noise_disk_sample(item):
+                continue
             metrics[item.metric].append(float(item.value))
         disk_latest: dict[str, tuple[datetime, float]] = {}
         for item in rows:
-            if item.metric != "disk.percent":
+            if item.metric != "disk.percent" or _noise_disk_sample(item):
                 continue
-            mount = str((item.dimensions or {}).get("mount") or "?")
+            dims = item.dimensions or {}
+            mount = str(dims.get("mount") or dims.get("mountpoint") or "?")
             observed = _aware(item.observed_at) or generated_at
             current = disk_latest.get(mount)
             if current is None or observed > current[0]:
@@ -468,6 +480,7 @@ def build_capacity(
         item
         for item in repo.list_metric_samples_between(start=start, end=generated_at)
         if item.workspace_id == workspace_id and item.metric == metric
+        and not (metric == "disk.percent" and _noise_disk_sample(item))
     ]
     grouped: dict[tuple[str, str], list[Any]] = defaultdict(list)
     for item in samples:

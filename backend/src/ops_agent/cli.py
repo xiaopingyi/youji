@@ -151,6 +151,21 @@ def run_serve(port: int) -> int:
     import uvicorn
 
     load_settings_env()
+    try:
+        settings = ensure_database_url(Settings.from_env())
+    except Exception:
+        settings = None
+    if settings is not None:
+        local_sqlite = (settings.storage or "").lower() in {"local", "auto"} and (
+            not settings.database_url or settings.database_url.startswith("sqlite")
+        )
+        if local_sqlite:
+            print(
+                "提示：当前版本仅支持本地 SQLite，请用 ops-agent desktop 单进程运行"
+                "（API 与 Worker 分离需要先实现服务端同步方案）。",
+                file=sys.stderr,
+                flush=True,
+            )
     uvicorn.run("ops_agent.api:app", host="127.0.0.1", port=port, log_level="info")
     return 0
 
@@ -190,7 +205,9 @@ def run_desktop(port: int) -> int:
     except Exception:
         print("回收中断运行失败，可在会话中手动停止", file=sys.stderr)
     worker_thread = threading.Thread(
-        target=run_worker, name="ops-agent-worker", daemon=True
+        target=lambda: run_worker(standalone=False),
+        name="ops-agent-worker",
+        daemon=True,
     )
     worker_thread.start()
 

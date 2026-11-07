@@ -1,0 +1,86 @@
+.config-plan-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 6px 0 10px 34px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+
+.config-plan-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.config-plan-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.config-plan-summary {
+  font-size: 12px;
+}
+
+.config-plan-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 180px;
+  overflow: auto;
+}
+
+.config-plan-step {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.config-plan-seq {
+  width: 18px;
+  flex: 0 0 18px;
+  text-align: right;
+}
+
+.config-plan-step-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.config-plan-step-status {
+  flex: 0 0 auto;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.config-plan-step-status.is-failed {
+  color: #d4380d;
+}
+
+.config-plan-step-status.is-succeeded {
+  color: #389e0d;
+}
+
+.config-plan-secrets,
+.config-plan-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.config-plan-actions .ant-typography {
+  font-size: 12px;
+}

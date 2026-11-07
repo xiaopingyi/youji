@@ -58,6 +58,7 @@ import {
 } from '@ant-design/icons'
 
 import { AccessNodesSettings } from './AccessNodesSettings'
+import { AuditLogPanel } from './AuditLogPanel'
 import { ConnectionsSettings } from './ConnectionsSettings'
 import { ExternalToolsSettings } from './ExternalToolsSettings'
 import { GroupSelect } from './GroupSelect'
@@ -70,14 +71,8 @@ import {
   type ConnectSessionSpec,
   type ConnectionGroupInfo,
   type ConnectionLinkInfo,
-  type CustomToolInfo,
   type InteractionProfileInfo,
   type InteractionRecording,
-  type CustomToolPayload,
-  type CustomToolTestResult,
-  type McpServerInfo,
-  type McpServerPayload,
-  type McpToolInfo,
   type ModelProviderInfo,
   type ModelProviderPayload,
   type OtpCredentialInfo,
@@ -92,22 +87,15 @@ import {
 import { AdvancedSection } from './settings/AdvancedSection'
 import { AppearanceSection } from './settings/AppearanceSection'
 import { ConnectionsSection } from './settings/ConnectionsSection'
-import { CustomToolsSection } from './settings/CustomToolsSection'
 import { CommandPolicySection } from './settings/CommandPolicySection'
 import { ApprovalSection } from './settings/ApprovalSection'
 import { KnowledgeSection } from './settings/KnowledgeSection'
-import { McpSection } from './settings/McpSection'
 import { ModelSection } from './settings/ModelSection'
 import { MonitorSection } from './settings/MonitorSection'
 import { ProviderModal } from './settings/modals/ProviderModal'
 import { ServerModal } from './settings/modals/ServerModal'
 import { RecordingModal } from './settings/modals/RecordingModal'
 import { SshImportModal } from './settings/modals/SshImportModal'
-import { McpModal } from './settings/modals/McpModal'
-import { McpPresetModal } from './settings/modals/McpPresetModal'
-import { McpDiscoveryModal } from './settings/modals/McpDiscoveryModal'
-import { CustomToolModal } from './settings/modals/CustomToolModal'
-import { CustomToolTestModal } from './settings/modals/CustomToolTestModal'
 import { TestResultModal } from './settings/modals/TestResultModal'
 import { GroupManagerModal } from './settings/modals/GroupManagerModal'
 import { useSettingsController } from './settings/useSettingsController'
@@ -153,7 +141,6 @@ export function SettingsPage(props: SettingsPageProps) {
     initialSection,
     onClose,
     onChanged,
-    onOpenMonitoring,
     onOpenKnowledge,
     section,
     setSection,
@@ -181,10 +168,6 @@ export function SettingsPage(props: SettingsPageProps) {
     setInteractionProfiles,
     otpCredentials,
     setOtpCredentials,
-    mcpServers,
-    setMcpServers,
-    customTools,
-    setCustomTools,
     defaults,
     setDefaults,
     status,
@@ -205,10 +188,6 @@ export function SettingsPage(props: SettingsPageProps) {
     setServerModalOpen,
     editingServer,
     setEditingServer,
-    mcpModalOpen,
-    setMcpModalOpen,
-    editingMcp,
-    setEditingMcp,
     testingProviderId,
     setTestingProviderId,
     testingServerId,
@@ -249,22 +228,6 @@ export function SettingsPage(props: SettingsPageProps) {
     setSshImportGroup,
     selectedSshAliases,
     setSelectedSshAliases,
-    discoveringMcpId,
-    setDiscoveringMcpId,
-    mcpDiscovery,
-    setMcpDiscovery,
-    customModalOpen,
-    setCustomModalOpen,
-    editingCustom,
-    setEditingCustom,
-    customTestTarget,
-    setCustomTestTarget,
-    customTestArguments,
-    setCustomTestArguments,
-    customTestResult,
-    setCustomTestResult,
-    customTestLoading,
-    setCustomTestLoading,
     testModal,
     setTestModal,
     serverAuthMethod,
@@ -291,13 +254,6 @@ export function SettingsPage(props: SettingsPageProps) {
     saveProvider,
     openServerModal,
     saveServer,
-    openMcpModal,
-    saveMcp,
-    discoverMcp,
-    openCustomModal,
-    saveCustom,
-    openCustomTest,
-    sendCustomTest,
     testProvider,
     testServer,
     testAllServers,
@@ -316,23 +272,22 @@ export function SettingsPage(props: SettingsPageProps) {
     removeGroup,
     providerForm,
     serverForm,
-    mcpForm,
-    customForm,
   } = c
 
   const [navQuery, setNavQuery] = useState('')
 
   useEffect(() => {
-    if (sectionEnabled(section)) return
+    /* MCP / 自定义工具已迁到能力中心，导航里不再有这两项；旧状态自动回退 */
+    const known = NAV_ITEMS.some((item) => item.key === section)
+    if (known && sectionEnabled(section)) return
     const first = NAV_ITEMS.find((item) => sectionEnabled(item.key))
     if (first) setSection(first.key)
   }, [section, sectionEnabled, setSection])
 
+  const visibleNavItems = NAV_ITEMS.filter((item) => sectionEnabled(item.key))
   const visibleNavGroups = NAV_GROUPS.map((group) => ({
     ...group,
-    items: NAV_ITEMS.filter(
-      (item) => item.group === group.key && sectionEnabled(item.key),
-    ),
+    items: visibleNavItems.filter((item) => item.group === group.key),
   })).filter((group) => group.items.length > 0)
   const navKeyword = navQuery.trim().toLowerCase()
   const filteredNavGroups = navKeyword
@@ -355,10 +310,6 @@ export function SettingsPage(props: SettingsPageProps) {
         return <ConnectionsSection c={c} />
       case 'external':
         return <ExternalToolsSettings onChanged={onChanged} />
-      case 'mcp':
-        return <McpSection c={c} />
-      case 'custom':
-        return <CustomToolsSection c={c} />
       case 'approval':
         return <ApprovalSection c={c} />
       case 'policy':
@@ -367,11 +318,16 @@ export function SettingsPage(props: SettingsPageProps) {
         return <KnowledgeSection c={c} />
       case 'monitor':
         return <MonitorSection c={c} />
+      case 'audit':
+        return <AuditLogPanel active />
       case 'appearance':
         return (
           <AppearanceSection
             themeMode={props.themeMode}
             onThemeModeChange={props.onThemeModeChange}
+            themeResolved={props.themeResolved}
+            colorPalette={props.colorPalette}
+            onColorPaletteChange={props.onColorPaletteChange}
           />
         )
       case 'advanced':
@@ -382,14 +338,6 @@ export function SettingsPage(props: SettingsPageProps) {
   }
 
   const setupStep = providers.length === 0 ? 0 : servers.length === 0 ? 1 : 2
-  const resourceCount =
-    section === 'model'
-      ? providers.length
-      : section === 'mcp'
-        ? mcpServers.length
-        : section === 'custom'
-          ? customTools.length
-          : null
   const storageLabel =
     status?.database === 'sqlite'
       ? '本地 SQLite'
@@ -399,7 +347,7 @@ export function SettingsPage(props: SettingsPageProps) {
 
   return (
     <Layout className="settings-page">
-      <Sider width={264} theme="light" className="settings-sider">
+      <Sider width={248} theme="light" className="settings-sider">
         <div className="settings-sider-top">
           <Button
             type="text"
@@ -502,9 +450,6 @@ export function SettingsPage(props: SettingsPageProps) {
               <p className="settings-page-desc">{currentNav.description}</p>
             </div>
             <div className="settings-page-actions">
-              {resourceCount !== null && (
-                <span className="settings-count">{resourceCount} 项</span>
-              )}
               {section === 'connections' && (
                 <div className="settings-group-filter">
                   <FilterOutlined className="settings-group-filter-icon" />
@@ -545,28 +490,7 @@ export function SettingsPage(props: SettingsPageProps) {
                   添加模型服务
                 </Button>
               )}
-              {section === 'mcp' && (
-                <Button
-                  type="primary"
-                  icon={<PlusOutlined />}
-                  onClick={() => openMcpModal()}
-                >
-                  自定义 MCP
-                </Button>
-              )}
-              {section === 'custom' && (
-                <Button
-                  type="primary"
-                  icon={<PlusOutlined />}
-                  onClick={() => openCustomModal()}
-                >
-                  添加自定义工具
-                </Button>
-              )}
-              {(section === 'model' ||
-                section === 'connections' ||
-                section === 'mcp' ||
-                section === 'custom') && (
+              {(section === 'model' || section === 'connections') && (
                 <Tooltip title="刷新">
                   <Button
                     size="small"
@@ -604,20 +528,6 @@ export function SettingsPage(props: SettingsPageProps) {
       <RecordingModal c={c} />
 
       <SshImportModal c={c} />
-
-      <McpModal c={c} />
-
-      <McpPresetModal
-        preset={c.mcpPresetTarget}
-        onClose={() => c.setMcpPresetTarget(null)}
-        onInstalled={(server) => void c.handleMcpPresetInstalled(server)}
-      />
-
-      <McpDiscoveryModal c={c} />
-
-      <CustomToolModal c={c} />
-
-      <CustomToolTestModal c={c} />
 
       <TestResultModal c={c} />
 

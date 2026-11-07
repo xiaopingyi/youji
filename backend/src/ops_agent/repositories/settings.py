@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 from typing import Any
 
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import delete, select, update
 
 from core.db import (
     AppSettingsRecord,
@@ -13,7 +13,6 @@ from core.db import (
     McpServerRecord,
     ModelProviderRecord,
     ProviderModelRecord,
-    SessionRecord,
 )
 from ops_agent.db.models import (
     AccessNodeRecord,
@@ -187,17 +186,6 @@ class SettingsRepositoryMixin:
             record.updated_at = _now()
             session.commit()
             return record
-
-    def count_sessions_using_model_entry(self, entry_id: str) -> int:
-        with self._sf() as session:
-            return int(
-                session.scalar(
-                    select(func.count())
-                    .select_from(SessionRecord)
-                    .where(SessionRecord.model_entry_id == entry_id)
-                )
-                or 0
-            )
 
     def list_server_targets(self) -> list[ServerTargetRecord]:
         with self._sf() as session:

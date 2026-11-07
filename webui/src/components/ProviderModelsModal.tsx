@@ -496,7 +496,7 @@ export function ProviderModelsModal({
       </Tooltip>
       <Popconfirm
         title={`删除模型「${model.display_name}」？`}
-        description="仍有会话在引用时会被拒绝。"
+        description="引用该模型的会话会提示重新选择模型。"
         okText="删除"
         cancelText="取消"
         okButtonProps={{ danger: true }}

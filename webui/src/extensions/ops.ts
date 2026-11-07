@@ -46,7 +46,7 @@ registerNavEntry({
 registerNavEntry({
   id: 'ops-wiki',
   extensionId: 'ops',
-  label: '运维 Wiki',
+  label: '运维控制台',
   page: 'ops',
 })
 

@@ -25,11 +25,9 @@ import {
   Select,
   Spin,
   Tag,
-  Tooltip,
   message,
 } from 'antd'
 import {
-  AppstoreOutlined,
   ArrowDownOutlined,
   BarChartOutlined,
   BookOutlined,
@@ -54,6 +52,7 @@ import {
   LoadingOutlined,
   MenuFoldOutlined,
   MenuUnfoldOutlined,
+  CopyOutlined,
   MessageOutlined,
   PaperClipOutlined,
   PlusOutlined,
@@ -69,8 +68,6 @@ import {
   ThunderboltFilled,
   WarningOutlined,
 } from '@ant-design/icons'
-import ReactMarkdown from 'react-markdown'
-import remarkGfm from 'remark-gfm'
 import zhCN from 'antd/locale/zh_CN'
 
 import {
@@ -93,13 +90,9 @@ import {
 import type { SectionKey } from '../components/SettingsPage'
 import { ContextMeter } from '../components/ContextMeter'
 import { InlineRunProcess } from '../components/InlineRunProcess'
-import { MarkdownPre } from '../components/MarkdownCodeBlock'
+import { LazyMarkdown } from '../components/LazyMarkdown'
 import { ModelPicker } from '../components/ModelPicker'
 import { RunPlanPill } from '../components/RunPlanPill'
-import {
-  WorkbenchPanel,
-  type WorkbenchPanelTab,
-} from '../components/WorkbenchPanel'
 import { buildRunPlan } from '../runPlan'
 import {
   ACTIVE_STATUSES,
@@ -117,29 +110,21 @@ export const KnowledgeDrawer = lazy(() =>
     default: module.KnowledgeDrawer,
   })),
 )
-export const WorkshopDrawer = lazy(() =>
-  import('../components/WorkshopDrawer').then((module) => ({
-    default: module.WorkshopDrawer,
+export const WorkshopPage = lazy(() =>
+  import('../components/WorkshopPage').then((module) => ({
+    default: module.WorkshopPage,
   })),
 )
-export const OpsDrawer = lazy(() =>
-  import('../components/OpsDrawer').then((module) => ({
-    default: module.OpsDrawer,
+const loadOpsPage = () => import('../components/OpsPage')
+export const OpsPage = lazy(() =>
+  loadOpsPage().then((module) => ({
+    default: module.OpsPage,
   })),
 )
-export const DashboardDrawer = lazy(() =>
-  import('../components/DashboardDrawer').then((module) => ({
-    default: module.DashboardDrawer,
-  })),
-)
-export const AutomationDrawer = lazy(() =>
-  import('../components/AutomationDrawer').then((module) => ({
-    default: module.AutomationDrawer,
-  })),
-)
-export const WorkspaceDrawer = lazy(() =>
-  import('../components/WorkspaceDrawer').then((module) => ({
-    default: module.WorkspaceDrawer,
+export const preloadOpsPage = loadOpsPage
+export const AutomationPage = lazy(() =>
+  import('../components/AutomationPage').then((module) => ({
+    default: module.AutomationPage,
   })),
 )
 export const ContextDrawer = lazy(() =>
@@ -161,6 +146,7 @@ export const EVENT_KINDS = [
   'tool_result',
   'assistant_thinking',
   'assistant_delta',
+  'tool_output_delta',
   'agent_step',
   'plan_updated',
   'answer',
@@ -255,6 +241,8 @@ export interface ConversationTurn {
   user: MessageInfo
   runs: ConversationRunGroup[]
   assistants: MessageInfo[]
+  /** 并入本轮运行的插话消息，按时间排在本轮回答之前 */
+  interjections: MessageInfo[]
 }
 
 export function readFileAsBase64(file: File): Promise<string> {
@@ -276,6 +264,7 @@ export interface MessageRowProps {
   editValue?: string
   editSaving?: boolean
   located?: boolean
+  searchHit?: boolean
   onStartEdit?: () => void
   onEditChange?: (value: string) => void
   onCancelEdit?: () => void
@@ -291,6 +280,7 @@ export const MessageRow = memo(function MessageRow({
   editValue = '',
   editSaving = false,
   located = false,
+  searchHit = false,
   onStartEdit,
   onEditChange,
   onCancelEdit,
@@ -299,6 +289,32 @@ export const MessageRow = memo(function MessageRow({
   onClearFeedback,
 }: MessageRowProps) {
   const isAssistant = item.role === 'assistant'
+  const copyContent = async () => {
+    const text = item.content
+    try {
+      await navigator.clipboard.writeText(text)
+      message.success('已复制')
+      return
+    } catch {
+      // 无剪贴板权限时退回到选区复制
+    }
+    const area = document.createElement('textarea')
+    area.value = text
+    area.setAttribute('readonly', '')
+    area.style.position = 'fixed'
+    area.style.opacity = '0'
+    document.body.appendChild(area)
+    area.select()
+    let ok = false
+    try {
+      ok = document.execCommand('copy')
+    } catch {
+      ok = false
+    }
+    document.body.removeChild(area)
+    if (ok) message.success('已复制')
+    else message.error('复制失败，请手动选择文字')
+  }
   const [feedbackBusy, setFeedbackBusy] = useState(false)
   const [negativeOpen, setNegativeOpen] = useState(false)
   const [negativeReasons, setNegativeReasons] = useState<string[]>([])
@@ -421,7 +437,9 @@ export const MessageRow = memo(function MessageRow({
 
   return (
     <div
-      className={`message-row ${item.role}${located ? ' is-located' : ''}`}
+      className={`message-row ${item.role}${located ? ' is-located' : ''}${
+        searchHit ? ' is-search-hit' : ''
+      }`}
       data-message-id={item.id}
       data-message-role={item.role}
     >
@@ -463,15 +481,7 @@ export const MessageRow = memo(function MessageRow({
             onClick={editable ? onStartEdit : undefined}
           >
             {isAssistant ? (
-              <ReactMarkdown
-                remarkPlugins={[remarkGfm]}
-                components={{
-                  a: (props) => <a {...props} target="_blank" rel="noreferrer" />,
-                  pre: MarkdownPre,
-                }}
-              >
-                {item.content}
-              </ReactMarkdown>
+              <LazyMarkdown linkNewTab>{item.content}</LazyMarkdown>
             ) : (
               item.content
             )}
@@ -496,47 +506,81 @@ export const MessageRow = memo(function MessageRow({
             ))}
           </div>
         ) : null}
+        {!isAssistant && !editing ? (
+          <div className="message-footer">
+            <div className="message-actions message-actions-user">
+              <span className="message-actions-time">
+                {formatMessageTime(item.created_at)}
+              </span>
+              <button
+                type="button"
+                className="message-action"
+                title="复制消息"
+                aria-label="复制消息"
+                onClick={() => void copyContent()}
+              >
+                <CopyOutlined />
+              </button>
+            </div>
+          </div>
+        ) : null}
         {isAssistant && !editing ? (
           <div className="message-footer">
             <div className="message-actions">
-              <Tooltip
+              <button
+                type="button"
+                className={`message-action${
+                  item.feedback?.rating === 'up' ? ' is-selected' : ''
+                }`}
+                aria-label="回答有帮助"
                 title={
                   item.feedback?.rating === 'up'
                     ? '取消“有帮助”反馈'
                     : '这个回答有帮助'
                 }
+                disabled={feedbackBusy}
+                onClick={() => void handlePositive()}
               >
-                <button
-                  type="button"
-                  className={`message-action${
-                    item.feedback?.rating === 'up' ? ' is-selected' : ''
-                  }`}
-                  aria-label="回答有帮助"
-                  disabled={feedbackBusy}
-                  onClick={() => void handlePositive()}
+                {item.feedback?.rating === 'up' ? (
+                  <LikeFilled />
+                ) : (
+                  <LikeOutlined />
+                )}
+              </button>
+              {negativeOpen ? (
+                <Popover
+                  content={negativePanel}
+                  trigger="click"
+                  open
+                  onOpenChange={handleNegativeOpen}
+                  placement="topLeft"
+                  overlayClassName="feedback-popover-overlay"
                 >
-                  {item.feedback?.rating === 'up' ? (
-                    <LikeFilled />
-                  ) : (
-                    <LikeOutlined />
-                  )}
-                </button>
-              </Tooltip>
-              <Popover
-                content={negativePanel}
-                trigger="click"
-                open={negativeOpen}
-                onOpenChange={handleNegativeOpen}
-                placement="topLeft"
-                overlayClassName="feedback-popover-overlay"
-              >
+                  <button
+                    type="button"
+                    className={`message-action message-action-negative${
+                      item.feedback?.rating === 'down' ? ' is-selected' : ''
+                    }`}
+                    aria-label="回答需要改进"
+                    disabled={feedbackBusy}
+                  >
+                    {item.feedback?.rating === 'down' ? (
+                      <DislikeFilled />
+                    ) : (
+                      <DislikeOutlined />
+                    )}
+                  </button>
+                </Popover>
+              ) : (
                 <button
                   type="button"
                   className={`message-action message-action-negative${
                     item.feedback?.rating === 'down' ? ' is-selected' : ''
                   }`}
                   aria-label="回答需要改进"
+                  title="回答需要改进"
                   disabled={feedbackBusy}
+                  onClick={() => setNegativeOpen(true)}
                 >
                   {item.feedback?.rating === 'down' ? (
                     <DislikeFilled />
@@ -544,21 +588,20 @@ export const MessageRow = memo(function MessageRow({
                     <DislikeOutlined />
                   )}
                 </button>
-              </Popover>
+              )}
             </div>
             <div className="message-footer-meta">
               {item.usage && item.usage.total_tokens > 0 ? (
-                <Tooltip
+                <span
+                  className="message-usage"
                   title={`输入 ${formatReadableTokens(
                     item.usage.prompt_tokens,
                   )} tokens · 输出 ${formatReadableTokens(
                     item.usage.completion_tokens,
                   )} tokens · ${item.usage.calls} 次模型调用`}
                 >
-                  <span className="message-usage">
-                    本次回答 {formatReadableTokens(item.usage.total_tokens)} tokens
-                  </span>
-                </Tooltip>
+                  本次回答 {formatReadableTokens(item.usage.total_tokens)} tokens
+                </span>
               ) : null}
               <span
                 className="message-time"

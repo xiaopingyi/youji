@@ -20,11 +20,18 @@ from core.policy.risk import approval_risk_fields, review_command
 from core.redaction import redact_text
 from core.security import trust
 from core.shell_safety import dangerous_command_reason
-from core.tools.types import AGENT_DELEGATION_TOOL, UPDATE_PLAN_TOOL, Tool
+from core.skill_permissions import load_skill_command_permissions
+from core.tools.types import (
+    AGENT_DELEGATION_TOOL,
+    ASK_USER_QUESTION_TOOL,
+    CHECK_SUBAGENT_TOOL,
+    COMPLETE_GOAL_TOOL,
+    UPDATE_PLAN_TOOL,
+    Tool,
+)
 
 from core.budget import RunBudgetLimits, RunBudgetState
 from core.context_engine import (
-    build_session_context,
     effective_context_budget,
     output_reserve,
     summarize_events,
@@ -34,9 +41,13 @@ from core.context_tools import build_context_tools
 from core.graph import GRAPH_SYSTEM_PROMPT, build_agent_graph
 from core.leases import LEASE_DEFAULT_MINUTES, build_lease_scope
 from core.loop import AgentCancelled, evidence_summary
+from core.model_errors import friendly_model_error
 from core.metering import usage_from_usage
 from core.project_memory import build_project_tools, recall_project_context
+from core.task_state import plan_gate_required
 from core.llm import run_model_turn
+from core.task_context import build_task_context
+from core.task_state import apply_run_result, get_or_build_task_state
 from core.tool_catalog import TOOL_SEARCH_NAME, TOOL_SEARCH_PROMPT, ToolCatalog
 
 DEFAULT_MAX_ITERATIONS = 12
@@ -154,33 +165,101 @@ def _resolve_agent_runtime(
     settings: Any,
     tools: dict[str, Tool],
     model_locked: bool = False,
+    extra_tools: list[str] | None = None,
 ):
-    """按运行绑定的智能体版本解析：系统提示词、工具集、模型、知识范围与预算。"""
+    """按运行绑定的智能体版本解析，并叠加会话级技能。"""
     effective_settings = settings
     system_prompt = settings.default_system_prompt or GRAPH_SYSTEM_PROMPT
     tools_for_run = tools
     max_iterations = settings.default_max_iterations
+    config: dict[str, Any] = {}
     version_id = getattr(run, "agent_version_id", None)
-    if not version_id:
-        return effective_settings, system_prompt, tools_for_run, max_iterations
-    version = repo.get_agent_version(version_id)
-    if version is None:
-        return effective_settings, system_prompt, tools_for_run, max_iterations
-    config = version.config or {}
-    overrides: dict[str, Any] = {}
-    if config.get("model") and not model_locked:
-        overrides["model"] = str(config["model"])
-    if config.get("knowledge_scope"):
-        overrides["knowledge_scope"] = str(config["knowledge_scope"])
-    if config.get("context_max_tokens"):
-        overrides["context_max_tokens"] = int(config["context_max_tokens"])
-    if overrides:
-        effective_settings = dataclasses.replace(settings, **overrides)
-    if config.get("system_prompt"):
-        system_prompt = str(config["system_prompt"])
-    allowed = [str(name) for name in (config.get("tools") or [])]
-    tools_for_run = {name: tool for name, tool in tools.items() if name in allowed}
-    max_iterations = int(config.get("max_iterations") or settings.default_max_iterations)
+    if version_id:
+        version = repo.get_agent_version(version_id)
+        if version is not None:
+            config = version.config or {}
+            overrides: dict[str, Any] = {}
+            if config.get("model") and not model_locked:
+                overrides["model"] = str(config["model"])
+            if config.get("knowledge_scope"):
+                overrides["knowledge_scope"] = str(config["knowledge_scope"])
+            if config.get("context_max_tokens"):
+                overrides["context_max_tokens"] = int(config["context_max_tokens"])
+            if overrides:
+                effective_settings = dataclasses.replace(settings, **overrides)
+            if config.get("system_prompt"):
+                system_prompt = str(config["system_prompt"])
+            allowed = [str(name) for name in (config.get("tools") or [])]
+            for name in extra_tools or []:
+                if name not in allowed:
+                    allowed.append(name)
+            tools_for_run = {
+                name: tool for name, tool in tools.items() if name in allowed
+            }
+            max_iterations = int(
+                config.get("max_iterations") or settings.default_max_iterations
+            )
+
+    session = repo.get_session(run.session_id)
+    skill_ids = list(
+        dict.fromkeys(
+            [
+                *(str(item) for item in (getattr(session, "skill_item_ids", None) or [])),
+                *(str(item) for item in (config.get("skill_item_ids") or [])),
+            ]
+        )
+    )
+    if skill_ids:
+        existing = {
+            str(item.get("item_id"))
+            for item in (config.get("skills") or [])
+            if isinstance(item, dict)
+        }
+        parts = [system_prompt] if system_prompt else []
+        for skill_id in skill_ids:
+            if skill_id in existing:
+                continue
+            item = repo.get_library_item(skill_id)
+            version = repo.latest_library_version(skill_id)
+            if item is None or version is None:
+                continue
+            parts.append(f"## 技能：{item.name}\n{version.content.strip()}")
+        system_prompt = "\n\n".join(parts).strip()
+
+    if skill_ids:
+        skill_policies = load_skill_command_permissions(repo, skill_ids)
+        if skill_policies:
+            effective_settings = dataclasses.replace(
+                effective_settings,
+                skill_command_permissions=tuple(skill_policies),
+            )
+
+    # 有项目 Wiki 工具时提示先查事实，避免已有结论还反复上机采集
+    if "search_wiki" in tools_for_run:
+        system_prompt = (
+            (system_prompt + "\n\n" if system_prompt else "")
+            + "## Wiki 优先原则（强制）\n"
+            "本项目的运维 Wiki 已经沉淀了主机、服务、部署、Nginx、备份等事实。\n"
+            "**任何关于主机状态、服务部署、端口、重启方式、部署路径的问题，必须先调用 search_wiki 检索 Wiki；"
+            "检索到相关页面后，调用 wiki_read 获取完整内容。**\n"
+            "Wiki 已有的事实不要重复上机采集（不要用 run_command/run_shell/check_service_status 去服务器查询已有信息）。"
+            "只有 Wiki 缺失或明确过期时才去服务器确认，并在回答中说明 Wiki 缺什么。"
+        ).strip()
+
+    if any(
+        name in tools_for_run
+        for name in ("config_list", "config_plan", "config_apply")
+    ):
+        system_prompt = (
+            (system_prompt + "\n\n" if system_prompt else "")
+            + "用户要求新建工作区、服务器、跳板机/堡垒机或连接链路时："
+            "先用 config_list 检查已有对象，禁止猜测 ID 或重复创建；"
+            "再用 config_plan 生成新建计划，把缺失字段、冲突和密钥需求告诉用户；"
+            "计划必须先让用户确认，确认后再调用 config_apply（该工具会再次审批）。"
+            "绝不要在聊天里索取、记录或回显密码、OTP 种子等敏感信息；"
+            "需要密码时只提示用户通过安全填密弹窗填写。"
+        ).strip()
+
     return effective_settings, system_prompt, tools_for_run, max_iterations
 
 
@@ -197,6 +276,7 @@ def execute_run(
     model_locked: bool = False,
     read_only_only: bool = False,
     workspace: Any = None,
+    extra_tools: list[str] | None = None,
 ) -> None:
     run = repo.get_run(run_id)
     if run is None or run.status != "running":
@@ -219,14 +299,27 @@ def execute_run(
         settings=settings,
         tools=tools,
         model_locked=model_locked,
+        extra_tools=extra_tools,
     )
     effective_settings = prepare_run_settings(
         effective_settings,
         RunExtensionContext(repo=repo, settings=effective_settings, run=run),
     )
     session = repo.get_session(run.session_id)
-    environment_alias = getattr(session, "project_alias", None)
+    session_aliases = list(getattr(session, "project_aliases", None) or [])
+    if not session_aliases and getattr(session, "project_alias", None):
+        session_aliases = [str(session.project_alias)]
+    environment_alias = session_aliases[0] if len(session_aliases) == 1 else None
     prior_events = repo.list_session_events(run.session_id, before_run_id=run.id)
+    try:
+        task_state = get_or_build_task_state(repo, run.session_id)
+    except Exception as exc:
+        repo.append_event(
+            run.id,
+            "task_state_error",
+            {"stage": "load", "error": str(exc)[:500]},
+        )
+        raise
     has_refs = any(
         (getattr(event, "payload", None) or {}).get("ref")
         for event in prior_events
@@ -269,11 +362,31 @@ def execute_run(
         system_prompt += compose_context(
             effective_settings, workspace=workspace, max_priority=20
         )
+    # 交互式提问是通用能力：即使用智能体显式配置了工具白名单也保留；
+    # 无人值守运行随后会被只读过滤器剔除。
+    ask_tool = tools.get(ASK_USER_QUESTION_TOOL)
+    if ask_tool is not None:
+        tools_for_run.setdefault(ASK_USER_QUESTION_TOOL, ask_tool)
     if read_only_only:
         tools_for_run = filter_read_only_tools(tools_for_run)
     plan_tool = tools.get(UPDATE_PLAN_TOOL)
     if plan_tool is not None:
         tools_for_run.setdefault(UPDATE_PLAN_TOOL, plan_tool)
+    if AGENT_DELEGATION_TOOL in tools_for_run:
+        check_tool = tools.get(CHECK_SUBAGENT_TOOL)
+        if check_tool is not None:
+            tools_for_run.setdefault(CHECK_SUBAGENT_TOOL, check_tool)
+    if getattr(session, "goal_mode", False):
+        goal_tool = tools.get(COMPLETE_GOAL_TOOL)
+        if goal_tool is not None:
+            tools_for_run.setdefault(COMPLETE_GOAL_TOOL, goal_tool)
+        system_prompt += (
+            "\n\n目标模式：持续执行直到满足目标验收标准。"
+            "目标完成、验证通过后必须调用 complete_goal 并附上证据；"
+            "不要在没有完成时调用。若仍有阻塞，直接说明阻塞和下一步。"
+        )
+    else:
+        tools_for_run.pop(COMPLETE_GOAL_TOOL, None)
     catalog = ToolCatalog(tools_for_run, embedder=embedder)
     tool_list_change = bool(
         getattr(effective_settings, "supports_tool_list_change", True)
@@ -303,7 +416,7 @@ def execute_run(
     budget = effective_context_budget(effective_settings)
     reserve = output_reserve(effective_settings)
     recall = None
-    if workspace is not None:
+    if workspace is not None and getattr(workspace, "index_enabled", True):
         prompt_limit = max(1000, budget - reserve)
         recall_budget = min(2000, max(300, int(prompt_limit * 0.2)))
         recall = recall_project_context(
@@ -367,16 +480,42 @@ def execute_run(
             runtime_events = _events_with_attachments(
                 repo, run.session_id, prior_events
             )
-            effective_system_prompt, projected, fit = build_session_context(
-                runtime_events,
-                system_prompt=system_prompt,
-                question=agent_question,
-                tools=initial_visible,
-                max_tokens=budget,
-                output_reserve_tokens=reserve,
-                ref_loader=lambda ref: context_store.read(
+
+            def build_context(
+                events: list[Any],
+                prompt: str,
+                summary_override: tuple[str, int] | None = None,
+            ):
+                ref_loader = lambda ref: context_store.read(
                     ref, session_id=run.session_id
-                ),
+                )
+                state = task_state
+                if summary_override is not None:
+                    state = dataclasses.replace(
+                        task_state,
+                        summary=summary_override[0],
+                        summary_covers_event_id=summary_override[1],
+                    )
+                # 摘要覆盖点之前的事件不再读取；事件日志仍完整保留用于审计。
+                task_events = [
+                    event
+                    for event in events
+                    if int(getattr(event, "id", 0) or 0)
+                    > state.summary_covers_event_id
+                ]
+                return build_task_context(
+                    task_events,
+                    state,
+                    system_prompt=prompt,
+                    question=agent_question,
+                    tools=initial_visible,
+                    max_tokens=budget,
+                    output_reserve_tokens=reserve,
+                    ref_loader=ref_loader,
+                )
+
+            effective_system_prompt, projected, fit = build_context(
+                runtime_events, system_prompt
             )
             if fit.dropped_events:
                 latest = next(
@@ -420,16 +559,9 @@ def execute_run(
                         "tokens_before": tokens_before,
                     },
                 )
-                effective_system_prompt, projected, fit = build_session_context(
+                effective_system_prompt, projected, fit = build_context(
                     runtime_events,
-                    system_prompt=system_prompt,
-                    question=agent_question,
-                    tools=initial_visible,
-                    max_tokens=budget,
-                    output_reserve_tokens=reserve,
-                    ref_loader=lambda ref: context_store.read(
-                        ref, session_id=run.session_id
-                    ),
+                    system_prompt,
                     summary_override=(summary, covered),
                 )
                 repo.append_event(
@@ -470,9 +602,28 @@ def execute_run(
     except AgentCancelled:
         repo.finish_run(run_id, status="cancelled")
     except Exception as exc:  # 运行失败必须落库并暴露给前端，而不是让 Worker 崩溃
-        repo.append_event(run_id, "error", {"message": str(exc)})
-        repo.finish_run(run_id, status="failed", error=str(exc))
+        raw = str(exc)
+        friendly = friendly_model_error(exc)
+        message = friendly or raw
+        repo.append_event(
+            run_id,
+            "error",
+            {
+                "message": message,
+                "detail": raw[:800],
+                "model_unavailable": friendly is not None,
+            },
+        )
+        repo.finish_run(run_id, status="failed", error=message)
     finally:
+        try:
+            apply_run_result(repo, run.session_id, run.id)
+        except Exception as exc:
+            repo.append_event(
+                run_id,
+                "task_state_error",
+                {"stage": "apply", "error": str(exc)[:500]},
+            )
         current = repo.get_run(run_id)
         if current is not None and current.status in (
             "succeeded",
@@ -668,6 +819,10 @@ def _handle_suspension(
             arguments = json.loads(call["function"].get("arguments") or "{}")
         except json.JSONDecodeError:
             arguments = {}
+        if tool.name == UPDATE_PLAN_TOOL and plan_gate_required(repo, run.session_id):
+            approval = repo.find_approval(run.id, call["id"])
+            target = (call, tool, approval, arguments)
+            break
         if tool.executor == "client":
             record = repo.ensure_client_tool_call(
                 run_id=run.id,
@@ -686,7 +841,10 @@ def _handle_suspension(
                         "arguments": arguments,
                     },
                 )
-            return
+                return
+            # 同一轮里客户端工具已经完成（例如先调本地时间再调写工具），
+            # 继续检查后面的工具，否则后续审批会被漏掉，运行一直停在 running
+            continue
         # 必须与工具节点用同一套判断（含 tainted），否则会出现
         # "节点挂起等审批、挂起处理却认为不需要审批"的错位。
         if not requires_approval_for(
@@ -813,6 +971,7 @@ def _handle_suspension(
                     "eligible": lease_scope is not None,
                     "minutes": LEASE_DEFAULT_MINUTES,
                     "label": lease_scope.get("label") if lease_scope else "",
+                    "kind": lease_scope.get("kind") if lease_scope else None,
                 },
             },
         )

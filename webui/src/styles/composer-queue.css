@@ -70,11 +70,12 @@ body.is-resizing-composer {
   transition: none !important;
 }
 
-/* 回到最新：贴右下角，不再压住最后一条消息 */
+/* 回到最新：居中落在内容与输入卡之间的留白里 */
 .scroll-bottom-btn {
   position: absolute;
-  top: -40px;
-  right: 16px;
+  top: -14px;
+  left: 50%;
+  transform: translateX(-50%);
   z-index: 8;
   width: 28px;
   height: 28px;
@@ -170,13 +171,28 @@ body.is-resizing-composer {
 }
 
 .message-edit-box {
-  min-width: min(640px, 72vw);
-  padding: 10px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
+  min-width: min(640px, 100%);
+  padding: 12px 14px 10px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-xl);
   background: var(--surface);
   color: var(--text);
-  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.08);
+  box-shadow: var(--shadow-float);
+}
+
+.message-edit-box .ant-input {
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.6;
+  box-shadow: none;
+  resize: none;
+}
+
+.message-edit-box .ant-input:focus {
+  box-shadow: none;
 }
 
 .message-edit-actions {
@@ -185,6 +201,8 @@ body.is-resizing-composer {
   justify-content: space-between;
   gap: 12px;
   margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-soft);
 }
 
 .message-edit-warning {
@@ -233,10 +251,63 @@ body.is-resizing-composer {
   align-items: center;
   gap: 8px;
   padding: 7px 10px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-xl);
   background: var(--surface);
-  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04);
+  box-shadow: var(--shadow-soft);
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+/* 编辑态铺成完整卡片，输入区无边框，底部操作栏与卡片同宽 */
+.queued-message.is-editing {
+  display: block;
+  padding: 12px 14px 10px;
+  border-color: var(--border);
+  box-shadow: var(--shadow-float);
+}
+
+.queued-message-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.queued-message-editor .queued-message-attachments {
+  align-self: flex-start;
+  padding: 2px 8px;
+  border-radius: var(--radius-full);
+  background: var(--border-soft);
+  color: var(--text-secondary);
+}
+
+.queued-message-textarea.ant-input {
+  padding: 2px 0;
+  background: transparent;
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.6;
+  resize: none;
+}
+
+.queued-message-textarea.ant-input:focus {
+  box-shadow: none;
+}
+
+.queued-message-editor-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-soft);
+}
+
+.queued-message-editor-hint {
+  color: var(--text-desc);
+  font-size: 12px;
+  line-height: 1.4;
 }
 
 .queued-message-icon {
@@ -290,7 +361,7 @@ body.is-resizing-composer {
 }
 
 .queued-action:hover:not(:disabled) {
-  background: #e3e8ff;
+  background: var(--accent-line);
 }
 
 .queued-action:disabled {
@@ -329,14 +400,9 @@ body.is-resizing-composer {
   cursor: not-allowed;
 }
 
-.queued-message-input {
-  flex: 1;
-  min-width: 0;
-}
-
 .queued-message-edit-actions {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
   flex-shrink: 0;
 }

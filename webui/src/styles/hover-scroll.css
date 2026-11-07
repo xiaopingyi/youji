@@ -1,0 +1,50 @@
+/* 自绘悬浮滚动条：隐藏原生滚动条，仅在悬停/聚焦时显示细指示条 */
+
+.hover-scroll {
+  position: relative;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.hover-scroll-view {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.hover-scroll-view::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+  display: none;
+}
+
+.hover-scroll-content {
+  min-height: 100%;
+}
+
+.hover-scroll-track {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  bottom: 2px;
+  width: 5px;
+  z-index: 3;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.16s ease;
+}
+
+.hover-scroll:hover .hover-scroll-track,
+.hover-scroll:focus-within .hover-scroll-track {
+  opacity: 1;
+}
+
+.hover-scroll-thumb {
+  width: 5px;
+  border-radius: 3px;
+  background: var(--text-faint);
+  opacity: 0.8;
+}

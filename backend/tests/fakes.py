@@ -38,6 +38,7 @@ class FakeRepo:
     def __init__(self) -> None:
         self.dialect = "sqlite"
         self.sessions: dict[str, SimpleNamespace] = {}
+        self.task_states: dict[str, SimpleNamespace] = {}
         self.messages: dict[str, list[SimpleNamespace]] = {}
         self.runs: dict[str, SimpleNamespace] = {}
         self.events: dict[str, list[SimpleNamespace]] = {}
@@ -91,7 +92,11 @@ class FakeRepo:
         model_provider_id: str | None = None,
         model_entry_id: str | None = None,
         permission_mode: str = "auto",
+        plan_approval: bool = False,
+        goal_mode: bool = False,
+        goal_max_rounds: int = 10,
         project_alias: str | None = None,
+        project_aliases: list[str] | None = None,
         workspace_id: str | None = None,
         share_memory: bool = True,
     ) -> SimpleNamespace:
@@ -103,7 +108,11 @@ class FakeRepo:
             model_entry_id=model_entry_id,
             workspace_id=workspace_id,
             project_alias=project_alias,
+            project_aliases=list(project_aliases or ([project_alias] if project_alias else [])),
             permission_mode=permission_mode,
+            plan_approval=plan_approval,
+            goal_mode=goal_mode,
+            goal_max_rounds=goal_max_rounds,
             share_memory=share_memory,
             pinned=False,
             unread=False,
@@ -115,6 +124,23 @@ class FakeRepo:
         self.messages[sid] = []
         return record
 
+    def auto_title_session(self, session_id, title):
+        record = self.sessions.get(session_id)
+        if record is None:
+            return False
+        if (getattr(record, "title", "") or "").strip() not in (
+            "",
+            "新的运维会话",
+            "未命名会话",
+            "新会话",
+        ):
+            return False
+        cleaned = str(title or "").strip()
+        if not cleaned:
+            return False
+        record.title = cleaned
+        return True
+
     def update_session(
         self,
         session_id: str,
@@ -123,7 +149,11 @@ class FakeRepo:
         model_provider_id: Any = _SESSION_UNSET,
         model_entry_id: Any = _SESSION_UNSET,
         permission_mode: Any = _SESSION_UNSET,
+        plan_approval: Any = _SESSION_UNSET,
+        goal_mode: Any = _SESSION_UNSET,
+        goal_max_rounds: Any = _SESSION_UNSET,
         project_alias: Any = _SESSION_UNSET,
+        project_aliases: Any = _SESSION_UNSET,
         workspace_id: Any = _SESSION_UNSET,
         pinned: Any = _SESSION_UNSET,
         share_memory: Any = _SESSION_UNSET,
@@ -139,8 +169,18 @@ class FakeRepo:
             record.model_entry_id = model_entry_id or None
         if permission_mode is not _SESSION_UNSET:
             record.permission_mode = permission_mode
-        if project_alias is not _SESSION_UNSET:
+        if plan_approval is not _SESSION_UNSET:
+            record.plan_approval = bool(plan_approval)
+        if goal_mode is not _SESSION_UNSET:
+            record.goal_mode = bool(goal_mode)
+        if goal_max_rounds is not _SESSION_UNSET:
+            record.goal_max_rounds = max(1, min(int(goal_max_rounds or 10), 100))
+        if project_aliases is not _SESSION_UNSET:
+            record.project_aliases = [str(item) for item in (project_aliases or [])]
+            record.project_alias = record.project_aliases[0] if record.project_aliases else None
+        elif project_alias is not _SESSION_UNSET:
             record.project_alias = project_alias or None
+            record.project_aliases = [project_alias] if project_alias else []
         if workspace_id is not _SESSION_UNSET:
             record.workspace_id = workspace_id or None
         if pinned is not _SESSION_UNSET:
@@ -188,6 +228,47 @@ class FakeRepo:
             key=lambda s: (bool(s.pinned), s.last_run_at or s.created_at),
             reverse=True,
         )
+
+    def get_task_state(self, session_id: str) -> SimpleNamespace | None:
+        return self.task_states.get(session_id)
+
+    def save_task_state(
+        self,
+        session_id: str,
+        *,
+        expected_version: int | None = None,
+        **fields: Any,
+    ) -> SimpleNamespace | None:
+        record = self.task_states.get(session_id)
+        if record is None:
+            record = SimpleNamespace(
+                session_id=session_id,
+                version=0,
+                status="idle",
+                goal=None,
+                constraints=[],
+                decisions=[],
+                plan=[],
+                plan_approved=False,
+                goal_status="idle",
+                goal_rounds=0,
+                goal_max_rounds=10,
+                open_questions=[],
+                artifacts=[],
+                summary=None,
+                summary_covers_event_id=0,
+                last_event_id=0,
+                last_run_id=None,
+                parent_session_id=None,
+                forked_from_event_id=None,
+            )
+            self.task_states[session_id] = record
+        if expected_version is not None and record.version != expected_version:
+            return None
+        for key, value in fields.items():
+            setattr(record, key, value)
+        record.version += 1
+        return record
 
     def get_session(self, session_id: str) -> SimpleNamespace | None:
         return self.sessions.get(session_id)
@@ -523,9 +604,11 @@ class FakeRepo:
         question: str,
         *,
         agent_version_id: str | None = None,
+        parent_run_id: str | None = None,
         attachment_ids: list[str] | None = None,
         scheduled_task_id: str | None = None,
         auto_continue: bool = False,
+        read_only: bool = False,
         record_user_message: bool = True,
     ) -> SimpleNamespace:
         rid = str(uuid.uuid4())
@@ -547,10 +630,12 @@ class FakeRepo:
             question_message_id=message.id if message is not None else None,
             attachment_ids=list(attachment_ids or []),
             agent_version_id=agent_version_id,
+            parent_run_id=parent_run_id,
             scheduled_task_id=scheduled_task_id,
             status="queued",
             cancel_requested=False,
             auto_continue=auto_continue,
+            read_only=read_only,
             question=question,
             answer=None,
             error=None,
@@ -578,6 +663,52 @@ class FakeRepo:
 
     def list_runs(self, session_id: str) -> list[SimpleNamespace]:
         return [r for r in self.runs.values() if r.session_id == session_id]
+
+    def list_child_runs(self, parent_run_id: str) -> list[SimpleNamespace]:
+        return [
+            run
+            for run in self.runs.values()
+            if getattr(run, "parent_run_id", None) == parent_run_id
+        ]
+
+    def list_active_runs(self) -> list[SimpleNamespace]:
+        return [
+            run
+            for run in self.runs.values()
+            if run.status in ("running", "waiting_approval", "waiting_client_tool")
+        ]
+
+    def move_queued_run(
+        self, run_id: str, direction: str
+    ) -> list[SimpleNamespace] | None:
+        if direction not in ("up", "down"):
+            return None
+        run = self.runs.get(run_id)
+        if run is None or run.status != "queued":
+            return None
+        queued = sorted(
+            (
+                item
+                for item in self.runs.values()
+                if item.session_id == run.session_id and item.status == "queued"
+            ),
+            key=lambda item: (item.created_at, item.id),
+        )
+        index = next(
+            (position for position, item in enumerate(queued) if item.id == run_id),
+            None,
+        )
+        if index is None:
+            return None
+        target = index - 1 if direction == "up" else index + 1
+        if target < 0 or target >= len(queued):
+            return queued
+        queued[index], queued[target] = queued[target], queued[index]
+        base = min((item.created_at for item in queued), default=_now())
+        for offset, item in enumerate(queued):
+            item.created_at = base + timedelta(milliseconds=offset)
+        self._append(run_id, "queue_moved", {"direction": direction})
+        return queued
 
     def claim_next_run(self) -> SimpleNamespace | None:
         queued = [r for r in self.runs.values() if r.status == "queued"]
@@ -690,6 +821,11 @@ class FakeRepo:
         queued.finished_at = _now()
         self._append(queued.id, "status", {"status": "interjected"})
         self._append(queued.id, "interjected", {"into_run_id": active.id})
+        self._append(
+            active.id,
+            "injection_queued",
+            {"source_run_id": queued.id, "preview": content[:200]},
+        )
         self.run_injections.append(
             SimpleNamespace(
                 id=str(uuid.uuid4()),
@@ -1012,13 +1148,6 @@ class FakeRepo:
         record.is_default = True
         record.updated_at = _now()
         return record
-
-    def count_sessions_using_model_entry(self, entry_id: str) -> int:
-        return sum(
-            1
-            for session in self.sessions.values()
-            if getattr(session, "model_entry_id", None) == entry_id
-        )
 
     def list_server_targets(self) -> list[SimpleNamespace]:
         return sorted(self.server_targets.values(), key=lambda item: item.created_at)
@@ -1774,19 +1903,29 @@ class FakeRepo:
 
     # ---------- library ----------
 
-    def create_library_item(self, *, kind, name, description, content):
+    def create_library_item(
+        self, *, kind, name, description, content, catalog_key=None, permissions=None
+    ):
         record = SimpleNamespace(
             id=str(uuid.uuid4()),
             kind=kind,
             name=name,
             description=description,
             draft_content=content,
+            catalog_key=catalog_key,
+            permissions=dict(permissions or {}),
             created_at=_now(),
             updated_at=_now(),
         )
         self.library_items[record.id] = record
         self.library_versions[record.id] = []
         return record
+
+    def get_library_item_by_catalog(self, kind, catalog_key):
+        for item in self.library_items.values():
+            if item.kind == kind and item.catalog_key == catalog_key:
+                return item
+        return None
 
     def list_library_items(self, kind=None):
         return [
@@ -1796,7 +1935,9 @@ class FakeRepo:
     def get_library_item(self, item_id):
         return self.library_items.get(item_id)
 
-    def update_library_item(self, item_id, *, name=None, description=None, content=None):
+    def update_library_item(
+        self, item_id, *, name=None, description=None, content=None, permissions=None
+    ):
         record = self.library_items.get(item_id)
         if record is None:
             return None
@@ -1806,6 +1947,8 @@ class FakeRepo:
             record.description = description
         if content is not None:
             record.draft_content = content
+        if permissions is not None:
+            record.permissions = dict(permissions)
         record.updated_at = _now()
         return record
 
@@ -2404,7 +2547,16 @@ class FakeRepo:
     # ---------- workspaces ----------
 
     def create_workspace(
-        self, *, name, description, folders, instructions, enabled=True
+        self,
+        *,
+        name,
+        description,
+        folders,
+        instructions,
+        enabled=True,
+        icon=None,
+        color=None,
+        index_enabled=True,
     ):
         record = SimpleNamespace(
             id=str(uuid.uuid4()),
@@ -2412,7 +2564,15 @@ class FakeRepo:
             description=description,
             folders=list(folders),
             instructions=instructions,
+            icon=icon,
+            color=color,
+            index_enabled=index_enabled,
             enabled=enabled,
+            sort_order=max(
+                (getattr(item, "sort_order", 0) for item in self.workspaces.values()),
+                default=0,
+            )
+            + 1,
             retrieval_revision=0,
             archived_at=None,
             created_at=_now(),
@@ -2422,7 +2582,18 @@ class FakeRepo:
         return record
 
     def list_workspaces(self):
-        return list(self.workspaces.values())
+        return sorted(
+            self.workspaces.values(),
+            key=lambda item: (getattr(item, "sort_order", 0), item.created_at),
+        )
+
+    def reorder_workspaces(self, ids):
+        for position, workspace_id in enumerate(ids):
+            record = self.workspaces.get(workspace_id)
+            if record is not None:
+                record.sort_order = position
+                record.updated_at = _now()
+        return self.list_workspaces()
 
     def get_workspace(self, workspace_id):
         return self.workspaces.get(workspace_id)

@@ -21,6 +21,7 @@ from core.db import (
     RunRecord,
     SessionEventRecord,
     SessionRecord,
+    TaskStateRecord,
 )
 from ops_agent.repositories.extension_context import (
     delete_payload,
@@ -61,28 +62,55 @@ def _hydrate_session(session: Any, record: Any) -> Any:
     payload = load_payload(
         session, "sessions", record.id, _SESSION_RESOURCE_NAMESPACE
     )
-    setattr(record, "project_alias", payload.get("project_alias"))
+    raw_aliases = payload.get("project_aliases")
+    if isinstance(raw_aliases, list):
+        aliases = [str(item) for item in raw_aliases if str(item).strip()]
+    else:
+        single = payload.get("project_alias")
+        aliases = [str(single)] if single else []
+    setattr(record, "project_aliases", aliases)
+    setattr(record, "project_alias", aliases[0] if aliases else None)
+    skills = payload.get("skill_item_ids")
+    setattr(
+        record,
+        "skill_item_ids",
+        [str(item) for item in skills] if isinstance(skills, list) else [],
+    )
+    mcp_ids = payload.get("mcp_server_ids")
+    setattr(
+        record,
+        "mcp_server_ids",
+        [str(item) for item in mcp_ids] if isinstance(mcp_ids, list) else None,
+    )
     return record
 
 
-def _save_project_alias(
-    session: Any, session_id: str, project_alias: str | None
+def _save_session_payload(
+    session: Any, session_id: str, patch: dict[str, Any]
 ) -> None:
-    if project_alias:
-        save_payload(
-            session,
-            "sessions",
-            session_id,
-            _SESSION_RESOURCE_NAMESPACE,
-            {"project_alias": project_alias},
-        )
-    else:
-        delete_payload(
-            session,
-            "sessions",
-            session_id,
-            _SESSION_RESOURCE_NAMESPACE,
-        )
+    payload = load_payload(
+        session, "sessions", session_id, _SESSION_RESOURCE_NAMESPACE
+    )
+    for key, value in patch.items():
+        if key == "mcp_server_ids":
+            if value is None:
+                payload.pop(key, None)
+            else:
+                payload[key] = [str(item) for item in value]
+        elif value:
+            payload[key] = value
+        else:
+            payload.pop(key, None)
+    save_payload(
+        session,
+        "sessions",
+        session_id,
+        _SESSION_RESOURCE_NAMESPACE,
+        payload,
+    )
+
+
+DEFAULT_SESSION_TITLES = ("", "新的运维会话", "未命名会话", "新会话")
 
 
 class SessionRepositoryMixin:
@@ -95,7 +123,11 @@ class SessionRepositoryMixin:
         model_provider_id: str | None = None,
         model_entry_id: str | None = None,
         permission_mode: str = "auto",
+        plan_approval: bool = False,
+        goal_mode: bool = False,
+        goal_max_rounds: int = 10,
         project_alias: str | None = None,
+        project_aliases: list[str] | None = None,
         workspace_id: str | None = None,
         share_memory: bool = True,
     ) -> SessionRecord:
@@ -107,14 +139,180 @@ class SessionRepositoryMixin:
                 model_entry_id=model_entry_id,
                 workspace_id=workspace_id,
                 permission_mode=permission_mode,
+                plan_approval=plan_approval,
+                goal_mode=goal_mode,
+                goal_max_rounds=max(1, min(int(goal_max_rounds or 10), 100)),
                 share_memory=share_memory,
             )
             session.add(record)
             session.flush()
-            _save_project_alias(session, record.id, project_alias)
+            aliases = [
+                str(item).strip()
+                for item in (project_aliases or [])
+                if str(item).strip()
+            ]
+            if not aliases and project_alias:
+                aliases = [project_alias]
+            _save_session_payload(
+                session,
+                record.id,
+                {
+                    "project_alias": aliases[0] if aliases else None,
+                    "project_aliases": aliases,
+                },
+            )
             session.commit()
-            setattr(record, "project_alias", project_alias or None)
+            setattr(record, "project_aliases", aliases)
+            setattr(record, "project_alias", aliases[0] if aliases else None)
+            setattr(record, "skill_item_ids", [])
+            setattr(record, "mcp_server_ids", None)
             return record
+
+    def branch_session(
+        self, session_id: str, *, title: str | None = None
+    ) -> SessionRecord:
+        """把当前任务复制成新的任务线程；原会话和原 Run 不受影响。"""
+        with self._sf() as session:
+            source = session.get(SessionRecord, session_id)
+            if source is None:
+                raise ValueError("源会话不存在")
+            source_payload = load_payload(
+                session, "sessions", session_id, _SESSION_RESOURCE_NAMESPACE
+            )
+            new_id = str(uuid.uuid4())
+            record = SessionRecord(
+                id=new_id,
+                title=title or f"分支 · {source.title or '未命名会话'}",
+                model_provider_id=source.model_provider_id,
+                model_entry_id=source.model_entry_id,
+                workspace_id=source.workspace_id,
+                permission_mode=source.permission_mode,
+                plan_approval=bool(getattr(source, "plan_approval", False)),
+                goal_mode=bool(getattr(source, "goal_mode", False)),
+                goal_max_rounds=int(getattr(source, "goal_max_rounds", 10) or 10),
+                share_memory=source.share_memory,
+            )
+            session.add(record)
+            session.flush()
+            _save_session_payload(session, new_id, source_payload)
+
+            messages = list(
+                session.scalars(
+                    select(MessageRecord)
+                    .where(MessageRecord.session_id == session_id)
+                    .order_by(MessageRecord.id)
+                )
+            )
+            message_ids: dict[int, int] = {}
+            for message in messages:
+                copied = MessageRecord(
+                    session_id=new_id,
+                    role=message.role,
+                    content=message.content,
+                    attachment_ids=list(message.attachment_ids or []),
+                )
+                if message.created_at is not None:
+                    copied.created_at = message.created_at
+                session.add(copied)
+                session.flush()
+                message_ids[message.id] = copied.id
+
+            source_events = list(
+                session.scalars(
+                    select(SessionEventRecord)
+                    .where(SessionEventRecord.session_id == session_id)
+                    .order_by(SessionEventRecord.id)
+                )
+            )
+            last_event_id = 0
+            for event in source_events:
+                # 压缩检查点里的 coverage 指向旧事件 ID；分支重建时跳过，
+                # 保留 TaskState 的 summary 即可。
+                if event.kind == "compaction":
+                    continue
+                payload = dict(event.payload or {})
+                if "message_id" in payload:
+                    old_id = payload.get("message_id")
+                    if old_id in message_ids:
+                        payload["message_id"] = message_ids[old_id]
+                copied = SessionEventRecord(
+                    session_id=new_id,
+                    run_id=None,
+                    kind=event.kind,
+                    role=event.role,
+                    content=event.content,
+                    call_id=event.call_id,
+                    tool_name=event.tool_name,
+                    payload=payload,
+                )
+                if event.created_at is not None:
+                    copied.created_at = event.created_at
+                session.add(copied)
+                session.flush()
+                last_event_id = int(copied.id or 0)
+
+            source_state = session.get(TaskStateRecord, session_id)
+            session.add(
+                TaskStateRecord(
+                    session_id=new_id,
+                    version=1,
+                    status="idle",
+                    goal=(
+                        getattr(source_state, "goal", None)
+                        or record.title
+                    ),
+                    constraints=list(
+                        getattr(source_state, "constraints", None) or []
+                    ),
+                    decisions=list(
+                        getattr(source_state, "decisions", None) or []
+                    ),
+                    plan=list(getattr(source_state, "plan", None) or []),
+                    plan_approved=bool(
+                        getattr(source_state, "plan_approved", False)
+                    ),
+                    goal_status=str(
+                        getattr(source_state, "goal_status", "idle") or "idle"
+                    ),
+                    goal_rounds=int(
+                        getattr(source_state, "goal_rounds", 0) or 0
+                    ),
+                    goal_max_rounds=int(
+                        getattr(source_state, "goal_max_rounds", 10) or 10
+                    ),
+                    open_questions=[],
+                    artifacts=list(
+                        getattr(source_state, "artifacts", None) or []
+                    ),
+                    summary=getattr(source_state, "summary", None),
+                    summary_covers_event_id=0,
+                    last_event_id=last_event_id,
+                    last_run_id=None,
+                    parent_session_id=session_id,
+                    forked_from_event_id=(
+                        max(int(event.id or 0) for event in source_events)
+                        if source_events
+                        else None
+                    ),
+                )
+            )
+            session.commit()
+            return _hydrate_session(session, record)
+
+    def auto_title_session(self, session_id: str, title: str) -> bool:
+        """首个问题到达时，把默认标题替换成问题摘要；用户已命名的不覆盖。"""
+        cleaned = (title or "").strip()
+        if not cleaned:
+            return False
+        with self._sf() as session:
+            record = session.get(SessionRecord, session_id)
+            if record is None:
+                return False
+            if (record.title or "").strip() not in DEFAULT_SESSION_TITLES:
+                return False
+            record.title = cleaned
+            session.commit()
+            return True
 
     def update_session(
         self,
@@ -124,7 +322,13 @@ class SessionRepositoryMixin:
         model_provider_id: Any = _SESSION_UNSET,
         model_entry_id: Any = _SESSION_UNSET,
         permission_mode: Any = _SESSION_UNSET,
+        plan_approval: Any = _SESSION_UNSET,
+        goal_mode: Any = _SESSION_UNSET,
+        goal_max_rounds: Any = _SESSION_UNSET,
         project_alias: Any = _SESSION_UNSET,
+        project_aliases: Any = _SESSION_UNSET,
+        skill_item_ids: Any = _SESSION_UNSET,
+        mcp_server_ids: Any = _SESSION_UNSET,
         workspace_id: Any = _SESSION_UNSET,
         pinned: Any = _SESSION_UNSET,
         share_memory: Any = _SESSION_UNSET,
@@ -143,9 +347,75 @@ class SessionRepositoryMixin:
                 record.model_entry_id = model_entry_id or None
             if permission_mode is not _SESSION_UNSET:
                 record.permission_mode = str(permission_mode)
-            if project_alias is not _SESSION_UNSET:
-                _save_project_alias(session, session_id, project_alias or None)
-                setattr(record, "project_alias", project_alias or None)
+            if plan_approval is not _SESSION_UNSET:
+                record.plan_approval = bool(plan_approval)
+                if record.plan_approval:
+                    task_state = session.get(TaskStateRecord, session_id)
+                    if task_state is not None:
+                        task_state.plan_approved = False
+            if goal_mode is not _SESSION_UNSET:
+                record.goal_mode = bool(goal_mode)
+                task_state = session.get(TaskStateRecord, session_id)
+                if task_state is not None:
+                    task_state.goal_status = (
+                        "running" if record.goal_mode else "idle"
+                    )
+                    if record.goal_mode:
+                        task_state.goal_rounds = 0
+            if goal_max_rounds is not _SESSION_UNSET:
+                record.goal_max_rounds = max(
+                    1, min(int(goal_max_rounds or 10), 100)
+                )
+            if project_aliases is not _SESSION_UNSET:
+                aliases = [
+                    str(item).strip()
+                    for item in (project_aliases or [])
+                    if str(item).strip()
+                ]
+                _save_session_payload(
+                    session,
+                    session_id,
+                    {
+                        "project_alias": aliases[0] if aliases else None,
+                        "project_aliases": aliases,
+                    },
+                )
+                setattr(record, "project_aliases", aliases)
+                setattr(record, "project_alias", aliases[0] if aliases else None)
+            elif project_alias is not _SESSION_UNSET:
+                aliases = [str(project_alias)] if project_alias else []
+                _save_session_payload(
+                    session,
+                    session_id,
+                    {
+                        "project_alias": aliases[0] if aliases else None,
+                        "project_aliases": aliases,
+                    },
+                )
+                setattr(record, "project_aliases", aliases)
+                setattr(record, "project_alias", aliases[0] if aliases else None)
+            if skill_item_ids is not _SESSION_UNSET:
+                normalized_skills = [
+                    str(item) for item in (skill_item_ids or [])
+                ]
+                _save_session_payload(
+                    session,
+                    session_id,
+                    {"skill_item_ids": normalized_skills},
+                )
+                setattr(record, "skill_item_ids", normalized_skills)
+            if mcp_server_ids is not _SESSION_UNSET:
+                normalized_mcp = (
+                    None
+                    if mcp_server_ids is None
+                    else [str(item) for item in mcp_server_ids]
+                )
+                _save_session_payload(
+                    session,
+                    session_id,
+                    {"mcp_server_ids": normalized_mcp},
+                )
+                setattr(record, "mcp_server_ids", normalized_mcp)
             if workspace_id is not _SESSION_UNSET:
                 record.workspace_id = workspace_id or None
             if share_memory is not _SESSION_UNSET:

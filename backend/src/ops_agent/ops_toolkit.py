@@ -54,6 +54,28 @@ def _workspace_validator(arguments: Mapping[str, Any], settings: Any) -> list[st
     return []
 
 
+def _propose_validator(arguments: Mapping[str, Any], settings: Any) -> list[str]:
+    problems = _workspace_validator(arguments, settings)
+    if not str(arguments.get("title") or "").strip():
+        problems.append("title 不能为空")
+    if not str(arguments.get("tool_name") or "").strip():
+        problems.append("tool_name 不能为空")
+    servers = arguments.get("servers")
+    if not isinstance(servers, list) or not servers:
+        problems.append("servers 至少要有一台服务器")
+    if not isinstance(arguments.get("arguments"), dict):
+        problems.append("arguments 必须是 JSON 对象")
+    if arguments.get("verify_arguments") is not None and not isinstance(
+        arguments.get("verify_arguments"), dict
+    ):
+        problems.append("verify_arguments 必须是 JSON 对象")
+    if arguments.get("rollback_arguments") is not None and not isinstance(
+        arguments.get("rollback_arguments"), dict
+    ):
+        problems.append("rollback_arguments 必须是 JSON 对象")
+    return problems
+
+
 def _write_validator(arguments: Mapping[str, Any], settings: Any) -> list[str]:
     problems = _path_validator(arguments, settings)
     problems.extend(_workspace_validator(arguments, settings))
@@ -261,6 +283,69 @@ def build_ops_repo_tools(repo: Any) -> dict[str, Tool]:
         )
         return _json({"deleted": True, "backup_id": arguments["backup_id"]})
 
+    def propose_batch_change(arguments: dict[str, Any], settings: Any) -> str:
+        workspace = _workspace(arguments, settings)
+        from ops_agent.ops.changes import ChangeError, create_batch_change
+
+        servers: list[str] = []
+        for item in arguments.get("servers") or []:
+            value = str(item).strip()
+            if value and value not in servers:
+                servers.append(value)
+        try:
+            change = create_batch_change(
+                repo,
+                settings,
+                workspace_id=workspace,
+                title=str(arguments.get("title") or "").strip(),
+                tool_name=str(arguments.get("tool_name") or "").strip(),
+                arguments=dict(arguments.get("arguments") or {}),
+                servers=servers,
+                summary=arguments.get("summary"),
+                impact=arguments.get("impact"),
+                verify_tool_name=arguments.get("verify_tool_name") or None,
+                verify_arguments=dict(arguments.get("verify_arguments") or {}) or None,
+                rollback_tool_name=arguments.get("rollback_tool_name") or None,
+                rollback_arguments=dict(arguments.get("rollback_arguments") or {})
+                or None,
+                source="agent",
+                created_by="agent",
+            )
+        except ChangeError as exc:
+            raise ValueError(str(exc)) from exc
+
+        steps = repo.list_change_steps(change.id)
+        repo.record_audit(
+            category="ops",
+            action="change.propose",
+            outcome="succeeded",
+            severity="warning",
+            summary=f"Agent 创建批量变更草稿「{change.title}」（{len(servers)} 台服务器）",
+            resource_type="change",
+            resource_id=change.id,
+            source="agent",
+            metadata={
+                "workspace_id": workspace,
+                "servers": servers,
+                "tool_name": arguments.get("tool_name"),
+                "risk_level": change.risk_level,
+            },
+        )
+        return _json(
+            {
+                "change_id": change.id,
+                "title": change.title,
+                "status": change.status,
+                "risk_level": change.risk_level,
+                "servers": servers,
+                "step_count": len(steps),
+                "next": (
+                    "已生成变更草稿。请在运维控制台 → 变更中检查计划并提交审批；"
+                    "审批通过后按服务器顺序串行执行。"
+                ),
+            }
+        )
+
     def backup_cleanup(arguments: dict[str, Any], settings: Any) -> str:
         workspace = _workspace(arguments, settings)
         deleted = _service(repo, settings).cleanup(
@@ -273,7 +358,11 @@ def build_ops_repo_tools(repo: Any) -> dict[str, Tool]:
     return {
         "wiki_search": Tool(
             name="wiki_search",
-            description="检索当前项目的 Server Wiki 页面（确定性事实）。",
+            description=(
+                "检索当前项目的 Server Wiki 页面（确定性事实）。"
+                "回答主机状态、服务部署、端口、重启方式等问题前先调用本工具；"
+                "找到相关页面后用 wiki_read 获取完整内容。"
+            ),
             parameters={
                 "type": "object",
                 "properties": {
@@ -289,7 +378,11 @@ def build_ops_repo_tools(repo: Any) -> dict[str, Tool]:
         ),
         "wiki_read": Tool(
             name="wiki_read",
-            description="读取 Wiki 页面原文；可传 page_id，或 server_id + category。",
+            description=(
+                "读取 Wiki 页面完整原文；可传 page_id，或 server_id + category。"
+                "search_wiki 只返回摘要，需要完整部署/重启/配置信息时调用本工具。"
+                "在查询服务器之前，先用 search_wiki 检索，再用本工具读取完整内容。"
+            ),
             parameters={
                 "type": "object",
                 "properties": {
@@ -541,6 +634,69 @@ def build_ops_repo_tools(repo: Any) -> dict[str, Tool]:
             approval_summary=lambda arguments: (
                 f"清理 {arguments.get('path')} 的过期备份"
             ),
+        ),
+        "propose_batch_change": Tool(
+            name="propose_batch_change",
+            description=(
+                "把多主机部署/更新整理成变更计划（草稿），本身不执行任何远端操作。"
+                "用于需要在一组服务器上串行执行同一操作的场景：每台服务器生成一个执行步骤，"
+                "可选一个只读核验步骤和一个回滚步骤。计划会出现在运维控制台的变更页，"
+                "由用户检查、提交并逐台审批后才执行。生成前必须先与用户确认目标服务器、"
+                "执行命令、核验与回滚方式。"
+            ),
+            parameters={
+                "type": "object",
+                "properties": {
+                    "workspace_id": {
+                        "type": "string",
+                        "description": "项目 ID；省略时使用当前会话绑定项目",
+                    },
+                    "title": {"type": "string", "description": "变更标题"},
+                    "tool_name": {
+                        "type": "string",
+                        "description": "执行工具，例如 run_shell / restart_service / docker_container_action / k8s_rollout / remote_file_write",
+                    },
+                    "servers": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "minItems": 1,
+                        "description": "目标服务器别名，顺序即执行顺序，重复项会去重",
+                    },
+                    "arguments": {
+                        "type": "object",
+                        "additionalProperties": True,
+                        "description": "执行工具参数；host 会按每台服务器自动填充",
+                    },
+                    "summary": {"type": "string", "description": "变更说明"},
+                    "impact": {"type": "string", "description": "预计影响"},
+                    "verify_tool_name": {
+                        "type": "string",
+                        "description": "可选只读核验工具，例如 check_service_status / check_disk_usage / run_command",
+                    },
+                    "verify_arguments": {
+                        "type": "object",
+                        "additionalProperties": True,
+                        "description": "核验参数；host 自动填充",
+                    },
+                    "rollback_tool_name": {
+                        "type": "string",
+                        "description": "可选回滚工具",
+                    },
+                    "rollback_arguments": {
+                        "type": "object",
+                        "additionalProperties": True,
+                        "description": "回滚参数；host 自动填充",
+                    },
+                },
+                "required": ["title", "tool_name", "servers", "arguments"],
+            },
+            runner=propose_batch_change,
+            requires_approval=False,
+            read_only=False,
+            destructive=False,
+            domain="change",
+            tags=("ops", "change", "plan"),
+            validator=_propose_validator,
         ),
         "file_backup_delete": Tool(
             name="file_backup_delete",

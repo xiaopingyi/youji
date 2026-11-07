@@ -9,10 +9,30 @@
   /* --accent 只用于“可执行主操作”和“当前选中”两种语义，不再承担状态色职责 */
   --accent: #4f6bff;
   --accent-strong: #3f55e0;
+  --accent-hover: #3f59e8;
+  --accent-active: #3348cf;
+  --accent-link: #4f6bff;
   --accent-2: #745cff; /* 仅品牌标识渐变使用 */
   --accent-soft: #eef1ff;
   --accent-line: #dde3fd;
   --accent-text: #3b4fd0; /* 浅蓝底上的深蓝文字 */
+  --goal-soft: #fdeef5;
+  --goal-line: #f6d7e6;
+  --goal-text: #b23a78;
+
+  /* ---- Ant Design 种子 ---- */
+  /* antd 的组件表面色与我们的层级略有差异（更浅一档），历史上是硬编码在
+     ConfigProvider 里的。配色切换需要一起变，所以收进变量：
+     这里是默认「石墨」套，数值与原 ConfigProvider 完全一致。 */
+  --antd-bg-layout: #f7f7f8;
+  --antd-bg-elevated: #ffffff;
+  --antd-text-secondary: #43464b;
+  --antd-text-tertiary: #a1a1a6;
+  --antd-border: #ececef;
+  --antd-border-soft: #f2f2f4;
+  --antd-fill-tertiary: #f2f2f4;
+  --antd-selected-bg: #ececef;
+  --antd-focus-shadow: 0 0 0 3px rgba(16, 24, 40, 0.05);
 
   /* ---- 中性层 ---- */
   /* canvas（页面底） < surface-soft（侧栏/面板底） < surface（卡片） */
@@ -36,6 +56,17 @@
   --text-muted: #75767c;
   --text-faint: #a8a9ae;
 
+  /* ---- 字号刻度（正文 15，辅助 13/12，微型 11/10） ---- */
+  --text-2xs: 10px;
+  --text-xs: 11px;
+  --text-sm: 12px;
+  --text-md: 13px;
+  --text-base: 14px;
+  --text-lg: 15px;
+  --text-xl: 16px;
+  --text-page: 18px;
+  --text-display: 22px;
+
   /* ---- 代码块（浅色主题下保持深底浅字） ---- */
   --code-bg: #1f2329;
   --code-text: #d8d8dc;
@@ -48,6 +79,7 @@
   --success: #2ea36c;
   --success-text: #15803d;
   --success-soft: #e9f8f0;
+  --success-line: #c8ecd9;
   --warning: #f59e0b;
   --warning-text: #b45309;
   --warning-soft: #fff7e6;
@@ -66,7 +98,12 @@
   --radius-md: 8px;
   --radius-lg: 10px;
   --radius-xl: 12px;
+  --radius-2xl: 16px;
   --radius-full: 999px;
+  /* ---- 主操作按钮：近黑实心，蓝色只留给选中/链接/焦点 ---- */
+  --btn-primary-bg: #1f2329;
+  --btn-primary-bg-hover: #34363c;
+  --btn-primary-text: #ffffff;
   /* 阴影只保留极轻的一档，靠描边而不是投影做层级 */
   --shadow-soft: 0 1px 2px rgba(16, 24, 40, 0.03);
   --shadow-float: 0 6px 18px rgba(16, 24, 40, 0.06);
@@ -315,7 +352,7 @@ body {
 }
 
 .session-title {
-  font-size: 14px;
+  font-size: 1.08em;
   font-weight: 400;
   line-height: 20px;
 }

@@ -268,3 +268,63 @@ def test_graph_emits_streaming_events_through_snapshot_writer() -> None:
     ]
     assert deltas[-1] == "磁盘正常。"
     assert all("磁盘正常。".startswith(item) for item in deltas)
+
+
+def test_parallel_tool_calls_fall_back_when_gateway_rejects() -> None:
+    """不认 parallel_tool_calls 的网关：去掉该参数重试，并记住该模型。"""
+    from types import SimpleNamespace
+
+    import httpx
+    from openai import BadRequestError
+
+    from core.streaming import (
+        create_model_turn,
+        supports_parallel_tool_calls,
+    )
+
+    calls: list[dict] = []
+
+    class _Completions:
+        @staticmethod
+        def create(**options):
+            calls.append(options)
+            if options.get("parallel_tool_calls"):
+                raise BadRequestError(
+                    "Unsupported parameter: 'parallel_tool_calls' is not supported",
+                    response=httpx.Response(
+                        400,
+                        request=httpx.Request(
+                            "POST", "https://llm.example/v1/chat/completions"
+                        ),
+                    ),
+                    body=None,
+                )
+            return SimpleNamespace(
+                choices=[
+                    SimpleNamespace(
+                        message=SimpleNamespace(
+                            content="ok", reasoning_content=None, tool_calls=[]
+                        )
+                    )
+                ],
+                usage=None,
+            )
+
+    client = SimpleNamespace(
+        chat=SimpleNamespace(completions=_Completions())
+    )
+    model = "gateway-no-parallel"
+    turn = create_model_turn(
+        client,
+        {
+            "model": model,
+            "messages": [{"role": "user", "content": "hi"}],
+            "tools": [],
+            "parallel_tool_calls": True,
+        },
+    )
+
+    assert turn.content == "ok"
+    assert calls[0].get("parallel_tool_calls") is True
+    assert calls[-1].get("parallel_tool_calls") is None
+    assert supports_parallel_tool_calls(model) is False

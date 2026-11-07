@@ -737,3 +737,205 @@
 .context-popover .ant-progress {
   margin: 2px 0;
 }
+
+/* ---- 新建/编辑工作区弹窗（对齐 Qoder 的创建面板） ---- */
+
+.workspace-modal-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 4px 2px;
+}
+
+.workspace-modal-label {
+  margin-top: 4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.workspace-modal-label.is-inline {
+  margin-top: 0;
+}
+
+.workspace-modal-hint {
+  color: var(--text-faint);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.workspace-folder-dropzone {
+  min-height: 120px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+  border: 1px dashed var(--border-strong);
+  border-radius: 10px;
+  background: var(--surface-soft);
+  cursor: pointer;
+}
+
+.workspace-folder-dropzone:hover {
+  border-color: var(--accent);
+}
+
+.workspace-folder-dropzone.is-picking {
+  cursor: progress;
+  border-color: var(--accent);
+}
+
+.workspace-folder-hint {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: -4px;
+  color: var(--text-faint);
+  font-size: 12px;
+}
+
+.workspace-folder-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.workspace-folder-link:hover {
+  text-decoration: underline;
+}
+
+.workspace-folder-link:disabled {
+  color: var(--text-faint);
+  cursor: default;
+  text-decoration: none;
+}
+
+.workspace-folder-empty {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.workspace-folder-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.workspace-folder-add {
+  color: var(--accent);
+  font-size: 12px;
+}
+
+.workspace-icon-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.workspace-icon-option {
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.workspace-icon-option:hover {
+  border-color: var(--accent-line);
+}
+
+.workspace-icon-option.is-selected {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.workspace-color-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.workspace-color-dot {
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 50%;
+  color: #fff;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.workspace-color-dot.is-selected {
+  border-color: var(--text);
+  box-shadow: 0 0 0 2px var(--surface);
+}
+
+.workspace-index-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 4px;
+  padding: 10px 0 2px;
+  border-top: 1px solid var(--border-soft);
+}
+
+.workspace-advanced-toggle {
+  align-self: flex-start;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.workspace-advanced-toggle:hover {
+  color: var(--accent);
+}
+
+.archived-workspaces {
+  margin: 4px 0 6px;
+  padding: 4px 6px;
+  border-top: 1px dashed var(--border-soft);
+}
+
+.archived-workspaces-head {
+  display: flex;
+  justify-content: space-between;
+  padding: 4px 2px;
+  color: var(--text-faint);
+  font-size: 11px;
+}
+
+.archived-workspace-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.archived-workspace-row span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

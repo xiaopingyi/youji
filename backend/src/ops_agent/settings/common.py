@@ -114,3 +114,23 @@ def _normalize_services(value: Any) -> list[str]:
     if len(services) > 50:
         raise SettingsError("可重启服务最多配置 50 项")
     return services
+
+
+def _normalize_roots(value: Any) -> list[str]:
+    if value is None:
+        return []
+    items = value if isinstance(value, list) else re.split(r"[,\s]+", str(value))
+    roots: list[str] = []
+    for item in items:
+        root = _clean(item).rstrip("/") or "/"
+        if not root.startswith("/"):
+            raise SettingsError(f"可读目录必须是绝对路径：{root}")
+        if ".." in root.split("/"):
+            raise SettingsError(f"可读目录不能包含 ..：{root}")
+        if root == "/":
+            raise SettingsError("可读目录不能直接配置为根目录 /")
+        if root not in roots:
+            roots.append(root)
+    if len(roots) > 50:
+        raise SettingsError("可读目录最多配置 50 项")
+    return roots

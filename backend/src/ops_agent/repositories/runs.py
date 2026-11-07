@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import time
 import uuid
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
 from sqlalchemy import func, or_, select, text, update
@@ -250,6 +250,7 @@ class RunRepositoryMixin:
         question: str,
         *,
         agent_version_id: str | None = None,
+        parent_run_id: str | None = None,
         attachment_ids: list[str] | None = None,
         scheduled_task_id: str | None = None,
         auto_continue: bool = False,
@@ -273,6 +274,7 @@ class RunRepositoryMixin:
                 question=question,
                 question_message_id=message.id if message is not None else None,
                 agent_version_id=agent_version_id,
+                parent_run_id=parent_run_id,
                 scheduled_task_id=scheduled_task_id,
                 attachment_ids=list(attachment_ids or []),
                 status="queued",
@@ -302,6 +304,32 @@ class RunRepositoryMixin:
     def get_run(self, run_id: str) -> RunRecord | None:
         with self._sf() as session:
             return session.get(RunRecord, run_id)
+
+    def list_active_runs(self) -> list[RunRecord]:
+        with self._sf() as session:
+            return list(
+                session.scalars(
+                    select(RunRecord)
+                    .where(RunRecord.status.in_(ACTIVE_STATUSES))
+                    .order_by(RunRecord.created_at)
+                )
+            )
+
+    def list_child_runs(self, parent_run_id: str) -> list[RunRecord]:
+        with self._sf() as session:
+            return list(
+                session.scalars(
+                    select(RunRecord)
+                    .where(RunRecord.parent_run_id == parent_run_id)
+                    .order_by(RunRecord.created_at)
+                )
+            )
+
+    def list_runs_by_status(self, status: str) -> list[RunRecord]:
+        with self._sf() as session:
+            return list(
+                session.scalars(select(RunRecord).where(RunRecord.status == status))
+            )
 
     def list_runs(self, session_id: str) -> list[RunRecord]:
         with self._sf() as session:
@@ -399,6 +427,33 @@ class RunRepositoryMixin:
             )
             session.commit()
 
+    def _cancel_descendants(self, session: Any, parent_run_id: str) -> list[str]:
+        """父运行停止时，把仍在执行的子任务一并停掉。"""
+        stopped: list[str] = []
+        children = list(
+            session.scalars(
+                select(RunRecord).where(RunRecord.parent_run_id == parent_run_id)
+            )
+        )
+        for child in children:
+            if child.status in TERMINAL_STATUSES:
+                continue
+            if child.status == "running":
+                child.cancel_requested = True
+                self._append_event(session, child.id, "stop_requested", {})
+            else:
+                child.status = "cancelled"
+                child.finished_at = _now()
+                self._append_event(
+                    session, child.id, "status", {"status": "cancelled"}
+                )
+                self._mark_session_run(
+                    session, child.session_id, "cancelled", unread=True
+                )
+            stopped.append(child.id)
+            stopped.extend(self._cancel_descendants(session, child.id))
+        return stopped
+
     def request_cancel(self, run_id: str) -> str | None:
         with self._sf() as session:
             run = session.get(RunRecord, run_id)
@@ -455,6 +510,7 @@ class RunRepositoryMixin:
                 )
             elif run.status in ACTIVE_STATUSES:
                 run.cancel_requested = True
+            self._cancel_descendants(session, run_id)
             session.commit()
             return run.status
 
@@ -492,6 +548,7 @@ class RunRepositoryMixin:
             )
             for run in runs:
                 run.status = "failed"
+                run.error = reason
                 run.finished_at = _now()
                 self._append_event(session, run.id, "error", {"message": reason})
                 self._append_event(
@@ -600,6 +657,8 @@ class RunRepositoryMixin:
                     stopped.append(source.id)
                 session.delete(injection)
 
+            for stopped_id in stopped:
+                self._cancel_descendants(session, stopped_id)
             record = session.get(SessionRecord, session_id)
             if record is not None and stopped and not running:
                 record.last_run_status = "cancelled"
@@ -642,6 +701,15 @@ class RunRepositoryMixin:
                 queued.id,
                 "interjected",
                 {"into_run_id": active.id},
+            )
+            self._append_event(
+                session,
+                active.id,
+                "injection_queued",
+                {
+                    "source_run_id": queued.id,
+                    "preview": content[:200],
+                },
             )
             session.commit()
             session.refresh(queued)
@@ -723,6 +791,51 @@ class RunRepositoryMixin:
             session.commit()
             session.refresh(run)
             return run
+
+    def move_queued_run(
+        self, run_id: str, direction: str
+    ) -> list[RunRecord] | None:
+        """调整同一会话内排队消息的顺序；只重排 created_at，不改消息归属。"""
+        if direction not in ("up", "down"):
+            return None
+        with self._sf() as session:
+            run = session.get(RunRecord, run_id)
+            if run is None or run.status != "queued":
+                return None
+            queued = list(
+                session.scalars(
+                    select(RunRecord)
+                    .where(
+                        RunRecord.session_id == run.session_id,
+                        RunRecord.status == "queued",
+                    )
+                    .order_by(RunRecord.created_at, RunRecord.id)
+                )
+            )
+            index = next(
+                (position for position, item in enumerate(queued) if item.id == run_id),
+                None,
+            )
+            if index is None:
+                return None
+            target = index - 1 if direction == "up" else index + 1
+            if target < 0 or target >= len(queued):
+                return queued
+            queued[index], queued[target] = queued[target], queued[index]
+            base = min(
+                (item.created_at for item in queued if item.created_at),
+                default=_now(),
+            )
+            for offset, item in enumerate(queued):
+                item.created_at = base + timedelta(milliseconds=offset)
+            self._append_event(
+                session,
+                run_id,
+                "queue_moved",
+                {"direction": direction},
+            )
+            session.commit()
+            return queued
 
     def delete_queued_run(self, run_id: str) -> bool:
         with self._sf() as session:
@@ -1206,7 +1319,7 @@ class RunRepositoryMixin:
                     .where(
                         RunEventRecord.run_id == run_id,
                         RunEventRecord.kind == kind,
-                        RunEventRecord.payload["id"].astext == str(call_id),
+                        func.json_extract(RunEventRecord.payload, "$.id") == str(call_id),
                     )
                 )
                 if exists:
@@ -1285,6 +1398,14 @@ class RunRepositoryMixin:
                 break
         items.reverse()
         return items
+
+    def latest_event_at(self, run_id: str) -> datetime | None:
+        with self._sf() as session:
+            return session.scalar(
+                select(func.max(RunEventRecord.created_at)).where(
+                    RunEventRecord.run_id == run_id
+                )
+            )
 
     def list_events(self, run_id: str, after_seq: int = 0) -> list[RunEventRecord]:
         with self._sf() as session:

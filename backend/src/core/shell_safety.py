@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import fnmatch
 import re
 import shlex
 
@@ -49,6 +50,42 @@ _CRITICAL_ROOTS = {
 }
 _SYSTEM_ROOTS = _CRITICAL_ROOTS - {"/"}
 _WILDCARD_TARGETS = {"*", "/*", ".", "..", "~", "$home", "${home}"}
+
+SENSITIVE_EXACT_PATHS = frozenset(
+    {"/etc/shadow", "/etc/gshadow", "/etc/sudoers", "/etc/sudoers.d"}
+)
+SENSITIVE_NAME_PATTERNS = (
+    ".env",
+    ".env.*",
+    "*.pem",
+    "*.key",
+    "*.p12",
+    "*.pfx",
+    "id_rsa",
+    "id_dsa",
+    "id_ecdsa",
+    "id_ed25519",
+    "id_rsa.*",
+    "*credential*",
+    "*secret*",
+    ".netrc",
+    ".pgpass",
+    ".my.cnf",
+    ".npmrc",
+    ".htpasswd",
+)
+
+
+def is_sensitive_path(path: str) -> bool:
+    """凭据/密钥类文件：读也要审批，避免把秘密带进模型上下文。"""
+    value = path.strip().strip("'\"")
+    if not value:
+        return False
+    lowered = value.lower()
+    if lowered in SENSITIVE_EXACT_PATHS or lowered.startswith("/etc/sudoers.d/"):
+        return True
+    name = lowered.rstrip("/").rsplit("/", 1)[-1]
+    return any(fnmatch.fnmatchcase(name, pattern) for pattern in SENSITIVE_NAME_PATTERNS)
 
 
 def _shell_segments(command: str) -> list[str]:
@@ -202,3 +239,230 @@ def dangerous_command_reason(command: str) -> str | None:
             if nested:
                 return nested
     return None
+
+
+_READONLY_EXECUTABLES = frozenset(
+    {
+        "cd",
+        "cat",
+        "ls",
+        "grep",
+        "egrep",
+        "fgrep",
+        "head",
+        "tail",
+        "wc",
+        "stat",
+        "df",
+        "du",
+        "ps",
+        "which",
+        "whereis",
+        "echo",
+        "printf",
+        "awk",
+        "sed",
+        "find",
+        "id",
+        "uname",
+        "hostname",
+        "date",
+        "env",
+        "sort",
+        "uniq",
+        "cut",
+        "tr",
+        "basename",
+        "dirname",
+        "realpath",
+        "readlink",
+        "tree",
+        "file",
+        "jq",
+        "oci",
+        "python",
+        "python3",
+    }
+)
+
+# 出现即视为可能写盘/提权/改服务，直接要求人工确认
+_READONLY_BLOCKERS = re.compile(
+    r"(>>|<<|\$\(|`)"
+    r"|(^|[\s;&|])(rm|mv|cp|ln|tee|dd|mkfs|chmod|chown|chgrp|kill|pkill|"
+    r"systemctl|service|docker|podman|kubectl|sudo|doas|su|mount|umount|"
+    r"crontab|apt|apt-get|yum|dnf|brew|pip|npm|git)([\s;&|]|$)",
+    re.M,
+)
+_PYTHON_WRITE_HINTS = (
+    "os.system",
+    "os.remove",
+    "os.unlink",
+    "os.rename",
+    "os.makedirs",
+    "subprocess",
+    "socket",
+    "requests",
+    "urllib",
+    "shutil",
+    "write(",
+    "\"w\"",
+    "'w'",
+    "\"a\"",
+    "'a'",
+)
+_OCI_WRITE_SUBCOMMANDS = (
+    "create",
+    "update",
+    "delete",
+    "terminate",
+    "launch",
+    "start",
+    "stop",
+    "restart",
+    "bulk",
+    "generate-param-json-input",
+)
+
+
+def _scan_shell(command: str) -> tuple[list[str], bool]:
+    """按引号外层的 ; | && || 切段，同时检测写重定向与 heredoc。"""
+    segments: list[str] = []
+    buffer: list[str] = []
+    quote: str | None = None
+    write_redirect = False
+    index = 0
+    length = len(command)
+    while index < length:
+        char = command[index]
+        if quote:
+            buffer.append(char)
+            if char == quote and (index == 0 or command[index - 1] != "\\"):
+                quote = None
+            index += 1
+            continue
+        if char in {"'", '"'}:
+            quote = char
+            buffer.append(char)
+            index += 1
+            continue
+        pair = command[index : index + 2]
+        if pair in {"&&", "||"}:
+            segments.append("".join(buffer))
+            buffer = []
+            index += 2
+            continue
+        if pair == "<<":
+            write_redirect = True
+            index += 2
+            continue
+        if pair == ">>":
+            write_redirect = True
+            index += 2
+            continue
+        if char in {";", "|"}:
+            segments.append("".join(buffer))
+            buffer = []
+            index += 1
+            continue
+        if char == ">":
+            write_redirect = True
+            index += 1
+            continue
+        buffer.append(char)
+        index += 1
+    segments.append("".join(buffer))
+    return segments, write_redirect
+
+
+def _strip_safe_redirects(command: str) -> str:
+    """丢弃 2>/dev/null、2>&1 这类不影响文件的重定向。"""
+    text = re.sub(r"\d?>>?\s*/dev/null", " ", command)
+    text = re.sub(r"\d?>&\d", " ", text)
+    text = re.sub(r"\d?>\s*&\d", " ", text)
+    return text
+
+
+_SUDO_PREFIX = re.compile(r"^sudo\s+(?:-n|--non-interactive)\s+", re.IGNORECASE)
+_SUDO_AT_SEGMENT_START = re.compile(
+    r"(^|[;&|])(\s*)sudo\s+(?:-n|--non-interactive)\s+", re.IGNORECASE
+)
+
+
+def _strip_sudo_prefix(text: str) -> str | None:
+    """仅剥离无交互 sudo 前缀；其余 sudo 写法不视为只读。"""
+    match = _SUDO_PREFIX.match(text)
+    return text[match.end():] if match else None
+
+
+def _strip_sudo_prefixes(text: str) -> str:
+    """去掉所有命令段首的 sudo -n，用于只读兜底检查。"""
+    return _SUDO_AT_SEGMENT_START.sub(lambda match: match.group(1) + match.group(2), text)
+
+
+def _strip_env_prefix(segment: str) -> str:
+    text = segment.strip()
+    while True:
+        match = re.match(r"^(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)=(?:\"[^\"]*\"|'[^']*'|\S*)\s*", text)
+        if not match:
+            return text
+        text = text[match.end():].strip()
+        if not text:
+            return ""
+
+
+def _python_readonly(segment: str) -> bool:
+    lowered = segment.lower()
+    if " -c " not in f" {lowered} ":
+        return False
+    script = lowered.split(" -c ", 1)[1]
+    if not re.match(r"^\s*[\"']?\s*(?:import|from)\b", script):
+        return False
+    return not any(hint in script for hint in _PYTHON_WRITE_HINTS)
+
+
+def _oci_readonly(segment: str) -> bool:
+    lowered = f" {segment.lower()} "
+    return not any(f" {item} " in lowered or f" {item}\n" in lowered for item in _OCI_WRITE_SUBCOMMANDS)
+
+
+def readonly_shell_command(command: str, *, allow_sudo: bool = False) -> bool:
+    """本地/远程 Shell 是否为可直接执行的只读命令（保守判定，误判时退回审批）。
+
+    ``allow_sudo`` 只放行 ``sudo -n`` / ``sudo --non-interactive`` 前缀，
+    其余 sudo 形式仍按提权处理。
+    """
+    text = _strip_safe_redirects((command or "").strip())
+    if not text or len(text) > 4000:
+        return False
+    if "$(" in text or "`" in text:
+        return False
+    # 只读判断前先去掉段首的 sudo -n，后续仍按段逐个校验可执行文件
+    check_text = _strip_sudo_prefixes(text) if allow_sudo else text
+    if _READONLY_BLOCKERS.search(check_text):
+        return False
+    segments, write_redirect = _scan_shell(text)
+    if write_redirect:
+        return False
+    segments = [part for part in segments if part.strip()]
+    if not segments:
+        return False
+    for segment in segments:
+        part = _strip_env_prefix(segment)
+        if allow_sudo:
+            stripped = _strip_sudo_prefix(part)
+            if stripped is not None:
+                part = stripped
+        if not part:
+            continue
+        executable = part.split()[0].rsplit("/", 1)[-1]
+        if executable not in _READONLY_EXECUTABLES:
+            return False
+        if executable == "sed" and re.search(r"\s-i", part):
+            return False
+        if executable == "find" and re.search(r"-(exec|execdir|ok|okdir|delete)\b", part):
+            return False
+        if executable in {"python", "python3"} and not _python_readonly(part):
+            return False
+        if executable == "oci" and not _oci_readonly(part):
+            return False
+    return True

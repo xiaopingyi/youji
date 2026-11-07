@@ -1,42 +1,22 @@
 /* 宽屏布局与回答信息栏 */
 
 /* 阅读宽度：消息列与输入框必须同宽，否则居中后左右边缘会错开 */
-.messages-inner,
 .queued-messages,
 .composer-inner {
-  max-width: 950px;
+  max-width: var(--chat-width, 950px);
+}
+
+.messages-inner {
+  width: 100%;
+  max-width: calc(var(--chat-width, 950px) + var(--chat-gutter, 28px) * 2);
+  margin: 0 auto;
+  padding-left: var(--chat-gutter, 28px);
+  padding-right: var(--chat-gutter, 28px);
+  box-sizing: border-box;
 }
 
 .message-body {
   max-width: 100%;
-}
-
-.topbar-panel-toggle {
-  width: 30px;
-  padding: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.topbar-panel-toggle .anticon {
-  font-size: 15px;
-}
-
-.topbar-actions .topbar-panel-toggle {
-  width: 30px !important;
-  min-width: 30px !important;
-  height: 30px;
-  padding: 0 !important;
-  border: 1px solid var(--border) !important;
-  border-radius: var(--radius-md);
-  background: var(--surface);
-}
-
-.topbar-actions .topbar-panel-toggle.is-active {
-  border-color: var(--border-strong) !important;
-  background: var(--border);
-  color: var(--text);
 }
 
 /* ---- Answer footer: feedback, usage, hover time ---- */
@@ -113,7 +93,7 @@
 }
 
 .message-action-negative.is-selected {
-  color: #c25b5b;
+  color: var(--danger-text);
   background: var(--danger-soft);
 }
 
@@ -202,4 +182,23 @@
   align-items: center;
   justify-content: space-between;
   margin-top: 10px;
+}
+
+/* 用户消息的复制按钮只在悬停时出现 */
+.message-actions-user {
+  opacity: 0;
+}
+
+.message-row.user:hover .message-actions-user,
+.message-actions-user:focus-within {
+  opacity: 1;
+}
+
+.message-actions-time {
+  margin-right: 2px;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: 24px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }

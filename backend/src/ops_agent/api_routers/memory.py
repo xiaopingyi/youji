@@ -168,6 +168,7 @@ def build_memory_router(deps: ApiDeps) -> APIRouter:
             include_current_session=True,
             types=types,
             max_items=request.limit,
+            per_type_limit=request.per_type_limit,
         )
         return {
             "workspace_id": workspace_id,

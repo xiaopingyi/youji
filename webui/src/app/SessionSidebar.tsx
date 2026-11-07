@@ -1,5 +1,4 @@
 import {
-  Fragment,
   lazy,
   memo,
   Suspense,
@@ -11,6 +10,7 @@ import {
   type ClipboardEvent as ReactClipboardEvent,
   type CSSProperties,
   type PointerEvent as ReactPointerEvent,
+  type ReactNode,
 } from 'react'
 import {
   Button,
@@ -20,7 +20,6 @@ import {
   Layout,
   Modal,
   Popconfirm,
-  Popover,
   Select,
   Spin,
   Tag,
@@ -28,14 +27,17 @@ import {
   message,
 } from 'antd'
 import {
-  AppstoreOutlined,
   ArrowDownOutlined,
-  BarChartOutlined,
+  SunOutlined,
   BgColorsOutlined,
+  ColumnWidthOutlined,
+  FontSizeOutlined,
+  HighlightOutlined,
+  MenuOutlined,
   BookOutlined,
-  CheckOutlined,
   CloseOutlined,
   CloudServerOutlined,
+  CopyOutlined,
   CodeOutlined,
   EnterOutlined,
   DeleteOutlined,
@@ -43,27 +45,24 @@ import {
   DislikeOutlined,
   DownloadOutlined,
   EditOutlined,
+  ExportOutlined,
   EllipsisOutlined,
   FileTextOutlined,
   FolderOpenOutlined,
   FolderOutlined,
   GlobalOutlined,
-  HddOutlined,
   LikeFilled,
   LikeOutlined,
   LoadingOutlined,
   MenuFoldOutlined,
-  MenuUnfoldOutlined,
-  MessageOutlined,
   PaperClipOutlined,
   PlusOutlined,
   PushpinFilled,
   PushpinOutlined,
-  ReadOutlined,
-  RightOutlined,
   RobotOutlined,
-  SafetyCertificateOutlined,
   ScheduleOutlined,
+  ClockCircleOutlined,
+  SearchOutlined,
   SendOutlined,
   SettingOutlined,
   SwapOutlined,
@@ -72,8 +71,6 @@ import {
   ToolOutlined,
   WarningOutlined,
 } from '@ant-design/icons'
-import ReactMarkdown from 'react-markdown'
-import remarkGfm from 'remark-gfm'
 import zhCN from 'antd/locale/zh_CN'
 
 import {
@@ -93,25 +90,25 @@ import {
   type SettingsStatus,
   type WorkspaceInfo,
 } from '../api'
+import {
+  resolveWorkspaceColor,
+  resolveWorkspaceIcon,
+} from './workspaceIcons'
 import type { SectionKey } from '../components/SettingsPage'
-import type { ThemeMode } from './useTheme'
+import { useDisplayPrefs } from './displayPrefs'
+import { PALETTES, type PaletteId } from './palettes'
+import type { ResolvedTheme, ThemeMode } from './useTheme'
 import { ContextMeter } from '../components/ContextMeter'
+import { HoverScrollArea } from '../components/HoverScrollArea'
 import { InlineRunProcess } from '../components/InlineRunProcess'
 import { ModelPicker } from '../components/ModelPicker'
 import { RunPlanPill } from '../components/RunPlanPill'
-import {
-  WorkbenchPanel,
-  type WorkbenchPanelTab,
-} from '../components/WorkbenchPanel'
 import { buildRunPlan } from '../runPlan'
 import {
   ACTIVE_STATUSES,
   SESSION_STATUS_TEXT,
-  STATUS_COLOR,
-  STATUS_TEXT,
   TERMINAL_STATUSES,
   formatMessageTime,
-  formatRelativeTime,
   formatTime,
 } from '../status'
 import { navEntries } from '../extensions/registry'
@@ -119,10 +116,6 @@ import { useExtensionsController } from './useExtensionsController'
 import { useAppController, type AppController } from './useAppController'
 import {
   KnowledgeDrawer,
-  WorkshopDrawer,
-  DashboardDrawer,
-  AutomationDrawer,
-  WorkspaceDrawer,
   ContextDrawer,
   SettingsPage,
   EVENT_KINDS,
@@ -159,21 +152,55 @@ import {
 
 const TASK_PREVIEW_LIMIT = 5
 
-const THEME_OPTIONS: { value: ThemeMode; label: string }[] = [
-  { value: 'light', label: '浅色' },
-  { value: 'dark', label: '深色' },
-  { value: 'system', label: '跟随系统' },
+interface SideNavItem {
+  key: string
+  label: string
+  icon: ReactNode
+  active: boolean
+  open: () => void
+}
+
+const CONTENT_FONT_OPTIONS = [
+  { label: '小', value: 13 },
+  { label: '标准', value: 15 },
+  { label: '大', value: 17 },
+  { label: '特大', value: 19 },
+]
+
+const MENU_FONT_OPTIONS = [
+  { label: '小', value: 12 },
+  { label: '标准', value: 13 },
+  { label: '大', value: 15 },
+  { label: '特大', value: 17 },
+]
+
+const CONTENT_WIDTH_OPTIONS = [
+  { label: '窄', value: 800 },
+  { label: '标准', value: 950 },
+  { label: '宽', value: 1100 },
+  { label: '超宽', value: 1200 },
 ]
 
 export function SessionSidebar({
   c,
+  onOpenPalette,
   themeMode,
   onThemeModeChange,
+  themeResolved,
+  colorPalette,
+  onColorPaletteChange,
 }: {
   c: AppController
+  onOpenPalette: () => void
   themeMode: ThemeMode
   onThemeModeChange: (mode: ThemeMode) => void
+  themeResolved: ResolvedTheme
+  colorPalette: PaletteId
+  onColorPaletteChange: (palette: PaletteId) => void
 }) {
+  const { prefs, update } = useDisplayPrefs()
+  /* 受控打开：选完配色/字号后必须整体收起，否则 rc-menu 的子菜单浮层会留着旧的对勾 */
+  const [utilMenuOpen, setUtilMenuOpen] = useState(false)
   const {
     sessions,
     activeSessionId,
@@ -184,30 +211,32 @@ export function SessionSidebar({
     setWorkshopOpen,
     automationOpen,
     setAutomationOpen,
-    setWorkspaceOpen,
+    openWorkspaceModal,
     setSessionContext,
     setContextCompacting,
-    dashboardOpen,
-    setDashboardOpen,
+    opsOpen,
+    opsSection,
+    openOps,
     externalTools,
+    workspaces,
     panelOpen,
     sidebarWidth,
     sidebarCollapsed,
     setSidebarCollapsed,
     workspaceId,
     settingsOpen,
+    settingsSection,
     setupStatus,
     setAgentId,
     models,
     sessionModelId,
     permissionMode,
-    projectAlias,
     collapsedGroups,
     setCollapsedGroups,
     openSettings,
-    setOpsOpen,
     openSession,
     createSession,
+    branchSession,
     startRename,
     togglePin,
     exportSession,
@@ -220,30 +249,27 @@ export function SessionSidebar({
   } = c
   const { enabledIds } = useExtensionsController()
   const extensionNav = navEntries(enabledIds)
-  const activeWorkspaceTool = workshopOpen
-    ? 'workshop'
-    : knowledgeOpen
-      ? 'knowledge'
-      : automationOpen
-        ? 'automation'
-        : dashboardOpen
-          ? 'monitor'
-          : null
-  const workspaceToolLabel =
-    activeWorkspaceTool === 'workshop'
-      ? '专家库'
-      : activeWorkspaceTool === 'knowledge'
-        ? '知识库'
-        : activeWorkspaceTool === 'automation'
-          ? '自动化'
-          : activeWorkspaceTool === 'monitor'
-            ? '监控'
-            : '工作台'
+  /* 菜单只在打开时挂载：64 个会话常驻 Dropdown 会拖慢每次 App 渲染 */
+  const [menuSessionId, setMenuSessionId] = useState<string | null>(null)
+
+  const openSessionInWindow = (item: SessionInfo) => {
+    if (window.opsDesktop?.openSessionWindow) {
+      void window.opsDesktop.openSessionWindow(item.id)
+      return
+    }
+    const url = new URL(window.location.href)
+    url.searchParams.set('session', item.id)
+    window.open(url.toString(), '_blank', 'noopener')
+  }
+
   const renderSessionItem = (item: SessionInfo) => {
 
     const status = item.last_run_status
     const tone = sessionStatusTone(status)
     const running = status === 'running'
+    const waiting =
+      status === 'waiting_approval' || status === 'waiting_client_tool'
+    const queued = status === 'queued'
     const isActiveRun = Boolean(status && ACTIVE_STATUSES.has(status))
     const showStatus =
       Boolean(status) && status !== 'succeeded' && status !== 'cancelled'
@@ -269,22 +295,38 @@ export function SessionSidebar({
               </span>
             </span>
           </span>
-          {/* 单行右侧信息：运行中转圈，其余显示相对时间 */}
-          <span className="session-tail">
-            {running ? (
-              <LoadingOutlined spin className="session-tail-spin" />
-            ) : item.unread ? (
-              <i className="session-tail-dot is-unread" />
-            ) : (
-              showStatus && <i className={`session-tail-dot is-${tone}`} />
-            )}
-            <span className="session-time">
-              {formatRelativeTime(item.last_run_at || item.created_at)}
+          {/* 运行/等待/排队都用活动指示：等待审批不是「没在跑」，需要让用户看出任务还活着 */}
+          {running || waiting || queued || showStatus || item.unread ? (
+            <span
+              className="session-tail"
+              title={
+                status
+                  ? SESSION_STATUS_TEXT[status] ?? status
+                  : '未读'
+              }
+            >
+              {running || waiting ? (
+                <LoadingOutlined
+                  spin
+                  className={`session-tail-spin${waiting ? ' is-waiting' : ''}`}
+                />
+              ) : queued ? (
+                <ClockCircleOutlined className="session-tail-queued" />
+              ) : showStatus ? (
+                <i className={`session-tail-dot is-${tone}`} />
+              ) : (
+                <i className="session-tail-dot is-unread" />
+              )}
             </span>
-          </span>
+          ) : null}
         </button>
-        <Dropdown
-          trigger={['click']}
+        {menuSessionId === item.id ? (
+          <Dropdown
+            open
+            onOpenChange={(open) => {
+              if (!open) setMenuSessionId(null)
+            }}
+            trigger={['click']}
           placement="bottomRight"
           menu={{
             items: [
@@ -307,6 +349,17 @@ export function SessionSidebar({
                 icon: <DownloadOutlined />,
                 label: '导出记录',
               },
+              {
+                key: 'branch',
+                icon: <CopyOutlined />,
+                label: '复制为分支任务',
+                disabled: isActiveRun,
+              },
+              {
+                key: 'window',
+                icon: <ExportOutlined />,
+                label: '在新窗口打开',
+              },
               { type: 'divider' },
               {
                 key: 'delete',
@@ -321,55 +374,237 @@ export function SessionSidebar({
               if (key === 'pin') void togglePin(item)
               else if (key === 'rename') startRename(item)
               else if (key === 'export') void exportSession(item)
+              else if (key === 'branch') void branchSession(item)
+              else if (key === 'window') openSessionInWindow(item)
               else if (key === 'delete') requestDelete(item)
             },
           }}
         >
+            <button
+              type="button"
+              className="session-more"
+              aria-label="会话操作"
+              title="会话操作"
+            >
+              <EllipsisOutlined />
+            </button>
+          </Dropdown>
+        ) : (
           <button
             type="button"
             className="session-more"
             aria-label="会话操作"
             title="会话操作"
+            onClick={() => setMenuSessionId(item.id)}
           >
             <EllipsisOutlined />
           </button>
-        </Dropdown>
+        )}
       </div>
     )
   }
 
-  /* 未绑定工作区的会话归到「任务」，其余按工作区分成「空间」 */
+  /* 未绑定工作区的会话归到「任务」，其余按工作区分组 */
   const [tasksExpanded, setTasksExpanded] = useState(false)
   const [spacesCollapsed, setSpacesCollapsed] = useState(false)
-  const [workbenchMenuOpen, setWorkbenchMenuOpen] = useState(false)
-  const [settingsMenuOpen, setSettingsMenuOpen] = useState(false)
-  const [themeMenuOpen, setThemeMenuOpen] = useState(false)
-  const themeCloseTimer = useRef<number | null>(null)
 
-  const openThemeMenu = () => {
-    if (themeCloseTimer.current) {
-      window.clearTimeout(themeCloseTimer.current)
-      themeCloseTimer.current = null
+  const taskGroup = sessionGroups.find((group) => !group.workspaceId) ?? null
+  const workspaceGroups = sessionGroups.filter((group) => group.workspaceId)
+
+  /* 长按工作区标题进入拖动排序；草稿顺序只在拖动和保存期间覆盖服务端顺序 */
+  const [dragWorkspaceId, setDragWorkspaceId] = useState<string | null>(null)
+  const [dragPoint, setDragPoint] = useState<{ x: number; y: number } | null>(null)
+  const [workspaceOrderDraft, setWorkspaceOrderDraft] = useState<string[] | null>(
+    null,
+  )
+  const workspaceHeadRefs = useRef(new Map<string, HTMLDivElement>())
+  const dragOrderRef = useRef<string[] | null>(null)
+  const pendingDragRef = useRef<{
+    id: string
+    x: number
+    y: number
+  } | null>(null)
+  const longPressTimerRef = useRef<number | null>(null)
+  const suppressGroupClickRef = useRef(0)
+
+  const clearLongPress = useCallback(() => {
+    if (longPressTimerRef.current !== null) {
+      window.clearTimeout(longPressTimerRef.current)
+      longPressTimerRef.current = null
     }
-    setThemeMenuOpen(true)
+  }, [])
+
+  useEffect(() => {
+    dragOrderRef.current = workspaceOrderDraft
+  }, [workspaceOrderDraft])
+
+  const orderedWorkspaceGroups = useMemo(() => {
+    if (!workspaceOrderDraft) return workspaceGroups
+    const byId = new Map(
+      workspaceGroups
+        .filter((group) => group.workspaceId)
+        .map((group) => [group.workspaceId as string, group]),
+    )
+    const ordered = workspaceOrderDraft
+      .map((id) => byId.get(id))
+      .filter((group): group is (typeof workspaceGroups)[number] => Boolean(group))
+    for (const group of workspaceGroups) {
+      if (!workspaceOrderDraft.includes(group.workspaceId as string)) {
+        ordered.push(group)
+      }
+    }
+    return ordered
+  }, [workspaceGroups, workspaceOrderDraft])
+
+  const beginGroupLongPress = (
+    event: ReactPointerEvent<HTMLDivElement>,
+    group: (typeof workspaceGroups)[number],
+  ) => {
+    if (event.button !== 0 || !group.workspaceId) return
+    if ((event.target as HTMLElement).closest('.session-group-tools')) return
+    clearLongPress()
+    pendingDragRef.current = {
+      id: group.workspaceId,
+      x: event.clientX,
+      y: event.clientY,
+    }
+    longPressTimerRef.current = window.setTimeout(() => {
+      const pending = pendingDragRef.current
+      if (!pending) return
+      longPressTimerRef.current = null
+      setDragWorkspaceId(pending.id)
+      setDragPoint({ x: pending.x, y: pending.y })
+      setWorkspaceOrderDraft(
+        workspaceGroups
+          .map((item) => item.workspaceId)
+          .filter((id): id is string => Boolean(id)),
+      )
+      suppressGroupClickRef.current = Date.now()
+      document.body.classList.add('is-workspace-dragging')
+    }, 220)
   }
 
-  const scheduleCloseThemeMenu = () => {
-    if (themeCloseTimer.current) window.clearTimeout(themeCloseTimer.current)
-    themeCloseTimer.current = window.setTimeout(() => {
-      themeCloseTimer.current = null
-      setThemeMenuOpen(false)
-    }, 140)
-  }
+  useEffect(() => {
+    const handleMove = (event: PointerEvent) => {
+      const pending = pendingDragRef.current
+      if (!pending) return
+      if (!dragWorkspaceId) {
+        const distance = Math.hypot(
+          event.clientX - pending.x,
+          event.clientY - pending.y,
+        )
+        if (distance <= 4) return
+        // 桌面端按下后直接拖就可以开始排序，不必先长按等 220ms；
+        // 触屏仍走长按，避免和侧栏滚动冲突
+        const mouse = event.pointerType === 'mouse' || !event.pointerType
+        if (mouse) {
+          clearLongPress()
+          setDragWorkspaceId(pending.id)
+          setDragPoint({ x: event.clientX, y: event.clientY })
+          setWorkspaceOrderDraft(
+            workspaceGroups
+              .map((item) => item.workspaceId)
+              .filter((id): id is string => Boolean(id)),
+          )
+          suppressGroupClickRef.current = Date.now()
+          document.body.classList.add('is-workspace-dragging')
+        } else {
+          pendingDragRef.current = null
+          clearLongPress()
+        }
+        return
+      }
+      setDragPoint({ x: event.clientX, y: event.clientY })
+      const ids = dragOrderRef.current
+      if (!ids) return
+      event.preventDefault()
+      const dragIndex = ids.indexOf(dragWorkspaceId)
+      if (dragIndex < 0) return
+      let target = ids.length
+      for (let index = 0; index < ids.length; index += 1) {
+        if (ids[index] === dragWorkspaceId) continue
+        const head = workspaceHeadRefs.current.get(ids[index])
+        if (!head) continue
+        const rect = head.getBoundingClientRect()
+        if (event.clientY < rect.top + rect.height / 2) {
+          target = index
+          break
+        }
+      }
+      if (dragIndex < target) target -= 1
+      const next = ids.filter((id) => id !== dragWorkspaceId)
+      next.splice(Math.max(0, Math.min(target, next.length)), 0, dragWorkspaceId)
+      if (next.join('|') !== ids.join('|')) {
+        dragOrderRef.current = next
+        setWorkspaceOrderDraft(next)
+      }
+    }
+
+    const finishDrag = () => {
+      const wasDragging = Boolean(dragWorkspaceId)
+      pendingDragRef.current = null
+      clearLongPress()
+      if (!wasDragging) return
+      setDragPoint(null)
+      document.body.classList.remove('is-workspace-dragging')
+      const order = dragOrderRef.current
+      const previous = workspaceGroups
+        .map((group) => group.workspaceId)
+        .filter((id): id is string => Boolean(id))
+      setDragWorkspaceId(null)
+      if (!order || order.join('|') === previous.join('|')) {
+        setWorkspaceOrderDraft(null)
+        return
+      }
+      void (async () => {
+        try {
+          /* 未出现在侧栏的工作区（无会话/已归档）按原顺序排在后面，避免排序值冲突 */
+          const visible = new Set(order)
+          const fullOrder = [
+            ...order,
+            ...workspaces
+              .map((workspace) => workspace.id)
+              .filter((id) => !visible.has(id)),
+          ]
+          await api.reorderWorkspaces(fullOrder)
+          await refreshWorkspaces()
+        } catch (error) {
+          message.error(apiErrorMessage(error))
+          await refreshWorkspaces()
+        } finally {
+          setWorkspaceOrderDraft(null)
+        }
+      })()
+    }
+
+    window.addEventListener('pointermove', handleMove, { passive: false })
+    window.addEventListener('pointerup', finishDrag)
+    window.addEventListener('pointercancel', finishDrag)
+    return () => {
+      window.removeEventListener('pointermove', handleMove)
+      window.removeEventListener('pointerup', finishDrag)
+      window.removeEventListener('pointercancel', finishDrag)
+    }
+  }, [
+    clearLongPress,
+    dragWorkspaceId,
+    refreshWorkspaces,
+    workspaceGroups,
+    workspaces,
+  ])
 
   useEffect(
     () => () => {
-      if (themeCloseTimer.current) window.clearTimeout(themeCloseTimer.current)
+      clearLongPress()
+      document.body.classList.remove('is-workspace-dragging')
     },
-    [],
+    [clearLongPress],
   )
-  const taskGroup = sessionGroups.find((group) => !group.workspaceId) ?? null
-  const workspaceGroups = sessionGroups.filter((group) => group.workspaceId)
+
+  const draggedGroup = dragWorkspaceId
+    ? workspaceGroups.find((group) => group.workspaceId === dragWorkspaceId) ?? null
+    : null
+
   const taskSessions = taskGroup?.sessions ?? []
   const visibleTaskSessions = tasksExpanded
     ? taskSessions
@@ -379,6 +614,7 @@ export function SessionSidebar({
   const tasksCollapsed = taskGroup ? collapsedGroups.has(taskGroup.key) : false
 
   const toggleGroup = (key: string) => {
+    if (Date.now() - suppressGroupClickRef.current < 500) return
     setCollapsedGroups((prev) => {
       const next = new Set(prev)
       if (next.has(key)) next.delete(key)
@@ -393,6 +629,10 @@ export function SessionSidebar({
   ) => {
     const workspaceId = group.workspaceId
     if (!workspaceId) return
+    if (key === 'edit') {
+      openWorkspaceModal(workspaceId)
+      return
+    }
     if (key === 'open') {
       void (async () => {
         try {
@@ -454,122 +694,103 @@ export function SessionSidebar({
     }
   }
 
-  /* 高频运维入口放在工作台卡片顶部，低频工具与设置收在下面 */
-  const quickActions = [
+  const archivedWorkspaces = useMemo(
+    () => workspaces.filter((item) => item.archived_at),
+    [workspaces],
+  )
+
+  const restoreArchivedWorkspace = useCallback(
+    async (workspaceId: string) => {
+      try {
+        await api.restoreWorkspace(workspaceId)
+        await refreshWorkspaces()
+        message.success('工作区已恢复')
+      } catch (error) {
+        message.error(apiErrorMessage(error))
+      }
+    },
+    [refreshWorkspaces],
+  )
+
+  /* 一级导航只放业务页；配置类动作统一走底部「设置」 */
+  const coreNavItems: SideNavItem[] = [
     {
-      key: 'monitor',
-      label: '监控',
-      icon: <BarChartOutlined />,
-      open: () => setDashboardOpen(true),
+      /* 服务器与运维是同一个页面的两个分组，只留一个入口：
+         进入时回到上次所在分组，首次默认落在「监控」 */
+      key: 'ops',
+      label: '运维',
+      icon: <CloudServerOutlined />,
+      active: opsOpen,
+      open: () => openOps(opsSection),
     },
     {
       key: 'automation',
       label: '自动化',
       icon: <ScheduleOutlined />,
+      active: automationOpen,
       open: () => setAutomationOpen(true),
     },
     {
-      key: 'knowledge',
-      label: '知识库',
-      icon: <BookOutlined />,
-      open: () => setKnowledgeOpen(true),
+      key: 'capability',
+      label: '专家·技能·MCP',
+      icon: <RobotOutlined />,
+      active: workshopOpen,
+      open: () => setWorkshopOpen(true),
     },
   ]
-  const extensionTools = extensionNav.map((entry) => ({
-    key: entry.id,
-    label: entry.label,
-    icon:
-      entry.settingsSection === 'connections' ? (
-        <CloudServerOutlined />
-      ) : entry.settingsSection === 'policy' ? (
-        <SafetyCertificateOutlined />
-      ) : entry.page === 'ops' ? (
-        <ReadOutlined />
-      ) : (
-        <ToolOutlined />
-      ),
-    open: () => {
-      if (entry.page === 'ops') setOpsOpen(true)
-      else if (entry.settingsSection) {
-        openSettings(false, entry.settingsSection as SectionKey)
-      }
-    },
-  }))
+  /* 领域包自带的导航项：已被上面覆盖的不重复放，其余追加，保证扩展入口不丢 */
+  const coreNavSections = new Set(['connections', 'policy'])
+  const extensionNavItems: SideNavItem[] = extensionNav
+    .filter(
+      (entry) =>
+        entry.page !== 'ops' &&
+        !coreNavSections.has(entry.settingsSection ?? ''),
+    )
+    .map((entry) => ({
+      key: entry.id,
+      label: entry.label,
+      icon: <ToolOutlined />,
+      active: false,
+      open: () => {
+        if (entry.page === 'ops') openOps('monitoring')
+        else if (entry.settingsSection) {
+          openSettings(false, entry.settingsSection as SectionKey)
+        }
+      },
+    }))
+  const navItems: SideNavItem[] = [...coreNavItems, ...extensionNavItems]
+  const setupLabel = setupStatus
+    ? setupStatus.needs_setup
+      ? '配置待完成'
+      : '配置已就绪'
+    : '配置检查中'
+
+  /* 收起 = 整条侧栏让位给内容区，不留图标轨道；展开入口在主区顶栏 */
+  if (sidebarCollapsed) return null
 
   return (
         <Sider
-          width={sidebarCollapsed ? 64 : sidebarWidth}
+          width={sidebarWidth}
           theme="light"
-          className={`sider single-sider ${sidebarCollapsed ? 'is-collapsed' : ''}`}
+          className="sider single-sider"
         >
           <div className="session-pane">
             <div className="pane-brand">
               <span className="pane-brand-mark"><ThunderboltFilled /></span>
-              {!sidebarCollapsed && (
-                <span className="pane-brand-copy">
-                  <span className="brand-name">Ops Agent</span>
-                </span>
-              )}
+              <span className="pane-brand-copy">
+                <span className="brand-name">Ops Agent</span>
+              </span>
               <button
                 type="button"
                 className="sidebar-collapse"
-                title={sidebarCollapsed ? '展开侧栏（⌘B）' : '收起侧栏（⌘B）'}
-                aria-label={sidebarCollapsed ? '展开侧栏' : '收起侧栏'}
-                onClick={() => setSidebarCollapsed((value) => !value)}
+                title="收起侧栏（⌘B）"
+                aria-label="收起侧栏"
+                onClick={() => setSidebarCollapsed(true)}
               >
-                {sidebarCollapsed ? <MenuUnfoldOutlined /> : <MenuFoldOutlined />}
+                <MenuFoldOutlined />
               </button>
             </div>
-            {sidebarCollapsed && (
-              <>
-                <button
-                  type="button"
-                  className="collapsed-new-session"
-                  title={`在「${activeWorkspaceLabel}」新建会话`}
-                  aria-label="新建会话"
-                  onClick={() => void createSession(contextWorkspaceId)}
-                >
-                  <PlusOutlined />
-                </button>
-                <div className="collapsed-sessions" aria-label="会话列表">
-                  {sessions.map((item) => {
-                    const status = item.last_run_status
-                    const showStatus =
-                      item.unread ||
-                      Boolean(
-                        status &&
-                          status !== 'succeeded' &&
-                          status !== 'cancelled',
-                      )
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        className={`collapsed-session ${
-                          item.id === activeSessionId ? 'is-active' : ''
-                        }`}
-                        title={item.title || '未命名会话'}
-                        aria-label={item.title || '未命名会话'}
-                        onClick={() =>
-                          void openSession(item.id, item.workspace_id)
-                        }
-                      >
-                        <MessageOutlined />
-                        {showStatus && (
-                          <i
-                            className={`collapsed-session-dot ${
-                              item.unread
-                                ? 'is-unread'
-                                : `is-${sessionStatusTone(status)}`
-                            }`}
-                          />
-                        )}
-                      </button>
-                    )
-                  })}
-                </div>
-              </>
-            )}
+            <HoverScrollArea className="session-scroll">
             {/* 任务：未绑定工作区的会话 */}
             <section
               className={`side-section${tasksCollapsed ? ' is-collapsed' : ''}`}
@@ -617,7 +838,7 @@ export function SessionSidebar({
               )}
             </section>
 
-            {/* 空间：按工作区分组的会话 */}
+            {/* 工作区：按工作区分组的会话 */}
             <section
               className={`side-section${spacesCollapsed ? ' is-collapsed' : ''}`}
             >
@@ -626,10 +847,10 @@ export function SessionSidebar({
                   type="button"
                   className="side-section-toggle"
                   aria-expanded={!spacesCollapsed}
-                  title={spacesCollapsed ? '展开空间' : '折叠空间'}
+                  title={spacesCollapsed ? '展开工作区' : '折叠工作区'}
                   onClick={() => setSpacesCollapsed((value) => !value)}
                 >
-                  <span className="side-section-title">空间</span>
+                  <span className="side-section-title">工作区</span>
                   <span className="side-section-count">
                     ({workspaceGroups.length})
                   </span>
@@ -639,29 +860,61 @@ export function SessionSidebar({
                   className="side-section-add"
                   title="新建工作区"
                   aria-label="新建工作区"
-                  onClick={() => setWorkspaceOpen(true)}
+                  onClick={() => openWorkspaceModal(null)}
                 >
                   <PlusOutlined />
                 </button>
               </div>
               <div className="session-groups">
-                {workspaceGroups.map((group) => {
+                {orderedWorkspaceGroups.map((group) => {
                   const collapsed = collapsedGroups.has(group.key)
                   const canCreate = group.workspaceId
                     ? Boolean(group.workspace?.enabled)
                     : true
                   const createTitle = `在「${group.name}」新建会话`
+                  const dragging =
+                    Boolean(group.workspaceId) &&
+                    group.workspaceId === dragWorkspaceId
                   return (
-                    <section className="session-group" key={group.key}>
-                      <div className="session-group-head">
+                    <section
+                      className={`session-group${dragging ? ' is-dragging' : ''}`}
+                      key={group.key}
+                    >
+                      <div
+                        className="session-group-head"
+                        ref={(node) => {
+                          if (!group.workspaceId) return
+                          if (node) {
+                            workspaceHeadRefs.current.set(group.workspaceId, node)
+                          } else {
+                            workspaceHeadRefs.current.delete(group.workspaceId)
+                          }
+                        }}
+                        onPointerDown={(event) => beginGroupLongPress(event, group)}
+                      >
                         <button
                           type="button"
                           className="session-group-toggle"
                           aria-expanded={!collapsed}
                           onClick={() => toggleGroup(group.key)}
                         >
-                          <span className="session-group-icon">
-                            {collapsed ? <FolderOutlined /> : <FolderOpenOutlined />}
+                          <span
+                            className="session-group-icon"
+                            style={
+                              group.workspace
+                                ? {
+                                    color: resolveWorkspaceColor(
+                                      group.workspace.color,
+                                    ),
+                                  }
+                                : undefined
+                            }
+                          >
+                            {group.workspace
+                              ? resolveWorkspaceIcon(group.workspace.icon)
+                              : collapsed
+                                ? <FolderOutlined />
+                                : <FolderOpenOutlined />}
                           </span>
                           <span
                             className="session-group-title"
@@ -683,6 +936,11 @@ export function SessionSidebar({
                                   key: 'open',
                                   icon: <FolderOpenOutlined />,
                                   label: '打开文件夹',
+                                },
+                                {
+                                  key: 'edit',
+                                  icon: <EditOutlined />,
+                                  label: '编辑工作区',
                                 },
                                 {
                                   key: 'rename',
@@ -736,187 +994,241 @@ export function SessionSidebar({
                 {workspaceGroups.length === 0 && (
                   <div className="session-empty">还没有工作区</div>
                 )}
+                {archivedWorkspaces.length > 0 && (
+                  <div className="archived-workspaces">
+                    <div className="archived-workspaces-head">
+                      <span>已归档</span>
+                      <span>({archivedWorkspaces.length})</span>
+                    </div>
+                    {archivedWorkspaces.map((workspace) => (
+                      <div
+                        className="archived-workspace-row"
+                        key={workspace.id}
+                      >
+                        <span title={workspace.name}>{workspace.name}</span>
+                        <Button
+                          size="small"
+                          type="link"
+                          onClick={() =>
+                            void restoreArchivedWorkspace(workspace.id)
+                          }
+                        >
+                          恢复
+                        </Button>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             </section>
-            <nav className="workspace-nav" aria-label="工作台导航">
-              <Popover
-                open={workbenchMenuOpen}
-                onOpenChange={(open) => {
-                  setWorkbenchMenuOpen(open)
-                  if (open) setSettingsMenuOpen(false)
-                }}
-                trigger="click"
-                placement="topLeft"
-                arrow={false}
-                overlayClassName="workbench-menu-popover"
-                content={
-                  <div className="workbench-menu" role="menu">
-                    <div className="workbench-menu-group">
-                      <div className="workbench-menu-label">快捷操作</div>
-                      {quickActions.map((item) => (
-                        <button
-                          key={item.key}
-                          type="button"
-                          role="menuitem"
-                          className={`workbench-menu-row ${
-                            activeWorkspaceTool === item.key ? 'is-active' : ''
-                          }`}
-                          onClick={() => {
-                            item.open()
-                            setWorkbenchMenuOpen(false)
-                          }}
-                        >
-                          <span className="workbench-menu-icon">{item.icon}</span>
-                          <span className="workbench-menu-text">{item.label}</span>
-                        </button>
-                      ))}
-                    </div>
-                    <div className="workbench-menu-group">
-                      <div className="workbench-menu-label">更多工具</div>
-                      <button
-                        type="button"
-                        role="menuitem"
-                        className={`workbench-menu-row ${
-                          activeWorkspaceTool === 'workshop' ? 'is-active' : ''
-                        }`}
-                        onClick={() => {
-                          setWorkshopOpen(true)
-                          setWorkbenchMenuOpen(false)
-                        }}
-                      >
-                        <span className="workbench-menu-icon">
-                          <TeamOutlined />
-                        </span>
-                        <span className="workbench-menu-text">专家库</span>
-                      </button>
-                      {extensionTools.map((item) => (
-                        <button
-                          key={item.key}
-                          type="button"
-                          role="menuitem"
-                          className="workbench-menu-row"
-                          onClick={() => {
-                            item.open()
-                            setWorkbenchMenuOpen(false)
-                          }}
-                        >
-                          <span className="workbench-menu-icon">{item.icon}</span>
-                          <span className="workbench-menu-text">{item.label}</span>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                }
-              >
+            </HoverScrollArea>
+            <nav className="side-nav" aria-label="功能导航">
+              {navItems.map((item) => (
                 <button
+                  key={item.key}
                   type="button"
-                  title="工作台工具"
-                  aria-haspopup="menu"
-                  aria-expanded={workbenchMenuOpen}
-                  className={activeWorkspaceTool ? 'is-active' : undefined}
+                  className={`side-nav-item${item.active ? ' is-active' : ''}`}
+                  title={item.label}
+                  aria-current={item.active ? 'page' : undefined}
+                  onClick={item.open}
                 >
-                  <AppstoreOutlined />
-                  <span>{workspaceToolLabel}</span>
+                  <span className="side-nav-icon">{item.icon}</span>
+                  <span className="side-nav-label">{item.label}</span>
                 </button>
-              </Popover>
-              <Popover
-                open={settingsMenuOpen}
-                onOpenChange={(open) => {
-                  setSettingsMenuOpen(open)
-                  if (open) setWorkbenchMenuOpen(false)
-                  else setThemeMenuOpen(false)
-                }}
-                trigger="click"
-                placement="topRight"
-                arrow={false}
-                overlayClassName="workbench-menu-popover"
-                content={
-                  <div className="workbench-menu settings-menu" role="menu">
-                    <div className="workbench-menu-group">
-                      <button
-                        type="button"
-                        role="menuitem"
-                        className="workbench-menu-row"
-                        onClick={() => {
-                          setSettingsMenuOpen(false)
-                          openSettings(false)
-                        }}
-                      >
-                        <span className="workbench-menu-icon">
-                          <SettingOutlined />
-                        </span>
-                        <span className="workbench-menu-text">设置中心</span>
-                      </button>
-                    </div>
-                    <div
-                      className={`workbench-menu-group workbench-menu-theme ${
-                        themeMenuOpen ? 'is-open' : ''
-                      }`}
-                      onMouseEnter={openThemeMenu}
-                      onMouseLeave={scheduleCloseThemeMenu}
-                    >
-                      <button
-                        type="button"
-                        role="menuitem"
-                        className="workbench-menu-row"
-                        aria-haspopup="menu"
-                        aria-expanded={themeMenuOpen}
-                        onClick={() =>
-                          themeMenuOpen ? setThemeMenuOpen(false) : openThemeMenu()
+              ))}
+              <div className="side-nav-util">
+                <Dropdown
+                  trigger={['click']}
+                  open={utilMenuOpen}
+                  onOpenChange={setUtilMenuOpen}
+                  destroyOnHidden
+                  placement="topRight"
+                  overlayClassName="settings-menu-dropdown"
+                  menu={{
+                    items: [
+                      {
+                        key: 'settings',
+                        icon: <SettingOutlined />,
+                        label: '设置中心',
+                      },
+                      { type: 'divider' as const },
+                      {
+                        key: 'appearance',
+                        icon: <BgColorsOutlined />,
+                        label: '外观',
+                        children: [
+                          {
+                            key: 'theme',
+                            icon: <SunOutlined />,
+                            label: '明暗模式',
+                            children: [
+                              {
+                                key: 'light',
+                                label: `浅色${themeMode === 'light' ? '  ✓' : ''}`,
+                              },
+                              {
+                                key: 'dark',
+                                label: `深色${themeMode === 'dark' ? '  ✓' : ''}`,
+                              },
+                              {
+                                key: 'system',
+                                label: `跟随系统${themeMode === 'system' ? '  ✓' : ''}`,
+                              },
+                            ],
+                          },
+                          {
+                            key: 'palette',
+                            icon: <HighlightOutlined />,
+                            label: '配色',
+                            children: PALETTES.map((palette) => ({
+                              key: `palette-${palette.id}`,
+                              label: (
+                                <span className="palette-menu-label">
+                                  <i
+                                    className="palette-menu-dot"
+                                    style={{
+                                      background: palette.preview[themeResolved][2],
+                                    }}
+                                    aria-hidden="true"
+                                  />
+                                  <span>{palette.label}</span>
+                                  {colorPalette === palette.id ? (
+                                    <span className="palette-menu-check">✓</span>
+                                  ) : null}
+                                </span>
+                              ),
+                            })),
+                          },
+                          {
+                            key: 'content-font',
+                            icon: <FontSizeOutlined />,
+                            label: '内容字号',
+                            children: CONTENT_FONT_OPTIONS.map((option) => ({
+                              key: `content-font-${option.value}`,
+                              label: `${option.label} ${option.value}px${
+                                prefs.contentFontSize === option.value ? '  ✓' : ''
+                              }`,
+                            })),
+                          },
+                          {
+                            key: 'menu-font',
+                            icon: <MenuOutlined />,
+                            label: '菜单字号',
+                            children: MENU_FONT_OPTIONS.map((option) => ({
+                              key: `menu-font-${option.value}`,
+                              label: `${option.label} ${option.value}px${
+                                prefs.sidebarFontSize === option.value ? '  ✓' : ''
+                              }`,
+                            })),
+                          },
+                          {
+                            key: 'content-width',
+                            icon: <ColumnWidthOutlined />,
+                            label: '内容宽度',
+                            children: CONTENT_WIDTH_OPTIONS.map((option) => ({
+                              key: `content-width-${option.value}`,
+                              label: `${option.label} ${option.value}px${
+                                prefs.contentWidth === option.value ? '  ✓' : ''
+                              }`,
+                            })),
+                          },
+                        ],
+                      },
+                    ],
+                    onClick: ({ key }) => {
+                      if (key === 'settings') {
+                        openSettings(false)
+                        return
+                      }
+                      if (key === 'light' || key === 'dark' || key === 'system') {
+                        onThemeModeChange(key)
+                      }
+                      if (key.startsWith('palette-')) {
+                        const id = key.slice('palette-'.length)
+                        if (PALETTES.some((palette) => palette.id === id)) {
+                          onColorPaletteChange(id as PaletteId)
+                          setUtilMenuOpen(false)
                         }
-                      >
-                        <span className="workbench-menu-icon">
-                          <BgColorsOutlined />
-                        </span>
-                        <span className="workbench-menu-text">外观</span>
-                        <RightOutlined className="workbench-menu-chevron" />
-                      </button>
-                      {themeMenuOpen && (
-                        <div
-                          className="workbench-theme-list"
-                          role="menu"
-                          aria-label="外观"
-                          onMouseEnter={openThemeMenu}
-                          onMouseLeave={scheduleCloseThemeMenu}
-                        >
-                          <div className="workbench-menu-label">明暗模式</div>
-                          {THEME_OPTIONS.map((option) => (
-                            <button
-                              key={option.value}
-                              type="button"
-                              role="menuitemradio"
-                              aria-checked={themeMode === option.value}
-                              className={`workbench-theme-item ${
-                                themeMode === option.value ? 'is-active' : ''
-                              }`}
-                              onClick={() => onThemeModeChange(option.value)}
-                            >
-                              <span>{option.label}</span>
-                              {themeMode === option.value && <CheckOutlined />}
-                            </button>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                }
-              >
-                <button
-                  type="button"
-                  title="设置"
-                  aria-label="设置"
-                  aria-haspopup="menu"
-                  aria-expanded={settingsMenuOpen}
-                  className={`nav-icon-btn ${
-                    settingsOpen || settingsMenuOpen ? 'is-active' : ''
-                  }`}
+                      }
+                      if (key.startsWith('content-font-')) {
+                        const value = Number(key.slice('content-font-'.length))
+                        if (Number.isFinite(value)) {
+                          update({ contentFontSize: value })
+                        }
+                      }
+                      if (key.startsWith('menu-font-')) {
+                        const value = Number(key.slice('menu-font-'.length))
+                        if (Number.isFinite(value)) {
+                          update({ sidebarFontSize: value })
+                        }
+                      }
+                      if (key.startsWith('content-width-')) {
+                        const value = Number(key.slice('content-width-'.length))
+                        if (Number.isFinite(value)) {
+                          update({ contentWidth: value })
+                        }
+                      }
+                    },
+                  }}
                 >
-                  <SettingOutlined />
-                  {setupStatus?.needs_setup && <i className="rail-dot" />}
-                </button>
-              </Popover>
+                  <button
+                    type="button"
+                    className={`side-nav-util-item side-nav-util-gear${
+                      settingsOpen ? ' is-active' : ''
+                    }`}
+                    title="设置"
+                    aria-label="设置"
+                  >
+                    <span className="side-nav-settings-icon">
+                      <SettingOutlined />
+                    </span>
+                    <span className="side-nav-settings-copy">
+                      <span className="side-nav-settings-title">设置</span>
+                      <span className="side-nav-settings-status">
+                        <span
+                          className={`status-dot ${
+                            setupStatus?.needs_setup ? 'warn' : 'ok'
+                          }`}
+                        />
+                        {setupLabel}
+                      </span>
+                    </span>
+                    <span className="side-nav-settings-arrow" aria-hidden="true">
+                      ›
+                    </span>
+                  </button>
+                </Dropdown>
+              </div>
             </nav>
           </div>
+          {draggedGroup && dragPoint ? (
+            <div
+              className="workspace-drag-ghost"
+              style={{ left: dragPoint.x + 14, top: dragPoint.y }}
+            >
+              <span
+                className="session-group-icon"
+                style={
+                  draggedGroup.workspace
+                    ? {
+                        color: resolveWorkspaceColor(
+                          draggedGroup.workspace.color,
+                        ),
+                      }
+                    : undefined
+                }
+              >
+                {draggedGroup.workspace ? (
+                  resolveWorkspaceIcon(draggedGroup.workspace.icon)
+                ) : (
+                  <FolderOpenOutlined />
+                )}
+              </span>
+              <span className="workspace-drag-ghost-name">
+                {draggedGroup.name}
+              </span>
+            </div>
+          ) : null}
         </Sider>
   )
 }

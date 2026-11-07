@@ -17,7 +17,7 @@ export function useLeasesController(activeSessionId: string | null) {
       if (!String(error).startsWith('404')) console.error(error)
       if (activeSessionId === sessionId) setLeases([])
     }
-  }, [])
+  }, [activeSessionId])
 
   useEffect(() => {
     if (!activeSessionId) {

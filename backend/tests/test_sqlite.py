@@ -65,6 +65,8 @@ def test_init_db_adds_mcp_trust_column_to_existing_sqlite(tmp_path: Path) -> Non
         item["name"] for item in inspect(engine).get_columns("approvals")
     }
     assert "lease_scope" in approval_columns
+    run_columns = {item["name"] for item in inspect(engine).get_columns("runs")}
+    assert "parent_run_id" in run_columns
     assert "capability_leases" in inspect(engine).get_table_names()
 
 
@@ -97,15 +99,16 @@ def test_storage_mode_resolution(tmp_path: Path, monkeypatch) -> None:
     local = ensure_database_url(Settings(storage="local"))
     assert local.database_url == f"sqlite:///{tmp_path / 'ops-agent.db'}"
 
+    # PostgreSQL 模式已冻结：显式 postgres 或 PG 连接串都直接拒绝
     postgres_url = "postgresql://user:pass@localhost:5432/db"
-    assert (
+    with pytest.raises(RuntimeError, match="仅支持 SQLite"):
         ensure_database_url(
             Settings(storage="postgres", database_url=postgres_url)
-        ).database_url
-        == postgres_url
-    )
+        )
     with pytest.raises(RuntimeError):
         ensure_database_url(Settings(storage="postgres"))
+    with pytest.raises(RuntimeError, match="仅支持 SQLite"):
+        ensure_database_url(Settings(storage="auto", database_url=postgres_url))
 
 
 def test_sqlite_run_claim_serializes_same_session(tmp_path: Path) -> None:
@@ -401,8 +404,17 @@ def test_fail_orphaned_runs_marks_running_failed_but_keeps_queued(
     assert orphan_after is not None
     assert orphan_after.status == "failed"
     assert orphan_after.finished_at is not None
+    assert "服务重启" in (orphan_after.error or "")
     assert repo.get_run(queued.id).status == "queued"
     assert repo.get_session(session.id).last_run_status == "failed"
     assert any(
         event.kind == "error" for event in repo.list_events(orphan.id)
     )
+
+
+def test_make_engine_rejects_postgres_urls() -> None:
+    from core.db import make_engine
+    from ops_agent.config import Settings
+
+    with pytest.raises(RuntimeError, match="仅支持 SQLite"):
+        make_engine(Settings(database_url="postgresql://u:p@localhost:5432/db"))

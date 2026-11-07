@@ -7,7 +7,6 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from 'react'
 
-import type { WorkbenchPanelTab } from '../components/WorkbenchPanel'
 import {
   DEFAULT_COMPOSER_HEIGHT,
   MAX_COMPOSER_HEIGHT,
@@ -22,11 +21,7 @@ import {
 export function useLayoutController() {
   const [composerHeight, setComposerHeight] = useState(DEFAULT_COMPOSER_HEIGHT)
   const [panelOpen, setPanelOpen] = useState(false)
-  const [panelTab, setPanelTab] = useState<WorkbenchPanelTab>(() => {
-    if (typeof window === 'undefined') return 'project'
-    const value = window.localStorage.getItem('ops-agent.panel-tab')
-    return value === 'run' || value === 'files' ? value : 'project'
-  })
+  const [resourceSearchOpen, setResourceSearchOpen] = useState(false)
   // key 带 v2：默认宽度从 232 调到 300，旧值留着会让新默认不生效
   const [sidebarWidth, setSidebarWidth] = useState(() =>
     storedNumber('ops-agent.sidebar-width.v2', 300),
@@ -153,10 +148,6 @@ export function useLayoutController() {
   }, [panelWidth])
 
   useEffect(() => {
-    window.localStorage.setItem('ops-agent.panel-tab', panelTab)
-  }, [panelTab])
-
-  useEffect(() => {
     const handleShortcut = (event: KeyboardEvent) => {
       if (!event.metaKey && !event.ctrlKey) return
       const key = event.key.toLowerCase()
@@ -166,6 +157,10 @@ export function useLayoutController() {
       } else if (key === 'j') {
         event.preventDefault()
         setPanelOpen((value) => !value)
+      } else if (key === 'f' && event.shiftKey) {
+        event.preventDefault()
+        setPanelOpen(true)
+        setResourceSearchOpen(true)
       }
     }
     window.addEventListener('keydown', handleShortcut)
@@ -175,8 +170,8 @@ export function useLayoutController() {
   return {
     panelOpen,
     setPanelOpen,
-    panelTab,
-    setPanelTab,
+    resourceSearchOpen,
+    setResourceSearchOpen,
     sidebarWidth,
     setSidebarWidth,
     panelWidth,

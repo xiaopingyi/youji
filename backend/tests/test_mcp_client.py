@@ -361,3 +361,26 @@ def test_manager_reload_skips_repeated_failed_starts(tmp_path: Path, monkeypatch
         assert manager.errors == {}
     finally:
         manager.close()
+
+
+def test_stdio_client_initialize_timeout_fails_fast() -> None:
+    import time
+
+    from core.mcp_client import McpError
+
+    client = McpStdioClient(
+        sys.executable,
+        ["-c", "import time; time.sleep(30)"],
+        timeout_seconds=30,
+    )
+    started = time.monotonic()
+    raised = False
+    try:
+        client.start()
+    except McpError:
+        raised = True
+    finally:
+        client.close()
+    assert raised
+    # 初始化超时封顶 10s，避免拖住整次运行
+    assert time.monotonic() - started < 12

@@ -22,7 +22,6 @@ import {
   Modal,
   Popconfirm,
   Popover,
-  Select,
   Spin,
   Tag,
   Tooltip,
@@ -31,13 +30,14 @@ import {
 } from 'antd'
 import {
   ApiOutlined,
-  AppstoreOutlined,
   ArrowDownOutlined,
+  AimOutlined,
   ArrowUpOutlined,
   BarChartOutlined,
   BookOutlined,
   CheckOutlined,
   CloseOutlined,
+  CloudServerOutlined,
   CodeOutlined,
   EnterOutlined,
   DeleteOutlined,
@@ -64,17 +64,16 @@ import {
   PushpinOutlined,
   ReadOutlined,
   RightOutlined,
-  RobotOutlined,
   SafetyCertificateOutlined,
   ScheduleOutlined,
+  SettingOutlined,
   SwapOutlined,
   SyncOutlined,
   TeamOutlined,
+  UnorderedListOutlined,
   ThunderboltFilled,
   WarningOutlined,
 } from '@ant-design/icons'
-import ReactMarkdown from 'react-markdown'
-import remarkGfm from 'remark-gfm'
 import zhCN from 'antd/locale/zh_CN'
 
 import {
@@ -98,18 +97,19 @@ import {
   type WorkspaceInfo,
 } from '../api'
 import type { SectionKey } from '../components/SettingsPage'
+import { getComposerDraft, rememberComposerDraft } from './composerDrafts'
 import { ContextMeter } from '../components/ContextMeter'
 import { InlineRunProcess } from '../components/InlineRunProcess'
 import { ModelPicker } from '../components/ModelPicker'
 import { RunPlanPill } from '../components/RunPlanPill'
-import {
-  McpPresetModal,
-  presetIcon,
-} from '../components/settings/modals/McpPresetModal'
-import {
-  WorkbenchPanel,
-  type WorkbenchPanelTab,
-} from '../components/WorkbenchPanel'
+import { presetIcon } from '../components/mcpPresetIcons'
+
+const McpPresetModal = lazy(() =>
+  import('../components/McpPresetModal').then((module) => ({
+    default: module.McpPresetModal,
+  })),
+)
+import { expertIconOf } from '../components/expertMeta'
 import { buildRunPlan } from '../runPlan'
 import {
   ACTIVE_STATUSES,
@@ -121,15 +121,16 @@ import {
   formatSessionTime,
   formatTime,
 } from '../status'
+import {
+  getInputWhileRunning,
+  subscribeInputWhileRunning,
+  type InputWhileRunning,
+} from './inputPrefs'
 import { groupResourceOptions, resourcePicker } from '../extensions/registry'
 import { useExtensionsController } from './useExtensionsController'
 import { useAppController, type AppController } from './useAppController'
 import {
   KnowledgeDrawer,
-  WorkshopDrawer,
-  DashboardDrawer,
-  AutomationDrawer,
-  WorkspaceDrawer,
   ContextDrawer,
   SettingsPage,
   EVENT_KINDS,
@@ -162,6 +163,7 @@ import {
   Sider,
   Content,
 } from './shared'
+import { useStreamActivity } from './streamStore'
 
 const PERMISSION_CHOICES = [
   {
@@ -184,17 +186,20 @@ const PERMISSION_CHOICES = [
   },
 ]
 
+const ServerPicker = lazy(() =>
+  import('./ServerPicker').then((module) => ({ default: module.ServerPicker })),
+)
+
 export function ComposerArea({ c }: { c: AppController }) {
   const {
     compactCurrentContext,
     messages,
-    streamText,
-    thinkingText,
     question,
     setQuestion,
     busy,
-    leases,
     setContextOpen,
+    activeSession,
+    activeSessionId,
     sessionContext,
     contextCompacting,
     agents,
@@ -215,8 +220,11 @@ export function ComposerArea({ c }: { c: AppController }) {
     setQueuedEditDraft,
     queuedEditSaving,
     deletingQueuedRunId,
+    movingQueuedRunId,
     fileInputRef,
     openSettings,
+    setWorkshopOpen,
+    setWorkshopTab,
     scrollMessagesToBottom,
     startComposerResize,
     updateSessionSettings,
@@ -231,13 +239,79 @@ export function ComposerArea({ c }: { c: AppController }) {
     cancelQueuedEdit,
     saveQueuedEdit,
     deleteQueuedRun,
-    revokeLease,
+    moveQueuedRun,
     activeRunInSession,
     activeRunPlan,
     hasSessionActivity,
     showStopAction,
     queuedRuns,
   } = c
+  const streamActive = useStreamActivity()
+  /* 输入草稿留在组件内：逐字更新根状态会让侧栏和消息列表跟着重渲染 */
+  const [draft, setDraft] = useState(question)
+  const draftRef = useRef(question)
+  const syncedRef = useRef(question)
+  const [inputWhileRunning, setInputWhileRunningState] =
+    useState<InputWhileRunning>(getInputWhileRunning)
+
+  useEffect(() => subscribeInputWhileRunning(setInputWhileRunningState), [])
+
+  useEffect(() => {
+    if (question === draftRef.current) return
+    // 只接受建议、发送清空、切换会话等外部修改
+    syncedRef.current = question
+    draftRef.current = question
+    setDraft(question)
+  }, [question])
+
+  // 切换会话：先存下上一个会话的草稿，再载入目标会话自己的草稿。
+  // 记录草稿归属的会话：切换后用户立刻打字时，文字已属于新会话，
+  // 不能再把它当成上一个会话的草稿写回去。
+  const draftSessionRef = useRef(activeSessionId)
+  const draftOwnerRef = useRef(activeSessionId)
+  useEffect(() => {
+    const previous = draftSessionRef.current
+    if (
+      previous &&
+      previous !== activeSessionId &&
+      draftOwnerRef.current === previous
+    ) {
+      rememberComposerDraft(previous, draftRef.current)
+    }
+    draftSessionRef.current = activeSessionId
+    draftOwnerRef.current = activeSessionId
+    const next = activeSessionId ? getComposerDraft(activeSessionId) : ''
+    draftRef.current = next
+    syncedRef.current = next
+    setDraft(next)
+  }, [activeSessionId])
+
+  const changeDraft = (value: string) => {
+    draftRef.current = value
+    draftOwnerRef.current = activeSessionId
+    setDraft(value)
+    if (activeSessionId) rememberComposerDraft(activeSessionId, value)
+  }
+
+  const submit = (mode?: InputWhileRunning) => {
+    const text = draftRef.current
+    if (!text.trim() || !activeSessionId || uploadingFiles) return
+    // 控制器里的 question 可能本来就是空串（草稿只在本地），
+    // 不能依赖 setQuestion('') 触发回写，这里显式清空本地草稿。
+    draftRef.current = ''
+    syncedRef.current = ''
+    draftOwnerRef.current = activeSessionId
+    setDraft('')
+    setQuestion('')
+    if (activeSessionId) rememberComposerDraft(activeSessionId, '')
+    const running = Boolean(activeRunInSession)
+    const interject = running && (mode ?? inputWhileRunning) === 'interject'
+    void send(text, { interject })
+  }
+
+  // 草稿是本地状态，发送按钮的判断也要用本地值，避免 150ms 的同步延迟
+  const showStop = Boolean(showStopAction)
+
   const [permissionOpen, setPermissionOpen] = useState(false)
   const [plusOpen, setPlusOpen] = useState(false)
   const [librarySkills, setLibrarySkills] = useState<LibraryItemInfo[]>([])
@@ -250,23 +324,56 @@ export function ComposerArea({ c }: { c: AppController }) {
   const permissionChoice =
     PERMISSION_CHOICES.find((choice) => choice.value === permissionMode) ??
     PERMISSION_CHOICES[1]
+  const projectAliases = activeSession?.project_aliases?.length
+    ? activeSession.project_aliases
+    : projectAlias
+      ? [projectAlias]
+      : []
   const expert = agentId ? agents.find((item) => item.id === agentId) ?? null : null
   const publishedAgents = useMemo(
     () => agents.filter((item) => item.published_version_id),
     [agents],
   )
-  const expertSkills = useMemo(() => {
-    if (!expert) return []
-    const config = expert.draft_config || {}
-    const ids = Array.isArray(config.skill_item_ids)
-      ? config.skill_item_ids.map(String)
-      : []
-    return ids
-      .map((id) => librarySkills.find((item) => item.id === id))
-      .filter((item): item is LibraryItemInfo => Boolean(item))
-  }, [expert, librarySkills])
+  /* 技能与 MCP 都是会话级选择：技能为空表示不额外注入，MCP 为 null 表示沿用全局已启用集合 */
+  const selectedSkillIds = activeSession?.skill_item_ids ?? []
+  /* MCP 作用域：全局条目 + 当前会话工作区的条目 */
+  const scopedMcpServers = useMemo(
+    () =>
+      mcpServers.filter(
+        (server) =>
+          !server.workspace_id ||
+          server.workspace_id === activeSession?.workspace_id,
+      ),
+    [mcpServers, activeSession?.workspace_id],
+  )
+  const scopedMcpIds = useMemo(
+    () => new Set(scopedMcpServers.map((server) => server.id)),
+    [scopedMcpServers],
+  )
+  const selectedMcpIds = (
+    activeSession?.mcp_server_ids ??
+    scopedMcpServers
+      .filter((server) => server.enabled)
+      .map((server) => server.id)
+  ).filter((id) => scopedMcpIds.has(id))
+  const selectedSkills = selectedSkillIds
+    .map((id) => librarySkills.find((item) => item.id === id))
+    .filter((item): item is LibraryItemInfo => Boolean(item))
+  const orderedSkills = [...librarySkills].sort(
+    (left, right) =>
+      Number(selectedSkillIds.includes(right.id)) -
+      Number(selectedSkillIds.includes(left.id)),
+  )
+  const orderedMcpServers = [...scopedMcpServers].sort(
+    (left, right) =>
+      Number(selectedMcpIds.includes(right.id)) -
+        Number(selectedMcpIds.includes(left.id)) ||
+      Number(right.enabled) - Number(left.enabled),
+  )
 
-  useEffect(() => {
+  /* 技能会在「能力」抽屉里安装/发布，所以除了挂载时取一次，每次打开 + 菜单都重取，
+     否则刚装好的技能要整页刷新才会出现在菜单里 */
+  const loadLibrarySkills = useCallback(() => {
     let alive = true
     api
       .listLibrary('skill')
@@ -280,6 +387,13 @@ export function ComposerArea({ c }: { c: AppController }) {
       alive = false
     }
   }, [])
+
+  useEffect(loadLibrarySkills, [loadLibrarySkills])
+
+  useEffect(() => {
+    if (!plusOpen) return
+    return loadLibrarySkills()
+  }, [plusOpen, loadLibrarySkills])
 
   useEffect(() => {
     if (!plusOpen) return
@@ -305,22 +419,36 @@ export function ComposerArea({ c }: { c: AppController }) {
     setPlusOpen(false)
   }
 
-  const toggleMcp = async (server: McpServerInfo) => {
+  const toggleSkill = (skillId: string) => {
+    if (!activeSession) {
+      message.warning('请先新建会话')
+      return
+    }
+    const current = activeSession.skill_item_ids ?? []
+    const next = current.includes(skillId)
+      ? current.filter((id) => id !== skillId)
+      : [...current, skillId]
+    void updateSessionSettings({ skill_item_ids: next })
+  }
+
+  const toggleSessionMcp = async (server: McpServerInfo) => {
+    if (!activeSession) {
+      message.warning('请先新建会话')
+      return
+    }
+    if (!server.enabled) {
+      message.warning('该 MCP 当前未启用，请先在设置中启用')
+      return
+    }
     setMcpBusy(server.id)
+    const current =
+      activeSession.mcp_server_ids ??
+      scopedMcpServers.filter((item) => item.enabled).map((item) => item.id)
+    const next = current.includes(server.id)
+      ? current.filter((id) => id !== server.id)
+      : [...current, server.id]
     try {
-      const updated = await api.updateMcpServer(server.id, {
-        enabled: !server.enabled,
-      })
-      setMcpServers((prev) =>
-        prev
-          .map((item) => (item.id === updated.id ? updated : item))
-          .sort((left, right) => Number(right.enabled) - Number(left.enabled)),
-      )
-      message.success(
-        updated.enabled ? `已启用 ${updated.name}` : `已停用 ${updated.name}`,
-      )
-    } catch (error) {
-      message.error(apiErrorMessage(error))
+      await updateSessionSettings({ mcp_server_ids: next })
     } finally {
       setMcpBusy(null)
     }
@@ -329,7 +457,7 @@ export function ComposerArea({ c }: { c: AppController }) {
   const expertMenuItems: MenuProps['items'] = [
     ...publishedAgents.map((item) => ({
       key: `expert:${item.id}`,
-      icon: <TeamOutlined />,
+      icon: expertIconOf(item),
       label: (
         <span
           title={
@@ -347,33 +475,23 @@ export function ComposerArea({ c }: { c: AppController }) {
     })),
   ]
 
-  const skillMenuItems: MenuProps['items'] = !expert
-    ? [
-        {
-          key: 'skill:empty',
-          label: '选择专家后自动带出技能',
-          disabled: true,
-        },
-      ]
-    : expertSkills.length > 0
-      ? expertSkills.map((skill) => ({
+  const skillMenuItems: MenuProps['items'] = librarySkills.length
+    ? orderedSkills.map((skill) => {
+        const selected = selectedSkillIds.includes(skill.id)
+        return {
           key: `skill:${skill.id}`,
           icon: <ReadOutlined />,
-          disabled: true,
           label: (
-            <span>
+            <span title={skill.description ?? skill.name}>
               {skill.name}
-              <CheckOutlined className="composer-plus-item-check" />
+              {selected && (
+                <CheckOutlined className="composer-plus-item-check" />
+              )}
             </span>
           ),
-        }))
-      : [
-          {
-            key: 'skill:none',
-            label: '该专家未配置技能',
-            disabled: true,
-          },
-        ]
+        }
+      })
+    : [{ key: 'skill:empty', label: '暂无已发布技能', disabled: true }]
 
   const presetById = useMemo(
     () => new Map(mcpPresets.map((preset) => [preset.id, preset])),
@@ -382,11 +500,11 @@ export function ComposerArea({ c }: { c: AppController }) {
   const installedPresetIds = useMemo(
     () =>
       new Set(
-        mcpServers
+        scopedMcpServers
           .map((server) => server.preset_id)
           .filter((id): id is string => Boolean(id)),
       ),
-    [mcpServers],
+    [scopedMcpServers],
   )
   const availablePresets = mcpPresets.filter(
     (preset) =>
@@ -396,13 +514,13 @@ export function ComposerArea({ c }: { c: AppController }) {
 
   /* 连接器：已连接的排前面（显示实例名/账号 + 启用状态），未连接的显示「添加」，点进去填参数即可用 */
   const mcpMenuItems: MenuProps['items'] = [
-    ...(mcpServers.length > 0
+    ...(scopedMcpServers.length > 0
       ? [
           {
             key: 'mcp-group:installed',
             type: 'group' as const,
             label: '已连接',
-            children: mcpServers.map((server) => {
+            children: orderedMcpServers.map((server) => {
               const preset = server.preset_id
                 ? presetById.get(server.preset_id)
                 : undefined
@@ -412,10 +530,11 @@ export function ComposerArea({ c }: { c: AppController }) {
                 server.name !== title && server.name !== server.preset_id
                   ? server.name
                   : null
+              const selected = selectedMcpIds.includes(server.id)
               return {
                 key: `mcp:${server.id}`,
                 icon: presetIcon(server.preset_id),
-                disabled: mcpBusy === server.id,
+                disabled: !server.enabled || mcpBusy === server.id,
                 label: (
                   <span
                     className="composer-plus-mcp"
@@ -429,10 +548,14 @@ export function ComposerArea({ c }: { c: AppController }) {
                     </span>
                     <span
                       className={`composer-plus-mcp-tag${
-                        server.enabled ? ' is-on' : ''
+                        selected && server.enabled ? ' is-on' : ''
                       }`}
                     >
-                      {server.enabled ? '已启用' : '已停用'}
+                      {!server.enabled
+                        ? '未启用'
+                        : selected
+                          ? '本会话'
+                          : '添加'}
                     </span>
                   </span>
                 ),
@@ -468,12 +591,41 @@ export function ComposerArea({ c }: { c: AppController }) {
           },
         ]
       : []),
-    ...(mcpServers.length === 0 && availablePresets.length === 0
+    ...(scopedMcpServers.length === 0 && availablePresets.length === 0
       ? [{ key: 'mcp:empty', label: '暂无连接器', disabled: true }]
       : []),
+    { key: 'mcp:settings', icon: <SettingOutlined />, label: '管理 MCP 服务' },
   ]
 
   const plusItems: MenuProps['items'] = [
+    {
+      key: 'goal',
+      icon: <AimOutlined />,
+      disabled: !activeSessionId,
+      label: (
+        <span className="composer-plus-mode-label">
+          目标
+          {activeSession?.goal_mode && (
+            <CheckOutlined className="composer-plus-item-check" />
+          )}
+        </span>
+      ),
+    },
+    {
+      key: 'plan-approval',
+      icon: <UnorderedListOutlined />,
+      disabled: !activeSessionId,
+      label: (
+        <span className="composer-plus-mode-label">
+          计划
+          <span className="composer-plus-shortcut">⇧Tab</span>
+          {activeSession?.plan_approval && (
+            <CheckOutlined className="composer-plus-item-check" />
+          )}
+        </span>
+      ),
+    },
+    { type: 'divider' },
     { key: 'file', icon: <PaperClipOutlined />, label: '添加文件' },
     {
       key: 'expert',
@@ -499,6 +651,26 @@ export function ComposerArea({ c }: { c: AppController }) {
   ]
 
   const handlePlusClick: MenuProps['onClick'] = ({ key }) => {
+    if (key === 'goal') {
+      if (!activeSessionId) {
+        message.warning('请先新建会话')
+        return
+      }
+      setPlusOpen(false)
+      void updateSessionSettings({ goal_mode: !activeSession?.goal_mode })
+      return
+    }
+    if (key === 'plan-approval') {
+      if (!activeSessionId) {
+        message.warning('请先新建会话')
+        return
+      }
+      setPlusOpen(false)
+      void updateSessionSettings({
+        plan_approval: !activeSession?.plan_approval,
+      })
+      return
+    }
     if (key === 'file') {
       setPlusOpen(false)
       fileInputRef.current?.click()
@@ -508,6 +680,16 @@ export function ComposerArea({ c }: { c: AppController }) {
     if (key.startsWith('expert:')) {
       const nextId = key.slice('expert:'.length)
       chooseExpert(nextId === agentId ? undefined : nextId)
+      return
+    }
+    if (key.startsWith('skill:')) {
+      toggleSkill(key.slice('skill:'.length))
+      return
+    }
+    if (key === 'mcp:settings') {
+      setPlusOpen(false)
+      setWorkshopTab('mcp')
+      setWorkshopOpen(true)
       return
     }
     if (key.startsWith('mcp-preset:')) {
@@ -521,15 +703,15 @@ export function ComposerArea({ c }: { c: AppController }) {
     }
     if (key.startsWith('mcp:')) {
       const serverId = key.slice('mcp:'.length)
-      const server = mcpServers.find((item) => item.id === serverId)
-      if (server) void toggleMcp(server)
+      const server = scopedMcpServers.find((item) => item.id === serverId)
+      if (server) void toggleSessionMcp(server)
     }
   }
 
   return (
               <div className="composer-area">
                 {showScrollToBottom &&
-                  (messages.length > 0 || streamText || thinkingText) && (
+                  (messages.length > 0 || streamActive) && (
                     <button
                       type="button"
                       className="scroll-bottom-btn"
@@ -542,46 +724,66 @@ export function ComposerArea({ c }: { c: AppController }) {
                   )}
                 {queuedRuns.length > 0 && (
                   <div className="queued-messages">
-                    {queuedRuns.map((run) => {
+                    {queuedRuns.map((run, queuedIndex) => {
                       const editingQueued = queuedEditRunId === run.id
                       return (
-                        <div className="queued-message" key={run.id}>
-                          <EnterOutlined className="queued-message-icon" />
+                        <div
+                          className={`queued-message${editingQueued ? ' is-editing' : ''}`}
+                          key={run.id}
+                        >
                           {editingQueued ? (
-                            <>
-                              <Input
-                                size="small"
-                                className="queued-message-input"
+                            <div className="queued-message-editor">
+                              {run.attachment_ids.length > 0 && (
+                                <span className="queued-message-attachments">
+                                  <PaperClipOutlined />
+                                  {run.attachment_ids.length} 个附件
+                                </span>
+                              )}
+                              <Input.TextArea
+                                className="queued-message-textarea"
+                                variant="borderless"
+                                autoSize={{ minRows: 2, maxRows: 8 }}
                                 value={queuedEditDraft}
                                 onChange={(event) =>
                                   setQueuedEditDraft(event.target.value)
                                 }
-                                onPressEnter={() => void saveQueuedEdit()}
+                                onPressEnter={(event) => {
+                                  if (event.shiftKey) return
+                                  event.preventDefault()
+                                  void saveQueuedEdit()
+                                }}
                                 disabled={queuedEditSaving}
                                 autoFocus
+                                placeholder="编辑排队中的消息"
                               />
-                              <div className="queued-message-edit-actions">
-                                <Button
-                                  size="small"
-                                  type="text"
-                                  disabled={queuedEditSaving}
-                                  onClick={cancelQueuedEdit}
-                                >
-                                  取消
-                                </Button>
-                                <Button
-                                  size="small"
-                                  type="primary"
-                                  loading={queuedEditSaving}
-                                  disabled={!queuedEditDraft.trim()}
-                                  onClick={() => void saveQueuedEdit()}
-                                >
-                                  保存
-                                </Button>
+                              <div className="queued-message-editor-foot">
+                                <span className="queued-message-editor-hint">
+                                  Enter 保存 · Shift+Enter 换行
+                                </span>
+                                <div className="queued-message-edit-actions">
+                                  <Button
+                                    size="small"
+                                    type="text"
+                                    disabled={queuedEditSaving}
+                                    onClick={cancelQueuedEdit}
+                                  >
+                                    取消
+                                  </Button>
+                                  <Button
+                                    size="small"
+                                    type="primary"
+                                    loading={queuedEditSaving}
+                                    disabled={!queuedEditDraft.trim()}
+                                    onClick={() => void saveQueuedEdit()}
+                                  >
+                                    保存
+                                  </Button>
+                                </div>
                               </div>
-                            </>
+                            </div>
                           ) : (
                             <>
+                              <EnterOutlined className="queued-message-icon" />
                               <span
                                 className="queued-message-text"
                                 title={run.question}
@@ -595,6 +797,28 @@ export function ComposerArea({ c }: { c: AppController }) {
                                 </span>
                               )}
                               <div className="queued-message-actions">
+                                {queuedIndex > 0 ? (
+                                  <button
+                                    type="button"
+                                    className="queued-action-icon"
+                                    title="上移"
+                                    disabled={movingQueuedRunId === run.id}
+                                    onClick={() => void moveQueuedRun(run.id, 'up')}
+                                  >
+                                    <ArrowUpOutlined />
+                                  </button>
+                                ) : null}
+                                {queuedIndex < queuedRuns.length - 1 ? (
+                                  <button
+                                    type="button"
+                                    className="queued-action-icon"
+                                    title="下移"
+                                    disabled={movingQueuedRunId === run.id}
+                                    onClick={() => void moveQueuedRun(run.id, 'down')}
+                                  >
+                                    <ArrowDownOutlined />
+                                  </button>
+                                ) : null}
                                 <button
                                   type="button"
                                   className="queued-action is-interject"
@@ -685,16 +909,25 @@ export function ComposerArea({ c }: { c: AppController }) {
                         ))}
                       </div>
                     )}
-                    {expertSkills.length > 0 && (
-                      <div className="composer-skill-chips" aria-label="专家技能">
-                        {expertSkills.map((skill) => (
+                    {selectedSkills.length > 0 && (
+                      <div className="composer-skill-chips" aria-label="会话技能">
+                        {selectedSkills.map((skill) => (
                           <span
                             className="composer-skill-chip"
                             key={skill.id}
-                            title={`${skill.name} · 来自 ${expert?.name ?? '专家'}`}
+                            title={skill.description ?? skill.name}
                           >
                             <ReadOutlined />
                             <span>{skill.name}</span>
+                            <button
+                              type="button"
+                              className="composer-skill-remove"
+                              title={`移除技能 ${skill.name}`}
+                              aria-label={`移除技能 ${skill.name}`}
+                              onClick={() => toggleSkill(skill.id)}
+                            >
+                              <CloseOutlined />
+                            </button>
                           </span>
                         ))}
                       </div>
@@ -702,11 +935,13 @@ export function ComposerArea({ c }: { c: AppController }) {
                     <Input.TextArea
                       id="composer-input"
                       className="composer-input"
-                      value={question}
-                      onChange={(event) => setQuestion(event.target.value)}
+                      value={draft}
+                      onChange={(event) => changeDraft(event.target.value)}
                       placeholder={
-                        busy
-                          ? '当前任务执行中，发送的消息会排队'
+                        busy || activeRunInSession
+                          ? inputWhileRunning === 'interject'
+                            ? '当前任务执行中，Enter 插话，Shift+Enter 换行'
+                            : '当前任务执行中，Enter 排队；⌘/Ctrl+Enter 直接插话'
                           : '描述你的运维问题，可拖入或上传日志、配置等附件'
                       }
                       autoSize={false}
@@ -715,11 +950,26 @@ export function ComposerArea({ c }: { c: AppController }) {
                       }}
                       variant="borderless"
                       onPaste={handleComposerPaste}
-                      onPressEnter={(event) => {
-                        if (!event.shiftKey) {
+                      onKeyDown={(event) => {
+                        if (
+                          event.key === 'Tab' &&
+                          event.shiftKey &&
+                          !event.nativeEvent.isComposing
+                        ) {
                           event.preventDefault()
-                          void send()
+                          if (!activeSessionId) {
+                            message.warning('请先新建会话')
+                            return
+                          }
+                          void updateSessionSettings({
+                            plan_approval: !activeSession?.plan_approval,
+                          })
                         }
+                      }}
+                      onPressEnter={(event) => {
+                        if (event.shiftKey) return
+                        event.preventDefault()
+                        submit(event.metaKey || event.ctrlKey ? 'interject' : undefined)
                       }}
                     />
                     <div className="composer-toolbar">
@@ -756,33 +1006,67 @@ export function ComposerArea({ c }: { c: AppController }) {
                             <PlusOutlined />
                           </button>
                         </Popover>
-                        <div
-                          className="composer-control composer-server"
-                          title={serverPicker?.label}
-                        >
-                          {serverPicker ? (
-                            <Select
-                              variant="borderless"
-                              size="small"
-                              popupMatchSelectWidth={false}
-                              popupClassName="composer-server-popup"
-                              value={projectAlias}
-                              onChange={(value) =>
-                                void updateSessionSettings({
-                                  project_alias: value === '' ? null : value,
-                                })
-                              }
+                        {expert && (
+                          <span
+                            className="composer-expert-tag"
+                            title={expert.description ?? expert.name}
+                          >
+                            {expertIconOf(expert)}
+                            <span>{expert.name}</span>
+                            <button
+                              type="button"
+                              className="composer-expert-remove"
+                              title="移除专家"
+                              aria-label={`移除专家 ${expert.name}`}
+                              onClick={() => setAgentId(undefined)}
+                            >
+                              <CloseOutlined />
+                            </button>
+                          </span>
+                        )}
+                        {serverPicker ? (
+                          <Suspense
+                            fallback={
+                              <span className="composer-control composer-server is-static">
+                                <CloudServerOutlined
+                                  className="composer-server-icon"
+                                  aria-hidden="true"
+                                />
+                                <span className="composer-server-value">
+                                  {serverPicker.label}
+                                </span>
+                              </span>
+                            }
+                          >
+                            <ServerPicker
+                              value={projectAliases}
                               disabled={busy}
                               options={groupResourceOptions(
-                                serverPicker.options(projects, projectAlias),
+                                serverPicker.options(
+                                  projects,
+                                  projectAliases[0] ?? projectAlias,
+                                ),
                               )}
+                              onChange={(values) => {
+                                const selected = values.filter(Boolean)
+                                void updateSessionSettings({
+                                  project_aliases: selected,
+                                  project_alias: selected[0] ?? null,
+                                })
+                              }}
                             />
-                          ) : (
-                            <span className="composer-server-empty">
-                              未选择环境
+                          </Suspense>
+                        ) : (
+                          <span className="composer-control composer-server is-static">
+                            <CloudServerOutlined
+                              className="composer-server-icon"
+                              aria-hidden="true"
+                            />
+                            <span className="composer-server-value">
+                              未选择服务器
                             </span>
-                          )}
-                        </div>
+                          </span>
+                        )}
                         <Popover
                           open={permissionOpen}
                           onOpenChange={setPermissionOpen}
@@ -841,6 +1125,19 @@ export function ComposerArea({ c }: { c: AppController }) {
                           </button>
                         </Popover>
                         <RunPlanPill plan={activeRunPlan} />
+                        {activeSession?.goal_mode && (
+                          <button
+                            type="button"
+                            className="composer-goal-chip"
+                            title="目标模式已开启，点击关闭"
+                            onClick={() =>
+                              void updateSessionSettings({ goal_mode: false })
+                            }
+                          >
+                            <AimOutlined />
+                            <span>目标</span>
+                          </button>
+                        )}
                       </div>
                       <div className="composer-actions">
                         {sessionContext && (
@@ -865,158 +1162,66 @@ export function ComposerArea({ c }: { c: AppController }) {
                             disabled={busy}
                           />
                         </div>
-                        <Button
-                          type="primary"
-                          shape="circle"
-                          className={`send-button${showStopAction ? ' is-stop' : ''}`}
-                          icon={
-                            showStopAction ? (
-                              <span className="send-stop-glyph" />
-                            ) : (
-                              <ArrowUpOutlined />
-                            )
-                          }
-                          loading={showStopAction && stoppingSession}
-                          disabled={
-                            showStopAction
-                              ? stoppingSession
-                              : !question.trim() || uploadingFiles
-                          }
-                          title={
-                            showStopAction
-                              ? '停止当前会话'
-                              : hasSessionActivity
-                                ? '发送后会排队；清空输入可停止会话'
+                        {showStop && !draft.trim() ? (
+                          <Button
+                            shape="circle"
+                            className="send-button is-stop stop-button"
+                            icon={<span className="send-stop-glyph" />}
+                            loading={stoppingSession}
+                            disabled={stoppingSession}
+                            title="停止当前会话"
+                            aria-label="停止当前会话"
+                            onClick={() => void stopCurrentSession()}
+                          />
+                        ) : (
+                          <Button
+                            type="primary"
+                            shape="circle"
+                            className="send-button"
+                            icon={<ArrowUpOutlined />}
+                            disabled={!draft.trim() || uploadingFiles}
+                            title={
+                              activeRunInSession
+                                ? inputWhileRunning === 'interject'
+                                  ? 'Enter 插话；Shift+Enter 换行'
+                                  : 'Enter 排队；⌘/Ctrl+Enter 直接插话'
                                 : 'Enter 发送，Shift + Enter 换行'
-                          }
-                          aria-label={showStopAction ? '停止当前会话' : '发送消息'}
-                          onClick={() =>
-                            void (showStopAction ? stopCurrentSession() : send())
-                          }
-                        />
+                            }
+                            aria-label="发送消息"
+                            onClick={() => submit()}
+                          />
+                        )}
                       </div>
                     </div>
                   </div>
-                  {expert && (
-                    <div className="composer-status-row">
-                      <div className="composer-status-left">
-                        <span
-                          className="composer-expert-tag"
-                          title={expert.description ?? expert.name}
-                        >
-                          <RobotOutlined />
-                          <span>{expert.name}</span>
-                          <button
-                            type="button"
-                            className="composer-expert-remove"
-                            title="移除专家"
-                            aria-label="移除专家"
-                            onClick={() => setAgentId(undefined)}
-                          >
-                            <CloseOutlined />
-                          </button>
-                        </span>
-                      </div>
-                    </div>
-                  )}
-                  {leases.length > 0 && (
-                    <div className="lease-strip">
-                      <SafetyCertificateOutlined className="lease-strip-icon" />
-                      <span className="lease-strip-title">有效授权</span>
-                      <div className="lease-chips">
-                        {leases.slice(0, 3).map((lease) => (
-                          <span className="lease-chip" key={lease.id}>
-                            <span
-                              className="lease-chip-label"
-                              title={
-                                lease.digest
-                                  ? `${lease.label}\n配置摘要：${lease.digest}`
-                                  : lease.label
-                              }
-                            >
-                              {lease.label}
-                            </span>
-                            {lease.expires_at ? (
-                              <span className="lease-chip-time">
-                                至 {formatTime(lease.expires_at)}
-                              </span>
-                            ) : null}
-                            <button
-                              type="button"
-                              className="lease-chip-revoke"
-                              onClick={() => void revokeLease(lease.id)}
-                            >
-                              撤销
-                            </button>
-                          </span>
-                        ))}
-                        {leases.length > 3 ? (
-                          <Popover
-                            trigger="click"
-                            placement="top"
-                            content={
-                              <div className="lease-popover-list">
-                                {leases.map((lease) => (
-                                  <div
-                                    className="lease-popover-row"
-                                    key={lease.id}
-                                  >
-                                    <span className="lease-popover-label">
-                                      {lease.label}
-                                    </span>
-                                    <span className="lease-popover-time">
-                                      {lease.expires_at
-                                        ? `至 ${formatTime(lease.expires_at)}`
-                                        : ''}
-                                    </span>
-                                    <Button
-                                      type="link"
-                                      size="small"
-                                      danger
-                                      onClick={() => void revokeLease(lease.id)}
-                                    >
-                                      撤销
-                                    </Button>
-                                  </div>
-                                ))}
-                              </div>
-                            }
-                          >
-                            <button
-                              type="button"
-                              className="lease-chip lease-chip-more"
-                            >
-                              +{leases.length - 3}
-                            </button>
-                          </Popover>
-                        ) : null}
-                      </div>
-                    </div>
-                  )}
                   {permissionMode === 'always_ask' && (
                     <div className="composer-footnote">
                       每次调用审批：每个工具调用都会先请求你的确认。
                     </div>
                   )}
                 </div>
-                <McpPresetModal
-                  preset={presetTarget}
-                  onClose={() => setPresetTarget(null)}
-                  onInstalled={(server) => {
-                    setPresetTarget(null)
-                    setMcpServers((prev) => {
-                      const next = prev.some((item) => item.id === server.id)
-                        ? prev.map((item) =>
-                            item.id === server.id ? server : item,
-                          )
-                        : [...prev, server]
-                      return next.sort(
-                        (left, right) =>
-                          Number(right.enabled) - Number(left.enabled),
-                      )
-                    })
-                  }}
-                />
+                {presetTarget ? (
+                  <Suspense fallback={null}>
+                  <McpPresetModal
+                    preset={presetTarget}
+                    onClose={() => setPresetTarget(null)}
+                    onInstalled={(server) => {
+                      setPresetTarget(null)
+                      setMcpServers((prev) => {
+                        const next = prev.some((item) => item.id === server.id)
+                          ? prev.map((item) =>
+                              item.id === server.id ? server : item,
+                            )
+                          : [...prev, server]
+                        return next.sort(
+                          (left, right) =>
+                            Number(right.enabled) - Number(left.enabled),
+                        )
+                      })
+                    }}
+                  />
+                  </Suspense>
+                ) : null}
               </div>
   )
 }

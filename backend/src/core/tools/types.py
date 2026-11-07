@@ -11,15 +11,19 @@ from core.tools.errors import annotate as errors_annotate
 from core.tools.errors import hint as errors_hint
 
 AGENT_DELEGATION_TOOL = "dispatch_subagent"
+CHECK_SUBAGENT_TOOL = "check_subagent"
+COMPLETE_GOAL_TOOL = "complete_goal"
 UPDATE_PLAN_TOOL = "update_plan"
+ASK_USER_QUESTION_TOOL = "AskUserQuestion"
 READ_CONTEXT_REF_TOOL = "read_context_ref"
 SEARCH_SESSION_HISTORY_TOOL = "search_session_history"
 
-META_TOOLS = frozenset({"search_tools", UPDATE_PLAN_TOOL})
+META_TOOLS = frozenset({"search_tools", UPDATE_PLAN_TOOL, CHECK_SUBAGENT_TOOL, COMPLETE_GOAL_TOOL})
 UNTRUSTED_SOURCES = frozenset({"mcp", "custom_http"})
 
 BoundaryCheck = Callable[[Mapping[str, Any], Any], tuple[str, str] | None]
 ToolValidator = Callable[[Mapping[str, Any], Any], list[str]]
+ReadOnlyCheck = Callable[[Mapping[str, Any], Any], bool]
 
 
 @dataclass(frozen=True)
@@ -54,6 +58,9 @@ class Tool:
     # 命中注入特征时还会收紧后续写操作的审批。留空按 source 推断。
     # 放在最后，避免改变既有位置参数的含义。
     content_trust: str = ""
+    # 领域包可声明“能否确定性证明本次调用只读”；内核只在策略本来要因
+    # “无法静态确认”而审批时使用它，命中用户/系统规则的询问不受影响。
+    read_only_check: ReadOnlyCheck | None = None
 
 
 @dataclass(frozen=True)

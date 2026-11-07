@@ -19,9 +19,14 @@ from core.context_engine import (
 )
 from core.llm import run_model_turn
 from core.metering import usage_from_usage
-from core.streaming import SnapshotWriter, StreamAborted
+from core.streaming import (
+    SnapshotWriter,
+    StreamAborted,
+    supports_parallel_tool_calls,
+)
 from core.context_tools import build_context_tools
 from core.tool_catalog import TOOL_SEARCH_NAME, TOOL_SEARCH_PROMPT, ToolCatalog
+from core.tool_stream import tool_output_scope
 from core.context.registry import compose as compose_context
 from core.policy.gate import requires_approval_for
 from core.security import trust
@@ -33,7 +38,10 @@ AGENT_SYSTEM_PROMPT = """你是服务器运维助手。
 你可以调用只读工具获取真实数据来回答问题。
 
 工作方式：
+- **Wiki 优先**：回答关于主机状态、服务部署、端口、Nginx、备份、重启方式等问题前，必须先调用 search_wiki 检索 Wiki；如果 search_wiki 返回了相关页面，再调用 wiki_read 获取完整内容。Wiki 已有的事实不要重复上机采集，只有 Wiki 缺失或明确过期时才去服务器确认。
 - 需要服务器信息时，调用合适的工具，不要凭空猜测。
+- 互不依赖的检查放在同一轮里一起发出（同时查多台主机、多个维度），不要一个一个等结果；只有必须依赖上一条结果才能决定的检查才分开。
+- 完全访问模式的 run_shell / workspace_shell 里，一条命令能覆盖的检查尽量合并（&&、;、管道或一个小脚本），减少来回次数。
 - 工具返回错误时，分析错误原因，可以换参数重试或如实说明。
 - 执行过程中，每批工具结果返回后，用一两句简短中文说明已确认的结果和下一步；过程说明要简洁，不要重复进最终回答。
 - 只有复杂任务才用 update_plan：跨多台主机、需要多个检查维度（服务、日志、资源、配置），或包含审批写操作的多阶段任务，开始时先列出 3-6 个可验证步骤；单次查询、单条命令、单台主机的一次状态检查不要调用，也不要为了显得有规划而调用。
@@ -350,6 +358,9 @@ def run_agent(
         }
         if settings.reasoning_effort:
             request_options["reasoning_effort"] = settings.reasoning_effort
+        if supports_parallel_tool_calls(settings.model):
+            # 允许同一轮返回多个工具调用；不支持的网关会被 _request_stream 自动回退
+            request_options["parallel_tool_calls"] = True
         writer = (
             SnapshotWriter(lambda kind, text: on_delta(kind, {"content": text}))
             if on_delta is not None
@@ -473,16 +484,17 @@ def run_agent(
                 )
             else:
                 tool_started = time.perf_counter()
-                result = dispatch_tool_call(
-                    name,
-                    arguments,
-                    tools=(
-                        {TOOL_SEARCH_NAME: catalog.search_tool()}
-                        if name == TOOL_SEARCH_NAME
-                        else tools
-                    ),
-                    settings=settings,
-                )
+                with tool_output_scope(repo, run_id, call_id):
+                    result = dispatch_tool_call(
+                        name,
+                        arguments,
+                        tools=(
+                            {TOOL_SEARCH_NAME: catalog.search_tool()}
+                            if name == TOOL_SEARCH_NAME
+                            else tools
+                        ),
+                        settings=settings,
+                    )
                 run_budget.add_elapsed(time.perf_counter() - tool_started)
                 run_budget.add_tool_calls()
             if name == TOOL_SEARCH_NAME and result.ok:

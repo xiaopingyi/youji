@@ -58,6 +58,7 @@ from ops_agent.settings.common import (
     _normalize_url,
     _normalize_optional_url,
     _normalize_services,
+    _normalize_roots,
 )
 
 logger = logging.getLogger(__name__)
@@ -297,6 +298,7 @@ class ServerSettingsMixin:
                 )
             ),
             "restartable_services": list(record.restartable_services or []),
+            "read_roots": list(getattr(record, "read_roots", None) or []),
             "enabled": bool(record.enabled),
             "last_tested_at": _iso(getattr(record, "last_tested_at", None)),
             "last_test_ok": getattr(record, "last_test_ok", None),
@@ -451,6 +453,12 @@ class ServerSettingsMixin:
                 existing.restartable_services if existing else [],
             )
         )
+        read_roots = _normalize_roots(
+            payload.get(
+                "read_roots",
+                getattr(existing, "read_roots", []) if existing else [],
+            )
+        )
         otp_credential_id = _clean(
             payload.get(
                 "otp_credential_id",
@@ -601,6 +609,7 @@ class ServerSettingsMixin:
             "compat_post_steps": compat_post_steps,
             "compat_user": compat_user,
             "restartable_services": services,
+            "read_roots": read_roots,
             "enabled": enabled,
         }
 
@@ -931,4 +940,5 @@ class ServerSettingsMixin:
             compat_user=getattr(record, "compat_user", None),
             compat_password=compat_password,
             restartable_services=tuple(record.restartable_services or []),
+            read_roots=tuple(getattr(record, "read_roots", None) or ()),
         )

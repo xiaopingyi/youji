@@ -641,6 +641,50 @@ MCP_PRESETS: tuple[dict[str, Any], ...] = (
         "homepage": "https://github.com/modelcontextprotocol/servers/tree/main/src/filesystem",
         "notes": "读取类工具免审批；写入、编辑、新建目录需要审批。",
     },
+    {
+        "id": "cloudflare-api",
+        "title": "Cloudflare API",
+        "name": "cloudflare",
+        "category": "云服务",
+        "description": "通过 Cloudflare 官方远程 MCP 管理账户资源：Workers、DNS、R2、D1、KV、安全与网络配置等。",
+        "command": "npx",
+        "args": ["-y", "mcp-remote", "https://mcp.cloudflare.com/mcp"],
+        "env": {},
+        "fields": [],
+        "approval_mode": "always",
+        "allowed_tools": [],
+        "trust_readonly_annotations": False,
+        "timeout_seconds": 60,
+        "homepage": "https://developers.cloudflare.com/agents/model-context-protocol/cloudflare/servers-for-cloudflare/",
+        "notes": (
+            "本机 MCP 客户端走 stdio，这里用 mcp-remote 桥接 Cloudflare 的 Streamable HTTP 端点。"
+            "首次使用需先在终端执行 `npx -y mcp-remote https://mcp.cloudflare.com/mcp` 完成浏览器 OAuth，"
+            "凭证缓存在 ~/.mcp-auth，之后应用内可直接启动；所有工具调用需审批。"
+        ),
+    },
+    {
+        "id": "cloudflare-docs",
+        "title": "Cloudflare 文档",
+        "name": "cloudflare-docs",
+        "category": "云服务",
+        "description": "检索 Cloudflare 官方文档与最佳实践（无需登录）：Workers、DNS、R2、D1、安全与网络配置等。",
+        "command": "npx",
+        "args": ["-y", "mcp-remote", "https://docs.mcp.cloudflare.com/mcp"],
+        "env": {},
+        "fields": [],
+        "approval_mode": "auto",
+        "allowed_tools": [
+            "search_cloudflare_documentation",
+            "migrate_pages_to_workers_guide",
+        ],
+        "trust_readonly_annotations": True,
+        "timeout_seconds": 60,
+        "homepage": "https://developers.cloudflare.com/agents/model-context-protocol/cloudflare/servers-for-cloudflare/",
+        "notes": (
+            "无需登录的官方文档 MCP。首次启动时 npx 会下载 mcp-remote，初始化可能稍慢；"
+            "若第一次显示启动失败，稍等一分钟会自动重试。"
+        ),
+    },
 )
 
 

@@ -170,6 +170,35 @@ class BackupRepositoryMixin:
                 session.scalars(query.order_by(FileBackupRecord.version.desc()))
             )
 
+    def list_file_backups_by_run(
+        self, *, workspace_id: str, run_id: str
+    ) -> list[FileBackupRecord]:
+        with self._sf() as session:
+            return list(
+                session.scalars(
+                    select(FileBackupRecord)
+                    .where(
+                        FileBackupRecord.workspace_id == workspace_id,
+                        FileBackupRecord.run_id == run_id,
+                    )
+                    .order_by(FileBackupRecord.created_at.desc())
+                )
+            )
+
+    def list_file_operations_by_approvals(
+        self, approval_ids: list[str]
+    ) -> list[FileOperationRecord]:
+        if not approval_ids:
+            return []
+        with self._sf() as session:
+            return list(
+                session.scalars(
+                    select(FileOperationRecord)
+                    .where(FileOperationRecord.approval_id.in_(approval_ids))
+                    .order_by(FileOperationRecord.created_at.desc())
+                )
+            )
+
     def list_file_backup_sources(
         self, *, workspace_id: str | None = None
     ) -> list[tuple[str, str, str]]:

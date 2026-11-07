@@ -1,3 +1,4 @@
+import json
 from dataclasses import replace
 from datetime import timedelta
 from types import SimpleNamespace
@@ -10,6 +11,8 @@ from fakes import FakeRepo, _now
 from ops_agent.config import Settings
 from core.executor import execute_run
 from core.graph import _execute_approved
+from core.tools.registry import build_core_tools
+from core.tools.types import ASK_USER_QUESTION_TOOL
 from ops_agent.tools import Tool, build_ops_tools
 
 DEMO_ARGS = '{"host": "xinjiapo", "service": "ops-agent-demo.service"}'
@@ -583,6 +586,110 @@ def test_client_tool_suspends_and_resumes() -> None:
     assert repo.list_messages(run.session_id)[-1].content == "客户端工具返回 hello"
 
 
+def test_ask_user_question_suspends_and_resumes() -> None:
+    repo = FakeRepo()
+    _, run = prepare_run(repo)
+    tools = build_core_tools()
+    payload = {
+        "questions": [
+            {
+                "header": "处理方式",
+                "question": "验证码识别要走哪条方案？",
+                "options": [
+                    {"label": "改 link.py（推荐）", "description": "指向本地模型"},
+                    {"label": "先调参数", "description": "只放宽超时"},
+                ],
+            }
+        ]
+    }
+    client = make_client(
+        tool_call_response(
+            tool_call(
+                "q1",
+                ASK_USER_QUESTION_TOOL,
+                json.dumps(payload, ensure_ascii=False),
+            )
+        ),
+        text_response("按你选的方案继续"),
+    )
+    checkpointer = MemorySaver()
+
+    run_executor(run, repo, client, tools, checkpointer)
+
+    assert repo.get_run(run.id).status == "waiting_client_tool"
+    pending = repo.list_client_tool_calls(run.id)
+    assert len(pending) == 1
+    assert pending[0].tool_name == ASK_USER_QUESTION_TOOL
+    required = next(
+        event
+        for event in repo.list_events(run.id)
+        if event.kind == "client_tool_required"
+    )
+    assert required.payload["tool"] == ASK_USER_QUESTION_TOOL
+    assert required.payload["arguments"]["questions"][0]["options"][1]["label"] == "先调参数"
+
+    answer = "1. 验证码识别要走哪条方案？ -> 改 link.py（推荐）"
+    finished = repo.finish_client_tool_call(
+        run_id=run.id, call_id="q1", content=answer
+    )
+    assert finished is not None
+    repo.get_run(run.id).status = "running"
+    run_executor(run, repo, client, tools, checkpointer)
+
+    assert repo.get_run(run.id).status == "succeeded"
+    results = [
+        event
+        for event in repo.list_events(run.id)
+        if event.kind == "tool_result" and event.payload.get("id") == "q1"
+    ]
+    assert results[-1].payload["content"] == answer
+    assert repo.list_messages(run.session_id)[-1].content == "按你选的方案继续"
+
+
+def test_client_tool_then_gated_tool_still_suspends_for_approval() -> None:
+    repo = FakeRepo()
+    _, run = prepare_run(repo)
+    tools, calls = make_registry()
+    tools["client__echo"] = Tool(
+        name="client__echo",
+        description="客户端回显",
+        parameters={
+            "type": "object",
+            "properties": {"text": {"type": "string"}},
+            "required": ["text"],
+        },
+        runner=lambda arguments, settings: (_ for _ in ()).throw(
+            RuntimeError("not server")
+        ),
+        source="client",
+        executor="client",
+    )
+    client = make_client(
+        tool_call_response(
+            tool_call("c1", "client__echo", '{"text": "hello"}'),
+            tool_call("c2", "restart_service", DEMO_ARGS),
+        ),
+        text_response("已重启"),
+    )
+    checkpointer = MemorySaver()
+
+    run_executor(run, repo, client, tools, checkpointer)
+    assert repo.get_run(run.id).status == "waiting_client_tool"
+
+    repo.finish_client_tool_call(
+        run_id=run.id, call_id="c1", content="hello-client"
+    )
+    repo.get_run(run.id).status = "running"
+    run_executor(run, repo, client, tools, checkpointer)
+
+    # 已经完成的客户端工具不能终止挂起处理，后面的写操作仍要进入审批
+    assert repo.get_run(run.id).status == "waiting_approval"
+    approvals = repo.list_approvals(run.id)
+    assert len(approvals) == 1
+    assert approvals[0].tool_name == "restart_service"
+    assert calls == []
+
+
 def test_subagent_runs_nested_and_reports_events() -> None:
     repo = FakeRepo()
     child = repo.create_agent(
@@ -836,3 +943,219 @@ def test_final_answer_is_redacted_before_persisting() -> None:
     assert "AKIA***" in answer
     assert repo.list_messages(session.id)[-1].content == answer
     assert any(event.kind == "answer_redacted" for event in repo.list_events(run.id))
+
+
+def test_background_subagent_dispatches_without_running_child_model() -> None:
+    repo = FakeRepo()
+    child = repo.create_agent(
+        name="后台子智能体",
+        description=None,
+        draft_config={"tools": []},
+    )
+    repo.publish_agent(
+        child.id,
+        {
+            "system_prompt": "你是后台子智能体。",
+            "tools": [],
+            "model": "",
+            "max_iterations": 2,
+        },
+    )
+    session = repo.create_session("后台委派")
+    run = repo.create_run(session.id, "派一个后台任务")
+    run.status = "running"
+    tools = {
+        "dispatch_subagent": Tool(
+            name="dispatch_subagent",
+            description="派发子智能体",
+            parameters={
+                "type": "object",
+                "properties": {
+                    "agent_id": {"type": "string"},
+                    "task": {"type": "string"},
+                    "background": {"type": "boolean"},
+                },
+                "required": ["agent_id", "task"],
+            },
+            runner=lambda arguments, settings: "",
+        ),
+        "check_subagent": Tool(
+            name="check_subagent",
+            description="查询子智能体",
+            parameters={
+                "type": "object",
+                "properties": {"run_id": {"type": "string"}},
+                "required": ["run_id"],
+            },
+            runner=lambda arguments, settings: "",
+        ),
+    }
+    client = make_client(
+        tool_call_response(
+            tool_call(
+                "parent-call",
+                "dispatch_subagent",
+                f'{{"agent_id": "{child.id}", "task": "后台检查", "background": true}}',
+            )
+        ),
+        text_response("已派发后台任务"),
+    )
+
+    run_executor(run, repo, client, tools, MemorySaver())
+
+    parent = repo.get_run(run.id)
+    assert parent.status == "succeeded"
+    assert parent.answer == "已派发后台任务"
+    children = repo.list_child_runs(run.id)
+    assert len(children) == 1
+    assert children[0].status == "queued"
+    assert children[0].parent_run_id == run.id
+    assert client.chat.completions.create.call_count == 2
+    assert any(
+        event.kind == "subagent_dispatched" for event in repo.list_events(run.id)
+    )
+
+
+def test_task_state_is_always_used_for_system_prompt_and_state() -> None:
+    repo = FakeRepo()
+    session = repo.create_session("默认 TaskState 任务")
+    run = repo.create_run(session.id, "只回复一句话")
+    run.status = "running"
+    client = make_client(text_response("ok"))
+
+    execute_run(
+        run.id,
+        repo=repo,
+        settings=make_settings(),
+        client=client,
+        tools={},
+        checkpointer=MemorySaver(),
+    )
+
+    assert repo.get_run(run.id).status == "succeeded"
+    request = client.chat.completions.create.call_args.kwargs
+    system_prompt = request["messages"][0]["content"]
+    assert "任务简报" in system_prompt
+    assert "默认 TaskState 任务" in system_prompt
+    assert repo.get_task_state(session.id) is not None
+    assert repo.get_task_state(session.id) is not None
+
+
+def test_plan_gate_blocks_write_before_plan_approved() -> None:
+    repo = FakeRepo()
+    session = repo.create_session("计划门禁")
+    session.plan_approval = True
+    run = repo.create_run(session.id, "先写再计划")
+    run.status = "running"
+    calls: list[dict] = []
+    tools = {
+        "restart_service": Tool(
+            name="restart_service",
+            description="重启服务",
+            parameters={
+                "type": "object",
+                "properties": {
+                    "host": {"type": "string"},
+                    "service": {"type": "string"},
+                },
+                "required": ["host", "service"],
+            },
+            runner=lambda arguments, settings: calls.append(dict(arguments)) or "ok",
+            read_only=False,
+        )
+    }
+    client = make_client(
+        tool_call_response(
+            tool_call(
+                "write-call",
+                "restart_service",
+                '{"host": "xinjiapo", "service": "nginx"}',
+            )
+        ),
+        text_response("计划尚未批准，未执行写操作"),
+    )
+
+    run_executor(run, repo, client, tools, MemorySaver())
+
+    assert calls == []
+    assert repo.get_run(run.id).status == "succeeded"
+    assert any(
+        event.kind == "tool_result"
+        and "计划尚未审批" in str(event.payload.get("content") or "")
+        for event in repo.list_events(run.id)
+    )
+
+
+def test_plan_gate_waits_for_approval_then_marks_plan_approved() -> None:
+    repo = FakeRepo()
+    session = repo.create_session("计划审批")
+    session.plan_approval = True
+    run = repo.create_run(session.id, "先给计划")
+    run.status = "running"
+    tools = build_core_tools(repo=repo)
+    tools["restart_service"] = Tool(
+        name="restart_service",
+        description="重启服务",
+        parameters={
+            "type": "object",
+            "properties": {
+                "host": {"type": "string"},
+                "service": {"type": "string"},
+            },
+            "required": ["host", "service"],
+        },
+        runner=lambda arguments, settings: "ok",
+        read_only=False,
+    )
+    client = make_client(
+        tool_call_response(
+            tool_call(
+                "plan-call",
+                "update_plan",
+                '{"items": [{"title": "检查服务", "status": "in_progress"}]}',
+            )
+        ),
+        text_response("计划已批准，可以继续"),
+    )
+    checkpointer = MemorySaver()
+
+    run_executor(run, repo, client, tools, checkpointer)
+
+    assert repo.get_run(run.id).status == "waiting_approval"
+    approval = repo.list_approvals(run.id)[0]
+    assert approval.tool_name == "update_plan"
+    assert approval.summary.startswith("计划审批")
+    assert repo.get_task_state(session.id).plan_approved is False
+
+    repo.decide_approval(approval.id, decision="approved", decided_by="tester")
+    repo.get_run(run.id).status = "running"
+    run_executor(run, repo, client, tools, checkpointer)
+
+    assert repo.get_run(run.id).status == "succeeded"
+    assert repo.get_task_state(session.id).plan_approved is True
+
+
+def test_complete_goal_marks_task_state_completed() -> None:
+    repo = FakeRepo()
+    session = repo.create_session("目标完成")
+    session.goal_mode = True
+    run = repo.create_run(session.id, "完成目标")
+    run.status = "running"
+    tools = build_core_tools(repo=repo)
+    client = make_client(
+        tool_call_response(
+            tool_call(
+                "goal-call",
+                "complete_goal",
+                '{"summary": "目标已完成", "evidence": "测试通过"}',
+            )
+        ),
+        text_response("目标已完成"),
+    )
+
+    run_executor(run, repo, client, tools, MemorySaver())
+
+    assert repo.get_run(run.id).status == "succeeded"
+    state = repo.get_task_state(session.id)
+    assert state.goal_status == "completed"
+    assert state.summary == "目标已完成"

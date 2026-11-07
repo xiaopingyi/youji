@@ -11,9 +11,9 @@
 }
 
 .settings-page-title {
-  font-size: 28px;
-  font-weight: 700;
-  letter-spacing: -0.03em;
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
 }
 
 .settings-nav-item.active {
@@ -40,12 +40,14 @@
 
 /* 主操作按钮：单一实色蓝，不再使用渐变（渐变只留给品牌标识） */
 .ant-btn-primary:not(.ant-btn-dangerous):not(:disabled):not(.ant-btn-disabled) {
-  background: var(--accent);
+  background: var(--btn-primary-bg);
   border: 0;
+  color: var(--btn-primary-text);
 }
 
 .ant-btn-primary:not(.ant-btn-dangerous):not(:disabled):not(.ant-btn-disabled):hover {
-  background: var(--accent-strong) !important;
+  background: var(--btn-primary-bg-hover) !important;
+  color: var(--btn-primary-text) !important;
 }
 
 .ant-tag {
@@ -73,8 +75,7 @@
 .inline-run-body,
 .ant-drawer-body,
 .composer-input,
-.message-history,
-.collapsed-sessions {
+.message-history {
   scrollbar-width: none;
   -ms-overflow-style: none;
 }
@@ -85,8 +86,7 @@
 .inline-run-body::-webkit-scrollbar,
 .ant-drawer-body::-webkit-scrollbar,
 .composer-input::-webkit-scrollbar,
-.message-history::-webkit-scrollbar,
-.collapsed-sessions::-webkit-scrollbar {
+.message-history::-webkit-scrollbar {
   width: 0;
   height: 0;
   display: none;
@@ -146,10 +146,8 @@
     padding: 0 20px;
   }
 
-  .messages-scroll,
-  .composer-area {
-    padding-left: 22px;
-    padding-right: 22px;
+  .conversation-column {
+    --chat-gutter: 22px;
   }
 
   .topbar-model-chip {
@@ -158,10 +156,8 @@
 }
 
 @media (max-width: 860px) {
-  .messages-scroll,
-  .composer-area {
-    padding-left: 20px;
-    padding-right: 20px;
+  .conversation-column {
+    --chat-gutter: 20px;
   }
 
   .suggestion-grid {
@@ -199,21 +195,11 @@
     padding: 0 6px;
   }
 
-  /* 顶栏：只留标题、状态与「更多」，其余收进下拉，避免按钮互相挤压 */
+  /* 顶栏：chip 随宽度收起，右侧图标保持可点 */
   .topbar {
     gap: 8px;
     padding: 0 14px;
     height: 56px;
-  }
-
-  .topbar-root,
-  .topbar-slash,
-  .topbar-model-chip,
-  .topbar-run-count,
-  .topbar-context-button,
-  .topbar-open-button,
-  .topbar-new {
-    display: none;
   }
 
   .topbar-left {
@@ -221,24 +207,12 @@
     flex: 1;
   }
 
-  .topbar-title-row,
-  .topbar-meta {
-    overflow: hidden;
-    white-space: nowrap;
+  .topbar-context-chip {
+    max-width: 100%;
   }
 
-  .topbar-meta {
-    gap: 8px;
-  }
-
-  .topbar-more {
-    display: inline-flex;
-  }
-
-  .messages-scroll,
-  .composer-area {
-    padding-left: 14px;
-    padding-right: 14px;
+  .conversation-column {
+    --chat-gutter: 14px;
   }
 }
 

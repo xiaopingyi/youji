@@ -289,6 +289,60 @@ class ModelSettingsMixin:
             "models": models,
         }
 
+    def fetch_model_candidates(self, payload: dict[str, Any]) -> dict[str, Any]:
+        """用未保存的 Base URL / Key 预览模型列表，供添加连接时直接勾选。"""
+        provider = None
+        provider_id = _clean(payload.get("provider_id"))
+        if provider_id:
+            provider = self.repo.get_model_provider(provider_id)
+            if provider is None:
+                raise SettingsNotFound("模型服务不存在")
+        base_url = _clean(payload.get("base_url")) or (
+            _clean(provider.base_url) if provider is not None else ""
+        )
+        if not base_url:
+            raise SettingsError("Base URL 不能为空")
+        api_key = _clean(payload.get("api_key")) or None
+        if not api_key and provider is not None and provider.api_key_ciphertext:
+            try:
+                api_key = self.secret_box.decrypt(provider.api_key_ciphertext)
+            except SecretStoreError as exc:
+                raise SettingsError(str(exc)) from exc
+        protocol = (
+            _clean(payload.get("protocol"))
+            or (_clean(getattr(provider, "protocol", "openai")) if provider else "")
+            or "openai"
+        )
+        try:
+            fetched = fetch_models(
+                base_url=base_url,
+                api_key=api_key,
+                protocol=protocol,
+            )
+        except ModelMetadataError as exc:
+            raise SettingsError(str(exc)) from exc
+        entries = (
+            {item.model_id: item for item in self._ensure_provider_model(provider)}
+            if provider is not None
+            else {}
+        )
+        models = []
+        for item in fetched["models"]:
+            existing = entries.get(item["id"])
+            models.append(
+                {
+                    **item,
+                    "already_added": existing is not None,
+                    "entry_id": existing.id if existing is not None else None,
+                }
+            )
+        return {
+            "provider_id": provider.id if provider is not None else None,
+            "base_url": str(fetched["base_url"]),
+            "protocol": protocol,
+            "models": models,
+        }
+
     def _model_values(
         self, payload: dict[str, Any], provider: Any, existing: Any = None
     ) -> dict[str, Any]:
@@ -548,11 +602,6 @@ class ModelSettingsMixin:
         entries = self.repo.list_provider_models(entry.provider_id)
         if len(entries) <= 1:
             raise SettingsError("至少保留一个模型；可以先添加其他模型再删除")
-        references = self.repo.count_sessions_using_model_entry(entry_id)
-        if references:
-            raise SettingsError(
-                f"仍有 {references} 个会话在使用该模型，请先切换会话模型"
-            )
         replacement = None
         if entry.is_default:
             replacement = next(

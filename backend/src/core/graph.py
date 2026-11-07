@@ -38,12 +38,24 @@ from core.llm import run_model_turn
 from core.metering import usage_from_usage
 from core.policy.gate import evaluate_tool_call
 from core.security import trust
-from core.streaming import SnapshotWriter, StreamAborted
-from core.subagent import run_subagent_task
+from core.streaming import (
+    SnapshotWriter,
+    StreamAborted,
+    supports_parallel_tool_calls,
+)
+from core.tool_stream import tool_output_scope
+from core.task_state import mark_goal_completed, mark_plan_approved, plan_gate_required
+from core.subagent import (
+    check_background_subagent,
+    dispatch_background_subagent,
+    run_subagent_task,
+)
 from core.tool_catalog import TOOL_SEARCH_NAME, ToolCatalog
 from core.tools.errors import BUDGET, PERMANENT, POLICY, classify_exception
 from core.tools.types import (
     AGENT_DELEGATION_TOOL,
+    CHECK_SUBAGENT_TOOL,
+    COMPLETE_GOAL_TOOL,
     READ_CONTEXT_REF_TOOL,
     UPDATE_PLAN_TOOL,
     Tool,
@@ -57,7 +69,16 @@ GRAPH_SYSTEM_PROMPT = AGENT_SYSTEM_PROMPT + """
 
 审批规则：
 - 重启服务等写操作需要人工审批，在获得批准前不会真正执行。
-- 如果审批被拒绝或已过期，尊重决定并给出替代建议，不要绕过审批重复尝试。"""
+- 如果审批被拒绝或已过期，尊重决定并给出替代建议，不要绕过审批重复尝试。
+
+提问规则：
+- 确实需要用户在几个方案之间拍板、且无法从上下文或安全默认值推断时，调用 AskUserQuestion 让用户直接点选；不要在正文里列 A/B/C 让用户手打。
+- 不要用它确认工具授权、审批或“是否继续”，这些有专门按钮；能自行判断的事不要问。
+
+委派规则：
+- 独立、耗时长、可以和其他工作并行的任务，调用 dispatch_subagent 并设置 background=true；拿到 child_run_id 后继续主任务。
+- 需要结果时调用 check_subagent 查询；子任务未完成时不要假设它已经完成。
+- 必须等子任务结果才能继续时，使用 background=false。"""
 
 
 class AgentState(TypedDict):
@@ -203,6 +224,9 @@ def _call_model_node(
     }
     if settings.reasoning_effort:
         request_options["reasoning_effort"] = settings.reasoning_effort
+    if supports_parallel_tool_calls(settings.model):
+        # 允许同一轮返回多个工具调用；不支持的网关会被 _request_stream 自动回退
+        request_options["parallel_tool_calls"] = True
     model_started_at = time.perf_counter()
     writer = SnapshotWriter(
         lambda kind, text: repo.append_event(run_id, kind, {"content": text})
@@ -296,23 +320,9 @@ def _call_model_node(
     }
 
 
-def _apply_plan_update(
-    repo,
-    run_id: str,
-    raw_arguments: str | None,
-    *,
-    step: int,
-) -> ToolExecution:
-    try:
-        arguments = json.loads(raw_arguments or "{}")
-    except json.JSONDecodeError:
-        return failed("待办参数不是合法 JSON", error_code="invalid_json")
-    if not isinstance(arguments, dict):
-        return failed("待办参数必须是 JSON 对象", error_code="invalid_json")
-    raw_items = arguments.get("items")
+def _normalize_plan_items(raw_items: Any) -> list[dict[str, str]]:
     if not isinstance(raw_items, list) or not raw_items:
-        return failed("待办清单至少需要一项", error_code="invalid_arguments")
-
+        return []
     items: list[dict[str, str]] = []
     seen_in_progress = False
     for index, raw in enumerate(raw_items[:8]):
@@ -332,6 +342,27 @@ def _apply_plan_update(
         items.append(
             {"id": f"item-{index + 1}", "title": title, "status": status}
         )
+    return items
+
+
+def _apply_plan_update(
+    repo,
+    run_id: str,
+    raw_arguments: str | None,
+    *,
+    step: int,
+) -> ToolExecution:
+    try:
+        arguments = json.loads(raw_arguments or "{}")
+    except json.JSONDecodeError:
+        return failed("待办参数不是合法 JSON", error_code="invalid_json")
+    if not isinstance(arguments, dict):
+        return failed("待办参数必须是 JSON 对象", error_code="invalid_json")
+    raw_items = arguments.get("items")
+    if not isinstance(raw_items, list) or not raw_items:
+        return failed("待办清单至少需要一项", error_code="invalid_arguments")
+
+    items = _normalize_plan_items(raw_items)
     if not items:
         return failed("待办清单至少需要一项有效步骤", error_code="invalid_arguments")
 
@@ -345,6 +376,17 @@ def _apply_plan_update(
     if active:
         summary += f"；当前：{active}"
     return ToolExecution(True, summary)
+
+
+def _plan_gated_tool(tool: Tool | None) -> bool:
+    if tool is None:
+        return False
+    return (
+        tool.name == AGENT_DELEGATION_TOOL
+        or not tool.read_only
+        or tool.destructive
+        or tool.requires_approval
+    )
 
 
 def _execute_tools_node(
@@ -391,7 +433,7 @@ def _execute_tools_node(
             raise AgentCancelled("运行已被取消")
         name = call["function"]["name"]
         arguments_raw = call["function"].get("arguments") or ""
-        tool_obj: Tool | None = None
+        tool_obj: Tool | None = all_tools.get(name)
         repo.append_event_deduped(
             run_id, "tool_call", {"id": call["id"], "name": name, "arguments": arguments_raw}
         )
@@ -403,12 +445,82 @@ def _execute_tools_node(
                 error_class=BUDGET,
                 error_code="budget_exhausted",
             )
+        elif name == UPDATE_PLAN_TOOL and plan_gate_required(repo, session_id):
+            problems = (
+                ["工具不存在"]
+                if tool_obj is None
+                else validate_arguments(
+                    tool_obj, _parse_arguments(arguments_raw), settings
+                )
+            )
+            if problems:
+                result = failed(
+                    "参数校验失败：" + "；".join(problems),
+                    error_code="invalid_arguments",
+                )
+            else:
+                def execute_plan(child_arguments, _child_settings):
+                    outcome = _apply_plan_update(
+                        repo,
+                        run_id,
+                        json.dumps(child_arguments, ensure_ascii=False),
+                        step=int(state.get("steps") or 0),
+                    )
+                    if not outcome.ok:
+                        raise RuntimeError(outcome.content)
+                    items = _normalize_plan_items(child_arguments.get("items"))
+                    if session_id:
+                        mark_plan_approved(repo, session_id, items)
+                    return outcome.content
+
+                result = _gated_call(
+                    call,
+                    tool_obj,
+                    run_id=run_id,
+                    repo=repo,
+                    settings=settings,
+                    runner=execute_plan,
+                    permission_mode=permission_mode,
+                    unattended=unattended,
+                )
         elif name == UPDATE_PLAN_TOOL:
             result = _apply_plan_update(
                 repo,
                 run_id,
                 arguments_raw,
                 step=int(state.get("steps") or 0),
+            )
+        elif name == COMPLETE_GOAL_TOOL:
+            problems = (
+                ["工具不存在"]
+                if tool_obj is None
+                else validate_arguments(
+                    tool_obj, _parse_arguments(arguments_raw), settings
+                )
+            )
+            if problems:
+                result = failed(
+                    "参数校验失败：" + "；".join(problems),
+                    error_code="invalid_arguments",
+                )
+            else:
+                arguments = _parse_arguments(arguments_raw)
+                summary = str(arguments.get("summary") or "").strip()[:2000]
+                evidence = str(arguments.get("evidence") or "").strip()[:4000]
+                repo.append_event(
+                    run_id,
+                    "goal_completed",
+                    {"summary": summary, "evidence": evidence},
+                )
+                mark_goal_completed(repo, session_id, summary)
+                result = ToolExecution(True, f"目标已完成：{summary}")
+        elif plan_gate_required(repo, session_id) and _plan_gated_tool(
+            all_tools.get(name)
+        ):
+            result = failed(
+                "计划尚未审批：请先调用 update_plan 提交计划，等待用户批准后再执行写操作。",
+                error_class=POLICY,
+                error_code="plan_not_approved",
             )
         elif name == TOOL_SEARCH_NAME:
             result = dispatch_tool_call(
@@ -494,6 +606,17 @@ def _execute_tools_node(
                         )
                     else:
                         result = _client_call(call, tool)
+                elif name == CHECK_SUBAGENT_TOOL:
+                    problems = validate_arguments(tool, arguments, settings)
+                    if problems:
+                        result = failed(
+                            "参数校验失败：" + "；".join(problems),
+                            error_code="invalid_arguments",
+                        )
+                    else:
+                        result = check_background_subagent(
+                            arguments, repo=repo, run_id=run_id
+                        )
                 elif name == AGENT_DELEGATION_TOOL:
                     problems = validate_arguments(tool, arguments, settings)
                     if problems:
@@ -502,6 +625,8 @@ def _execute_tools_node(
                             error_code="invalid_arguments",
                         )
                     else:
+                        background = bool(arguments.get("background"))
+
                         def execute_child(child_arguments, _child_settings):
                             outcome = run_subagent_task(
                                 child_arguments,
@@ -523,6 +648,17 @@ def _execute_tools_node(
                                 raise RuntimeError(outcome.content)
                             return outcome.content
 
+                        def execute_background(child_arguments, _child_settings):
+                            outcome = dispatch_background_subagent(
+                                child_arguments,
+                                repo=repo,
+                                run_id=run_id,
+                            )
+                            if not outcome.ok:
+                                raise RuntimeError(outcome.content)
+                            return outcome.content
+
+                        runner = execute_background if background else execute_child
                         if decision.effect == "ask":
                             result = _gated_call(
                                 call,
@@ -530,14 +666,14 @@ def _execute_tools_node(
                                 run_id=run_id,
                                 repo=repo,
                                 settings=settings,
-                                runner=execute_child,
+                                runner=runner,
                                 permission_mode=permission_mode,
                                 unattended=unattended,
                             )
                         else:
                             try:
                                 result = ToolExecution(
-                                    True, execute_child(arguments, settings)
+                                    True, runner(arguments, settings)
                                 )
                             except Exception as exc:
                                 result = failed(
@@ -546,19 +682,21 @@ def _execute_tools_node(
                                     error_code=type(exc).__name__,
                                 )
                 elif decision.effect == "ask":
-                    result = _gated_call(
-                        call,
-                        tool,
-                        run_id=run_id,
-                        repo=repo,
-                        settings=settings,
-                        permission_mode=permission_mode,
-                        unattended=unattended,
-                    )
+                    with tool_output_scope(repo, run_id, str(call.get("id") or "")):
+                        result = _gated_call(
+                            call,
+                            tool,
+                            run_id=run_id,
+                            repo=repo,
+                            settings=settings,
+                            permission_mode=permission_mode,
+                            unattended=unattended,
+                        )
                 else:
-                    result = dispatch_tool_call(
-                        name, arguments_raw, tools=all_tools, settings=settings
-                    )
+                    with tool_output_scope(repo, run_id, str(call.get("id") or "")):
+                        result = dispatch_tool_call(
+                            name, arguments_raw, tools=all_tools, settings=settings
+                        )
         if not budget_reasons:
             run_budget.add_elapsed(time.perf_counter() - tool_started)
             if name != UPDATE_PLAN_TOOL:

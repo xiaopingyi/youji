@@ -39,6 +39,7 @@ import {
   DollarOutlined,
   DownloadOutlined,
   EditOutlined,
+  EnterOutlined,
   FieldTimeOutlined,
   FileTextOutlined,
   FilterOutlined,
@@ -96,6 +97,11 @@ import {
 } from '../../api'
 import { useSettingsController, type SettingsController } from './useSettingsController'
 import {
+  getInputWhileRunning,
+  setInputWhileRunning,
+  type InputWhileRunning,
+} from '../../app/inputPrefs'
+import {
   CONNECTION_TABS,
   ContextBudgetSlider,
   FormSection,
@@ -135,6 +141,8 @@ export function ApprovalSection({ c }: { c: SettingsController }) {
     saving,
     saveDefaults,
   } = c
+  const [inputWhileRunning, setInputWhileRunningState] =
+    useState<InputWhileRunning>(getInputWhileRunning)
 
   const withCurrent = (values: number[], current: number) =>
     Array.from(new Set([...values, Number(current || 0)])).sort((a, b) => a - b)
@@ -186,6 +194,26 @@ export function ApprovalSection({ c }: { c: SettingsController }) {
           description="控制需要人工确认的写操作，以及对话历史的保留与压缩方式。"
         >
           <SettingsList>
+            <SettingsRow
+              icon={<EnterOutlined />}
+              title="运行中发送"
+              description="任务执行时按 Enter 的默认行为；⌘/Ctrl+Enter 始终直接插话。"
+              control={
+                <Select
+                  aria-label="运行中发送"
+                  value={inputWhileRunning}
+                  style={{ width: 160 }}
+                  options={[
+                    { value: 'queue', label: '排队等待' },
+                    { value: 'interject', label: '直接插话' },
+                  ]}
+                  onChange={(value: InputWhileRunning) => {
+                    setInputWhileRunningState(value)
+                    setInputWhileRunning(value)
+                  }}
+                />
+              }
+            />
             <SettingsRow
               icon={<ClockCircleOutlined />}
               title="审批有效期"

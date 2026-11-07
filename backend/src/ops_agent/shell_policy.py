@@ -114,13 +114,40 @@ def _has_unquoted_shell_control(command: str) -> bool:
     return False
 
 
-def _command_roots(settings: Settings) -> tuple[str, ...]:
+def _global_roots(settings: Settings) -> tuple[str, ...]:
     roots: list[str] = []
     for raw in getattr(settings, "command_allowed_roots", ()) or ():
         path = posixpath.normpath(str(raw).strip())
         if path.startswith("/") and path != "/" and path not in roots:
             roots.append(path)
     return tuple(roots) or ("/opt", "/var/log", "/srv")
+
+
+def _server_roots(settings: Settings, host: str | None) -> tuple[str, ...]:
+    if not host:
+        return ()
+    for target in getattr(settings, "server_targets", ()) or ():
+        if getattr(target, "alias", None) != host:
+            continue
+        roots: list[str] = []
+        for raw in getattr(target, "read_roots", ()) or ():
+            path = posixpath.normpath(str(raw).strip())
+            if path.startswith("/") and path != "/" and path not in roots:
+                roots.append(path)
+        return tuple(roots)
+    return ()
+
+
+def command_roots(settings: Settings, host: str | None = None) -> tuple[str, ...]:
+    """按服务器解析可读目录；服务器未配置时回落到环境变量的全局目录。"""
+    roots = list(_server_roots(settings, host) or _global_roots(settings))
+    for grant_host, raw in getattr(settings, "command_path_grants", ()) or ():
+        if grant_host != host:
+            continue
+        path = posixpath.normpath(str(raw).strip())
+        if path.startswith("/") and path != "/" and path not in roots:
+            roots.append(path)
+    return tuple(roots)
 
 
 def _ensure_allowed_path(path: str, roots: tuple[str, ...]) -> str:
@@ -138,8 +165,13 @@ def _first_non_option(arguments: list[str]) -> str:
     return next((item for item in arguments if not item.startswith("-")), "")
 
 
-def validate_command(command: str, settings: Settings) -> list[str]:
-    """校验受控只读命令，返回 shlex 切分后的 argv（可能补充 docker logs 的 tail）。"""
+def _validate_command(
+    command: str,
+    settings: Settings,
+    host: str | None,
+    *,
+    enforce_roots: bool,
+) -> list[str]:
     if not command.strip():
         raise ValueError("command 不能为空")
     if len(command) > 2000:
@@ -158,7 +190,7 @@ def validate_command(command: str, settings: Settings) -> list[str]:
     if "/" in binary or binary not in _ALLOWED_COMMAND_BINARIES:
         raise ValueError(f"命令 {binary} 不在只读白名单内")
 
-    roots = _command_roots(settings)
+    roots = command_roots(settings, host)
     if binary == "docker":
         if len(argv) < 2 or argv[1] not in _DOCKER_READONLY_SUBCOMMANDS:
             raise ValueError("docker 只允许 ps/inspect/logs/stats/images/version/port/top")
@@ -206,8 +238,9 @@ def validate_command(command: str, settings: Settings) -> list[str]:
             search_roots.append(arg)
         if not search_roots:
             raise ValueError("find 必须指定允许目录内的绝对搜索目录")
-        for root in search_roots:
-            _ensure_allowed_path(root, roots)
+        if enforce_roots:
+            for root in search_roots:
+                _ensure_allowed_path(root, roots)
         if any(".." in arg.split("/") for arg in argv[1:]):
             raise ValueError("命令中的路径不能包含 ..")
         return argv
@@ -217,11 +250,76 @@ def validate_command(command: str, settings: Settings) -> list[str]:
             raise ValueError(f"{binary} 必须指定允许目录内的绝对路径")
         for arg in argv[1:]:
             if arg.startswith("/"):
-                _ensure_allowed_path(arg, roots)
+                if enforce_roots:
+                    _ensure_allowed_path(arg, roots)
             elif ".." in arg.split("/"):
                 raise ValueError("命令中的路径不能包含 ..")
         return argv
 
     return argv
+
+
+def validate_command(
+    command: str, settings: Settings, host: str | None = None
+) -> list[str]:
+    """校验受控只读命令，返回 shlex 切分后的 argv（可能补充 docker logs 的 tail）。"""
+    return _validate_command(command, settings, host, enforce_roots=True)
+
+
+def _command_paths(argv: list[str]) -> list[str]:
+    binary = argv[0]
+    if binary == "find":
+        candidates: list[str] = []
+        for arg in argv[1:]:
+            if arg.startswith("-"):
+                break
+            candidates.append(arg)
+        return [arg for arg in candidates if arg.startswith("/")]
+    if binary == "grep":
+        args = argv[1:]
+        pattern_index = next(
+            (index for index, arg in enumerate(args) if not arg.startswith("-")),
+            None,
+        )
+        return [
+            arg
+            for index, arg in enumerate(args)
+            if index != pattern_index and arg.startswith("/")
+        ]
+    if binary in _FILESYSTEM_COMMANDS:
+        return [arg for arg in argv[1:] if arg.startswith("/")]
+    return []
+
+
+def command_outside_roots(
+    command: str, settings: Settings, host: str | None = None
+) -> list[str]:
+    """返回命令中不在允许目录内的绝对路径；命令结构不合法时抛 ValueError。"""
+    argv = _validate_command(command, settings, host, enforce_roots=False)
+    roots = command_roots(settings, host)
+    outside: list[str] = []
+    for path in _command_paths(argv):
+        normalized = posixpath.normpath(path)
+        if any(
+            normalized == root or normalized.startswith(root + "/")
+            for root in roots
+        ):
+            continue
+        if normalized not in outside:
+            outside.append(normalized)
+    return outside
+
+
+def suggested_root(command: str, path: str) -> str:
+    """给出“记住这个目录”建议：目录类命令取路径本身，文件类命令取父目录。"""
+    try:
+        binary = shlex.split(command, posix=True)[0]
+    except (ValueError, IndexError):
+        binary = ""
+    if binary in {"find", "ls", "du"}:
+        return path
+    parent = posixpath.dirname(path)
+    return parent if parent and parent != "/" else path
+
 
 

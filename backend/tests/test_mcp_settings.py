@@ -249,3 +249,55 @@ def test_preset_readonly_whitelists(tmp_path: Path) -> None:
     assert presets["kubernetes"]["env"]["ALLOW_ONLY_NON_DESTRUCTIVE_TOOLS"] == "true"
     assert presets["argocd"]["env"]["MCP_READ_ONLY"] == "true"
     assert presets["email"]["env"]["IMAP_TLS_REJECT_UNAUTHORIZED"] == "true"
+
+
+def test_mcp_duplicate_copies_encrypted_env(tmp_path: Path) -> None:
+    client, _ = make_client(tmp_path)
+    created = client.post(
+        "/api/settings/mcp-servers",
+        json={
+            "name": "oci-singapore",
+            "command": "npx",
+            "args": ["-y", "@oracle/mcp"],
+            "env": {"OCI_PROFILE": "xinjiapo"},
+            "timeout_seconds": 45,
+        },
+    ).json()
+    duplicated = client.post(
+        f"/api/settings/mcp-servers/{created['id']}/duplicate",
+        json={"name": "oci-tokyo"},
+    )
+    assert duplicated.status_code == 201, duplicated.text
+    copy = duplicated.json()
+    assert copy["name"] == "oci-tokyo"
+    assert copy["command"] == "npx"
+    assert copy["args"] == ["-y", "@oracle/mcp"]
+    assert copy["has_env"] is True
+    assert copy["env_keys"] == ["OCI_PROFILE"]
+    assert copy["timeout_seconds"] == 45
+    assert copy["preset_id"] is None
+    assert copy["workspace_id"] is None
+
+
+def test_mcp_scope_filtering_helper() -> None:
+    from types import SimpleNamespace
+
+    from core.mcp_service import allowed_mcp_server_ids
+
+    records = [
+        SimpleNamespace(id="global", enabled=True, workspace_id=None),
+        SimpleNamespace(id="w1", enabled=True, workspace_id="w1"),
+        SimpleNamespace(id="w2", enabled=True, workspace_id="w2"),
+        SimpleNamespace(id="off", enabled=False, workspace_id="w1"),
+    ]
+    assert allowed_mcp_server_ids(records, workspace_id="w1", selected_ids=None) == [
+        "global",
+        "w1",
+    ]
+    assert allowed_mcp_server_ids(
+        records, workspace_id="w1", selected_ids=["w1", "w2", "global"]
+    ) == ["global", "w1"]
+    assert allowed_mcp_server_ids(records, workspace_id="w2", selected_ids=None) == [
+        "global",
+        "w2",
+    ]

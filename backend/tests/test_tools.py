@@ -27,6 +27,7 @@ def test_registry_tools_and_approval_flags() -> None:
         "run_diagnostic",
         "run_command",
         "update_plan",
+        "AskUserQuestion",
         "client__echo",
         "client__local_time",
         "docker_ps",
@@ -50,7 +51,7 @@ def test_registry_tools_and_approval_flags() -> None:
 
 def test_schemas_use_openai_function_shape() -> None:
     schemas = tool_schemas(build_registry())
-    assert len(schemas) == 16
+    assert len(schemas) == 17
     for schema in schemas:
         assert schema["type"] == "function"
         assert schema["function"]["name"]
@@ -405,7 +406,9 @@ def test_validate_run_command_reports_bad_command() -> None:
         {"host": "xinjiapo", "command": "cat /etc/passwd"},
         make_settings(),
     )
-    assert any("不在允许目录" in problem for problem in problems)
+    assert not problems
+    with pytest.raises(ValueError, match="不在允许目录"):
+        validate_command("cat /etc/passwd", make_settings())
 
 
 @pytest.mark.parametrize(
@@ -599,3 +602,58 @@ def test_validate_run_diagnostic_timeout_bounds() -> None:
         settings,
     )
     assert not any("timeout_seconds" in problem for problem in ok)
+
+
+def test_ask_user_question_tool_contract_and_validation() -> None:
+    tool = build_registry()["AskUserQuestion"]
+    settings = make_settings()
+    assert tool.executor == "client"
+    assert tool.read_only is True
+
+    valid = {
+        "questions": [
+            {
+                "header": "处理方式",
+                "question": "验证码识别要走哪条方案？",
+                "options": [
+                    {"label": "改 link.py（推荐）", "description": "指向本地模型，成本低"},
+                    {"label": "先调参数", "description": "不碰代码，只放宽超时"},
+                ],
+                "multiSelect": False,
+            }
+        ]
+    }
+    assert validate_arguments(tool, valid, settings) == []
+
+    one_option = {
+        "questions": [
+            {"question": "只有一项？", "options": [{"label": "唯一"}]}
+        ]
+    }
+    assert any(
+        "2-4" in problem for problem in validate_arguments(tool, one_option, settings)
+    )
+
+    too_many = {
+        "questions": [
+            {"question": f"问题 {index}", "options": [{"label": "A"}, {"label": "B"}]}
+            for index in range(5)
+        ]
+    }
+    assert any(
+        "最多提 4" in problem
+        for problem in validate_arguments(tool, too_many, settings)
+    )
+
+    duplicate = {
+        "questions": [
+            {
+                "question": "重复选项",
+                "options": [{"label": "A"}, {"label": "A"}],
+            }
+        ]
+    }
+    assert any(
+        "重复" in problem
+        for problem in validate_arguments(tool, duplicate, settings)
+    )

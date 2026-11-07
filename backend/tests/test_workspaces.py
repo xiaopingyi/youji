@@ -174,12 +174,18 @@ def test_workspace_api_crud_and_session_binding(tmp_path) -> None:
             "description": "本地运维资料",
             "folders": [str(folder)],
             "instructions": "优先检查 README",
+            "icon": "server",
+            "color": "#2f6bff",
+            "index_enabled": False,
         },
     )
     assert created.status_code == 201
     workspace = created.json()
     assert workspace["folders"] == [str(folder.resolve())]
     assert workspace["session_count"] == 0
+    assert workspace["icon"] == "server"
+    assert workspace["color"] == "#2f6bff"
+    assert workspace["index_enabled"] is False
 
     session_response = client.post(
         "/api/sessions",
@@ -200,10 +206,15 @@ def test_workspace_api_crud_and_session_binding(tmp_path) -> None:
 
     updated = client.put(
         f"/api/workspaces/{workspace['id']}",
-        json={"name": "巡检项目（更新）", "folders": [str(folder)]},
+        json={
+            "name": "巡检项目（更新）",
+            "folders": [str(folder)],
+            "index_enabled": True,
+        },
     )
     assert updated.status_code == 200
     assert updated.json()["name"] == "巡检项目（更新）"
+    assert updated.json()["index_enabled"] is True
     assert updated.json()["session_count"] == 1
 
     archived = client.delete(f"/api/workspaces/{workspace['id']}")
@@ -211,6 +222,33 @@ def test_workspace_api_crud_and_session_binding(tmp_path) -> None:
     assert archived.json()["archived"] is True
     assert repo.get_session(session["id"]).workspace_id == workspace["id"]
     assert repo.get_workspace(workspace["id"]).archived_at is not None
+
+
+def test_workspace_api_reorders_workspaces(tmp_path) -> None:
+    repo = FakeRepo()
+    client = TestClient(create_app(repo=repo, embedder=FakeEmbedder()))
+    ids = []
+    for name in ("甲", "乙", "丙"):
+        folder = tmp_path / name
+        folder.mkdir()
+        ids.append(
+            client.post(
+                "/api/workspaces", json={"name": name, "folders": [str(folder)]}
+            ).json()["id"]
+        )
+
+    assert [item["id"] for item in client.get("/api/workspaces").json()] == ids
+
+    reordered = client.post(
+        "/api/workspaces/reorder", json={"ids": [ids[2], ids[0], ids[1]]}
+    )
+    assert reordered.status_code == 200
+    assert [item["id"] for item in reordered.json()] == [ids[2], ids[0], ids[1]]
+    assert [item["id"] for item in client.get("/api/workspaces").json()] == [
+        ids[2],
+        ids[0],
+        ids[1],
+    ]
 
 
 def test_workspace_api_rejects_invalid_folder(tmp_path) -> None:
@@ -276,3 +314,27 @@ def test_workspace_folder_browser_lists_directories(tmp_path) -> None:
         "/api/workspaces/browse", params={"path": str(tmp_path / "notes.txt")}
     )
     assert invalid.status_code == 400
+
+
+def test_workspace_native_folder_picker_is_local_only(tmp_path, monkeypatch) -> None:
+    from fastapi.testclient import TestClient
+    from ops_agent.api import create_app
+    from ops_agent.api_routers import workspaces as workspaces_router
+
+    folder = tmp_path / "project"
+    folder.mkdir()
+    client = TestClient(create_app(repo=FakeRepo()))
+
+    monkeypatch.setattr(workspaces_router, "_local_request", lambda request: True)
+    monkeypatch.setattr(
+        workspaces_router,
+        "select_workspace_folders",
+        lambda: [str(folder.resolve())],
+    )
+    response = client.post("/api/workspaces/browse-native")
+    assert response.status_code == 200
+    assert response.json()["paths"] == [str(folder.resolve())]
+
+    monkeypatch.setattr(workspaces_router, "_local_request", lambda request: False)
+    blocked = client.post("/api/workspaces/browse-native")
+    assert blocked.status_code == 403

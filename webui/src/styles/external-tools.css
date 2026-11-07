@@ -118,18 +118,8 @@
 }
 
 @media (max-width: 1180px) {
-  .topbar-context-button {
-    max-width: 130px;
-  }
-
   .external-tools-grid {
     grid-template-columns: 1fr;
-  }
-}
-
-@media (max-width: 900px) {
-  .topbar-context-button {
-    display: none;
   }
 }
 

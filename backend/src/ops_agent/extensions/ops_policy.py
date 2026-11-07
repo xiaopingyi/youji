@@ -11,7 +11,10 @@ from core.policy.contracts import (
 )
 
 from ops_agent.command_policy import POLICY_TOOLS, evaluate_tool_policy
-from ops_agent.shell_policy import validate_command
+from ops_agent.shell_policy import (
+    command_outside_roots,
+    suggested_root,
+)
 from ops_agent.tool_policy import apply_tool_policy, find_tool_policy
 
 RUN_COMMAND_TOOL = "run_command"
@@ -55,6 +58,73 @@ def _verdict(policy: Any, permission_mode: str) -> PolicyVerdict:
     )
 
 
+def _path_verdict(
+    policy: Any,
+    permission_mode: str,
+    *,
+    host: str | None,
+    command: str,
+    outside: list[str],
+) -> PolicyVerdict:
+    suggested: list[str] = []
+    for path in outside:
+        root = suggested_root(command, path)
+        if root and root != "/" and root not in suggested:
+            suggested.append(root)
+    event = {
+        **policy.as_event(),
+        "outside_paths": outside,
+        "suggested_roots": suggested,
+        "target_host": host,
+    }
+    reason = (
+        f"命令访问了 {host or '目标主机'} 未配置的可读目录："
+        + "、".join(outside)
+        + "；批准后仅本次运行放行，可勾选记住目录"
+    )
+    if policy.effect == "allow":
+        event.update(
+            {
+                "decision": "ask",
+                "code": "path_outside_roots",
+                "reason": reason,
+            }
+        )
+    details = {
+        "policy": event,
+        "parser_status": policy.parser_status,
+        "matched_rule_names": [
+            item.rule_name for item in policy.matched_rules
+        ],
+        "approval_fields": {
+            **_approval_fields(policy, permission_mode),
+            "decision": event,
+            "code": event.get("code") or policy.code,
+            "outside_paths": outside,
+            "suggested_roots": suggested,
+            "target_host": host,
+        },
+        "target_address": policy.target_address,
+        "lease_eligible": False,
+        "outside_paths": outside,
+        "suggested_roots": suggested,
+        "target_host": host,
+    }
+    return PolicyVerdict(
+        effect="ask",
+        code=str(event.get("code") or "path_outside_roots"),
+        reason=str(event.get("reason") or reason),
+        metadata={
+            "policy": event,
+            "outside_paths": outside,
+            "suggested_roots": suggested,
+            "target_host": host,
+        },
+        rule_ids=tuple(item.rule_id for item in policy.matched_rules),
+        details=details,
+    )
+
+
 class OpsPolicyProvider(BasePolicyProvider):
     def handles(self, tool: Any) -> bool:
         return tool.name in POLICY_TOOLS
@@ -72,9 +142,12 @@ class OpsPolicyProvider(BasePolicyProvider):
                 )
             return None
 
+        host = str(arguments.get("host") or "") or None
+        command = str(arguments.get("command") or "")
+        outside: list[str] = []
         if tool.name == RUN_COMMAND_TOOL:
             try:
-                validate_command(str(arguments.get("command") or ""), settings)
+                outside = command_outside_roots(command, settings, host)
             except ValueError as exc:
                 return PolicyVerdict(
                     effect="deny", code="invalid_command", reason=str(exc)
@@ -98,7 +171,18 @@ class OpsPolicyProvider(BasePolicyProvider):
         policy = apply_tool_policy(
             policy, find_tool_policy(settings, tool.name)
         )
-        return _verdict(policy, ctx.permission_mode)
+        verdict = _verdict(policy, ctx.permission_mode)
+        if policy.effect == "deny":
+            return verdict
+        if outside:
+            return _path_verdict(
+                policy,
+                ctx.permission_mode,
+                host=host,
+                command=command,
+                outside=outside,
+            )
+        return verdict
 
     def can_revalidate(self, ctx: PolicyContext) -> bool:
         return callable(getattr(ctx.repo, "get_command_policy_snapshot", None))

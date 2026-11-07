@@ -15,7 +15,7 @@ import {
   Typography,
   message,
 } from 'antd'
-import { MinusCircleOutlined, PlusOutlined, ReloadOutlined } from '@ant-design/icons'
+import { MinusCircleOutlined, PlusOutlined, ReloadOutlined, SwapOutlined } from '@ant-design/icons'
 
 import {
   api,
@@ -34,6 +34,12 @@ interface ToolPreset {
 }
 
 const TOOL_PRESETS: ToolPreset[] = [
+  {
+    value: 'run_shell',
+    label: '执行 Shell 脚本',
+    kind: 'forward',
+    args: { host: '', command: '', timeout_seconds: 60 },
+  },
   {
     value: 'restart_service',
     label: '重启服务',
@@ -457,14 +463,8 @@ export function ChangeSection({ workspaceId, servers }: Props) {
   )
 
   return (
-    <Space direction="vertical" size="middle" style={{ width: '100%' }}>
-      <Alert
-        type="info"
-        showIcon
-        message="统一变更中心"
-        description="变更计划按步骤复用现有审批；执行串行、默认第一台失败即停止后续步骤，显示部分成功。执行后按核验步骤确认结果，核验失败不等于未执行。"
-      />
-      <Space wrap>
+    <div className="ops-stack">
+      <div className="ops-toolbar">
         <Button icon={<ReloadOutlined />} loading={loading} onClick={() => void load()}>
           刷新
         </Button>
@@ -474,10 +474,31 @@ export function ChangeSection({ workspaceId, servers }: Props) {
         <Button onClick={openBatch} disabled={servers.length === 0}>
           批量操作
         </Button>
-        <Typography.Text type="secondary">共 {items.length} 条变更</Typography.Text>
-      </Space>
+      </div>
+      <div className="ops-section">
+        <div className="ops-section-head">
+          <span className="ops-section-title">变更记录</span>
+          <span className="ops-section-count">{items.length}</span>
+          <span className="ops-section-sub">执行与回滚需审批，核验步骤只读</span>
+        </div>
       {items.length === 0 ? (
-        <Empty description="当前项目还没有变更记录" />
+        /* 空态不是"什么都没有"，而是"第一次该做什么"：
+           说明这块会装什么、第一件事怎么做，并把主操作放进来 */
+        <div className="ops-empty-guide">
+          <span className="ops-empty-guide-icon">
+            <SwapOutlined />
+          </span>
+          <div className="ops-empty-guide-copy">
+            <div className="ops-empty-guide-title">还没有变更记录</div>
+            <div className="ops-empty-guide-desc">
+              变更用于记录「谁在什么时间改了哪台机器」。发起后会走审批，
+              执行结果与回滚点都会留档，便于事后追溯。
+            </div>
+          </div>
+          <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
+            发起第一个变更
+          </Button>
+        </div>
       ) : (
         <Table<OpsChangeInfo>
           size="small"
@@ -524,6 +545,7 @@ export function ChangeSection({ workspaceId, servers }: Props) {
           ]}
         />
       )}
+      </div>
 
       <Modal
         title="新建变更"
@@ -823,6 +845,6 @@ export function ChangeSection({ workspaceId, servers }: Props) {
           </Space>
         )}
       </Drawer>
-    </Space>
+    </div>
   )
 }

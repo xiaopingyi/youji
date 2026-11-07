@@ -31,12 +31,28 @@ class OpsContextProvider(BaseContextProvider):
                 )
             )
         roots = tuple(getattr(settings, "command_allowed_roots", ()) or ())
-        if roots:
+        per_server = [
+            (target.alias, tuple(getattr(target, "read_roots", ()) or ()))
+            for target in (getattr(settings, "server_targets", ()) or ())
+        ]
+        scoped = [f"{alias}：{'、'.join(items)}" for alias, items in per_server if items]
+        if scoped:
+            sections.append(
+                PromptSection(
+                    "run_command 按服务器授权的可读目录："
+                    + "；".join(scoped)
+                    + "（未单独配置的服务器沿用 "
+                    + "、".join(roots or ("/opt", "/var/log", "/srv"))
+                    + "）。目录外的路径会进入人工审批，批准后仅本次运行放行。",
+                    priority=31,
+                )
+            )
+        elif roots:
             sections.append(
                 PromptSection(
                     "run_command 允许访问的目录："
                     + "、".join(roots)
-                    + "；其他路径会被拒绝。",
+                    + "；其他路径会进入人工审批。",
                     priority=31,
                 )
             )

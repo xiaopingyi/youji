@@ -1,138 +1,130 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import {
-  Alert,
-  Button,
-  Checkbox,
-  Dropdown,
-  Empty,
-  Form,
-  Input,
-  InputNumber,
-  Layout,
-  Modal,
-  Popconfirm,
-  Select,
-  Space,
-  Spin,
-  Steps,
-  Switch,
-  Tabs,
-  Tag,
-  Tooltip,
-  Typography,
-  message,
-} from 'antd'
+import { useEffect, useMemo, useState } from 'react'
+import { Button, Dropdown, Input, Modal, Tag, Tooltip, message } from 'antd'
 import {
   ApiOutlined,
-  ArrowLeftOutlined,
-  BarChartOutlined,
-  BgColorsOutlined,
-  BookOutlined,
-  BugOutlined,
-  CloudServerOutlined,
-  CopyOutlined,
-  DatabaseOutlined,
   DeleteOutlined,
   DeploymentUnitOutlined,
-  DesktopOutlined,
-  DownloadOutlined,
   EditOutlined,
-  FilterOutlined,
-  FolderOpenOutlined,
-  GatewayOutlined,
-  ImportOutlined,
-  InfoCircleOutlined,
-  PlayCircleOutlined,
+  MoreOutlined,
   PlusOutlined,
-  ReloadOutlined,
-  RobotOutlined,
-  SafetyCertificateOutlined,
+  PlayCircleOutlined,
   SearchOutlined,
-  SettingOutlined,
   StarFilled,
-  SyncOutlined,
-  ThunderboltOutlined,
-  ToolOutlined,
-  VideoCameraOutlined,
 } from '@ant-design/icons'
 
-import { AccessNodesSettings } from '../AccessNodesSettings'
-import { ConnectionsSettings } from '../ConnectionsSettings'
-import { ExternalToolsSettings } from '../ExternalToolsSettings'
-import { GroupSelect } from '../GroupSelect'
-import { InteractionProfilesSettings } from '../InteractionProfilesSettings'
-import { OtpSettings } from '../OtpSettings'
-import { ProviderModelsModal } from '../ProviderModelsModal'
+import { api, type ModelProviderInfo, type ProviderModelInfo } from '../../api'
+import { HoverScrollArea } from '../HoverScrollArea'
 import {
-  api,
-  type AccessNodeInfo,
-  type ConnectSessionSpec,
-  type ConnectionGroupInfo,
-  type ConnectionLinkInfo,
-  type CustomToolInfo,
-  type InteractionProfileInfo,
-  type InteractionRecording,
-  type CustomToolPayload,
-  type CustomToolTestResult,
-  type McpServerInfo,
-  type McpServerPayload,
-  type McpToolInfo,
-  type ModelProviderInfo,
-  type ModelProviderPayload,
-  type OtpCredentialInfo,
-  type ProviderTestResult,
-  type ServerTargetInfo,
-  type ServerTargetPayload,
-  type ServerTestResult,
-  type SshConfigHostCandidate,
-  type SettingsDefaults,
-  type SettingsStatus,
-} from '../../api'
-import { useSettingsController, type SettingsController } from './useSettingsController'
-import {
-  CONNECTION_TABS,
-  ContextBudgetKInput,
-  FormSection,
-  NAV_GROUPS,
-  NAV_ITEMS,
-  SERVER_TEST_STAGE_LABELS,
   SettingsEmpty,
-  SettingsMeta,
   SettingsPanel,
-  SettingsStatusBadge,
   contextSourceLabel,
-  copyText,
-  downloadText,
   errorText,
   formatContextSize,
-  formatInteractionVars,
   formatTestedAt,
-  isConnectionTab,
-  matchesGroup,
-  parseEnvText,
-  parseHeaderText,
-  parseInteractionVars,
-  serverCardDetail,
-  type ConnectionTab,
-  type SectionKey,
-  type SettingsPageProps,
-  type TestModalState,
 } from './shared'
+import { useSettingsController, type SettingsController } from './useSettingsController'
 
-const { Text, Title } = Typography
+function priceLabel(value: number | null | undefined) {
+  return value && value > 0 ? `$${value}` : '—'
+}
+
+function modelCapability(model: ProviderModelInfo) {
+  const parts: string[] = []
+  if (model.reasoning_mode && model.reasoning_mode !== 'none') parts.push('Reasoning')
+  if (model.supports_tools) parts.push('工具')
+  return parts.length ? parts.join(' · ') : '对话'
+}
+
+function providerTestState(provider: ModelProviderInfo) {
+  const tested = provider.models.filter((model) => model.last_tested_at)
+  if (!tested.length) return { label: '未检测', ok: null as boolean | null, at: null as string | null }
+  const latest = tested.reduce((best, model) =>
+    Date.parse(model.last_tested_at || '') > Date.parse(best.last_tested_at || '')
+      ? model
+      : best,
+  )
+  return {
+    label: latest.last_test_ok === false ? '检测失败' : '检测正常',
+    ok: latest.last_test_ok,
+    at: latest.last_tested_at,
+  }
+}
 
 export function ModelSection({ c }: { c: SettingsController }) {
   const {
     providers,
-    loading,
     testingProviderId,
     reloadAfterChange,
     openProviderModels,
     openProviderModal,
     testProvider,
   } = c
-  return providers.length === 0 ? (
-        <SettingsPanel
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [query, setQuery] = useState('')
+
+  const filteredProviders = useMemo(() => {
+    const keyword = query.trim().toLowerCase()
+    if (!keyword) return providers
+    return providers.filter((provider) =>
+      `${provider.name}${provider.base_url}${provider.models
+        .map((model) => `${model.display_name}${model.model_id}`)
+        .join('')}`
+        .toLowerCase()
+        .includes(keyword),
+    )
+  }, [providers, query])
+
+  useEffect(() => {
+    if (!providers.length) {
+      setSelectedId(null)
+      return
+    }
+    if (!providers.some((provider) => provider.id === selectedId)) {
+      const next = providers.find((provider) => provider.is_default) ?? providers[0]
+      setSelectedId(next.id)
+    }
+  }, [providers, selectedId])
+
+  const selected =
+    providers.find((provider) => provider.id === selectedId) ??
+    filteredProviders[0] ??
+    providers[0] ??
+    null
+
+  const totalModels = providers.reduce((sum, provider) => sum + provider.model_count, 0)
+
+  const setDefault = async (provider: ModelProviderInfo) => {
+    try {
+      await api.setDefaultModelProvider(provider.id)
+      message.success(`已将 ${provider.name} 设为默认`)
+      await reloadAfterChange()
+    } catch (error) {
+      message.error(`设置失败：${errorText(error)}`)
+    }
+  }
+
+  const confirmDelete = (provider: ModelProviderInfo) => {
+    Modal.confirm({
+      title: `删除模型服务「${provider.name}」？`,
+      content: '引用该服务的运行会回退到其他默认配置。',
+      okText: '删除',
+      okButtonProps: { danger: true },
+      cancelText: '取消',
+      onOk: async () => {
+        try {
+          await api.deleteModelProvider(provider.id)
+          message.success('已删除')
+          await reloadAfterChange()
+        } catch (error) {
+          message.error(`删除失败：${errorText(error)}`)
+        }
+      },
+    })
+  }
+
+  if (!providers.length) {
+    return (
+      <SettingsPanel
         icon={<ApiOutlined />}
         title="模型连接"
         description="对话服务是智能体运行的基础，可配置多个 OpenAI 兼容端点。"
@@ -140,189 +132,334 @@ export function ModelSection({ c }: { c: SettingsController }) {
         <SettingsEmpty
           icon={<ApiOutlined />}
           title="还没有模型服务"
-          description="添加一个 OpenAI 兼容端点后，即可开始对话、检索知识库并执行运维任务。"
-          action={
-            <Button
-              type="primary"
-              icon={<PlusOutlined />}
-              onClick={() => openProviderModal()}
-            >
-              添加模型服务
-            </Button>
-          }
+          description="使用右上角「添加模型服务」创建第一个端点；添加后即可在此查看连接、模型目录与计费。"
         />
       </SettingsPanel>
-    ) : (
-      <div className="settings-resource-list is-grid">
-        {providers.map((provider) => (
-          <article
-            key={provider.id}
-            className="settings-resource-card settings-grid-card"
-          >
-            <div className="settings-card-head">
-              <div className="settings-card-identity">
-                <span className="settings-resource-icon">
+    )
+  }
+
+  const testState = selected ? providerTestState(selected) : null
+  const menuItems = selected
+    ? [
+        {
+          key: 'models',
+          icon: <DeploymentUnitOutlined />,
+          label: '模型目录',
+        },
+        {
+          key: 'default',
+          icon: <StarFilled />,
+          label: selected.is_default ? '已是默认服务' : '设为默认',
+          disabled: selected.is_default,
+        },
+        { type: 'divider' as const },
+        {
+          key: 'delete',
+          icon: <DeleteOutlined />,
+          label: '删除服务',
+          danger: true,
+        },
+      ]
+    : []
+
+  return (
+    <div className="settings-workbench">
+      <aside className="settings-list-pane">
+        <div className="settings-list-head">
+          <Input
+            allowClear
+            aria-label="搜索模型服务"
+            className="settings-list-search"
+            placeholder="搜索服务商或模型"
+            prefix={<SearchOutlined />}
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+          />
+          <Tooltip title="添加模型服务">
+            <Button
+              type="text"
+              className="settings-list-add"
+              aria-label="添加模型服务"
+              icon={<PlusOutlined />}
+              onClick={() => openProviderModal()}
+            />
+          </Tooltip>
+        </div>
+        <HoverScrollArea className="settings-list-scroll">
+          <div className="settings-list-label">
+            <span>服务商</span>
+            <span>{filteredProviders.length}</span>
+          </div>
+          {filteredProviders.map((provider) => {
+            const state = providerTestState(provider)
+            const statusClass =
+              !provider.has_api_key
+                ? 'is-warn'
+                : state.ok === false
+                  ? 'is-error'
+                  : state.ok === true
+                    ? 'is-ok'
+                    : ''
+            return (
+              <button
+                key={provider.id}
+                type="button"
+                className={`settings-list-item ${
+                  selected?.id === provider.id ? 'active' : ''
+                }`}
+                onClick={() => setSelectedId(provider.id)}
+              >
+                <span className="settings-list-icon">
                   <ApiOutlined />
                 </span>
-                <div className="settings-card-title-block">
-                  <div className="settings-card-title-row">
-                    <span className="settings-card-title">{provider.name}</span>
+                <span className="settings-list-main">
+                  <b>
+                    {provider.name}
                     {provider.is_default && <Tag color="blue">默认</Tag>}
-                    {!provider.enabled && <Tag>已停用</Tag>}
-                    {!provider.has_api_key && <Tag color="orange">未配置 Key</Tag>}
-                    {provider.model_count === 0 && (
-                      <Tag color="orange">未添加模型</Tag>
-                    )}
-                    <Tag>{provider.protocol === 'anthropic' ? 'Anthropic' : 'OpenAI'}</Tag>
+                  </b>
+                  <small>
+                    {provider.protocol === 'anthropic' ? 'Anthropic' : 'OpenAI'} ·{' '}
+                    {provider.model_count} 个模型
+                  </small>
+                  <small className="mono">{provider.base_url}</small>
+                </span>
+                <span className={`settings-list-status ${statusClass}`} />
+              </button>
+            )
+          })}
+          {filteredProviders.length === 0 && (
+            <div className="settings-detail-empty" style={{ minHeight: 180 }}>
+              <b>没有匹配的服务商</b>
+              <p>换一个关键词，或清空搜索。</p>
+            </div>
+          )}
+        </HoverScrollArea>
+        <div className="settings-list-foot">
+          <span>
+            {providers.length} 个服务商 · {totalModels} 个模型
+          </span>
+          <span>{providers.filter((provider) => provider.is_default).length} 个默认</span>
+        </div>
+      </aside>
+
+      <section className="settings-detail-pane">
+        {selected ? (
+          <>
+            <div className="settings-detail-head">
+              <span className="settings-detail-icon">
+                <ApiOutlined />
+              </span>
+              <div className="settings-detail-title">
+                <h2>
+                  {selected.name}
+                  {selected.is_default && <Tag color="blue">默认</Tag>}
+                  {!selected.enabled && <Tag>未启用</Tag>}
+                  <Tag>{selected.protocol === 'anthropic' ? 'Anthropic' : 'OpenAI'}</Tag>
+                </h2>
+                <p>{selected.base_url}</p>
+              </div>
+              <div className="settings-detail-actions">
+                <Button
+                  icon={<PlayCircleOutlined />}
+                  loading={testingProviderId === selected.id}
+                  disabled={selected.model_count === 0}
+                  onClick={() => void testProvider(selected)}
+                >
+                  测试连接
+                </Button>
+                <Button onClick={() => openProviderModal(selected)}>编辑</Button>
+                <Dropdown
+                  trigger={['click']}
+                  menu={{
+                    items: menuItems,
+                    onClick: ({ key }) => {
+                      if (key === 'models') openProviderModels(selected)
+                      else if (key === 'default') void setDefault(selected)
+                      else if (key === 'delete') confirmDelete(selected)
+                    },
+                  }}
+                >
+                  <Button
+                    type="text"
+                    aria-label="更多操作"
+                    icon={<MoreOutlined />}
+                  />
+                </Dropdown>
+              </div>
+            </div>
+
+            <div className="settings-detail-body">
+              <div className="settings-detail-section">
+                <div className="settings-detail-section-head">
+                  <b>连接</b>
+                  <Tag color={selected.has_api_key ? 'green' : 'orange'}>
+                    {selected.has_api_key ? 'Key 已配置' : 'Key 未配置'}
+                  </Tag>
+                </div>
+                <div className="settings-kv-grid">
+                  <div className="settings-kv-row">
+                    <span>Base URL</span>
+                    <b className="mono" title={selected.base_url}>
+                      {selected.base_url}
+                    </b>
                   </div>
-                  <div className="settings-card-subtitle settings-mono">
-                    {provider.base_url}
+                  <div className="settings-kv-row">
+                    <span>协议</span>
+                    <b className="sans">
+                      {selected.protocol === 'anthropic' ? 'Anthropic' : 'OpenAI 兼容'}
+                    </b>
+                  </div>
+                  <div className="settings-kv-row">
+                    <span>API Key</span>
+                    <b className="sans">
+                      {selected.has_api_key ? '已加密保存' : '未配置'}
+                    </b>
+                  </div>
+                  <div className="settings-kv-row">
+                    <span>最近检测</span>
+                    <b className="sans">
+                      {testState?.at
+                        ? `${testState.label} · ${formatTestedAt(testState.at)}`
+                        : '未检测'}
+                    </b>
+                  </div>
+                  <div className="settings-kv-row">
+                    <span>默认上下文</span>
+                    <b className="sans">
+                      {formatContextSize(selected.context_window)} ·{' '}
+                      {contextSourceLabel(selected.context_source)}
+                    </b>
+                  </div>
+                  <div className="settings-kv-row">
+                    <span>最大输出</span>
+                    <b className="sans">{formatContextSize(selected.max_output_tokens)}</b>
                   </div>
                 </div>
               </div>
-              <Space
-                wrap
-                className="settings-card-actions settings-grid-card-actions"
-              >
-                <Tooltip title={`模型目录（${provider.model_count}）`}>
-                  <Button
-                    size="small"
-                    type="text"
-                    aria-label="模型目录"
-                    icon={<DeploymentUnitOutlined />}
-                    onClick={() => openProviderModels(provider)}
-                  />
-                </Tooltip>
-                <Tooltip title="测试连接">
-                  <Button
-                    size="small"
-                    type="text"
-                    aria-label="测试连接"
-                    icon={<PlayCircleOutlined />}
-                    loading={testingProviderId === provider.id}
-                    disabled={provider.model_count === 0}
-                    onClick={() => void testProvider(provider)}
-                  />
-                </Tooltip>
-                {!provider.is_default && provider.enabled && (
-                  <Tooltip title="设为默认">
+
+              <div className="settings-detail-section">
+                <div className="settings-detail-section-head">
+                  <b>模型目录</b>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                    <span>{selected.models.length} 个模型</span>
                     <Button
                       size="small"
-                      type="text"
-                      aria-label="设为默认"
-                      icon={<StarFilled />}
-                      onClick={async () => {
-                        try {
-                          await api.setDefaultModelProvider(provider.id)
-                          message.success(`已将 ${provider.name} 设为默认`)
-                          await reloadAfterChange()
-                        } catch (error) {
-                          message.error(`设置失败：${errorText(error)}`)
-                        }
-                      }}
-                    />
-                  </Tooltip>
-                )}
-                <Tooltip title="编辑连接">
-                  <Button
-                    size="small"
-                    type="text"
-                    aria-label="编辑连接"
-                    icon={<EditOutlined />}
-                    onClick={() => openProviderModal(provider)}
-                  />
-                </Tooltip>
-                <Popconfirm
-                  title={`删除模型服务「${provider.name}」？`}
-                  description="引用该服务的运行会回退到其他默认配置。"
-                  onConfirm={async () => {
-                    try {
-                      await api.deleteModelProvider(provider.id)
-                      message.success('已删除')
-                      await reloadAfterChange()
-                    } catch (error) {
-                      message.error(`删除失败：${errorText(error)}`)
-                    }
-                  }}
-                >
-                  <Tooltip title="删除连接">
-                    <Button
-                      size="small"
-                      type="text"
-                      danger
-                      aria-label="删除连接"
-                      icon={<DeleteOutlined />}
-                    />
-                  </Tooltip>
-                </Popconfirm>
-              </Space>
-            </div>
-            <div className="settings-meta-grid">
-              <SettingsMeta
-                label="模型目录"
-                value={
-                  provider.model_count === 0 ? (
-                    <Text type="warning">尚未添加，点击「模型」配置</Text>
-                  ) : (
-                    <Space size={4} wrap>
-                      <span>{provider.model_count} 个模型</span>
-                      {provider.default_model_name && (
-                        <Tag color="blue">{provider.default_model_name}</Tag>
-                      )}
-                    </Space>
-                  )
-                }
-              />
-              <SettingsMeta
-                label="默认模型上下文"
-                value={
-                  <Space size={4} wrap>
-                    <span>
-                      {formatContextSize(provider.context_window)}
-                    </span>
-                    <Tag
-                      color={
-                        provider.context_source === 'detected' ||
-                        provider.context_source === 'known'
-                          ? 'green'
-                          : provider.context_source === 'fallback'
-                            ? 'orange'
-                            : 'default'
-                      }
+                      onClick={() => openProviderModels(selected)}
                     >
-                      {contextSourceLabel(provider.context_source)}
-                    </Tag>
-                    <Text type="secondary" style={{ fontSize: 11 }}>
-                      输出 {formatContextSize(provider.max_output_tokens)}
-                    </Text>
-                  </Space>
-                }
-              />
-              <SettingsMeta
-                label="Reasoning"
-                value={provider.reasoning_effort || '不发送'}
-              />
-              <SettingsMeta
-                label="API Key"
-                value={
-                  <SettingsStatusBadge
-                    ok={provider.has_api_key}
-                    label={provider.has_api_key ? '已配置' : '未配置'}
-                  />
-                }
-              />
-              <SettingsMeta
-                label="计费单价"
-                value={
-                  provider.input_price_per_million ||
-                  provider.output_price_per_million
-                    ? `$${provider.input_price_per_million} / $${provider.output_price_per_million} 每百万 tokens`
-                    : '未配置'
-                }
-              />
+                      管理模型
+                    </Button>
+                  </div>
+                </div>
+                {selected.models.length ? (
+                  <table className="settings-detail-table">
+                    <thead>
+                      <tr>
+                        <th>模型</th>
+                        <th>上下文</th>
+                        <th>能力</th>
+                        <th className="num">输入 / 输出</th>
+                        <th>状态</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {selected.models.map((model) => (
+                        <tr key={model.id}>
+                          <td>
+                            <span className="model-name">
+                              {model.display_name || model.model_id}
+                            </span>
+                            {model.display_name && model.display_name !== model.model_id && (
+                              <span className="model-id">{model.model_id}</span>
+                            )}
+                          </td>
+                          <td>{formatContextSize(model.context_window)}</td>
+                          <td>{modelCapability(model)}</td>
+                          <td className="num">
+                            {priceLabel(model.input_price_per_million)} /{' '}
+                            {priceLabel(model.output_price_per_million)}
+                          </td>
+                          <td>
+                            {model.is_default ? (
+                              <Tag color="blue">默认</Tag>
+                            ) : !model.enabled ? (
+                              <Tag>停用</Tag>
+                            ) : model.last_test_ok === false ? (
+                              <Tag color="red">测试失败</Tag>
+                            ) : (
+                              <Tag>可用</Tag>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                ) : (
+                  <div className="settings-detail-empty" style={{ minHeight: 140 }}>
+                    <b>还没有模型</b>
+                    <p>从服务商拉取模型目录，或手动添加模型。</p>
+                    <Button
+                      size="small"
+                      icon={<PlusOutlined />}
+                      onClick={() => openProviderModels(selected)}
+                    >
+                      添加模型
+                    </Button>
+                  </div>
+                )}
+              </div>
+
+              <div className="settings-detail-section">
+                <div className="settings-detail-section-head">
+                  <b>默认与计费</b>
+                  <span>影响新任务</span>
+                </div>
+                <div className="settings-kv-grid">
+                  <div className="settings-kv-row">
+                    <span>默认模型</span>
+                    <b className="sans">
+                      {selected.default_model_name || selected.model || '未设置'}
+                    </b>
+                  </div>
+                  <div className="settings-kv-row">
+                    <span>Reasoning</span>
+                    <b className="sans">{selected.reasoning_effort || '不发送'}</b>
+                  </div>
+                  <div className="settings-kv-row">
+                    <span>输入单价</span>
+                    <b className="sans">
+                      {priceLabel(selected.input_price_per_million)} / 百万 tokens
+                    </b>
+                  </div>
+                  <div className="settings-kv-row">
+                    <span>输出单价</span>
+                    <b className="sans">
+                      {priceLabel(selected.output_price_per_million)} / 百万 tokens
+                    </b>
+                  </div>
+                </div>
+                <div className="settings-detail-note">
+                  未配置单价的模型仍可使用，但费用不会计入统计。
+                </div>
+              </div>
             </div>
-          </article>
-        ))}
-      </div>
+
+            <div className="settings-detail-foot">
+              <span>
+                {selected.updated_at
+                  ? `更新于 ${formatTestedAt(selected.updated_at)}`
+                  : '配置保存后立即生效'}
+              </span>
+              <span>{selected.is_default ? '新任务默认使用此服务' : '可设为默认服务'}</span>
+            </div>
+          </>
+        ) : (
+          <div className="settings-detail-empty">
+            <ApiOutlined />
+            <b>选择一个服务商</b>
+            <p>从左侧选择服务商，查看连接、模型目录和计费。</p>
+          </div>
+        )}
+      </section>
+    </div>
   )
 }

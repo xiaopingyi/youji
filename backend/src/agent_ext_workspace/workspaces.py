@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import shutil
+import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -98,6 +101,96 @@ def browse_workspace_folders(path: str | None = None) -> dict[str, Any]:
         "shortcuts": shortcuts,
         "truncated": truncated,
     }
+
+
+def _run_folder_picker(argv: list[str]) -> str | None:
+    try:
+        result = subprocess.run(
+            argv,
+            capture_output=True,
+            text=True,
+            timeout=300,
+            check=False,
+        )
+    except OSError as exc:
+        raise WorkspaceError(f"无法打开系统文件夹选择器：{exc}") from exc
+    except subprocess.TimeoutExpired as exc:
+        raise WorkspaceError("文件夹选择等待超时，请重试") from exc
+    if result.returncode != 0:
+        message = (result.stderr or result.stdout or "").strip()
+        if "cancel" in message.lower() or not message:
+            return None
+        raise WorkspaceError(message or "系统文件夹选择器异常退出")
+    return result.stdout
+
+
+def select_workspace_folders() -> list[str]:
+    """直接打开系统文件夹选择器（Finder / 资源管理器），返回绝对路径。"""
+    if sys.platform == "darwin":
+        script = (
+            'set chosen to choose folder with prompt "选择工作区文件夹" '
+            "with multiple selections allowed\n"
+            "set collected to {}\n"
+            "if class of chosen is list then\n"
+            "  repeat with itemPath in chosen\n"
+            "    set end of collected to POSIX path of itemPath\n"
+            "  end repeat\n"
+            "else\n"
+            "  set end of collected to POSIX path of chosen\n"
+            "end if\n"
+            'set output to ""\n'
+            "repeat with itemPath in collected\n"
+            "  set output to output & itemPath & linefeed\n"
+            "end repeat\n"
+            "return output"
+        )
+        raw = _run_folder_picker(["/usr/bin/osascript", "-e", script])
+        lines = (raw or "").splitlines()
+    elif sys.platform.startswith("win"):
+        script = (
+            "Add-Type -AssemblyName System.Windows.Forms; "
+            "$d = New-Object System.Windows.Forms.FolderBrowserDialog; "
+            "$d.Description = '选择工作区文件夹'; "
+            "if ($d.ShowDialog() -eq 'OK') { $d.SelectedPath }"
+        )
+        raw = _run_folder_picker(
+            ["powershell", "-NoProfile", "-STA", "-Command", script]
+        )
+        lines = [raw] if raw else []
+    else:
+        zenity = shutil.which("zenity")
+        if zenity:
+            raw = _run_folder_picker(
+                [
+                    zenity,
+                    "--file-selection",
+                    "--directory",
+                    "--multiple",
+                    "--separator=|",
+                    "--title=选择工作区文件夹",
+                ]
+            )
+            lines = (raw or "").split("|")
+        else:
+            kdialog = shutil.which("kdialog")
+            if not kdialog:
+                raise WorkspaceError(
+                    "当前系统不支持打开系统文件夹选择器，请使用内置目录选择"
+                )
+            raw = _run_folder_picker(
+                [
+                    kdialog,
+                    "--getexistingdirectory",
+                    str(Path.home()),
+                    "--title",
+                    "选择工作区文件夹",
+                ]
+            )
+            lines = [raw] if raw else []
+    paths = [line.strip() for line in lines if line.strip()]
+    if not paths:
+        return []
+    return normalize_folders(paths)
 
 
 def workspace_folders(workspace: Any) -> list[Path]:

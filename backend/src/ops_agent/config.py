@@ -114,6 +114,7 @@ class ServerTarget:
     connection_name: str | None = None
     connection_steps: tuple[str, ...] = ()
     restartable_services: tuple[str, ...] = ()
+    read_roots: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -122,9 +123,13 @@ class Settings(CoreSettings):
     target_hosts: tuple[str, ...] = ("xinjiapo",)
     restartable_services: tuple[str, ...] = ("ops-agent-demo.service",)
     command_allowed_roots: tuple[str, ...] = ("/opt", "/var/log", "/srv")
+    command_path_grants: tuple[tuple[str, str], ...] = ()
     server_targets: tuple[ServerTarget, ...] = ()
     command_policy: Any = field(default=None, repr=False, compare=False)
     tool_policy: Any = field(default=None, repr=False, compare=False)
+    skill_command_permissions: tuple[Any, ...] = field(
+        default=(), repr=False, compare=False
+    )
     backup_auto_cleanup: bool = False
     backup_auto_cleanup_interval_hours: int = 24
     monitoring_enabled: bool = False
@@ -141,6 +146,8 @@ class Settings(CoreSettings):
     evidence_retention_days: int = 30
     evidence_max_bytes: int = 512 * 1024 * 1024
     ops_event_retention_days: int = 90
+    # 已结束运行的事件保留天数：消息与最终回答不受影响；0 表示不清理
+    run_event_retention_days: int = 180
 
     @classmethod
     def from_env(cls, environ: Mapping[str, str] | None = None) -> "Settings":
@@ -203,6 +210,9 @@ class Settings(CoreSettings):
             ),
             ops_event_retention_days=int_value(
                 source, "OPS_AGENT_EVENT_RETENTION_DAYS", 90
+            ),
+            run_event_retention_days=int_value(
+                source, "OPS_AGENT_RUN_EVENT_RETENTION_DAYS", 180
             ),
         )
 

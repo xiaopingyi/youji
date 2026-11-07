@@ -28,11 +28,24 @@ export const STATUS_COLOR: Record<string, string> = {
   interjected: 'default',
 }
 
+const formatCache = new Map<string, string>()
+
+function cachedFormat(key: string, build: () => string) {
+  const hit = formatCache.get(key)
+  if (hit !== undefined) return hit
+  const text = build()
+  if (formatCache.size > 2000) formatCache.clear()
+  formatCache.set(key, text)
+  return text
+}
+
 export function formatTime(value: string | null): string {
   if (!value) return ''
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return value
-  return date.toLocaleString('zh-CN', { hour12: false })
+  return cachedFormat(`dt:${value}`, () =>
+    date.toLocaleString('zh-CN', { hour12: false }),
+  )
 }
 
 export function formatMessageTime(value: string | null): string {
@@ -40,11 +53,13 @@ export function formatMessageTime(value: string | null): string {
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return value
   const now = new Date()
-  const clock = date.toLocaleTimeString('zh-CN', {
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  })
+  const clock = cachedFormat(`clock:${value}`, () =>
+    date.toLocaleTimeString('zh-CN', {
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    }),
+  )
   const sameDay =
     date.getFullYear() === now.getFullYear() &&
     date.getMonth() === now.getMonth() &&
@@ -67,11 +82,13 @@ export function formatSessionTime(value: string | null): string {
     date.getMonth() === now.getMonth() &&
     date.getDate() === now.getDate()
   if (sameDay) {
-    return date.toLocaleTimeString('zh-CN', {
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: false,
-    })
+    return cachedFormat(`clock:${value}`, () =>
+      date.toLocaleTimeString('zh-CN', {
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+      }),
+    )
   }
   if (date.getFullYear() === now.getFullYear()) {
     return `${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`

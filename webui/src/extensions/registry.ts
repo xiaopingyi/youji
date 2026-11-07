@@ -77,11 +77,10 @@ const pickerRegistry = new Map<string, ResourcePicker>()
 /** 由 core 提供的设置分组；不属于任何领域包。 */
 export const CORE_SETTINGS_SECTIONS = new Set([
   'model',
-  'mcp',
-  'custom',
   'approval',
   'knowledge',
   'monitor',
+  'audit',
   'appearance',
   'advanced',
 ])

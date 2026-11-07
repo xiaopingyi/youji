@@ -33,9 +33,11 @@ from ops_agent.api_models import (
     EmbeddingTestRequest,
     McpPresetInstallRequest,
     McpServerCreateRequest,
+    McpServerDuplicateRequest,
     McpServerUpdateRequest,
     ModelProviderCreateRequest,
     ModelProviderUpdateRequest,
+    ModelCandidatesFetchRequest,
     ProviderModelAddRequest,
     ProviderModelUpdateRequest,
     ServerTargetCreateRequest,
@@ -123,6 +125,17 @@ def build_settings_router(deps: ApiDeps) -> APIRouter:
         service: SettingsService = Depends(deps.get_settings_service),
     ) -> list[dict[str, Any]]:
         return service.list_provider_models(provider_id)
+
+    @router.post("/api/settings/model-candidates/fetch")
+    def fetch_model_candidates(
+        request: ModelCandidatesFetchRequest,
+        service: SettingsService = Depends(deps.get_settings_service),
+    ) -> dict[str, Any]:
+        return deps.settings_action(
+            lambda: service.fetch_model_candidates(
+                request.model_dump(exclude_unset=True)
+            )
+        )
 
     @router.post("/api/settings/model-providers/{provider_id}/models/fetch")
     def fetch_provider_models(
@@ -585,7 +598,7 @@ def build_settings_router(deps: ApiDeps) -> APIRouter:
         result = deps.settings_action(
             lambda: service.install_preset(preset_id, request.values, request.name)
         )
-        deps.invalidate_tool_catalog()
+        deps.invalidate_mcp_catalog()
         return result
 
     @router.post("/api/settings/mcp-servers", status_code=201)
@@ -594,7 +607,7 @@ def build_settings_router(deps: ApiDeps) -> APIRouter:
         service: McpSettingsService = Depends(deps.get_mcp_service),
     ) -> dict[str, Any]:
         result = deps.settings_action(lambda: service.create_server(request.model_dump()))
-        deps.invalidate_tool_catalog()
+        deps.invalidate_mcp_catalog()
         return result
 
     @router.put("/api/settings/mcp-servers/{server_id}")
@@ -606,7 +619,21 @@ def build_settings_router(deps: ApiDeps) -> APIRouter:
         result = deps.settings_action(
             lambda: service.update_server(server_id, request.model_dump(exclude_unset=True))
         )
-        deps.invalidate_tool_catalog()
+        deps.invalidate_mcp_catalog()
+        return result
+
+    @router.post(
+        "/api/settings/mcp-servers/{server_id}/duplicate", status_code=201
+    )
+    def duplicate_mcp_server(
+        server_id: str,
+        request: McpServerDuplicateRequest,
+        service: McpSettingsService = Depends(deps.get_mcp_service),
+    ) -> dict[str, Any]:
+        result = deps.settings_action(
+            lambda: service.duplicate_server(server_id, request.name)
+        )
+        deps.invalidate_mcp_catalog()
         return result
 
     @router.delete("/api/settings/mcp-servers/{server_id}")
@@ -614,7 +641,7 @@ def build_settings_router(deps: ApiDeps) -> APIRouter:
         server_id: str, service: McpSettingsService = Depends(deps.get_mcp_service)
     ) -> dict[str, Any]:
         deps.settings_action(lambda: service.delete_server(server_id))
-        deps.invalidate_tool_catalog()
+        deps.invalidate_mcp_catalog()
         return {"id": server_id, "deleted": True}
 
     @router.post("/api/settings/mcp-servers/{server_id}/discover")

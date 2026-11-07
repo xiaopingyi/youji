@@ -1,7 +1,11 @@
 """导入全部 ORM 模型，确保 Base.metadata 完整注册。"""
 
 from core.db.models.conversation import (
+    CUMULATIVE_EVENT_KINDS,
+    SNAPSHOT_NEUTRAL_KINDS,
     SessionRecord,
+    TaskStateRecord,
+    FileCheckpointRecord,
     MessageRecord,
     MessageFeedbackRecord,
     RunRecord,
@@ -58,7 +62,11 @@ from core.db.models.observability import (
 )
 
 __all__ = [
+    "CUMULATIVE_EVENT_KINDS",
+    "SNAPSHOT_NEUTRAL_KINDS",
     "SessionRecord",
+    "TaskStateRecord",
+    "FileCheckpointRecord",
     "MessageRecord",
     "MessageFeedbackRecord",
     "RunRecord",

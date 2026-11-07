@@ -7,6 +7,10 @@ export const workspaceApi = {
     request<WorkspaceBrowseInfo>(
       `/api/workspaces/browse${path ? `?path=${encodeURIComponent(path)}` : ''}`,
     ),
+    pickWorkspaceFolders: () =>
+    request<{ paths: string[] }>('/api/workspaces/browse-native', {
+      method: 'POST',
+    }),
     createWorkspace: (payload: WorkspacePayload) =>
     request<WorkspaceInfo>('/api/workspaces', {
       method: 'POST',
@@ -16,6 +20,11 @@ export const workspaceApi = {
     request<WorkspaceInfo>(`/api/workspaces/${workspaceId}`, {
       method: 'PUT',
       body: JSON.stringify(payload),
+    }),
+    reorderWorkspaces: (ids: string[]) =>
+    request<WorkspaceInfo[]>('/api/workspaces/reorder', {
+      method: 'POST',
+      body: JSON.stringify({ ids }),
     }),
     deleteWorkspace: (workspaceId: string) =>
     request<{ id: string; archived: boolean; deleted: boolean; workspace: WorkspaceInfo }>(

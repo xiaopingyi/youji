@@ -14,7 +14,11 @@ class CreateSessionRequest(BaseModel):
     model_entry_id: str | None = None
     workspace_id: str | None = None
     project_alias: str | None = None
+    project_aliases: list[str] = Field(default_factory=list, max_length=64)
     permission_mode: str = Field(default="auto", pattern="^(full|auto|always_ask)$")
+    plan_approval: bool = False
+    goal_mode: bool = False
+    goal_max_rounds: int = Field(default=10, ge=1, le=100)
     share_memory: bool = True
 
 
@@ -25,8 +29,14 @@ class SessionUpdateRequest(BaseModel):
     model_entry_id: str | None = None
     workspace_id: str | None = None
     project_alias: str | None = None
+    project_aliases: list[str] | None = Field(default=None, max_length=64)
     permission_mode: str | None = Field(default=None, pattern="^(full|auto|always_ask)$")
+    plan_approval: bool | None = None
+    goal_mode: bool | None = None
+    goal_max_rounds: int | None = Field(default=None, ge=1, le=100)
     share_memory: bool | None = None
+    skill_item_ids: list[str] | None = None
+    mcp_server_ids: list[str] | None = None
 
 
 class AttachmentCreateRequest(BaseModel):
@@ -55,10 +65,19 @@ class EditQueuedRunRequest(BaseModel):
     content: str = Field(min_length=1, max_length=4000)
 
 
+class MoveQueuedRunRequest(BaseModel):
+    direction: str = Field(pattern="^(up|down)$")
+
+
+class RestoreFileCheckpointRequest(BaseModel):
+    force: bool = False
+
+
 class DecisionRequest(BaseModel):
     decision: str = Field(pattern="^(approved|rejected)$")
     decided_by: str = Field(default="local-user", max_length=64)
     lease_minutes: int = Field(default=0, ge=0, le=60)
+    remember_roots: bool = False
 
 
 class ClientToolResultRequest(BaseModel):
@@ -98,6 +117,7 @@ class ProjectContextSearchRequest(BaseModel):
         default_factory=lambda: ["memory", "knowledge", "history"]
     )
     limit: int = Field(default=6, ge=1, le=10)
+    per_type_limit: int = Field(default=3, ge=1, le=10)
     environment_alias: str | None = Field(default=None, max_length=64)
 
 
@@ -106,12 +126,14 @@ class LibraryItemCreateRequest(BaseModel):
     name: str = Field(min_length=1, max_length=200)
     description: str | None = Field(default=None, max_length=500)
     content: str = Field(min_length=1, max_length=100_000)
+    permissions: dict[str, Any] | None = None
 
 
 class LibraryItemUpdateRequest(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=200)
     description: str | None = Field(default=None, max_length=500)
     content: str | None = Field(default=None, min_length=1, max_length=100_000)
+    permissions: dict[str, Any] | None = None
 
 
 class AgentCreateRequest(BaseModel):
@@ -188,6 +210,13 @@ class ProviderModelDraft(BaseModel):
 
 class ProviderModelAddRequest(BaseModel):
     models: list[ProviderModelDraft] = Field(min_length=1, max_length=100)
+
+
+class ModelCandidatesFetchRequest(BaseModel):
+    base_url: str = Field(min_length=1, max_length=500)
+    api_key: str | None = Field(default=None, max_length=1000)
+    protocol: str = Field(default="openai", pattern="^(openai|anthropic)$")
+    provider_id: str | None = Field(default=None, max_length=64)
 
 
 class ProviderModelUpdateRequest(BaseModel):
@@ -417,6 +446,9 @@ class WorkspaceCreateRequest(BaseModel):
     description: str | None = Field(default=None, max_length=500)
     folders: list[str] = Field(default_factory=list, max_length=12)
     instructions: str | None = Field(default=None, max_length=20_000)
+    icon: str | None = Field(default=None, max_length=32)
+    color: str | None = Field(default=None, max_length=16)
+    index_enabled: bool = True
     enabled: bool = True
 
 
@@ -425,7 +457,14 @@ class WorkspaceUpdateRequest(BaseModel):
     description: str | None = Field(default=None, max_length=500)
     folders: list[str] | None = None
     instructions: str | None = Field(default=None, max_length=20_000)
+    icon: str | None = Field(default=None, max_length=32)
+    color: str | None = Field(default=None, max_length=16)
+    index_enabled: bool | None = None
     enabled: bool | None = None
+
+
+class WorkspaceReorderRequest(BaseModel):
+    ids: list[str] = Field(min_length=1, max_length=500)
 
 
 class NotificationChannelCreateRequest(BaseModel):
@@ -517,6 +556,7 @@ class McpServerCreateRequest(BaseModel):
     allowed_tools: list[str] = Field(default_factory=list)
     trust_readonly_annotations: bool = False
     timeout_seconds: int = Field(default=30, ge=5, le=300)
+    workspace_id: str | None = Field(default=None, max_length=36)
 
 
 class EmbeddingSettingsUpdateRequest(BaseModel):
@@ -591,6 +631,11 @@ class McpServerUpdateRequest(BaseModel):
     allowed_tools: list[str] | None = None
     trust_readonly_annotations: bool | None = None
     timeout_seconds: int | None = Field(default=None, ge=5, le=300)
+    workspace_id: str | None = Field(default=None, max_length=36)
+
+
+class McpServerDuplicateRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=64)
 
 
 ExternalToolCategory = Literal["terminal", "sftp", "editor"]
@@ -694,6 +739,10 @@ class ToolPolicyUpdateRequest(BaseModel):
     risk_threshold: Literal["none", "low", "medium", "high", "critical"] | None = None
     enabled: bool = True
     note: str | None = Field(default=None, max_length=300)
+
+
+class ConfigPlanSecretsRequest(BaseModel):
+    secrets: dict[str, str] = Field(default_factory=dict)
 
 
 class OpsResourceCreateRequest(BaseModel):

@@ -11,122 +11,142 @@
   z-index: 5;
   height: 46px;
   padding: 0 20px;
-  border-bottom: 1px solid var(--border-soft);
   background: transparent;
 }
 
-/* 顶栏单行：标题在左，状态与上下文紧随其后，操作在右 */
+/* 顶栏单行：左侧一枚语境 chip，右侧纯图标操作 */
 .topbar-left {
-  flex-direction: row;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
   flex: 1;
 }
 
-.topbar-title-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
-.topbar-root {
-  color: var(--text-muted);
-  font-size: 14px;
-  line-height: 20px;
+/* 侧栏收起后唯一剩下的展开入口：贴住顶栏左缘，与标题同一行 */
+.topbar-sidebar-reveal {
   flex: none;
-}
-
-.topbar-slash {
-  color: var(--text-faint);
-  font-size: 14px;
-  flex: none;
-}
-
-.topbar-title {
-  font-size: 15px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  line-height: 20px;
-}
-
-.topbar-meta {
-  gap: 8px;
-  font-size: 13px;
+  width: 26px;
+  height: 26px;
+  margin-left: -6px;
   color: var(--text-muted);
-  min-width: 0;
-  overflow: hidden;
 }
 
-.topbar-project {
+.topbar-sidebar-reveal:hover {
+  color: var(--text);
+  background: var(--surface-hover);
+}
+
+/* 语境标识：无边框的一行——工作区图标 + 标题 + 状态点 + ··· 菜单 */
+.topbar-context-chip {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  color: var(--text-tertiary);
+  gap: 6px;
+  min-width: 0;
+  max-width: 420px;
+  height: 28px;
+  padding: 0 3px 0 0;
 }
 
-.topbar-project .anticon {
+.topbar-chip-icon {
+  flex: none;
+  color: var(--text-muted);
   font-size: 13px;
 }
 
-.topbar-meta .ant-tag {
-  margin: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  padding: 0;
+.topbar-chip-title {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text);
   font-size: 13px;
+  font-weight: 500;
   line-height: 18px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 只在 run 仍在进行时出现，空闲时不占位 */
+.topbar-chip-dot {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--text-faint);
+}
+
+.topbar-chip-dot.is-running {
+  background: var(--status-running);
+}
+
+.topbar-chip-dot.is-waiting {
+  background: var(--warning);
+}
+
+.topbar-chip-more {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-faint);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.topbar-chip-more:hover {
+  background: var(--surface-hover);
+  color: var(--text-secondary);
 }
 
 .topbar-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 2px;
   flex: none;
 }
 
-.topbar-model-chip {
+/* 右侧一律纯图标：无边框，靠 hover 底色表达可点 */
+.topbar-icon-button {
+  height: 28px;
+  min-width: 28px;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  max-width: 190px;
-  padding: 5px 10px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--surface);
-  color: var(--text-secondary);
-  font-size: 13px;
-  line-height: 18px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  justify-content: center;
+  gap: 1px;
+  padding: 0 5px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-tertiary);
+  font-size: 15px;
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease;
 }
 
-.topbar-model-chip > .status-dot {
-  flex: none;
+.topbar-icon-button:hover:not(:disabled) {
+  background: var(--surface-hover);
+  color: var(--text);
 }
 
-.topbar-new {
-  height: 32px;
-  padding: 0 12px;
-  border-color: var(--border);
-  border-radius: var(--radius-md);
-  background: var(--surface);
-  color: var(--text-secondary);
-  font-size: 14px;
+.topbar-icon-button:disabled {
+  color: var(--text-faint);
+  cursor: default;
 }
 
-.topbar-new:hover {
-  border-color: var(--border-strong) !important;
-  color: var(--text) !important;
-  background: var(--border-soft) !important;
+.topbar-icon-button.is-active {
+  background: var(--surface-hover);
+  color: var(--text);
 }
 
-/* 仅在 760px 以下出现，桌面端不占位 */
-.topbar-more {
-  display: none;
+.topbar-icon-caret {
+  color: var(--text-faint);
+  font-size: 9px;
 }
 
 /* ---- Conversation canvas ---- */
@@ -136,7 +156,7 @@
   min-width: 0;
   height: calc(100vh - 16px);
   margin: 8px;
-  border-radius: 12px;
+  border-radius: var(--radius-xl);
   background: var(--surface);
   overflow: hidden;
 }
@@ -146,11 +166,42 @@
 }
 
 .messages-scroll {
-  padding: 24px 28px 12px;
+  padding: 24px 0 16px;
+  overscroll-behavior: contain;
+  /* 浏览器锚定会在流式节点增长时把视图粘到底部，关掉；补更早轮次时手动补偿位置 */
+  overflow-anchor: none;
+}
+
+.messages-list-item {
+  display: flow-root;
+}
+
+/* 保活视图：隐藏标签保留布局与滚动位置（visibility 不清空 scrollTop，display:none 会） */
+.session-view {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  min-height: 0;
+}
+
+.session-view.is-hidden {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+/* 切换会话的结算期：列表在测量高度，先盖一层轻量指示，避免看到逐条挂载和补底 */
+.messages-settling {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
 }
 
 .messages-inner {
-  max-width: 950px;
+  max-width: var(--chat-width, 950px);
 }
 
 .welcome {
@@ -324,7 +375,7 @@
   border-radius: 0;
   background: transparent;
   color: var(--text);
-  font-size: 15px;
+  font-size: var(--chat-font-size, 15px);
   line-height: 1.8;
 }
 
@@ -334,45 +385,49 @@
   border-radius: var(--radius-md);
   background: var(--surface-soft);
   color: var(--text);
-  font-size: 15px;
+  font-size: var(--chat-font-size, 15px);
   line-height: 1.7;
-}
-
-.thinking-block {
-  border: 1px solid var(--border-soft);
-  border-radius: var(--radius-md);
-  background: var(--surface-soft);
-  padding: 8px 12px;
-  font-size: 13px;
-}
-
-.thinking-block summary {
-  font-size: 13px;
-  color: var(--text-muted);
 }
 
 .thinking-content {
+  max-height: 320px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: 4px;
   font-size: 13px;
   line-height: 1.7;
   color: var(--text-muted);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.thinking-content::-webkit-scrollbar {
+  width: 6px;
+}
+
+.thinking-content::-webkit-scrollbar-thumb {
+  border-radius: var(--radius-full);
+  background: var(--border-strong);
 }
 
 /* ---- Composer ---- */
 
+
 /* 左右内边距必须与 .messages-scroll 一致，否则窄屏下两栏边缘会错开 */
+/* 输入卡与推理内容之间收窄到 24px；回到底部按钮浮在这条边界上 */
 .composer-area {
-  padding: 8px 28px 18px;
+  padding: 24px var(--chat-gutter, 28px) 24px;
   background: transparent;
 }
 
 .composer-inner {
-  max-width: 950px;
+  max-width: var(--chat-width, 950px);
 }
 
 .composer-card {
   padding: 12px 14px 10px;
   border-color: var(--border);
-  border-radius: 16px;
+  border-radius: var(--radius-2xl);
   background: var(--surface);
   box-shadow: none;
 }
@@ -382,63 +437,6 @@
   box-shadow:
     0 0 0 3px rgba(16, 24, 40, 0.04),
     0 10px 28px rgba(16, 24, 40, 0.07);
-}
-
-.composer-status-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  min-height: 22px;
-  padding: 6px 4px 0;
-  color: var(--text-muted);
-  font-size: 12px;
-}
-
-.composer-status-left,
-.composer-status-right {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-}
-
-.composer-status-right {
-  flex: none;
-}
-
-.composer-status-left > .anticon {
-  flex: none;
-  color: var(--text-muted);
-  font-size: 12px;
-}
-
-.composer-status-left .ant-select {
-  max-width: 220px;
-  font-size: 12px;
-}
-
-.composer-status-row .context-meter {
-  height: 22px;
-  padding: 0 2px;
-  border: 0;
-  background: transparent;
-  gap: 6px;
-}
-
-.composer-status-row .context-meter:hover {
-  border-color: transparent;
-  background: transparent;
-}
-
-.composer-status-row .context-meter-track {
-  width: 32px;
-  height: 3px;
-}
-
-.composer-status-row .context-meter-text {
-  min-width: 24px;
-  font-size: 11px;
 }
 
 .composer-skill-chips {
@@ -453,7 +451,7 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 0 9px;
+  padding: 0 5px 0 9px;
   border-radius: var(--radius-full);
   background: var(--accent-soft);
   color: var(--accent-text);
@@ -464,18 +462,49 @@
   font-size: 12px;
 }
 
+/* 悬停才露出删除，平时不占视觉重量；按钮常驻占位，避免悬停时胶囊宽度跳动 */
+.composer-skill-remove {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  font-size: 9px;
+  opacity: 0;
+  cursor: pointer;
+  transition: opacity 0.12s ease, background 0.12s ease;
+}
+
+.composer-skill-chip:hover .composer-skill-remove,
+.composer-skill-remove:focus-visible {
+  opacity: 0.55;
+}
+
+.composer-skill-remove:hover {
+  background: rgba(0, 0, 0, 0.08);
+  opacity: 1;
+}
+
 .composer-expert-tag {
-  max-width: 280px;
-  height: 24px;
+  max-width: 240px;
+  height: 26px;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 0 6px 0 8px;
-  border: 1px solid var(--border);
+  gap: 5px;
+  padding: 0 3px 0 8px;
   border-radius: var(--radius-full);
-  background: var(--surface);
+  background: var(--surface-hover);
   color: var(--text-secondary);
   font-size: 12px;
+}
+
+.composer-expert-tag:hover {
+  background: var(--gray-active, var(--surface-hover));
 }
 
 .composer-expert-tag > .anticon {
@@ -501,7 +530,7 @@
   border-radius: 50%;
   background: transparent;
   color: var(--text-muted);
-  font-size: 10px;
+  font-size: var(--text-2xs);
   cursor: pointer;
 }
 
@@ -510,21 +539,115 @@
   color: var(--text);
 }
 
-/* 环境选择：去掉前面的云图标后收紧宽度，把空间让给输入区 */
+/* 环境选择：与审批控件同级的语境 chip，宽度随内容收起 */
 .composer-server {
-  max-width: 152px;
-  padding-right: 2px;
+  position: relative;
+  flex: 0 1 auto;
+  gap: 5px;
+  max-width: 180px;
+  padding: 0 6px;
+  color: var(--text-tertiary);
+  cursor: pointer;
 }
 
-.composer-server .ant-select {
-  max-width: 150px;
-  font-size: 12px;
+.composer-server:hover {
+  background: var(--surface-hover);
+  color: var(--text);
 }
 
-/* antd 把字号写在 selection-item 上，只改 .ant-select 不生效 */
-.composer-server .ant-select .ant-select-selection-item,
-.composer-server .ant-select .ant-select-selection-placeholder {
+.composer-server:has(.ant-select-focused) {
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+.composer-server.is-all .composer-server-value,
+.composer-server.is-static {
+  color: var(--text-muted);
+}
+
+.composer-server.is-static {
+  cursor: default;
+}
+
+.composer-server.is-static:hover {
+  background: transparent;
+  color: var(--text-muted);
+}
+
+.composer-server:has(.ant-select-disabled) {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.composer-server:has(.ant-select-disabled):hover {
+  background: transparent;
+  color: var(--text-tertiary);
+}
+
+.composer-server-icon {
+  flex: none;
+  color: var(--text-muted);
+  font-size: 13px;
+  line-height: 1;
+}
+
+.composer-server:hover .composer-server-icon,
+.composer-server:has(.ant-select-focused) .composer-server-icon {
+  color: var(--text-secondary);
+}
+
+.composer-server-picker {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+}
+
+.composer-server-value {
+  min-width: 0;
+  overflow: hidden;
+  color: inherit;
   font-size: 12px;
+  line-height: 1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.composer-server-count {
+  flex: none;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.composer-server-caret {
+  flex: none;
+  margin-left: 1px;
+  color: var(--text-faint);
+  font-size: 9px;
+}
+
+/* 透明的原生多选铺满整个 chip，图标和文字区域也能点开 */
+.composer-server-native.ant-select {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  width: auto;
+  min-width: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.composer-server-native .ant-select-selector {
+  height: 100% !important;
+  padding: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+.composer-server-native.ant-select-disabled {
+  cursor: default;
 }
 
 /* 环境下拉：整体小一号，分组标题弱化 */
@@ -540,11 +663,6 @@
   color: var(--text-secondary);
   font-size: 12px;
   font-weight: 500;
-}
-
-.composer-server-empty {
-  color: var(--text-muted);
-  font-size: 12px;
 }
 
 /* 加号菜单：文件 / 专家 / 技能 / 连接器 */
@@ -576,6 +694,15 @@
   font-size: 13px;
 }
 
+.composer-plus-menu.ant-menu .ant-menu-title-content {
+  color: var(--text-secondary) !important;
+  transition: none !important;
+}
+
+.composer-plus-menu .composer-plus-shortcut {
+  color: var(--text-faint) !important;
+}
+
 .composer-plus-menu.ant-menu .ant-menu-item:hover,
 .composer-plus-menu.ant-menu .ant-menu-submenu-title:hover {
   background: var(--surface-hover);
@@ -590,7 +717,7 @@
 
 .composer-plus-menu .ant-menu-submenu-arrow {
   color: var(--text-faint);
-  font-size: 10px;
+  font-size: var(--text-2xs);
 }
 
 .composer-plus-menu .ant-menu-item-divider {
@@ -660,7 +787,7 @@
 .composer-plus-submenu .ant-menu-item-group-title {
   padding: 6px 8px 2px;
   color: var(--text-muted);
-  font-size: 11px;
+  font-size: var(--text-xs);
   line-height: 16px;
 }
 
@@ -692,7 +819,7 @@
 .composer-plus-mcp-account {
   overflow: hidden;
   color: var(--text-muted);
-  font-size: 11px;
+  font-size: var(--text-xs);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -705,7 +832,7 @@
   border-radius: var(--radius-full);
   background: var(--surface-soft);
   color: var(--text-muted);
-  font-size: 11px;
+  font-size: var(--text-xs);
   line-height: 18px;
 }
 
@@ -723,7 +850,7 @@
 .composer-plus-item-state {
   margin-left: 8px;
   color: var(--text-muted);
-  font-size: 11px;
+  font-size: var(--text-xs);
 }
 
 .composer-plus-item-state.is-on {
@@ -732,14 +859,15 @@
 
 .composer-input {
   padding: 4px 6px 8px;
-  font-size: 15px;
+  /* 输入框正文跟随内容字号设置 */
+  font-size: var(--chat-font-size, 15px);
   line-height: 1.65;
 }
 
 .composer-toolbar {
   margin-top: 2px;
   padding: 8px 2px 0;
-  border-top: 1px dashed var(--border);
+  border-top: 1px solid var(--border-soft);
 }
 
 .composer-controls {
@@ -795,7 +923,7 @@
 .composer-permission-caret {
   margin-left: 1px;
   color: var(--text-muted) !important;
-  font-size: 10px !important;
+  font-size: var(--text-2xs) !important;
 }
 
 .composer-permission.is-danger {
@@ -934,7 +1062,8 @@
   height: 28px !important;
   border: 0 !important;
   border-radius: var(--radius-full);
-  background: var(--accent) !important;
+  background: var(--btn-primary-bg) !important;
+  color: var(--btn-primary-text);
   box-shadow: none;
   transition: background 0.15s ease;
 }
@@ -944,7 +1073,7 @@
 }
 
 .send-button:hover {
-  background: var(--accent-strong) !important;
+  background: var(--btn-primary-bg-hover) !important;
 }
 
 .send-button:disabled {
@@ -986,3 +1115,141 @@
   background: var(--surface-soft);
   font-size: 13px;
 }
+
+/* Markdown 解析分块加载前的纯文本占位，保留换行避免内容跳动 */
+.markdown-fallback {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* 长会话向上滚动时的更早消息占位 */
+.messages-load-earlier {
+  padding: 12px 0 4px;
+  color: var(--text-muted);
+  font-size: 12px;
+  text-align: center;
+}
+
+/* 消息列表与输入卡共用同一套左右留白 */
+.conversation-column {
+  --chat-gutter: 28px;
+}
+
+.messages-list {
+  width: 100%;
+  max-width: calc(var(--chat-width, 950px) + var(--chat-gutter, 28px) * 2);
+  margin: 0 auto;
+  padding-left: var(--chat-gutter, 28px);
+  padding-right: var(--chat-gutter, 28px);
+  box-sizing: border-box;
+}
+
+.messages-list-header {
+  padding-top: 20px;
+}
+
+/* ---- 会话内搜索 ---- */
+
+.chat-search-bar {
+  position: absolute;
+  top: 10px;
+  right: 36px;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 300px;
+  padding: 3px 4px 3px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-float);
+}
+
+.chat-search-icon {
+  color: var(--text-faint);
+  font-size: 13px;
+}
+
+.chat-search-bar .ant-input {
+  flex: 1;
+  min-width: 120px;
+  font-size: 13px;
+}
+
+.chat-search-count {
+  min-width: 40px;
+  color: var(--text-faint);
+  font-size: 12px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.message-row.is-search-hit {
+  border-radius: var(--radius-md);
+  box-shadow: 0 0 0 2px var(--accent-line);
+}
+
+::highlight(chat-search) {
+  background: rgba(250, 204, 21, 0.45);
+  color: inherit;
+}
+
+
+/* 内容接近输入区时轻微淡出，避免表格/文字被硬切 */
+.messages-viewport::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 26px;
+  pointer-events: none;
+  background: linear-gradient(to top, var(--surface), transparent);
+  z-index: 2;
+}
+
+.composer-goal-chip {
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 8px;
+  border: 1px solid var(--goal-line);
+  border-radius: var(--radius-full);
+  background: var(--goal-soft);
+  color: var(--goal-text);
+  font-size: var(--text-xs);
+  line-height: 1;
+  cursor: pointer;
+}
+
+.composer-goal-chip:hover {
+  filter: brightness(0.985);
+}
+
+.composer-goal-chip > .anticon {
+  font-size: 12px;
+}
+
+.composer-plus-mode-extra {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.composer-plus-shortcut {
+  color: var(--text-faint);
+  font-size: var(--text-2xs);
+}
+
+.composer-plus-mode-label .composer-plus-item-check {
+  margin-left: 0;
+}
+
+.composer-plus-mode-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+

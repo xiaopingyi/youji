@@ -25,15 +25,25 @@ class WorkspaceRepositoryMixin:
         folders: list[str],
         instructions: str | None,
         enabled: bool = True,
+        icon: str | None = None,
+        color: str | None = None,
+        index_enabled: bool = True,
     ) -> WorkspaceRecord:
         with self._sf() as session:
+            next_order = int(
+                session.scalar(select(func.max(WorkspaceRecord.sort_order))) or 0
+            )
             record = WorkspaceRecord(
                 id=str(uuid.uuid4()),
                 name=name,
                 description=description,
                 folders=list(folders),
                 instructions=instructions,
+                icon=icon,
+                color=color,
+                index_enabled=index_enabled,
                 enabled=enabled,
+                sort_order=next_order + 1,
             )
             session.add(record)
             session.commit()
@@ -43,7 +53,32 @@ class WorkspaceRepositoryMixin:
         with self._sf() as session:
             return list(
                 session.scalars(
-                    select(WorkspaceRecord).order_by(WorkspaceRecord.created_at)
+                    select(WorkspaceRecord).order_by(
+                        WorkspaceRecord.sort_order,
+                        WorkspaceRecord.created_at,
+                    )
+                )
+            )
+
+    def reorder_workspaces(self, ids: list[str]) -> list[WorkspaceRecord]:
+        with self._sf() as session:
+            records = {
+                record.id: record
+                for record in session.scalars(
+                    select(WorkspaceRecord).where(WorkspaceRecord.id.in_(ids))
+                )
+            }
+            for position, workspace_id in enumerate(ids):
+                record = records.get(workspace_id)
+                if record is not None:
+                    record.sort_order = position
+            session.commit()
+            return list(
+                session.scalars(
+                    select(WorkspaceRecord).order_by(
+                        WorkspaceRecord.sort_order,
+                        WorkspaceRecord.created_at,
+                    )
                 )
             )
 

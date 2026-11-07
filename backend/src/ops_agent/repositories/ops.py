@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Any, Iterable
 
 from sqlalchemy import delete, select, update
 from sqlalchemy.exc import IntegrityError
 
 from ops_agent.db.models import (
+    AlertInstanceRecord,
     OpsEvidenceRecord,
     OpsFactRecord,
     OpsJobEffectRecord,
@@ -97,8 +98,27 @@ class OpsRepositoryMixin:
                     ProjectResourceRecord.resource_id == resource_id,
                 )
             )
+            removed = bool(result.rowcount)
+            if removed:
+                # 只删绑定会留下孤立的告警实例：监控页会显示「0 台服务器」
+                # 却仍有「1 条活动告警」，看着像数据错乱。
+                # 移出工作区意味着不再采样，未关闭的告警应当同步收尾。
+                session.execute(
+                    update(AlertInstanceRecord)
+                    .where(
+                        AlertInstanceRecord.workspace_id == workspace_id,
+                        AlertInstanceRecord.server_id == resource_id,
+                        AlertInstanceRecord.workflow_state.in_(
+                            ["open", "acknowledged", "investigating"]
+                        ),
+                    )
+                    .values(
+                        workflow_state="resolved",
+                        recovered_at=datetime.now(timezone.utc),
+                    )
+                )
             session.commit()
-            return bool(result.rowcount)
+            return removed
 
     def projects_for_resource(self, resource_id: str) -> list[str]:
         with self._sf() as session:

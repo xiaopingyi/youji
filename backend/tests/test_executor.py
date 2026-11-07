@@ -147,6 +147,32 @@ def test_execute_run_failure_records_error_event() -> None:
     assert kinds == ["status", "error", "status"]
 
 
+def test_execute_run_friendly_model_unavailable_error() -> None:
+    repo = FakeRepo()
+    _, run = prepare_run(repo)
+    client = make_client()
+    client.chat.completions.create.side_effect = RuntimeError(
+        "Error code: 503 - {'error': {'code': 'model_not_found', "
+        "'message': '分组 玩具 下模型 deepseek 无可用渠道（distributor）'}}"
+    )
+
+    execute_run(
+        run.id,
+        repo=repo,
+        settings=make_settings(),
+        client=client,
+        tools=make_tools(),
+        checkpointer=MemorySaver(),
+    )
+
+    finished = repo.get_run(run.id)
+    assert finished.status == "failed"
+    assert "当前模型暂时不可用" in (finished.error or "")
+    error_event = next(e for e in repo.list_events(run.id) if e.kind == "error")
+    assert error_event.payload["model_unavailable"] is True
+    assert "model_not_found" in error_event.payload["detail"]
+
+
 def test_agent_version_controls_prompt_model_tools_and_budget() -> None:
     repo = FakeRepo()
     session = repo.create_session("智能体运行")

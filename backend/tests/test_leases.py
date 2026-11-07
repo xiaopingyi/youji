@@ -123,7 +123,7 @@ def run_agent(
     )
 
 
-def test_lease_scope_excludes_dangerous_and_local_shell() -> None:
+def test_lease_scope_scopes_mcp_and_exact_shell_commands() -> None:
     mcp_tool = Tool(
         name="mcp__fake__read",
         description="",
@@ -156,9 +156,27 @@ def test_lease_scope_excludes_dangerous_and_local_shell() -> None:
         read_only=False,
         destructive=True,
     )
+    shell_scope = build_lease_scope(
+        shell, {"command": "ls -la", "host": "xinjiapo"}, permission_mode="full"
+    )
+    assert shell_scope is not None
+    assert shell_scope["kind"] == "exact_command"
+    assert lease_matches(
+        shell_scope,
+        build_lease_scope(
+            shell, {"command": "ls -la", "host": "xinjiapo"}, permission_mode="full"
+        ),
+    )
+    assert not lease_matches(
+        shell_scope,
+        build_lease_scope(
+            shell, {"command": "ps aux", "host": "xinjiapo"}, permission_mode="full"
+        ),
+    )
     assert (
         build_lease_scope(
-            shell, {"command": "rm -rf /", "host": "xinjiapo"}, permission_mode="full"
+            shell, {"command": "docker rm -f app", "host": "xinjiapo"},
+            permission_mode="full",
         )
         is None
     )
@@ -178,6 +196,18 @@ def test_lease_scope_excludes_dangerous_and_local_shell() -> None:
         requires_approval=True,
     )
     assert build_lease_scope(workspace_shell, {}, permission_mode="full") is None
+    assert (
+        build_lease_scope(
+            workspace_shell, {"command": "ls -la"}, permission_mode="full"
+        )["kind"]
+        == "exact_command"
+    )
+    assert (
+        build_lease_scope(
+            workspace_shell, {"command": "cat .env"}, permission_mode="full"
+        )
+        is None
+    )
 
 
 def test_mcp_schema_change_invalidates_existing_lease() -> None:

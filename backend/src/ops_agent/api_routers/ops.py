@@ -210,8 +210,10 @@ def _alert_dict(record: Any, rule_name: str | None = None) -> dict[str, Any]:
     }
 
 
-ALERT_RULE_METRICS = {
-    CPU_METRIC,
+# 合并成单页手册后，旧的九类服务器页仍留在库里，但不再出现在列表与搜索中
+VISIBLE_WIKI_CATEGORIES = {"overview", "architecture", "handbook", "manual"}
+
+ALERT_RULE_METRICS = {    CPU_METRIC,
     MEMORY_METRIC,
     LOAD_METRIC,
     DISK_METRIC,
@@ -587,6 +589,7 @@ def build_ops_router(deps: ApiDeps) -> APIRouter:
             for page in repo().list_wiki_pages(
                 workspace_id, scope_type=scope_type, scope_id=scope_id
             )
+            if page.category in VISIBLE_WIKI_CATEGORIES
         ]
 
     @router.get("/api/ops/wiki/pages/{page_id}")
@@ -706,6 +709,7 @@ def build_ops_router(deps: ApiDeps) -> APIRouter:
         return [
             _page_dict(page, include_content=False)
             for page in repo().search_wiki_pages(workspace_id, q)
+            if page.category in VISIBLE_WIKI_CATEGORIES
         ]
 
     @router.get("/api/ops/projects/{workspace_id}/metrics")
@@ -1914,6 +1918,73 @@ def build_ops_router(deps: ApiDeps) -> APIRouter:
         if job is None:
             raise HTTPException(status_code=404, detail="任务不存在")
         return _job_dict(job)
+
+    @router.get("/api/ops/runs/{run_id}/artifacts")
+    def run_artifacts(run_id: str) -> dict[str, Any]:
+        """本次运行产生的备份、文件操作与变更，用于会话侧栏的回滚闭环。"""
+        run = repo().get_run(run_id)
+        if run is None:
+            raise HTTPException(status_code=404, detail="运行不存在")
+        session = repo().get_session(run.session_id)
+        workspace_id = getattr(session, "workspace_id", None)
+        if not workspace_id:
+            return {"backups": [], "files": [], "changes": []}
+        workspace_or_404(workspace_id)
+        events = repo().list_events(run_id)
+        approval_ids = [
+            str(event.payload.get("approval_id") or "")
+            for event in events
+            if event.kind == "approval_required"
+            and event.payload.get("approval_id")
+        ]
+        backups = repo().list_file_backups_by_run(
+            workspace_id=workspace_id, run_id=run_id
+        )
+        files = repo().list_file_operations_by_approvals(approval_ids)
+        steps = repo().list_change_steps_by_approvals(approval_ids)
+        change_ids = list(dict.fromkeys(step.change_id for step in steps))
+        changes = [
+            change
+            for change in (repo().get_change(change_id) for change_id in change_ids)
+            if change is not None
+        ]
+        return {
+            "backups": [
+                {
+                    "id": record.id,
+                    "server_id": record.server_id,
+                    "source_path": record.source_path,
+                    "version": record.version,
+                    "size_bytes": record.size_bytes,
+                    "status": record.status,
+                    "pinned": record.pinned,
+                    "created_at": _iso(record.created_at),
+                }
+                for record in backups
+            ],
+            "files": [
+                {
+                    "id": record.id,
+                    "server_id": record.server_id,
+                    "path": record.path,
+                    "operation": record.operation,
+                    "status": record.status,
+                    "backup_id": record.backup_id,
+                    "created_at": _iso(record.created_at),
+                }
+                for record in files
+            ],
+            "changes": [
+                {
+                    "id": record.id,
+                    "title": record.title,
+                    "status": record.status,
+                    "risk_level": record.risk_level,
+                    "created_at": _iso(record.created_at),
+                }
+                for record in changes
+            ],
+        }
 
     @router.get("/api/ops/backups")
     def list_backups(

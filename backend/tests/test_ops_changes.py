@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
@@ -14,6 +16,7 @@ from ops_agent.ops import changes
 from ops_agent.ops.changes import (
     ChangeError,
     cancel_change,
+    create_batch_change,
     create_change,
     execute_change,
     execute_rollback,
@@ -78,6 +81,23 @@ def _tools(calls: _Calls) -> dict[str, Tool]:
             requires_approval=True,
             read_only=False,
             destructive=True,
+        ),
+        "run_shell": Tool(
+            name="run_shell",
+            description="执行 Shell",
+            parameters={
+                "type": "object",
+                "properties": {
+                    "host": {"type": "string"},
+                    "command": {"type": "string"},
+                },
+                "required": ["host", "command"],
+            },
+            runner=calls.runner("run_shell"),
+            requires_approval=True,
+            read_only=False,
+            destructive=True,
+            required_mode="full",
         ),
         "check_service_status": Tool(
             name="check_service_status",
@@ -434,3 +454,51 @@ def test_change_api_flow(tmp_path, monkeypatch) -> None:
     assert client.post(f"/api/ops/changes/{change_id}/submit").status_code == 400
     assert client.post(f"/api/ops/changes/{change_id}/cancel").status_code == 400
     assert client.delete(f"/api/ops/changes/{change_id}").status_code == 409
+
+
+def test_batch_change_accepts_full_mode_shell_tool(tmp_path, monkeypatch) -> None:
+    repo, workspace, settings, _calls = _setup(tmp_path, monkeypatch)
+    repo.add_project_resource(workspace.id, "web-2")
+    change = create_batch_change(
+        repo,
+        settings,
+        workspace_id=workspace.id,
+        title="批量更新脚本",
+        tool_name="run_shell",
+        arguments={"command": "echo deploy"},
+        servers=["web-1", "web-2"],
+    )
+    steps = repo.list_change_steps(change.id, kind="forward")
+    assert [(item.sequence, item.host) for item in steps] == [(1, "web-1"), (2, "web-2")]
+    assert steps[0].arguments["command"] == "echo deploy"
+    submitted = submit_change(repo, settings, change.id)
+    assert submitted.status == "awaiting_approval"
+
+
+def test_agent_propose_batch_change_creates_draft(tmp_path, monkeypatch) -> None:
+    from ops_agent.tools import build_ops_tools
+
+    repo, workspace, settings, calls = _setup(tmp_path, monkeypatch)
+    repo.add_project_resource(workspace.id, "web-2")
+    tool = build_ops_tools(repo=repo)["propose_batch_change"]
+    result = json.loads(
+        tool.runner(
+            {
+                "workspace_id": workspace.id,
+                "title": "批量重启 demo",
+                "tool_name": "restart_service",
+                "servers": ["web-1", "web-2", "web-1"],
+                "arguments": {"service": "demo.service"},
+                "summary": "Agent 提议",
+            },
+            settings,
+        )
+    )
+    assert result["status"] == "draft"
+    assert result["servers"] == ["web-1", "web-2"]
+    assert result["step_count"] == 2
+    change = repo.get_change(result["change_id"])
+    assert change is not None
+    assert change.status == "draft"
+    assert change.source == "agent"
+    assert calls.items == []

@@ -1,139 +1,54 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { Button, Dropdown, Input, Modal, Tag, Tooltip, message } from 'antd'
 import {
-  Alert,
-  Button,
-  Checkbox,
-  Dropdown,
-  Empty,
-  Form,
-  Input,
-  InputNumber,
-  Layout,
-  Modal,
-  Popconfirm,
-  Select,
-  Space,
-  Spin,
-  Steps,
-  Switch,
-  Tabs,
-  Tag,
-  Tooltip,
-  Typography,
-  message,
-} from 'antd'
-import {
-  ApiOutlined,
-  ArrowLeftOutlined,
-  BarChartOutlined,
-  BgColorsOutlined,
-  BookOutlined,
-  BugOutlined,
   CloudServerOutlined,
   CopyOutlined,
-  DatabaseOutlined,
   DeleteOutlined,
-  DeploymentUnitOutlined,
   DesktopOutlined,
   DownloadOutlined,
   EditOutlined,
-  FilterOutlined,
-  FolderOpenOutlined,
-  GatewayOutlined,
   ImportOutlined,
-  InfoCircleOutlined,
+  MoreOutlined,
   PlayCircleOutlined,
   PlusOutlined,
-  ReloadOutlined,
-  RobotOutlined,
-  SafetyCertificateOutlined,
   SearchOutlined,
-  SettingOutlined,
-  StarFilled,
   SyncOutlined,
-  ThunderboltOutlined,
-  ToolOutlined,
   VideoCameraOutlined,
 } from '@ant-design/icons'
 
-import { AccessNodesSettings } from '../AccessNodesSettings'
-import { ConnectionsSettings } from '../ConnectionsSettings'
-import { ExternalToolsSettings } from '../ExternalToolsSettings'
-import { GroupSelect } from '../GroupSelect'
-import { InteractionProfilesSettings } from '../InteractionProfilesSettings'
-import { OtpSettings } from '../OtpSettings'
-import { ProviderModelsModal } from '../ProviderModelsModal'
+import { api, type ServerTargetInfo } from '../../api'
+import { HoverScrollArea } from '../HoverScrollArea'
 import {
-  api,
-  type AccessNodeInfo,
-  type ConnectSessionSpec,
-  type ConnectionGroupInfo,
-  type ConnectionLinkInfo,
-  type CustomToolInfo,
-  type InteractionProfileInfo,
-  type InteractionRecording,
-  type CustomToolPayload,
-  type CustomToolTestResult,
-  type McpServerInfo,
-  type McpServerPayload,
-  type McpToolInfo,
-  type ModelProviderInfo,
-  type ModelProviderPayload,
-  type OtpCredentialInfo,
-  type ProviderTestResult,
-  type ServerTargetInfo,
-  type ServerTargetPayload,
-  type ServerTestResult,
-  type SshConfigHostCandidate,
-  type SettingsDefaults,
-  type SettingsStatus,
-} from '../../api'
-import { useSettingsController, type SettingsController } from './useSettingsController'
-import {
-  CONNECTION_TABS,
-  ContextBudgetKInput,
-  FormSection,
-  NAV_GROUPS,
-  NAV_ITEMS,
-  SERVER_TEST_STAGE_LABELS,
   SettingsEmpty,
-  SettingsMeta,
   SettingsPanel,
-  SettingsStatusBadge,
-  contextSourceLabel,
-  copyText,
-  downloadText,
   errorText,
-  formatContextSize,
-  formatInteractionVars,
   formatTestedAt,
-  isConnectionTab,
-  matchesGroup,
-  parseEnvText,
-  parseHeaderText,
-  parseInteractionVars,
   serverCardDetail,
-  type ConnectionTab,
-  type SectionKey,
-  type SettingsPageProps,
-  type TestModalState,
 } from './shared'
+import { useSettingsController, type SettingsController } from './useSettingsController'
 
-const { Text, Title } = Typography
+function serverStatus(target: ServerTargetInfo) {
+  if (target.last_test_ok === true) return { label: '在线', className: 'is-ok' }
+  if (target.last_test_ok === false) return { label: '离线', className: 'is-error' }
+  return { label: '未检测', className: '' }
+}
+
+function compatLabel(mode: ServerTargetInfo['compat_mode']) {
+  if (mode === 'tssh') return 'tssh'
+  if (mode === 'native_tssh') return '原生 + tssh'
+  return '原生 SSH'
+}
 
 export function ServersSection({ c }: { c: SettingsController }) {
   const {
-    setGroupFilter,
     servers,
     otpCredentials,
-    loading,
     testingServerId,
     connectingServerId,
-    recordingTarget,
-    recordingId,
-    recordingPhase,
     testingAllServers,
     visibleServers,
+    setGroupFilter,
+    setConnectionTab,
     reloadAfterChange,
     openServerModal,
     testServer,
@@ -144,8 +59,67 @@ export function ServersSection({ c }: { c: SettingsController }) {
     startRecording,
     openSshImport,
   } = c
-  const renderServersList = () => (
-    servers.length === 0 ? (
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [query, setQuery] = useState('')
+
+  const filteredServers = useMemo(() => {
+    const keyword = query.trim().toLowerCase()
+    if (!keyword) return visibleServers
+    return visibleServers.filter((target) =>
+      `${target.alias}${target.name}${target.address || ''}${target.group_name || ''}`
+        .toLowerCase()
+        .includes(keyword),
+    )
+  }, [visibleServers, query])
+
+  const groups = useMemo(() => {
+    const map = new Map<string, ServerTargetInfo[]>()
+    filteredServers.forEach((target) => {
+      const key = target.group_name || '未分组'
+      const list = map.get(key)
+      if (list) list.push(target)
+      else map.set(key, [target])
+    })
+    return Array.from(map.entries())
+  }, [filteredServers])
+
+  useEffect(() => {
+    if (!visibleServers.length) {
+      setSelectedId(null)
+      return
+    }
+    if (!visibleServers.some((target) => target.id === selectedId)) {
+      setSelectedId(visibleServers[0].id)
+    }
+  }, [visibleServers, selectedId])
+
+  const selected =
+    visibleServers.find((target) => target.id === selectedId) ??
+    filteredServers[0] ??
+    visibleServers[0] ??
+    null
+
+  const confirmDelete = (target: ServerTargetInfo) => {
+    Modal.confirm({
+      title: `删除服务器「${target.alias}」？`,
+      content: '删除后智能体将不能再操作该主机。',
+      okText: '删除',
+      okButtonProps: { danger: true },
+      cancelText: '取消',
+      onOk: async () => {
+        try {
+          await api.deleteServerTarget(target.id)
+          message.success('已删除')
+          await reloadAfterChange()
+        } catch (error) {
+          message.error(`删除失败：${errorText(error)}`)
+        }
+      },
+    })
+  }
+
+  if (!servers.length) {
+    return (
       <SettingsPanel
         icon={<CloudServerOutlined />}
         title="SSH 主机"
@@ -166,7 +140,11 @@ export function ServersSection({ c }: { c: SettingsController }) {
           }
         />
       </SettingsPanel>
-    ) : visibleServers.length === 0 ? (
+    )
+  }
+
+  if (!visibleServers.length) {
+    return (
       <div className="settings-empty">
         <div className="settings-empty-icon">
           <CloudServerOutlined />
@@ -179,249 +157,56 @@ export function ServersSection({ c }: { c: SettingsController }) {
           <Button onClick={() => setGroupFilter(null)}>显示全部</Button>
         </div>
       </div>
-    ) : (
-      <div className="settings-resource-list is-grid">
-        {visibleServers.map((target) => {
-          const detail = serverCardDetail(target)
-          return (
-            <article
-              key={target.id}
-              className="settings-resource-card settings-grid-card"
-            >
-              <div className="settings-card-head">
-                <div className="settings-card-identity">
-                  <span className="settings-resource-icon">
-                    <CloudServerOutlined />
-                  </span>
-                  <div className="settings-card-title-block">
-                    <div className="settings-card-title-row">
-                      <span className="settings-card-title settings-mono">
-                        {target.alias}
-                      </span>
-                      {target.group_name && (
-                        <Tag color="purple">{target.group_name}</Tag>
-                      )}
-                      {!target.enabled && <Tag>已停用</Tag>}
-                      {target.default_connection ? (
-                        <Tag color="cyan">
-                          经 {target.default_connection.name}
-                        </Tag>
-                      ) : target.legacy_connection ? (
-                        <Tag color="orange">旧版连接</Tag>
-                      ) : (
-                        <Tag>直连</Tag>
-                      )}
-                      {target.name && target.name !== target.alias && (
-                        <Tag color="geekblue">{target.name}</Tag>
-                      )}
-                      {!target.default_connection &&
-                        target.otp_credential_id && (
-                          <Tag color="gold">
-                            TOTP{' '}
-                            {otpCredentials.find(
-                              (item) =>
-                                item.id === target.otp_credential_id,
-                            )?.name || '已关联'}
-                          </Tag>
-                        )}
-                    </div>
-                    <div className="settings-card-subtitle settings-mono">
-                      {detail.address}
-                    </div>
-                    {detail.configLine && (
-                      <div className="settings-ssh-origin" title={detail.configLine}>
-                        {detail.configLine}
-                      </div>
-                    )}
-                    <div
-                      className={`settings-health ${
-                        target.last_test_ok === true
-                          ? 'is-ok'
-                          : target.last_test_ok === false
-                            ? 'is-error'
-                            : 'is-unknown'
-                      }`}
-                      title={
-                        target.last_test_error ||
-                        (target.last_tested_at
-                          ? `最近检测：${formatTestedAt(target.last_tested_at)}`
-                          : '尚未检测')
-                      }
-                    >
-                      <span className="settings-health-dot" />
-                      <span>
-                        {target.last_test_ok === true
-                          ? '在线'
-                          : target.last_test_ok === false
-                            ? '离线'
-                            : '未检测'}
-                      </span>
-                      {target.last_tested_at && (
-                        <span className="settings-health-time">
-                          {formatTestedAt(target.last_tested_at)}
-                        </span>
-                      )}
-                      {target.last_test_error && (
-                        <span className="settings-health-error">
-                          {target.last_test_error}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                </div>
-                <Space
-                  wrap
-                  className="settings-card-actions settings-grid-card-actions"
-                >
-                  <Dropdown
-                    trigger={['click']}
-                    menu={{
-                      items: [
-                        {
-                          key: 'launch',
-                          icon: <DesktopOutlined />,
-                          label: '打开默认终端',
-                        },
-                        {
-                          key: 'copy',
-                          icon: <CopyOutlined />,
-                          label: '复制连接命令',
-                        },
-                        {
-                          key: 'script',
-                          icon: <DownloadOutlined />,
-                          label: '下载连接脚本',
-                        },
-                        ...(target.compat_mode === 'native_tssh'
-                          ? [
-                              { type: 'divider' as const },
-                              {
-                                key: 'record',
-                                icon: <VideoCameraOutlined />,
-                                label:
-                                  recordingTarget?.id === target.id &&
-                                  recordingId
-                                    ? recordingPhase === 'review'
-                                      ? '查看录制草稿'
-                                      : '查看进行中的录制'
-                                    : '录制登录交互',
-                              },
-                            ]
-                          : []),
-                        { type: 'divider' },
-                        {
-                          key: 'securecrt',
-                          label: 'SecureCRT 原生会话（待适配）',
-                          disabled: true,
-                        },
-                      ],
-                      onClick: ({ key }) => {
-                        if (key === 'launch') void launchConnect(target)
-                        else if (key === 'copy') void copyConnectCommand(target)
-                        else if (key === 'script') void downloadConnectScript(target)
-                        else if (key === 'record') void startRecording(target)
-                      },
-                    }}
-                  >
-                    <Tooltip title="通过连接链路打开终端">
-                      <Button
-                        size="small"
-                        type="text"
-                        aria-label="连接"
-                        icon={<DesktopOutlined />}
-                        loading={connectingServerId === target.id}
-                      />
-                    </Tooltip>
-                  </Dropdown>
-                  <Tooltip
-                    title={
-                      target.default_connection ? '测试链路' : '测试 SSH'
-                    }
-                  >
-                    <Button
-                      size="small"
-                      type="text"
-                      aria-label={
-                        target.default_connection ? '测试链路' : '测试 SSH'
-                      }
-                      icon={<PlayCircleOutlined />}
-                      loading={testingServerId === target.id}
-                      onClick={() => void testServer(target)}
-                    />
-                  </Tooltip>
-                  <Tooltip title="编辑服务器">
-                    <Button
-                      size="small"
-                      type="text"
-                      aria-label="编辑服务器"
-                      icon={<EditOutlined />}
-                      onClick={() => openServerModal(target)}
-                    />
-                  </Tooltip>
-                  <Popconfirm
-                    title={`删除服务器「${target.alias}」？`}
-                    description="删除后智能体将不能再操作该主机。"
-                    onConfirm={async () => {
-                      try {
-                        await api.deleteServerTarget(target.id)
-                        message.success('已删除')
-                        await reloadAfterChange()
-                      } catch (error) {
-                        message.error(`删除失败：${errorText(error)}`)
-                      }
-                    }}
-                  >
-                    <Tooltip title="删除服务器">
-                      <Button
-                        size="small"
-                        type="text"
-                        danger
-                        aria-label="删除服务器"
-                        icon={<DeleteOutlined />}
-                      />
-                    </Tooltip>
-                  </Popconfirm>
-                </Space>
-              </div>
-              <div className="settings-meta-grid">
-                <SettingsMeta
-                  label="认证"
-                  value={<span title={detail.authLine}>{detail.authLine}</span>}
-                />
-                <SettingsMeta
-                  label="可重启服务"
-                  value={<span title={detail.restart}>{detail.restart}</span>}
-                />
-                <SettingsMeta
-                  label="连接方式"
-                  span
-                  value={
-                    <span title={detail.connection}>{detail.connection}</span>
-                  }
-                />
-                {target.description && (
-                  <SettingsMeta
-                    label="说明"
-                    span
-                    value={
-                      <span title={target.description}>
-                        {target.description}
-                      </span>
-                    }
-                  />
-                )}
-              </div>
-            </article>
-          )
-        })}
-      </div>
     )
-  )
-  const renderServersSection = () => (
-    <Space direction="vertical" size={12} style={{ width: '100%' }}>
-      <Space wrap>
+  }
+
+  const status = selected ? serverStatus(selected) : null
+  const detail = selected ? serverCardDetail(selected) : null
+  const otp = selected?.otp_credential_id
+    ? otpCredentials.find((item) => item.id === selected.otp_credential_id)
+    : null
+  const chainNodes = selected?.default_connection?.nodes ?? []
+  const connectionTag = selected?.default_connection
+    ? '经链路'
+    : selected?.compat_mode === 'native_tssh'
+      ? 'tssh'
+      : '直连'
+  const statusColor =
+    status?.className === 'is-ok'
+      ? 'var(--success-text)'
+      : status?.className === 'is-error'
+        ? 'var(--danger-text)'
+        : 'var(--text-muted)'
+
+  const menuItems = selected
+    ? [
+        { key: 'copy', icon: <CopyOutlined />, label: '复制连接命令' },
+        { key: 'script', icon: <DownloadOutlined />, label: '下载连接脚本' },
+        ...(selected.compat_mode === 'native_tssh'
+          ? [
+              { type: 'divider' as const },
+              {
+                key: 'record',
+                icon: <VideoCameraOutlined />,
+                label: '录制登录交互',
+              },
+            ]
+          : []),
+        { type: 'divider' as const },
+        {
+          key: 'delete',
+          icon: <DeleteOutlined />,
+          label: '删除服务器',
+          danger: true,
+        },
+      ]
+    : []
+
+  return (
+    <>
+      <div className="settings-workbench-toolbar">
         <Button icon={<ImportOutlined />} onClick={openSshImport}>
-          从 SSH 配置导入
+          从 SSH 导入
         </Button>
         <Button
           icon={<SyncOutlined />}
@@ -437,9 +222,308 @@ export function ServersSection({ c }: { c: SettingsController }) {
         >
           添加服务器
         </Button>
-      </Space>
-      {renderServersList()}
-    </Space>
+      </div>
+
+      <div className="settings-workbench">
+        <aside className="settings-list-pane">
+          <div className="settings-list-head">
+            <Input
+              allowClear
+              aria-label="搜索服务器"
+              className="settings-list-search"
+              placeholder="搜索主机、地址或分组"
+              prefix={<SearchOutlined />}
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+            />
+            <Tooltip title="添加服务器">
+              <Button
+                type="text"
+                className="settings-list-add"
+                aria-label="添加服务器"
+                icon={<PlusOutlined />}
+                onClick={() => openServerModal()}
+              />
+            </Tooltip>
+          </div>
+          <HoverScrollArea className="settings-list-scroll">
+            {groups.map(([groupName, items]) => (
+              <div key={groupName}>
+                <div className="settings-list-label">
+                  <span>{groupName}</span>
+                  <span>{items.length}</span>
+                </div>
+                {items.map((target) => {
+                  const itemStatus = serverStatus(target)
+                  const addressLine =
+                    target.address ||
+                    target.resolved_ssh?.hostname ||
+                    (target.config_alias && target.config_alias !== target.alias
+                      ? target.config_alias
+                      : 'SSH 配置')
+                  return (
+                    <button
+                      key={target.id}
+                      type="button"
+                      className={`settings-list-item ${
+                        selected?.id === target.id ? 'active' : ''
+                      }`}
+                      onClick={() => setSelectedId(target.id)}
+                    >
+                      <span className="settings-list-icon">
+                        <CloudServerOutlined />
+                      </span>
+                      <span className="settings-list-main">
+                        <b>
+                          {target.alias}
+                          {!target.enabled && <Tag>停用</Tag>}
+                        </b>
+                        <small className="mono">{addressLine}</small>
+                        <small>{serverCardDetail(target).connection}</small>
+                      </span>
+                      <span className={`settings-list-status ${itemStatus.className}`} />
+                    </button>
+                  )
+                })}
+              </div>
+            ))}
+            {filteredServers.length === 0 && (
+              <div className="settings-detail-empty" style={{ minHeight: 180 }}>
+                <b>没有匹配的服务器</b>
+                <p>换一个关键词，或清空搜索。</p>
+              </div>
+            )}
+          </HoverScrollArea>
+          <div className="settings-list-foot">
+            <span>
+              共 {visibleServers.length} 台 · 在线{' '}
+              {visibleServers.filter((target) => target.last_test_ok === true).length}
+            </span>
+            <span>{groups.length} 个分组</span>
+          </div>
+        </aside>
+
+        <section className="settings-detail-pane">
+          {selected && detail && status ? (
+            <>
+              <div className="settings-detail-head">
+                <span className="settings-detail-icon">
+                  <CloudServerOutlined />
+                </span>
+                <div className="settings-detail-title">
+                  <h2>
+                    {selected.alias}
+                    {selected.group_name && <Tag>{selected.group_name}</Tag>}
+                    <Tag>{connectionTag}</Tag>
+                    {!selected.enabled && <Tag>未启用</Tag>}
+                    {otp && <Tag color="gold">TOTP</Tag>}
+                  </h2>
+                  <p>
+                    {detail.address} ·{' '}
+                    <span style={{ color: statusColor }}>{status.label}</span>
+                    {selected.last_tested_at
+                      ? ` · 最近 ${formatTestedAt(selected.last_tested_at)}`
+                      : ''}
+                  </p>
+                </div>
+                <div className="settings-detail-actions">
+                  <Button
+                    icon={<DesktopOutlined />}
+                    loading={connectingServerId === selected.id}
+                    onClick={() => void launchConnect(selected)}
+                  >
+                    打开终端
+                  </Button>
+                  <Button
+                    icon={<PlayCircleOutlined />}
+                    loading={testingServerId === selected.id}
+                    onClick={() => void testServer(selected)}
+                  >
+                    测试
+                  </Button>
+                  <Button onClick={() => openServerModal(selected)}>编辑</Button>
+                  <Dropdown
+                    trigger={['click']}
+                    menu={{
+                      items: menuItems,
+                      onClick: ({ key }) => {
+                        if (key === 'copy') void copyConnectCommand(selected)
+                        else if (key === 'script') void downloadConnectScript(selected)
+                        else if (key === 'record') startRecording(selected)
+                        else if (key === 'delete') confirmDelete(selected)
+                      },
+                    }}
+                  >
+                    <Button
+                      type="text"
+                      aria-label="更多操作"
+                      icon={<MoreOutlined />}
+                    />
+                  </Dropdown>
+                </div>
+              </div>
+
+              <div className="settings-detail-body">
+                <div className="settings-detail-section">
+                  <div className="settings-detail-section-head">
+                    <b>连接</b>
+                    <span>
+                      {selected.last_tested_at
+                        ? `最近检测 ${formatTestedAt(selected.last_tested_at)}`
+                        : '尚未检测'}
+                    </span>
+                  </div>
+                  <div className="settings-kv-grid">
+                    <div className="settings-kv-row">
+                      <span>主机</span>
+                      <b className="mono">
+                        {selected.address ||
+                          selected.resolved_ssh?.hostname ||
+                          selected.config_alias ||
+                          '—'}
+                      </b>
+                    </div>
+                    <div className="settings-kv-row">
+                      <span>端口</span>
+                      <b className="mono">
+                        {selected.ssh_port || selected.resolved_ssh?.port || 22}
+                      </b>
+                    </div>
+                    <div className="settings-kv-row">
+                      <span>用户</span>
+                      <b className="mono">
+                        {selected.ssh_user || selected.resolved_ssh?.user || '—'}
+                      </b>
+                    </div>
+                    <div className="settings-kv-row">
+                      <span>认证</span>
+                      <b className="sans" title={detail.authLine}>
+                        {detail.authLine}
+                      </b>
+                    </div>
+                    <div className="settings-kv-row">
+                      <span>连接方式</span>
+                      <b className="sans" title={detail.connection}>
+                        {detail.connection}
+                      </b>
+                    </div>
+                    <div className="settings-kv-row">
+                      <span>兼容模式</span>
+                      <b className="sans">{compatLabel(selected.compat_mode)}</b>
+                    </div>
+                  </div>
+                  {selected.last_test_error && (
+                    <div
+                      className="settings-detail-note"
+                      style={{ color: 'var(--danger-text)' }}
+                    >
+                      {selected.last_test_error}
+                    </div>
+                  )}
+                </div>
+
+                <div className="settings-detail-section">
+                  <div className="settings-detail-section-head">
+                    <b>连接链路</b>
+                    <Button
+                      size="small"
+                      onClick={() => setConnectionTab('nodes')}
+                    >
+                      管理节点
+                    </Button>
+                  </div>
+                  <div className="settings-chain">
+                    {chainNodes.map((node) => (
+                      <span
+                        key={node.id}
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                      >
+                        <span className="settings-chain-node">{node.name}</span>
+                        <span className="settings-chain-arrow">→</span>
+                      </span>
+                    ))}
+                    {!chainNodes.length && selected.compat_mode === 'native_tssh' && (
+                      <>
+                        <span className="settings-chain-node">本机 tssh 配置</span>
+                        <span className="settings-chain-arrow">→</span>
+                      </>
+                    )}
+                    <span className="settings-chain-node is-target">{selected.address || selected.alias}</span>
+                  </div>
+                  <div className="settings-detail-note">
+                    {selected.default_connection
+                      ? `${selected.default_connection.summary}。链路节点与口令在「接入节点」中维护。`
+                      : selected.compat_mode === 'native_tssh'
+                        ? '通过本机 tssh 配置连接；如需跳板，请在「连接链路」中配置。'
+                        : '直连；如需跳板或堡垒机，请在「连接链路」中配置。'}
+                  </div>
+                </div>
+
+                <div className="settings-detail-section">
+                  <div className="settings-detail-section-head">
+                    <b>归属与权限</b>
+                    <span>影响任务上下文</span>
+                  </div>
+                  <div className="settings-kv-grid">
+                    <div className="settings-kv-row">
+                      <span>工作区</span>
+                      <b className="sans">{selected.group_name || '未分组'}</b>
+                    </div>
+                    <div className="settings-kv-row">
+                      <span>说明</span>
+                      <b className="sans" title={selected.description || ''}>
+                        {selected.description || '—'}
+                      </b>
+                    </div>
+                    <div className="settings-kv-row">
+                      <span>可重启服务</span>
+                      <b className="sans" title={detail.restart}>
+                        {detail.restart}
+                      </b>
+                    </div>
+                    <div className="settings-kv-row">
+                      <span>读取范围</span>
+                      <b
+                        className="sans"
+                        title={selected.read_roots.join('、') || '未限制'}
+                      >
+                        {selected.read_roots.length
+                          ? selected.read_roots.join('、')
+                          : '未限制'}
+                      </b>
+                    </div>
+                    <div className="settings-kv-row">
+                      <span>动态口令</span>
+                      <b className="sans">{otp?.name || '未关联'}</b>
+                    </div>
+                    <div className="settings-kv-row">
+                      <span>交互流程</span>
+                      <b className="sans">
+                        {selected.interaction_profile_name || '—'}
+                      </b>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="settings-detail-foot">
+                <span>
+                  {selected.updated_at
+                    ? `更新于 ${formatTestedAt(selected.updated_at)}`
+                    : '配置保存后立即生效'}
+                </span>
+                <span>{selected.default_connection ? '经链路连接' : '直连'}</span>
+              </div>
+            </>
+          ) : (
+            <div className="settings-detail-empty">
+              <CloudServerOutlined />
+              <b>选择一个服务器</b>
+              <p>从左侧选择主机，查看连接、链路与权限。</p>
+            </div>
+          )}
+        </section>
+      </div>
+    </>
   )
-  return renderServersSection()
 }

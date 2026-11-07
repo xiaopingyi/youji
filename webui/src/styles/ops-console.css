@@ -1,0 +1,1636 @@
+/* 运维控制台：工作区选择空态 */
+
+/* ---- 运维页外壳：顶栏 + 左侧二级导航 + 内容区 ---- */
+
+.ops-page {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+}
+
+/* 与对话顶栏同高，切换页面时标题不跳 */
+.ops-page-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  height: 46px;
+  padding: 0 20px;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.ops-page-head-main {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.ops-page-head-copy {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+}
+
+.ops-page-title {
+  margin: 0;
+  font-size: var(--text-page);
+  font-weight: 600;
+  line-height: 24px;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.ops-page-sub {
+  font-size: var(--text-md);
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 顶栏右侧：工作区作为带标签的语境控件，其余动作用 icon button 收小 */
+.ops-page-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+.ops-head-field {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 4px 0 8px;
+  border-radius: var(--radius-md);
+  background: var(--surface-soft);
+  transition: background 0.14s ease;
+}
+
+.ops-head-field:hover {
+  background: var(--surface-hover);
+}
+
+.ops-head-field-label {
+  flex: none;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 16px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.ops-head-workspace.ant-select {
+  min-width: 120px;
+  max-width: 200px;
+}
+
+.ops-head-workspace .ant-select-selector {
+  padding: 0 !important;
+  background: transparent !important;
+}
+
+.ops-head-workspace .ant-select-selection-item {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text);
+}
+
+.ops-head-divider {
+  width: 1px;
+  height: 16px;
+  background: var(--border);
+}
+
+.ops-page-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+/* 顶部横向 tab：tab 少、且都在同一层时用横排，省掉一条 168px 的竖栏 */
+.ops-tabs {
+  flex: none;
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--border-soft);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.ops-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.ops-tab {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 38px;
+  padding: 0 10px;
+  border: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 20px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 0.15s ease;
+}
+
+.ops-tab:hover,
+.ops-tab.is-active {
+  color: var(--text);
+}
+
+/* 选中靠 2px 下划线，不用色块——内容区顶部已有一排胶囊筛选，避免两层同款强调 */
+.ops-tab.is-active::after {
+  content: '';
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: -1px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--text);
+}
+
+.ops-tab-label {
+  white-space: nowrap;
+}
+
+.ops-tab-icon {
+  display: inline-flex;
+  align-items: center;
+  font-size: 14px;
+  color: var(--text-faint);
+}
+
+.ops-tab:hover .ops-tab-icon,
+.ops-tab.is-active .ops-tab-icon {
+  color: var(--text);
+}
+
+/* 运维的功能多，用细分隔线保留「资产 / 观测 / 处置 / 接入」的分组感 */
+.ops-tab-divider {
+  flex: none;
+  width: 1px;
+  height: 16px;
+  align-self: center;
+  margin: 0 6px;
+  background: var(--border-soft);
+}
+
+.ops-tab-badge {
+  min-width: 18px;
+  height: 17px;
+  padding: 0 5px;
+  border-radius: var(--radius-full);
+  background: var(--surface-hover);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: 17px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.ops-tab-badge.is-danger {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.ops-tab-badge.is-warn {
+  background: var(--warning-soft);
+  color: var(--warning-text);
+}
+
+.ops-page-content {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 20px 24px 28px;
+  /* 内容区宽度受两级侧栏挤压，和视口宽度不是一回事：
+     行内布局按容器宽度收放，不按窗口断点 */
+  container-type: inline-size;
+  container-name: ops-content;
+}
+
+/* 分区按需加载时的占位，避免内容区闪空 */
+.ops-section-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 88px 0;
+}
+
+/* 分组内的标题行：左边说明、右边动作 */
+.ops-block-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+/* 添加服务器的下拉：宽度跟着"还有 N 台可用"走，不写死 */
+.ops-add-server.ant-select {
+  min-width: 180px;
+  max-width: 260px;
+}
+
+.ops-add-server .ant-select-selection-placeholder {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.ops-block-title {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+  color: var(--text);
+}
+
+.ops-block-hint {
+  margin-top: 2px;
+  max-width: 720px;
+  font-size: var(--text-md);
+  line-height: 18px;
+  color: var(--text-muted);
+}
+
+/* ---- 未纳入运维的主机清单 ----
+ * 这屏是新用户唯一的动作入口，之前是一张没有图标的裸表格：
+ * 每行长得一样、地址和名称混排、「未配置地址」的主机照样给「加入」。
+ * 重做后的信息顺序：能不能连（状态点） → 是谁（名称） → 怎么连（地址/凭据） → 动作。 */
+
+.ops-onboard {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-width: 860px;
+}
+
+/* 引导头部：一句说明 + 一个次要批量动作，不用大号空态插图占地方 */
+.ops-onboard-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  padding: 16px 18px;
+  border: 1px solid var(--accent-line);
+  border-radius: var(--radius-lg);
+  background: var(--accent-soft);
+}
+
+.ops-onboard-head-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--accent);
+  font-size: 16px;
+}
+
+.ops-onboard-head-copy {
+  flex: 1;
+  min-width: 0;
+}
+
+.ops-onboard-title {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+  color: var(--text);
+}
+
+.ops-onboard-desc {
+  margin-top: 3px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--text-desc);
+}
+
+.ops-onboard-head-action {
+  flex: none;
+  padding-top: 2px;
+}
+
+/* 主机清单容器：一张卡片 + 行内发丝线，不做成一堆独立小卡 */
+.ops-onboard-list {
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-xl);
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.ops-onboard-list-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 14px;
+  border-bottom: 1px solid var(--border-soft);
+  background: var(--surface-soft);
+}
+
+.ops-onboard-list-title {
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 18px;
+  color: var(--text-secondary);
+}
+
+.ops-onboard-list-count {
+  min-width: 18px;
+  height: 17px;
+  padding: 0 6px;
+  border-radius: var(--radius-full);
+  background: var(--surface);
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 17px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.ops-onboard-list-hint {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+/* 清单内的分组小节标题：紧贴上一个分组的下边界，靠线与留白分节 */
+.ops-onboard-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px 6px;
+  border-bottom: 1px solid var(--border-soft);
+  background: var(--surface-soft);
+}
+
+.ops-onboard-group-name {
+  flex: none;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  line-height: 16px;
+  color: var(--text-muted);
+}
+
+.ops-onboard-group-line {
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+
+/* 单行：状态点 / 图标 / 名称 / 连接信息 / 动作，纵向居中对齐 */
+.ops-onboard-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 14px;
+  border-bottom: 1px solid var(--border-soft);
+  transition: background 0.14s ease;
+}
+
+.ops-onboard-row:last-child {
+  border-bottom: 0;
+}
+
+.ops-onboard-row:hover {
+  background: var(--surface-hover);
+}
+
+/* 主机图标 + 右下角状态点：一眼分得出「连得上」和「还没配地址」 */
+.ops-onboard-glyph {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-md);
+  background: var(--surface-soft);
+  color: var(--text-tertiary);
+  font-size: 15px;
+}
+
+.ops-onboard-row:hover .ops-onboard-glyph {
+  background: var(--surface);
+}
+
+.ops-onboard-glyph::after {
+  content: '';
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 2px solid var(--surface);
+  background: var(--border-strong);
+}
+
+.ops-onboard-glyph.is-ok::after {
+  background: var(--success);
+}
+
+.ops-onboard-glyph.is-error::after {
+  background: var(--danger);
+}
+
+.ops-onboard-glyph.is-unknown {
+  color: var(--text-faint);
+}
+
+/* 名称块：主名 13/600，别名或分组退到第二行 11px */
+.ops-onboard-identity {
+  flex: 1 1 220px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ops-onboard-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 18px;
+  color: var(--text);
+}
+
+.ops-onboard-name > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ops-onboard-sub {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--text-muted);
+}
+
+.ops-onboard-sub > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ops-onboard-sub-dot {
+  flex: none;
+  color: var(--text-faint);
+}
+
+/* 连接信息列：等宽字体 + 固定宽度，让所有端口号排在一条竖线上 */
+.ops-onboard-conn {
+  flex: 0 0 auto;
+  width: 210px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12px;
+  line-height: 17px;
+  text-align: right;
+}
+
+.ops-onboard-addr {
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.ops-onboard-addr.is-empty {
+  color: var(--text-muted);
+  font-family: inherit;
+}
+
+.ops-onboard-conn-note {
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ops-onboard-conn-note.is-error {
+  color: var(--danger);
+}
+
+.ops-onboard-action {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* 没配地址的主机点了也连不上，按钮降级为描边 + 提示，避免误操作 */
+.ops-onboard-action .ant-btn {
+  font-size: 12px;
+}
+
+@media (max-width: 1000px) {
+  .ops-onboard-conn {
+    width: 160px;
+  }
+}
+
+/* 内容区窄于 620px 时（一级+二级侧栏挤占后常见）：
+   副行的分组/用户信息先收，把宽度让给主机名和地址，避免三处都变成省略号 */
+@container ops-content (max-width: 620px) {
+  .ops-onboard-sub {
+    font-size: 12px;
+  }
+
+  .ops-onboard-sub .ops-onboard-sub-dot,
+  .ops-onboard-sub > span:first-child {
+    display: none;
+  }
+
+  .ops-onboard-conn {
+    width: 150px;
+  }
+}
+
+@container ops-content (max-width: 480px) {
+  .ops-onboard-row {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+
+  .ops-onboard-identity {
+    flex: 1 1 100%;
+  }
+
+  /* 换行后地址与按钮同排，地址靠左，不再保持右对齐 */
+  .ops-onboard-conn {
+    width: auto;
+    flex: 1 1 auto;
+    text-align: left;
+  }
+
+  .ops-onboard-head {
+    flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 860px) {
+  .ops-onboard-conn {
+    display: none;
+  }
+}
+
+/* 旧候选清单（保留给其它页面复用的最小样式，勿删） */
+.ops-candidate-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 720px;
+}
+
+/* 主机清单：合成一张卡片，行间走分隔线，不要每行各占一个边框 */
+.ops-candidate-card {
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-xl);
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.ops-candidate {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.ops-candidate:last-child {
+  border-bottom: 0;
+}
+
+.ops-candidate:hover {
+  background: var(--surface-hover);
+}
+
+.ops-candidate-name {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text);
+}
+
+.ops-candidate-meta {
+  flex: none;
+  font-size: 12px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 1000px) {
+  /* tab 文字起点与内容区 14px 左内距对齐 */
+  .ops-tabs {
+    padding: 0 4px;
+  }
+
+  .ops-page-content {
+    padding: 12px 14px 20px;
+  }
+}
+
+.ops-workspace-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 28px 4px;
+}
+
+.ops-workspace-picker-head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ops-workspace-picker-title {
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.ops-workspace-picker-hint {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.ops-workspace-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 10px;
+}
+
+.ops-workspace-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.ops-workspace-card:hover {
+  border-color: var(--border-strong);
+  background: var(--gray-active);
+}
+
+.ops-workspace-card:focus-visible {
+  outline: 2px solid var(--text-faint);
+  outline-offset: 1px;
+}
+
+.ops-workspace-card-name {
+  font-size: var(--text-base);
+  font-weight: 600;
+  line-height: 20px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.ops-workspace-card-desc {
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+/* ---- 运维页表格：统一成卡片容器，与能力页卡片同一套语言 ---- */
+/* 原来表格直接铺在页面底色上，表头是一块孤立灰条，看着像半成品 */
+
+.ops-page-content .ant-table-wrapper {
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-xl);
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.ops-page-content .ant-table {
+  background: transparent;
+}
+
+.ops-page-content .ant-table-thead > tr > th {
+  background: transparent;
+  border-bottom: 1px solid var(--border);
+  padding: 10px 14px;
+  font-size: var(--text-md);
+  font-weight: 500;
+  line-height: 20px;
+  color: var(--text-tertiary);
+  white-space: nowrap;
+}
+
+/* antd 默认在表头单元格之间画竖线，卡片化之后是多余的 */
+.ops-page-content .ant-table-thead > tr > th::before {
+  display: none !important;
+}
+
+.ops-page-content .ant-table-tbody > tr > td {
+  padding: 10px 14px;
+  font-size: var(--text-base);
+  line-height: 22px;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.ops-page-content .ant-table-tbody > tr:last-child > td {
+  border-bottom: 0;
+}
+
+.ops-page-content .ant-table-tbody > tr.ant-table-row:hover > td {
+  background: var(--surface-hover);
+}
+
+.ops-page-content .ant-table-placeholder .ant-table-cell {
+  border-bottom: 0;
+}
+
+.ops-page-content .ant-table-placeholder .ant-empty {
+  margin: 20px 0;
+}
+
+.ops-page-content .ant-table-pagination.ant-pagination {
+  margin: 10px 12px;
+}
+
+/* 表格内的空态统一收小，别在卡片里撑出一大块白 */
+.ops-page-content .ant-table .ant-empty-image {
+  height: 40px;
+}
+
+.ops-page-content .ant-table .ant-empty-description {
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+
+/* 设置页表格位于 SettingsPanel 卡片内部，不再套第二层卡片；
+   只保留同款表头留白、行分隔和 hover，与运维页表格同构 */
+.settings-page .ant-table-wrapper,
+.settings-page .ant-table {
+  background: transparent;
+}
+
+.settings-page .ant-table-thead > tr > th {
+  background: transparent;
+  border-bottom: 1px solid var(--border-soft);
+  padding: 10px;
+  font-size: var(--text-md);
+  font-weight: 500;
+  line-height: 20px;
+  color: var(--text-tertiary);
+  white-space: nowrap;
+}
+
+.settings-page .ant-table-thead > tr > th::before {
+  display: none !important;
+}
+
+.settings-page .ant-table-tbody > tr > td {
+  padding: 10px;
+  font-size: var(--text-base);
+  line-height: 22px;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.settings-page .ant-table-tbody > tr:last-child > td {
+  border-bottom: 0;
+}
+
+.settings-page .ant-table-tbody > tr.ant-table-row:hover > td {
+  background: var(--surface-hover);
+}
+
+.settings-page .ant-table-placeholder .ant-table-cell {
+  border-bottom: 0;
+}
+
+/* 表格与 SettingsPanel 正文左对齐，避免二次缩进 */
+.settings-page .ant-table-thead > tr > th:first-child,
+.settings-page .ant-table-tbody > tr > td:first-child {
+  padding-left: 0;
+}
+
+.settings-page .ant-table-thead > tr > th:last-child,
+.settings-page .ant-table-tbody > tr > td:last-child {
+  padding-right: 0;
+}
+
+/* 页面内的 AntD 标题/分隔线跟随控制台尺度，避免每页一套排版 */
+.ops-page-content h5.ant-typography {
+  font-size: var(--text-lg);
+  font-weight: 600;
+  color: var(--text);
+}
+
+.ops-page-content .ant-divider {
+  border-block-start-color: var(--border-soft);
+}
+
+/* 页面级空态：和表格一样落在卡片里，别让图标文字漂在页面中间 */
+.ops-empty-card.ant-empty {
+  margin: 0;
+  padding: 36px 16px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-xl);
+  background: var(--surface);
+}
+
+.ops-empty-card .ant-empty-image {
+  height: 44px;
+}
+
+.ops-empty-card .ant-empty-description {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+/* Wiki 这类「整块撑满 + 内部滚动」的页面，内容区不再自己滚 */
+.ops-page-content.is-fill {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.ops-page-content.is-fill > * {
+  flex: 1;
+  min-height: 0;
+}
+
+/* ---- 服务器：按分组切段，一台一张卡 ---- */
+
+/* 分组标题：标题 + 计数 + 贯穿到底的发丝线，和左侧导航的组标题同构 */
+.ops-server-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.ops-server-section-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ops-server-section-title {
+  flex: none;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 18px;
+  color: var(--text-secondary);
+}
+
+.ops-server-section-line {
+  flex: 1;
+  height: 1px;
+  background: var(--border-soft);
+}
+
+.ops-server-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 10px;
+}
+
+.ops-server-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-xl);
+  background: var(--surface);
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.ops-server-card:hover {
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-soft);
+}
+
+.ops-server-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* 图标右下角状态点：和未纳管清单同一套语言，行内扫一眼就知道通不通 */
+.ops-server-icon {
+  position: relative;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-md);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  font-size: 14px;
+}
+
+.ops-server-icon::after {
+  content: '';
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 2px solid var(--surface);
+  background: var(--border-strong);
+}
+
+.ops-server-icon.is-ok::after {
+  background: var(--success);
+}
+
+.ops-server-icon.is-error::after {
+  background: var(--danger);
+}
+
+.ops-server-title {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.ops-server-title strong {
+  font-size: var(--text-base);
+  font-weight: 600;
+  line-height: 20px;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ops-server-title span {
+  font-size: var(--text-sm);
+  line-height: 16px;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ops-server-addr {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--text-secondary);
+}
+
+.ops-mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+}
+
+.ops-server-muted {
+  color: var(--text-muted);
+}
+
+.ops-server-meta {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--text-muted);
+}
+
+.ops-server-dot {
+  color: var(--text-faint);
+}
+
+.ops-server-foot {
+  margin-top: auto;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-soft);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+/* Spin 会插一层 block 容器，把撑满链断掉，这里补回来 */
+.ops-page-content.is-fill > .ant-spin-nested-loading,
+.ops-page-content.is-fill > .ant-spin-nested-loading > .ant-spin-container {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+/* ---- 页面级工具条：动作分主次，靠右收次要动作 ---- */
+
+/* 页面纵向节奏：工具条 → 指标行 → 各分区，统一 16px */
+.ops-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  min-width: 0;
+}
+
+.ops-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ops-toolbar-spacer {
+  flex: 1 1 auto;
+}
+
+/* 工具条里的长输入框自己吃掉剩余宽度，避免按钮被挤到第二行孤零零一个 */
+.ops-toolbar-field {
+  flex: 1 1 240px;
+  min-width: 180px;
+}
+
+/* ---- 分区：标题行 + 自带边框的表格，标题不再裸奔在页面底色上 ---- */
+
+.ops-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ops-section-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 26px;
+  flex-wrap: wrap;
+}
+
+.ops-section-title {
+  flex: none;
+  font-size: var(--text-lg);
+  font-weight: 600;
+  line-height: 20px;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+/* 条数用小胶囊，比括号里的数字好扫 */
+.ops-section-count {
+  flex: none;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: var(--radius-full);
+  background: var(--surface-soft);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 18px;
+  color: var(--text-muted);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.ops-section-count.is-danger {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.ops-section-count.is-warn {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+.ops-section-sub {
+  flex: none;
+  font-size: var(--text-md);
+  line-height: 18px;
+  color: var(--text-muted);
+}
+
+.ops-disk-cell {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.ops-disk-value {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.ops-disk-mount {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.ops-disk-more {
+  flex: none;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.ops-disk-tip {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 16px;
+  row-gap: 2px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ops-disk-tip span:nth-child(2n) {
+  text-align: right;
+}
+
+.ops-section-actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+/* ---- 监控 / 巡检 / 报表：顶部指标卡 ---- */
+
+.ops-kpi-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.ops-kpi {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 14px 16px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-xl);
+  background: var(--surface);
+}
+
+.ops-kpi-label {
+  font-size: var(--text-md);
+  line-height: 18px;
+  color: var(--text-muted);
+}
+
+.ops-kpi-value {
+  margin-top: 1px;
+  font-size: var(--text-display);
+  font-weight: 600;
+  line-height: 28px;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ops-kpi-value.is-danger {
+  color: var(--danger);
+}
+
+.ops-kpi-value.is-warn {
+  color: var(--warning, #d9822b);
+}
+
+/* 没有数据时不要拿 0 冒充结论，显示占位符 */
+.ops-kpi-value.is-empty {
+  color: var(--text-faint);
+}
+
+.ops-kpi-sub {
+  font-size: var(--text-sm);
+  line-height: 16px;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 1100px) {
+  .ops-kpi-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* KPI 里放时间之类的文本时，别用 22px 的数字字号 */
+.ops-kpi-value.is-text {
+  font-size: 20px;
+  line-height: 28px;
+}
+
+/* ---- 报表周期明细：四行「标签 + 事实」，替代四段流水账 ---- */
+
+.ops-fact-list {
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-xl);
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.ops-fact-row {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--border-soft);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.ops-fact-row:last-child {
+  border-bottom: 0;
+}
+
+.ops-fact-label {
+  flex: none;
+  width: 48px;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.ops-fact-value {
+  flex: 1;
+  min-width: 0;
+  color: var(--text-muted);
+}
+
+.ops-fact-value strong {
+  font-weight: 600;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- 表格单元格内的通用语汇 ----
+ * 之前每个表格各写各的：英文枚举直接 render、空值写 '—' 字面量、
+ * 维度 JSON.stringify 成 {"mount":"/data"}。这里统一成一套最小语汇。 */
+
+/* 枚举标签统一字号，避免 antd Tag 默认 12px 与表格 13px 打架。
+   antd 的 Tag 在单元格里会被压缩换行（"严重" 拆成两行），
+   这里锁死不换行并禁止收缩，让列宽由内容决定。 */
+.ops-enum-tag.ant-tag {
+  flex: none;
+  margin-inline-end: 0;
+  padding-inline: 7px;
+  font-size: 12px;
+  line-height: 18px;
+  border-radius: var(--radius-xs);
+  white-space: nowrap;
+  word-break: keep-all;
+}
+
+.ops-cell-muted {
+  color: var(--text-muted);
+}
+
+/* 标识类内容（主机名、IP、指标名、时间）用等宽字体，长度不齐时也能对齐 */
+.ops-cell-mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.ops-cell-error {
+  display: block;
+  overflow: hidden;
+  color: var(--danger);
+  font-size: 12px;
+  line-height: 18px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 失败但后端没记录原因：用警示色而不是留白，让"缺失"本身可见 */
+.ops-cell-warn {
+  color: var(--warning-text);
+  font-size: 12px;
+}
+
+/* 维度胶囊：取代 JSON.stringify，key=value 更易扫读 */
+.ops-dim-list {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.ops-dim-chip {
+  max-width: 120px;
+  overflow: hidden;
+  padding: 0 5px;
+  border-radius: var(--radius-xs);
+  background: var(--surface-soft);
+  color: var(--text-secondary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+  line-height: 17px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ops-dim-more {
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+/* 值与阈值：超阈值的那一侧用危险色，一眼看出超了多少 */
+.ops-value-pair {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ops-value-pair strong {
+  font-weight: 600;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.ops-value-pair strong.is-over {
+  color: var(--danger);
+}
+
+.ops-value-sep {
+  color: var(--text-faint);
+}
+
+/* 任务进度：条形 + 数字，比纯 "1/1" 更能看出比例 */
+.ops-progress-cell {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ops-progress-bar {
+  position: relative;
+  flex: 1;
+  min-width: 28px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--surface-hover);
+  overflow: hidden;
+}
+
+.ops-progress-fill {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--accent);
+  transition: width 0.2s ease;
+}
+
+.ops-progress-fill.is-fail {
+  background: var(--danger);
+}
+
+.ops-progress-text {
+  flex: none;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 弹窗内的代码/文本块，替代三处各写一遍的 inline style */
+.ops-pre-block {
+  max-height: 260px;
+  margin: 0;
+  overflow: auto;
+  padding: 8px 10px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-md);
+  background: var(--code-pre-bg);
+  color: var(--code-pre-text);
+  font-size: 12px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+}
+
+/* ---- 告警详情：头部 + 事实行 + 状态机动作 ---- */
+
+.ops-alert-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.ops-alert-detail-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.ops-alert-detail-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  font-size: 14px;
+  color: var(--text);
+}
+
+.ops-alert-detail-title strong {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ops-alert-escalation {
+  margin-left: auto;
+  padding: 2px 8px;
+  border-radius: var(--radius-full);
+  background: var(--warning-soft);
+  color: var(--warning-text);
+  font-size: 11px;
+  line-height: 18px;
+}
+
+/* 处置条：说明当前状态在左，合法动作在右，不和事实区抢注意力 */
+.ops-alert-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-md);
+  background: var(--surface-soft);
+}
+
+.ops-alert-actions-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.ops-alert-actions-btns {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ops-fact-label {
+  width: 56px;
+}
+
+/* 巡检规则的通过/失败/跳过微条：三段比例 + 右侧数字 */
+.ops-rule-bar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ops-rule-seg {
+  flex: 0 0 auto;
+  min-width: 3px;
+  height: 5px;
+  border-radius: 1px;
+}
+
+.ops-rule-seg.is-pass {
+  background: var(--success);
+}
+
+.ops-rule-seg.is-fail {
+  background: var(--danger);
+}
+
+.ops-rule-seg.is-skip {
+  background: var(--border-strong);
+}
+
+.ops-rule-bar-text {
+  margin-left: 6px;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* ---- 引导式空态 ----
+ * 页面级空态原来只有一句「还没有 xx」，用户看完不知道下一步做什么。
+ * 这个版本：图标 + 这块将来装什么 + 为什么现在空 + 一个具体动作。 */
+.ops-empty-guide {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 20px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-xl);
+  background: var(--surface);
+}
+
+.ops-empty-guide-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: var(--radius-md);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 16px;
+}
+
+.ops-empty-guide-copy {
+  flex: 1;
+  min-width: 0;
+}
+
+.ops-empty-guide-title {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+  color: var(--text);
+}
+
+.ops-empty-guide-desc {
+  margin-top: 4px;
+  max-width: 560px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--text-desc);
+}
+
+/* 空态里的主操作与文案基线对齐，而不是跟着图标顶端 */
+.ops-empty-guide > .ant-btn {
+  flex: none;
+  margin-top: 2px;
+}
+
+/* 区块标题行的补充说明：解释"为什么这批数据看起来是空的" */
+.ops-section-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.ops-section-note .ant-btn {
+  padding-inline: 4px;
+  height: 20px;
+  font-size: 12px;
+}

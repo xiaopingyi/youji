@@ -42,6 +42,10 @@ from ops_agent.db.models.checks import (
 )
 from ops_agent.db.models.changes import ChangeRecord, ChangeStepRecord
 from ops_agent.db.models.agent_transport import AgentEndpointRecord, AgentJobRecord
+from ops_agent.db.models.config_plans import (
+    ConfigPlanRecord,
+    ConfigPlanSecretRecord,
+)
 from ops_agent.db.models.remediation import AutoRemediationPolicyRecord
 from ops_agent.db.models.data_sources import (
     DataSourceRecord,
@@ -89,4 +93,6 @@ __all__ = [
     "AutoRemediationPolicyRecord",
     "AgentEndpointRecord",
     "AgentJobRecord",
+    "ConfigPlanRecord",
+    "ConfigPlanSecretRecord",
 ]

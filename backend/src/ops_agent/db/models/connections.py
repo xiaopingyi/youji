@@ -19,7 +19,6 @@ from sqlalchemy import (
     UniqueConstraint,
     func,
 )
-from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from core.db.base import (
@@ -76,6 +75,7 @@ class ServerTargetRecord(Base):
     compat_user: Mapped[str | None] = mapped_column(String(64))
     compat_password_ciphertext: Mapped[str | None] = mapped_column(Text)
     restartable_services: Mapped[list[str]] = mapped_column(JSON_TYPE, default=list)
+    read_roots: Mapped[list[str]] = mapped_column(JSON_TYPE, default=list)
     enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     last_tested_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
     last_test_ok: Mapped[bool | None] = mapped_column(Boolean)

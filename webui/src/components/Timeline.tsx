@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react'
-import { Button, Modal, Space, Spin, Tag, Timeline as AntTimeline, Typography, message } from 'antd'
+import { useEffect, useMemo, useState } from 'react'
+import { Button, Checkbox, Modal, Space, Spin, Tag, Timeline as AntTimeline, Typography, message } from 'antd'
+import { RightOutlined } from '@ant-design/icons'
 
 import { api, type RunEventInfo } from '../api'
 import { toolDisplayName } from '../extensions/registry'
@@ -17,13 +18,30 @@ const EVENT_COLOR: Record<string, string> = {
   approval_decided: 'geekblue',
   client_tool_required: 'purple',
   client_tool_result: 'green',
+  subagent_dispatched: 'cyan',
   subagent_started: 'cyan',
   subagent_finished: 'cyan',
   context_compacting: 'gold',
   context_compacted: 'gold',
   budget_exceeded: 'red',
   user_injection: 'purple',
+  injection_queued: 'purple',
+  queue_moved: 'gray',
+  task_state_error: 'red',
 }
+
+const TIMELINE_PREVIEW = 12
+
+// 状态心跳、最终回答、审批结果在聊天区已有；轨迹只留有证据价值的步骤
+const HIDDEN_TRACE_KINDS = new Set([
+  'context_usage',
+  'status',
+  'answer',
+  'plan_updated',
+  'approval_decided',
+  // 思考段在聊天区的执行过程里按段展示，右侧轨迹只留有证据价值的步骤
+  'assistant_thinking',
+])
 
 export function ContextRefButton({ refId, sizeBytes }: { refId: string; sizeBytes?: number }) {
   const [open, setOpen] = useState(false)
@@ -67,11 +85,13 @@ export function ContextRefButton({ refId, sizeBytes }: { refId: string; sizeByte
   )
 }
 
+type DecideOutcome = 'ok' | 'stale' | 'error'
 type DecideHandler = (
   approvalId: string,
   decision: 'approved' | 'rejected',
   leaseMinutes?: number,
-) => void
+  rememberRoots?: boolean,
+) => Promise<DecideOutcome> | void
 
 interface TimelineProps {
   events: RunEventInfo[]
@@ -161,11 +181,47 @@ function EventBody({ event }: { event: RunEventInfo }) {
         </div>
       )
     }
+    case 'subagent_dispatched':
+      return (
+        <div className="event-title">
+          <Tag color="cyan">后台子智能体已派发</Tag>
+          {String(payload.agent_name || '')}
+          {payload.child_run_id ? (
+            <div className="event-subtext">
+              child_run_id：{String(payload.child_run_id)}
+            </div>
+          ) : null}
+        </div>
+      )
+    case 'task_state_error':
+      return (
+        <div className="event-title">
+          <Tag color="red">TaskState 异常</Tag>
+          {String(payload.stage ?? '')}：{String(payload.error ?? '')}
+        </div>
+      )
+    case 'injection_queued':
+      return (
+        <div className="event-title">
+          <Tag color="purple">插话已排队</Tag>
+          将在此次工具执行结束后送达模型
+          {payload.preview ? (
+            <div className="event-subtext">{String(payload.preview)}</div>
+          ) : null}
+        </div>
+      )
     case 'user_injection':
       return (
         <div className="event-title">
           <Tag color="purple">用户插话</Tag>
           已把等待中的消息注入当前运行
+        </div>
+      )
+    case 'queue_moved':
+      return (
+        <div className="event-title">
+          <Tag>排队调整</Tag>
+          已{String(payload.direction) === 'up' ? '上移' : '下移'}这条等待消息
         </div>
       )
     case 'plan_updated': {
@@ -309,13 +365,16 @@ export function ApprovalCard({
   const isDeciding = deciding === approvalId
   const othersDeciding = deciding !== null && !isDeciding
   const lease = payload.lease as
-    | { eligible?: boolean; minutes?: number; label?: string }
+    | { eligible?: boolean; minutes?: number; label?: string; kind?: string }
     | undefined
   const leaseEligible = Boolean(lease?.eligible)
   const leaseMinutes = Number(lease?.minutes) || 30
+  const leaseExactCommand = lease?.kind === 'exact_command'
   const expiresAt = payload.expires_at
     ? Date.parse(String(payload.expires_at))
     : Number.NaN
+  const [open, setOpen] = useState(false)
+  const [stale, setStale] = useState(false)
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
     if (!Number.isFinite(expiresAt) || decided) return
@@ -323,10 +382,34 @@ export function ApprovalCard({
     return () => window.clearInterval(timer)
   }, [decided, expiresAt])
   const expired = !decided && Number.isFinite(expiresAt) && expiresAt <= now
+  const submit = async (
+    decision: 'approved' | 'rejected',
+    minutes = 0,
+    remember = false,
+  ) => {
+    const outcome = await Promise.resolve(
+      onDecide(approvalId, decision, minutes, remember),
+    )
+    if (outcome === 'stale') setStale(true)
+  }
   const policy = payload.policy as
-    | { decision?: string; code?: string; reason?: string }
+    | {
+        decision?: string
+        code?: string
+        reason?: string
+        outside_paths?: string[]
+        suggested_roots?: string[]
+        target_host?: string
+      }
     | undefined
   const policyAsk = policy?.decision === 'ask'
+  const outsidePaths = Array.isArray(policy?.outside_paths)
+    ? policy.outside_paths.map(String)
+    : []
+  const suggestedRoots = Array.isArray(policy?.suggested_roots)
+    ? policy.suggested_roots.map(String)
+    : []
+  const [rememberRoots, setRememberRoots] = useState(false)
   const approvalRiskLevel = String(payload.risk_level ?? '')
   const approvalRiskLabel = String(payload.risk_label ?? '')
   const approvalRiskSource = String(payload.risk_source ?? '')
@@ -369,9 +452,16 @@ export function ApprovalCard({
     ask: '建议审批',
     deny: '建议拒绝',
   }
+  const argsValue = payload.arguments
+  const commandText =
+    typeof argsValue === 'string'
+      ? argsValue
+      : argsValue && typeof argsValue === 'object'
+        ? String((argsValue as Record<string, unknown>).command ?? '')
+        : ''
   return (
     <div className={`approval-card ${payload.dangerous ? 'approval-card-danger' : ''}`}>
-      <div className="event-title">
+      <div className="approval-head">
         <Tag color={payload.dangerous ? 'red' : policyAsk ? 'geekblue' : 'warning'}>
           {payload.dangerous
             ? '灾难性命令二次确认'
@@ -379,113 +469,161 @@ export function ApprovalCard({
               ? '命令策略审批'
               : '需要审批'}
         </Tag>
-        {String(payload.summary ?? '')}
-      </div>
-      {approvalRiskLevel ? (
-        <div className="approval-risk-head">
+        {approvalRiskLevel ? (
           <Tag color={approvalRisk.color}>
-            综合风险：{approvalRiskLabel || approvalRisk.label}
+            {approvalRiskLabel || approvalRisk.label}
           </Tag>
-          <small>
-            {riskSourceLabel[approvalRiskSource] ?? approvalRiskSource}
-            {approvalRiskGuidance ? ` · ${approvalRiskGuidance}` : ''}
-          </small>
-        </div>
-      ) : null}
-      {policyAsk && policy?.reason ? (
-        <Text type="secondary" style={{ fontSize: 12 }}>
-          策略原因：{policy.reason}
-        </Text>
-      ) : null}
-      {riskReview ? (
-        <div className={`approval-risk is-${riskReview.risk ?? 'unknown'}`}>
-          <div className="approval-risk-head">
-            <Tag color={risk.color}>AI 风险：{risk.label}</Tag>
-            <small>
-              {riskReview.status === 'ok'
-                ? `${riskReview.model ?? '审查模型'} · ${riskReview.latency_ms ?? 0} ms${
-                    riskReview.history_count
-                      ? ` · 参考 ${riskReview.history_count} 条历史`
-                      : ''
-                  } · 仅供参考`
-                : 'AI 风险审查不可用，请人工核对'}
-            </small>
-          </div>
-          {riskReview.summary ? (
-            <p className="approval-risk-summary">{riskReview.summary}</p>
-          ) : null}
-          {riskReview.categories?.length ? (
-            <div className="approval-risk-tags">
-              {riskReview.categories.map((item) => (
-                <Tag key={item} color="volcano">
-                  {item}
-                </Tag>
-              ))}
-            </div>
-          ) : null}
-          {riskReview.evidence?.length ? (
-            <ul className="approval-risk-evidence">
-              {riskReview.evidence.map((item, index) => (
-                <li key={`${item}-${index}`}>
-                  <code>{item}</code>
-                </li>
-              ))}
-            </ul>
-          ) : null}
-          {riskReview.recommendation ? (
-            <small className="approval-risk-recommend">
-              AI 建议：
-              {recommendationLabel[riskReview.recommendation] ??
-                riskReview.recommendation}
-              （最终以人工审批为准）
-            </small>
-          ) : null}
-          {riskReview.error ? (
-            <small className="approval-risk-error">{riskReview.error}</small>
-          ) : null}
-        </div>
-      ) : null}
-      {payload.dangerous ? (
-        <Text type="danger" style={{ fontSize: 12 }}>
-          该命令可能不可逆，请再次核对主机和完整命令。
-        </Text>
-      ) : null}
-      {payload.arguments ? (
-        <pre className="code">{JSON.stringify(payload.arguments, null, 2)}</pre>
-      ) : null}
-      {payload.expires_at ? (
-        <Text type={expired ? 'danger' : 'secondary'} style={{ fontSize: 12 }}>
-          {expired ? '已于' : '有效至'} {formatTime(String(payload.expires_at))}
-          {expired ? ' 过期' : ''}
-        </Text>
-      ) : null}
-      {leaseEligible ? (
-        <div className="approval-lease">
-          <Text type="secondary" style={{ fontSize: 12 }}>
-            可授权同类操作 {leaseMinutes} 分钟：{String(lease?.label ?? '')}
-          </Text>
-        </div>
-      ) : null}
-      <div style={{ marginTop: 8 }}>
+        ) : null}
         {decided ? (
           <Tag color={decided === 'approved' ? 'green' : 'red'}>
             {decided === 'approved' ? '已批准' : '已拒绝'}
           </Tag>
         ) : expired ? (
-          <Space size={8} wrap>
-            <Tag color="default">已过期</Tag>
+          <Tag color="default">已过期</Tag>
+        ) : stale ? (
+          <Tag color="default">审批已失效</Tag>
+        ) : null}
+        <Button
+          type="link"
+          size="small"
+          className="approval-toggle"
+          onClick={() => setOpen((value) => !value)}
+        >
+          {open ? '收起' : '查看命令'}
+        </Button>
+      </div>
+      {commandText || payload.summary ? (
+        <div
+          className="approval-command"
+          title={commandText || String(payload.summary ?? '')}
+        >
+          {oneLine(commandText || payload.summary, 110)}
+        </div>
+      ) : null}
+      {open ? (
+        <>
+          {policyAsk && policy?.reason ? (
             <Text type="secondary" style={{ fontSize: 12 }}>
-              审批已过期，任务无法继续，请停止当前任务后重新发起
+              策略原因：{policy.reason}
             </Text>
-          </Space>
-        ) : (
+          ) : null}
+          {outsidePaths.length ? (
+            <div className="approval-outside">
+              <Text type="warning" style={{ fontSize: 12 }}>
+                超出{policy?.target_host ? ` ${policy.target_host} ` : '该服务器'}
+                已配置的可读目录：{outsidePaths.join('、')}
+              </Text>
+              {suggestedRoots.length ? (
+                <Checkbox
+                  checked={rememberRoots}
+                  onChange={(event) => setRememberRoots(event.target.checked)}
+                >
+                  <Text style={{ fontSize: 12 }}>
+                    记住这些目录（{suggestedRoots.join('、')}）
+                  </Text>
+                </Checkbox>
+              ) : (
+                <Text type="secondary" style={{ fontSize: 12 }}>
+                  批准后仅本次运行放行。
+                </Text>
+              )}
+            </div>
+          ) : null}
+          {riskReview ? (
+            <div className={`approval-risk is-${riskReview.risk ?? 'unknown'}`}>
+              <div className="approval-risk-head">
+                <Tag color={risk.color}>AI 风险：{risk.label}</Tag>
+                <small>
+                  {riskReview.status === 'ok'
+                    ? `${riskReview.model ?? '审查模型'} · ${riskReview.latency_ms ?? 0} ms${
+                        riskReview.history_count
+                          ? ` · 参考 ${riskReview.history_count} 条历史`
+                          : ''
+                      } · 仅供参考`
+                    : 'AI 风险审查不可用，请人工核对'}
+                </small>
+              </div>
+              {riskReview.summary ? (
+                <p className="approval-risk-summary">{riskReview.summary}</p>
+              ) : null}
+              {riskReview.categories?.length ? (
+                <div className="approval-risk-tags">
+                  {riskReview.categories.map((item) => (
+                    <Tag key={item} color="volcano">
+                      {item}
+                    </Tag>
+                  ))}
+                </div>
+              ) : null}
+              {riskReview.evidence?.length ? (
+                <ul className="approval-risk-evidence">
+                  {riskReview.evidence.map((item, index) => (
+                    <li key={`${item}-${index}`}>
+                      <code>{item}</code>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+              {riskReview.recommendation ? (
+                <small className="approval-risk-recommend">
+                  AI 建议：
+                  {recommendationLabel[riskReview.recommendation] ??
+                    riskReview.recommendation}
+                  （最终以人工审批为准）
+                </small>
+              ) : null}
+              {riskReview.error ? (
+                <small className="approval-risk-error">{riskReview.error}</small>
+              ) : null}
+            </div>
+          ) : null}
+          {payload.dangerous ? (
+            <Text type="danger" style={{ fontSize: 12 }}>
+              该命令可能不可逆，请再次核对主机和完整命令。
+            </Text>
+          ) : null}
+          {payload.arguments ? (
+            <pre className="code approval-code">
+              {JSON.stringify(payload.arguments, null, 2)}
+            </pre>
+          ) : null}
+          {payload.expires_at ? (
+            <Text type={expired ? 'danger' : 'secondary'} style={{ fontSize: 12 }}>
+              {expired ? '已于' : '有效至'} {formatTime(String(payload.expires_at))}
+              {expired ? ' 过期' : ''}
+            </Text>
+          ) : null}
+          {leaseEligible ? (
+            <div className="approval-lease">
+              <Text type="secondary" style={{ fontSize: 12 }}>
+                可授权 {leaseMinutes} 分钟：{String(lease?.label ?? '')}
+              </Text>
+            </div>
+          ) : null}
+        </>
+      ) : null}
+      {decided ? null : stale ? (
+        <div className="approval-actions">
+          <Text type="secondary" style={{ fontSize: 12 }}>
+            审批已失效（可能已被处理、已过期或服务已重启），请停止当前任务后重新发起
+          </Text>
+        </div>
+      ) : expired ? (
+        <div className="approval-actions">
+          <Text type="secondary" style={{ fontSize: 12 }}>
+            审批已过期，任务无法继续，请停止当前任务后重新发起
+          </Text>
+        </div>
+      ) : (
+        <div className="approval-actions">
           <Space size={8} wrap>
             <Button
               size="small"
               type="primary"
+              className="approval-approve"
               loading={isDeciding}
               disabled={othersDeciding}
-              onClick={() => onDecide(approvalId, 'approved', 0)}
+              onClick={() => void submit('approved', 0, rememberRoots)}
             >
               仅本次批准
             </Button>
@@ -494,9 +632,11 @@ export function ApprovalCard({
                 size="small"
                 loading={isDeciding}
                 disabled={othersDeciding}
-                onClick={() => onDecide(approvalId, 'approved', leaseMinutes)}
+                onClick={() => void submit('approved', leaseMinutes)}
               >
-                允许 {leaseMinutes} 分钟
+                {leaseExactCommand
+                  ? `重复此命令 ${leaseMinutes} 分钟`
+                  : `允许 ${leaseMinutes} 分钟`}
               </Button>
             ) : null}
             <Button
@@ -504,45 +644,175 @@ export function ApprovalCard({
               danger
               loading={isDeciding}
               disabled={othersDeciding}
-              onClick={() => onDecide(approvalId, 'rejected')}
+              onClick={() => void submit('rejected')}
             >
               拒绝
             </Button>
           </Space>
-        )}
-      </div>
+        </div>
+      )}
     </div>
   )
 }
 
-export function Timeline({ events, onDecide, deciding }: TimelineProps) {
+function oneLine(value: unknown, limit = 90) {
+  const text = typeof value === 'string' ? value : JSON.stringify(value ?? '')
+  const line =
+    (text || '')
+      .split('\n')
+      .map((item) => item.trim())
+      .find(Boolean) ?? ''
+  return line.length > limit ? `${line.slice(0, limit)}…` : line
+}
+
+interface TraceSummary {
+  title: string
+  meta: string
+  expandable: boolean
+  defaultOpen: boolean
+}
+
+function traceSummary(event: RunEventInfo): TraceSummary {
+  const payload = event.payload
+  switch (event.kind) {
+    case 'approval_required':
+      return {
+        title: '需审批',
+        meta: oneLine(payload.summary ?? '', 70) || '已记录审批请求',
+        expandable: false,
+        defaultOpen: false,
+      }
+    case 'tool_call':
+      return {
+        title: `调用 ${toolDisplayName(String(payload.name ?? ''))}`,
+        meta: oneLine(payload.arguments),
+        expandable: true,
+        defaultOpen: false,
+      }
+    case 'tool_result':
+      return {
+        title: `工具结果 · ${payload.ok ? '成功' : '失败'}`,
+        meta: oneLine(payload.content),
+        expandable: true,
+        defaultOpen: false,
+      }
+    case 'agent_step':
+      return {
+        title: `步骤 ${String(payload.step ?? '')}`,
+        meta: oneLine(payload.narration) || '调用下一批工具',
+        expandable: true,
+        defaultOpen: false,
+      }
+    case 'error':
+      return {
+        title: '错误',
+        meta: oneLine(payload.message),
+        expandable: true,
+        defaultOpen: true,
+      }
+    case 'budget_exceeded':
+      return {
+        title: '运行预算用尽',
+        meta: Array.isArray(payload.reasons) ? payload.reasons.join('；') : '',
+        expandable: false,
+        defaultOpen: false,
+      }
+    case 'context_compacting':
+    case 'context_compacted':
+      return {
+        title: '上下文压缩',
+        meta: `涉及 ${String(payload.event_count ?? 0)} 条较早事件`,
+        expandable: false,
+        defaultOpen: false,
+      }
+    case 'subagent_started':
+    case 'subagent_finished':
+      return {
+        title: event.kind === 'subagent_started' ? '子智能体开始' : '子智能体结束',
+        meta: oneLine(
+          (payload.subagent as { name?: string } | undefined)?.name ?? '',
+        ),
+        expandable: true,
+        defaultOpen: false,
+      }
+    default:
+      return {
+        title: event.kind,
+        meta: oneLine(payload.message ?? payload.narration ?? ''),
+        expandable: true,
+        defaultOpen: false,
+      }
+  }
+}
+
+function TraceEvent({ event }: { event: RunEventInfo }) {
+  const summary = traceSummary(event)
+  const [open, setOpen] = useState(summary.defaultOpen)
+  return (
+    <div className={`trace-event${open ? ' is-open' : ''}`}>
+      <button
+        type="button"
+        className="trace-row"
+        disabled={!summary.expandable}
+        onClick={() => summary.expandable && setOpen((value) => !value)}
+      >
+        <span className="trace-title">{summary.title}</span>
+        {summary.meta ? <span className="trace-meta">{summary.meta}</span> : null}
+        {summary.expandable ? <RightOutlined className="trace-chevron" /> : null}
+      </button>
+      {open && summary.expandable ? (
+        <div className="trace-detail">
+          <EventBody event={event} />
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+export function Timeline({ events }: { events: RunEventInfo[] }) {
+  const [showAll, setShowAll] = useState(false)
+  const visible = useMemo(() => {
+    const filtered = events.filter((event) => !HIDDEN_TRACE_KINDS.has(event.kind))
+    if (showAll || filtered.length <= TIMELINE_PREVIEW) return filtered
+    // 默认只看最近若干条，但审批记录不能因为折叠而消失
+    const approvals = filtered.filter((event) => event.kind === 'approval_required')
+    const tail = filtered.slice(-TIMELINE_PREVIEW)
+    const seen = new Set<number>()
+    return [...approvals, ...tail]
+      .filter((event) => {
+        if (seen.has(event.seq)) return false
+        seen.add(event.seq)
+        return true
+      })
+      .sort((left, right) => left.seq - right.seq)
+  }, [events, showAll])
+  const total = useMemo(
+    () => events.filter((event) => !HIDDEN_TRACE_KINDS.has(event.kind)).length,
+    [events],
+  )
   if (events.length === 0) {
     return <Text type="secondary">等待事件…</Text>
   }
-  const decidedById = new Map<string, string>()
-  for (const event of events) {
-    if (event.kind === 'approval_decided') {
-      decidedById.set(
-        String(event.payload.approval_id ?? ''),
-        String(event.payload.decision ?? ''),
-      )
-    }
-  }
-  const items = events
-    .filter((event) => event.kind !== 'context_usage')
-    .map((event) => ({
+  const items = visible.map((event) => ({
     color: EVENT_COLOR[event.kind] ?? 'gray',
-    children:
-      event.kind === 'approval_required' ? (
-        <ApprovalCard
-          event={event}
-          decided={decidedById.get(String(event.payload.approval_id ?? ''))}
-          deciding={deciding}
-          onDecide={onDecide}
-        />
-      ) : (
-        <EventBody event={event} />
-      ),
+    children: <TraceEvent event={event} />,
   }))
-  return <AntTimeline items={items} className="run-timeline" />
+  return (
+    <>
+      <AntTimeline items={items} className="run-timeline" />
+      {total > TIMELINE_PREVIEW ? (
+        <div className="run-timeline-more">
+          {showAll ? (
+            <Button type="link" size="small" onClick={() => setShowAll(false)}>
+              收起，只看最近 {TIMELINE_PREVIEW} 条
+            </Button>
+          ) : (
+            <Button type="link" size="small" onClick={() => setShowAll(true)}>
+              展开全部 {total} 条
+            </Button>
+          )}
+        </div>
+      ) : null}
+    </>
+  )
 }

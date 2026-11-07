@@ -52,4 +52,5 @@ fi
 echo "网页地址：http://127.0.0.1:5174/"
 echo "正式桌面端数据不受影响；按 Ctrl+C 同时停止 dev 后端和 Vite。"
 cd "$WEBUI_DIR"
-VITE_API_TARGET="http://127.0.0.1:${BACKEND_PORT}" npm run dev
+# Vite 代理需要从同一个数据目录读取 api-token，否则所有 API 会 401（看起来像数据丢失）
+OPS_AGENT_DATA_DIR="$DATA_DIR" VITE_API_TARGET="http://127.0.0.1:${BACKEND_PORT}" npm run dev

@@ -29,7 +29,6 @@ import {
   QrcodeOutlined,
   ReloadOutlined,
 } from '@ant-design/icons'
-import jsQR from 'jsqr'
 
 import {
   api,
@@ -79,11 +78,20 @@ function downloadBlob(blob: Blob, filename: string) {
   URL.revokeObjectURL(url)
 }
 
-function decodeQrCanvas(
+let qrDecoder: Promise<typeof import('jsqr')> | null = null
+
+function loadQrDecoder() {
+  // 扫码是低频动作，jsqr 约 260KB，不进设置页首屏
+  qrDecoder ??= import('jsqr')
+  return qrDecoder
+}
+
+async function decodeQrCanvas(
   context: CanvasRenderingContext2D,
   width: number,
   height: number,
-): string | null {
+): Promise<string | null> {
+  const { default: jsQR } = await loadQrDecoder()
   const image = context.getImageData(0, 0, width, height)
   const result = jsQR(image.data, image.width, image.height, {
     inversionAttempts: 'attemptBoth',
@@ -101,7 +109,7 @@ async function decodeQrImage(file: File): Promise<string> {
     if (!context) throw new Error('无法读取二维码图片')
 
     context.drawImage(bitmap, 0, 0)
-    const fullImageResult = decodeQrCanvas(context, bitmap.width, bitmap.height)
+    const fullImageResult = await decodeQrCanvas(context, bitmap.width, bitmap.height)
     if (fullImageResult) return fullImageResult
 
     const minDimension = Math.min(bitmap.width, bitmap.height)
@@ -134,7 +142,7 @@ async function decodeQrImage(file: File): Promise<string> {
           targetSize,
           targetSize,
         )
-        const croppedResult = decodeQrCanvas(context, targetSize, targetSize)
+        const croppedResult = await decodeQrCanvas(context, targetSize, targetSize)
         if (croppedResult) return croppedResult
       }
     }

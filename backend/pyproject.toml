@@ -14,19 +14,19 @@ dependencies = [
     "httpx>=0.27",
     "jsonschema>=4.26.0",
     "langgraph>=0.2",
-    "langgraph-checkpoint-postgres>=2.0",
     "langgraph-checkpoint-sqlite>=2.0",
     "openai>=2",
     "paramiko>=5.1.0",
-    "pgvector>=0.3",
-    "psycopg[binary]>=3.2",
     "pymysql>=1.1",
+    # 仅用于数据源功能（连接用户自己的 PostgreSQL）；应用自身数据库只支持 SQLite
+    "psycopg[binary]>=3.2",
     "pydantic>=2",
     "python-dotenv>=1",
     "sqlalchemy>=2.0",
     "tree-sitter==0.26.0",
     "tree-sitter-bash==0.25.1",
     "uvicorn>=0.30",
+    "numpy>=2.4.6",
 ]
 
 [project.scripts]

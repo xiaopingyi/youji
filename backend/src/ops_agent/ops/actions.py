@@ -82,6 +82,7 @@ def request_manual_action(
     summary: str,
     ttl_minutes: int | None = None,
     policy: dict[str, Any] | None = None,
+    permission_mode: str = "always_ask",
 ) -> Any:
     """校验工具参数与权限闸门，然后创建一条待审批记录。"""
     problems = validate_arguments(tool, arguments, settings)
@@ -90,7 +91,7 @@ def request_manual_action(
     decision = evaluate_tool_call(
         tool,
         arguments,
-        permission_mode="always_ask",
+        permission_mode=permission_mode,
         settings=settings,
         unattended=False,
     )

@@ -22,6 +22,11 @@ import {
   type ConversationTurn,
   type MessageHistoryTurn,
 } from './shared'
+import {
+  buildConversationTurns,
+  interjectedMessageIdsFromRuns,
+  queuedMessageIdsFromRuns,
+} from './sessionTurns'
 
 export function useSessionViews({
   sessions,
@@ -111,9 +116,7 @@ export function useSessionViews({
     Boolean(activeRun && ACTIVE_STATUSES.has(activeRun.status)) ||
     runs.some((run) => ACTIVE_STATUSES.has(run.status))
   const showStopAction =
-    Boolean(activeSessionId) &&
-    (hasSessionActivity || busy) &&
-    !question.trim()
+    Boolean(activeSessionId) && (hasSessionActivity || busy)
   const queuedRuns = useMemo(() => {
     const waiting = runs
       .filter(
@@ -121,13 +124,11 @@ export function useSessionViews({
           run.status === 'queued' && run.question_message_id != null,
       )
       .sort((left, right) => {
-        const leftSeq = left.question_message_id ?? 0
-        const rightSeq = right.question_message_id ?? 0
-        if (leftSeq !== rightSeq) return leftSeq - rightSeq
-        return (
+        const time =
           new Date(left.created_at || 0).getTime() -
           new Date(right.created_at || 0).getTime()
-        )
+        if (time !== 0) return time
+        return left.id.localeCompare(right.id)
       })
     // 没有真正在跑的任务时，队首 queued 就是即将执行的当前消息，直接留在对话里
     const blocked = runs.some(
@@ -139,81 +140,23 @@ export function useSessionViews({
     return blocked ? waiting : waiting.slice(1)
   }, [runs])
   const queuedMessageIds = useMemo(
-    () =>
-      new Set(
-        queuedRuns
-          .map((run) => run.question_message_id)
-          .filter((id): id is number => id != null),
-      ),
-    [queuedRuns],
+    () => queuedMessageIdsFromRuns(runs),
+    [runs],
   )
-  const conversationTurns = useMemo<ConversationTurn[]>(() => {
-    const runById = new Map(runs.map((run) => [run.id, run]))
-    const turns: ConversationTurn[] = []
-    const turnByUserId = new Map<number, ConversationTurn>()
-    const turnBefore = (createdAt: string | null) => {
-      const stamp = createdAt
-        ? new Date(createdAt).getTime()
-        : Number.POSITIVE_INFINITY
-      let target: ConversationTurn | null = null
-      for (const turn of turns) {
-        const turnStamp = turn.user.created_at
-          ? new Date(turn.user.created_at).getTime()
-          : 0
-        if (turnStamp <= stamp) target = turn
-      }
-      return target
-    }
-
-    for (const item of messages) {
-      if (queuedMessageIds.has(item.id) || item.role !== 'user') continue
-      const turn: ConversationTurn = {
-        userId: item.id,
-        user: item,
-        runs: [],
-        assistants: [],
-      }
-      turns.push(turn)
-      turnByUserId.set(item.id, turn)
-    }
-
-    for (const run of runs) {
-      const turn =
-        (run.question_message_id != null
-          ? turnByUserId.get(run.question_message_id)
-          : undefined) ??
-        (run.question_message_id == null
-          ? turnBefore(run.created_at) ?? undefined
-          : undefined)
-      if (turn) turn.runs.push({ run, assistants: [] })
-    }
-    for (const turn of turns) {
-      turn.runs.sort(
-        (left, right) =>
-          new Date(left.run.created_at || 0).getTime() -
-          new Date(right.run.created_at || 0).getTime(),
-      )
-    }
-
-    for (const item of messages) {
-      if (item.role !== 'assistant') continue
-      const run = item.run_id ? runById.get(item.run_id) : undefined
-      const turn =
-        (run?.question_message_id != null
-          ? turnByUserId.get(run.question_message_id)
-          : undefined) ??
-        (run ? turnBefore(run.created_at) ?? undefined : undefined) ??
-        turns[turns.length - 1]
-      if (!turn) continue
-      const group = run
-        ? turn.runs.find((entry) => entry.run.id === run.id)
-        : undefined
-      if (group) group.assistants.push(item)
-      else turn.assistants.push(item)
-    }
-
-    return turns
-  }, [messages, queuedMessageIds, runs])
+  const interjectedMessageIds = useMemo(
+    () => interjectedMessageIdsFromRuns(runs),
+    [runs],
+  )
+  const conversationTurns = useMemo<ConversationTurn[]>(
+    () =>
+      buildConversationTurns(
+        messages,
+        runs,
+        queuedMessageIds,
+        interjectedMessageIds,
+      ),
+    [interjectedMessageIds, messages, queuedMessageIds, runs],
+  )
   const historyTurns = useMemo<MessageHistoryTurn[]>(
     () =>
       conversationTurns.map((turn) => {
@@ -265,11 +208,7 @@ export function useSessionViews({
       if (entry) entry.sessions.push(session)
       else grouped.set(key, { workspaceId, sessions: [session] })
     }
-    const order = new Map<string, number>()
-    filteredSessions.forEach((session, index) => {
-      const key = session.workspace_id || '__unassigned__'
-      if (!order.has(key)) order.set(key, index)
-    })
+    const order = new Map(workspaces.map((workspace, index) => [workspace.id, index]))
     return [...grouped.entries()]
       .map(([key, entry]) => {
         const workspace = entry.workspaceId
@@ -285,7 +224,16 @@ export function useSessionViews({
           sessions: entry.sessions,
         }
       })
-      .sort((a, b) => (order.get(a.key) ?? 0) - (order.get(b.key) ?? 0))
+      .sort((a, b) => {
+        if (!a.workspaceId || !b.workspaceId) {
+          if (!a.workspaceId && !b.workspaceId) return 0
+          return a.workspaceId ? 1 : -1
+        }
+        return (
+          (order.get(a.workspaceId) ?? Number.MAX_SAFE_INTEGER) -
+          (order.get(b.workspaceId) ?? Number.MAX_SAFE_INTEGER)
+        )
+      })
   }, [filteredSessions, workspaces])
   const contextWorkspaceId = activeSession ? activeSession.workspace_id : workspaceId
   const activeWorkspace =

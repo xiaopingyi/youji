@@ -4,15 +4,21 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 
 from ops_agent.api_deps import ApiDeps
-from ops_agent.api_models import WorkspaceCreateRequest, WorkspaceUpdateRequest
+from ops_agent.api_models import (
+    WorkspaceCreateRequest,
+    WorkspaceReorderRequest,
+    WorkspaceUpdateRequest,
+)
 from ops_agent.api_views import _workspace_dict
+from ops_agent.external_tools import _local_request
 from agent_ext_workspace.workspaces import (
     WorkspaceError,
     browse_workspace_folders,
     normalize_folders,
+    select_workspace_folders,
 )
 
 
@@ -36,6 +42,18 @@ def build_workspaces_router(deps: ApiDeps) -> APIRouter:
         except WorkspaceError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
+    @router.post("/api/workspaces/browse-native")
+    def browse_native_folders(http_request: Request) -> dict[str, Any]:
+        if not _local_request(http_request):
+            raise HTTPException(
+                status_code=403,
+                detail="系统文件夹选择仅允许本地回环客户端及本地 Origin",
+            )
+        try:
+            return {"paths": select_workspace_folders()}
+        except WorkspaceError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
     @router.post("/api/workspaces", status_code=201)
     def create_workspace(
         request: WorkspaceCreateRequest, repo: Any = Depends(deps.get_repo)
@@ -51,9 +69,24 @@ def build_workspaces_router(deps: ApiDeps) -> APIRouter:
             instructions=request.instructions.strip()
             if request.instructions
             else None,
+            icon=request.icon.strip() if request.icon else None,
+            color=request.color.strip() if request.color else None,
+            index_enabled=request.index_enabled,
             enabled=request.enabled,
         )
         return _workspace_dict(record, session_count=0)
+
+    @router.post("/api/workspaces/reorder")
+    def reorder_workspaces(
+        request: WorkspaceReorderRequest, repo: Any = Depends(deps.get_repo)
+    ) -> list[dict[str, Any]]:
+        return [
+            _workspace_dict(
+                workspace,
+                session_count=repo.count_sessions_for_workspace(workspace.id),
+            )
+            for workspace in repo.reorder_workspaces(request.ids)
+        ]
 
     @router.put("/api/workspaces/{workspace_id}")
     def update_workspace(
@@ -78,6 +111,14 @@ def build_workspaces_router(deps: ApiDeps) -> APIRouter:
         if "instructions" in fields:
             value = fields["instructions"]
             updates["instructions"] = value.strip() if value else None
+        if "icon" in fields:
+            value = fields["icon"]
+            updates["icon"] = value.strip() if value else None
+        if "color" in fields:
+            value = fields["color"]
+            updates["color"] = value.strip() if value else None
+        if "index_enabled" in fields and fields["index_enabled"] is not None:
+            updates["index_enabled"] = bool(fields["index_enabled"])
         if "enabled" in fields and fields["enabled"] is not None:
             updates["enabled"] = bool(fields["enabled"])
         record = repo.update_workspace(workspace_id, **updates)

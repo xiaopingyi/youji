@@ -128,6 +128,7 @@ def _result_cache_key(
     versions: dict[str, int],
     embedder: Any,
     max_items: int,
+    per_type_limit: int,
 ) -> str:
     payload = {
         "workspace": workspace_id,
@@ -140,6 +141,7 @@ def _result_cache_key(
         "embedding": _embedding_model_key(embedder),
         "pipeline": EXTRACTION_PIPELINE_VERSION,
         "max_items": max(1, int(max_items)),
+        "per_type_limit": max(1, int(per_type_limit)),
     }
     return content_hash(json.dumps(payload, ensure_ascii=False, sort_keys=True))
 
@@ -209,6 +211,7 @@ def recall_project_context(
     types: tuple[str, ...] = ("memory", "knowledge", "history"),
     knowledge_visibility: str | None = None,
     max_items: int = DEFAULT_RECALL_ITEMS,
+    per_type_limit: int = 3,
 ) -> RecallResult:
     if not workspace_id or not question.strip():
         return RecallResult()
@@ -220,6 +223,7 @@ def recall_project_context(
     ):
         return RecallResult()
     types = tuple(dict.fromkeys(types))
+    per_type_limit = max(1, min(int(per_type_limit), 10))
     versions = repo.get_scope_versions(workspace_id)
     cache_key = _result_cache_key(
         workspace_id=workspace_id,
@@ -231,6 +235,7 @@ def recall_project_context(
         versions=versions,
         embedder=embedder,
         max_items=max_items,
+        per_type_limit=per_type_limit,
     )
     now = time.monotonic()
     with _CACHE_LOCK:
@@ -313,7 +318,6 @@ def recall_project_context(
         by_key.values(), key=lambda item: fused.get(_rrf_key(item), 0.0), reverse=True
     )
     selected: list[dict[str, Any]] = []
-    per_type_limit = 3
     counts: dict[str, int] = {}
     for item in ordered:
         kind = str(item.get("type") or "")

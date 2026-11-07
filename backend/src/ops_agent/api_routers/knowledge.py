@@ -28,7 +28,37 @@ from ops_agent.api_views import (
 from core.embedding import EmbeddingError
 from core.rag import ingest_document, search_knowledge
 from core.redaction import redact_text
+from core.skill_presets import (
+    SKILL_PRESETS,
+    get_skill_preset,
+    skill_preset_dict,
+)
+from core.skill_permissions import parse_skill_permissions
 from core.workshop import publish_agent as workshop_publish_agent
+
+
+def _validated_permissions(raw: dict[str, Any] | None) -> dict[str, Any] | None:
+    if raw is None:
+        return None
+    if not raw:
+        return {}
+    if not parse_skill_permissions(raw):
+        raise HTTPException(
+            status_code=400,
+            detail="permissions 无效：需要 commandPolicies 和至少一条 readOnlyCommands",
+        )
+    return raw
+
+
+def _skill_usage(repo: Any, item_id: str) -> int:
+    """统计有多少专家的草稿引用了这个技能。"""
+    count = 0
+    for agent in repo.list_agents():
+        config = agent.draft_config or {}
+        ids = [str(value) for value in (config.get("skill_item_ids") or [])]
+        if item_id in ids:
+            count += 1
+    return count
 
 
 def build_knowledge_router(deps: ApiDeps) -> APIRouter:
@@ -106,16 +136,75 @@ def build_knowledge_router(deps: ApiDeps) -> APIRouter:
             )
         return result
 
+    @router.get("/api/skill-presets")
+    def list_skill_presets(repo: Any = Depends(deps.get_repo)) -> list[dict[str, Any]]:
+        """内置技能目录；已安装的带上 item_id / 版本 / 被几个专家引用。"""
+        installed: dict[str, Any] = {}
+        for item in repo.list_library_items("skill"):
+            key = getattr(item, "catalog_key", None)
+            if key and key not in installed:
+                installed[key] = item
+        result: list[dict[str, Any]] = []
+        for preset in SKILL_PRESETS:
+            item = installed.get(preset["id"])
+            latest = repo.latest_library_version(item.id) if item is not None else None
+            entry = skill_preset_dict(preset)
+            entry.update(
+                {
+                    "installed": item is not None,
+                    "item_id": item.id if item is not None else None,
+                    "version": latest.version if latest is not None else None,
+                    "used_by": _skill_usage(repo, item.id) if item is not None else 0,
+                }
+            )
+            result.append(entry)
+        return result
+
+    @router.post("/api/skill-presets/{preset_id}/install", status_code=201)
+    def install_skill_preset(
+        preset_id: str, repo: Any = Depends(deps.get_repo)
+    ) -> dict[str, Any]:
+        """安装即创建技能并发布 v1；重复安装返回已有条目，不覆盖用户改过的内容。"""
+        preset = get_skill_preset(preset_id)
+        if preset is None:
+            raise HTTPException(status_code=404, detail="技能不存在")
+        existing = repo.get_library_item_by_catalog("skill", preset_id)
+        if existing is not None:
+            latest = repo.latest_library_version(existing.id)
+            return {
+                "item": _library_item_dict(
+                    existing, latest_version=latest.version if latest is not None else None
+                ),
+                "created": False,
+            }
+        item = repo.create_library_item(
+            kind="skill",
+            name=preset["title"],
+            description=preset["description"],
+            content=preset["content"],
+            catalog_key=preset_id,
+            permissions=preset.get("permissions"),
+        )
+        version = repo.publish_library_item(item.id)
+        return {
+            "item": _library_item_dict(
+                item, latest_version=version.version if version is not None else None
+            ),
+            "created": True,
+        }
+
     @router.post("/api/library", status_code=201)
     def create_library_item(
         request: LibraryItemCreateRequest, repo: Any = Depends(deps.get_repo)
     ) -> dict[str, Any]:
+        permissions = _validated_permissions(request.permissions)
         return _library_item_dict(
             repo.create_library_item(
                 kind=request.kind,
                 name=request.name.strip(),
                 description=request.description,
                 content=request.content,
+                permissions=permissions,
             )
         )
 
@@ -123,11 +212,13 @@ def build_knowledge_router(deps: ApiDeps) -> APIRouter:
     def update_library_item(
         item_id: str, request: LibraryItemUpdateRequest, repo: Any = Depends(deps.get_repo)
     ) -> dict[str, Any]:
+        permissions = _validated_permissions(request.permissions)
         record = repo.update_library_item(
             item_id,
             name=request.name.strip() if request.name else None,
             description=request.description,
             content=request.content,
+            permissions=permissions,
         )
         if record is None:
             raise HTTPException(status_code=404, detail="资源不存在")

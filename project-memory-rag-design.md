@@ -86,7 +86,7 @@ V1 未完成、仍按设计边界保留：
 | 工具描述已有进程级向量缓存，工具集合按问题预取 | [tool_catalog.py:305](file:///Users/yixiaoping/Desktop/project/其他/agent学习/remote-ops-agent/backend/src/ops_agent/tool_catalog.py#L305) | 不误称完全无缓存；补记忆/知识查询缓存与稳定序列化 |
 | 用量只记录 prompt/completion/total 等 | [repositories/usage.py:17](file:///Users/yixiaoping/Desktop/project/其他/agent学习/remote-ops-agent/backend/src/ops_agent/repositories/usage.py#L17) | 增加缓存来源与辅助调用用途的计量 |
 
-已有 SQLite JSON 向量 + Python 余弦检索、PostgreSQL pgvector 可继续使用。现有固定向量维度为 1024，不能直接混用任意维度或不同模型的向量。
+已有 SQLite JSON 向量 + Python 余弦检索；PostgreSQL pgvector 模式已于 2026-11-06 冻结，不再启用。现有固定向量维度为 1024，不能直接混用任意维度或不同模型的向量。
 
 ## 3. 总体架构
 

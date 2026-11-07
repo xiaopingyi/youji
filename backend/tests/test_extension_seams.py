@@ -35,7 +35,7 @@ def test_context_composes_workspace_then_ops() -> None:
     ops_text = (
         "\n\n当前授权的服务器别名：web-1、db-1。"
         "调用服务器工具时必须使用这些别名，不要猜测主机名。"
-        "run_command 允许访问的目录：/var/log；其他路径会被拒绝。"
+        "run_command 允许访问的目录：/var/log；其他路径会进入人工审批。"
     )
     assert compose(SETTINGS, workspace=workspace, max_priority=20) == workspace_text
     assert compose(SETTINGS, min_priority=21) == ops_text

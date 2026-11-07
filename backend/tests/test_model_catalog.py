@@ -142,6 +142,57 @@ def test_provider_model_catalog_flow(tmp_path: Path, monkeypatch) -> None:
     ] is True
 
 
+def test_fetch_candidates_before_saving_provider(tmp_path: Path, monkeypatch) -> None:
+    client, _, _ = make_client(tmp_path)
+    captured: dict = {}
+
+    def fake_fetch(**kwargs):
+        captured.update(kwargs)
+        return {
+            "base_url": "https://example.com/v1",
+            "models": [
+                {
+                    "id": "glm-5.3",
+                    "display_name": "GLM 5.3",
+                    "owned_by": "zhipu",
+                    "supported_endpoint_types": None,
+                    "context_window": 128000,
+                    "max_output_tokens": 8192,
+                    "context_source": "detected",
+                }
+            ],
+        }
+
+    monkeypatch.setattr("ops_agent.settings.models.fetch_models", fake_fetch)
+    response = client.post(
+        "/api/settings/model-candidates/fetch",
+        json={
+            "base_url": "https://example.com",
+            "api_key": "sk-draft",
+            "protocol": "openai",
+        },
+    )
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    assert payload["provider_id"] is None
+    assert payload["base_url"] == "https://example.com/v1"
+    assert payload["models"][0]["already_added"] is False
+    assert captured == {
+        "base_url": "https://example.com",
+        "api_key": "sk-draft",
+        "protocol": "openai",
+    }
+
+    provider = create_provider(client)
+    response = client.post(
+        "/api/settings/model-candidates/fetch",
+        json={"base_url": provider["base_url"], "provider_id": provider["id"]},
+    )
+    assert response.status_code == 200, response.text
+    assert payload["models"][0]["id"] == "glm-5.3"
+    assert captured["api_key"] == "secret-key"
+
+
 def test_session_explicit_model_wins_and_disabled_model_fails(
     tmp_path: Path, monkeypatch
 ) -> None:
@@ -246,6 +297,60 @@ def test_known_deepseek_capabilities_apply_and_reserve_is_budget_aware(
         )
         == 4000
     )
+
+
+def test_delete_model_referenced_by_session_requires_reselection(
+    tmp_path: Path,
+) -> None:
+    client, _, service = make_client(tmp_path)
+    provider = create_provider(client)
+    added = client.post(
+        f"/api/settings/model-providers/{provider['id']}/models",
+        json={
+            "models": [
+                {
+                    "model_id": "model-a",
+                    "context_window": 32768,
+                    "max_output_tokens": 4096,
+                    "context_source": "manual",
+                },
+                {
+                    "model_id": "model-b",
+                    "context_window": 32768,
+                    "max_output_tokens": 4096,
+                    "context_source": "manual",
+                },
+            ]
+        },
+    ).json()
+    entry_a, entry_b = added["added"]
+    session = client.post(
+        "/api/sessions",
+        json={"title": "引用模型的会话", "model_entry_id": entry_a["id"]},
+    )
+    assert session.status_code == 201, session.text
+    session_id = session.json()["id"]
+
+    response = client.delete(f"/api/settings/model-entries/{entry_a['id']}")
+    assert response.status_code == 200, response.text
+    assert response.json()["deleted"] is True
+
+    listing = client.get("/api/sessions").json()
+    kept = next(item for item in listing if item["id"] == session_id)
+    assert kept["model_entry_id"] == entry_a["id"]
+    assert entry_b["id"] != entry_a["id"]
+
+    base = Settings(
+        base_url="http://legacy/v1",
+        api_key="legacy",
+        model="legacy-model",
+    )
+    with pytest.raises(ConfigurationError, match="所选模型不存在"):
+        service.resolve_runtime_settings(
+            base,
+            provider_id=provider["id"],
+            model_entry_id=entry_a["id"],
+        )
 
 
 def test_last_model_cannot_be_deleted(tmp_path: Path) -> None:

@@ -241,7 +241,8 @@ class McpStdioClient:
                 "capabilities": {},
                 "clientInfo": {"name": "ops-agent", "version": "0.1.0"},
             },
-            timeout=max(self.timeout_seconds, 10),
+            # 初始化超时封顶 10s：MCP Server 起不来就跳过，不拖住整次运行
+            timeout=min(max(self.timeout_seconds, 3), 10),
         )
         if isinstance(result, dict) and isinstance(result.get("serverInfo"), dict):
             self.server_info = dict(result["serverInfo"])
@@ -521,7 +522,7 @@ class McpManager:
                 str(record.command),
                 [str(item) for item in (record.args or [])],
                 env=env,
-                timeout_seconds=int(record.timeout_seconds or 30),
+                timeout_seconds=min(int(record.timeout_seconds or 10), 10),
             )
             client.start()
             self._states[server_id] = {

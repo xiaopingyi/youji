@@ -7,7 +7,7 @@ import re
 from datetime import datetime, timezone
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from core.audit import (
@@ -16,11 +16,14 @@ from core.audit import (
     make_audit_record,
 )
 from core.db import (
+    CUMULATIVE_EVENT_KINDS,
+    SNAPSHOT_NEUTRAL_KINDS,
     ApprovalRecord,
     RunEventRecord,
     RunRecord,
     SessionRecord,
 )
+from core.event_bus import mark_run_event
 from core.redaction import redact_payload, redact_text
 
 logger = logging.getLogger(__name__)
@@ -89,7 +92,7 @@ class RepositoryBase:
     def __init__(self, session_factory) -> None:
         self._sf = session_factory
         bind = getattr(session_factory, "kw", {}).get("bind")
-        self.dialect = getattr(getattr(bind, "dialect", None), "name", "postgresql")
+        self.dialect = getattr(getattr(bind, "dialect", None), "name", "sqlite")
 
     def _append_event(
         self, session: Session, run_id: str, kind: str, payload: dict[str, Any]
@@ -103,11 +106,51 @@ class RepositoryBase:
         session.add(
             RunEventRecord(run_id=run_id, seq=seq, kind=kind, payload=payload)
         )
+        if kind in CUMULATIVE_EVENT_KINDS:
+            self._drop_superseded_snapshots(session, run_id, kind, seq)
+        if kind == "tool_result":
+            call_id = payload.get("id")
+            if call_id:
+                # 结果已落库，运行中的输出预览不再需要
+                session.execute(
+                    delete(RunEventRecord).where(
+                        RunEventRecord.run_id == run_id,
+                        RunEventRecord.kind == "tool_output_delta",
+                        func.json_extract(RunEventRecord.payload, "$.id") == str(call_id),
+                    )
+                )
+        mark_run_event(session, run_id)
         try:
             self._audit_run_event(session, run_id, kind, payload)
         except Exception:
             logger.exception("写入运行事件审计失败：run=%s kind=%s", run_id, kind)
         return seq
+
+    def _drop_superseded_snapshots(
+        self, session: Session, run_id: str, kind: str, seq: int
+    ) -> None:
+        """累计快照每行都是前缀全文，同段只留刚写入的这条。
+
+        seq 先按写入前的最大值 +1 取号，删旧行不会让 seq 回退，
+        SSE 用 Last-Event-ID 续传时仍能拿到包含全文的最新一条。
+        """
+        boundary = session.scalar(
+            select(func.coalesce(func.max(RunEventRecord.seq), 0)).where(
+                RunEventRecord.run_id == run_id,
+                RunEventRecord.seq < seq,
+                RunEventRecord.kind.not_in(
+                    CUMULATIVE_EVENT_KINDS | SNAPSHOT_NEUTRAL_KINDS
+                ),
+            )
+        )
+        session.execute(
+            delete(RunEventRecord).where(
+                RunEventRecord.run_id == run_id,
+                RunEventRecord.kind == kind,
+                RunEventRecord.seq > int(boundary or 0),
+                RunEventRecord.seq < seq,
+            )
+        )
 
     def _audit_run_event(
         self, session: Session, run_id: str, kind: str, payload: dict[str, Any]

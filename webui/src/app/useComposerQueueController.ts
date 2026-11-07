@@ -14,6 +14,7 @@ import { apiErrorMessage } from './shared'
 
 export function useComposerQueueController({
   activeSessionId,
+  activeSessionIdRef,
   setRuns,
   setMessages,
   refreshSessions,
@@ -22,6 +23,7 @@ export function useComposerQueueController({
   stickToBottomRef,
 }: {
   activeSessionId: string | null
+  activeSessionIdRef: MutableRefObject<string | null>
   setRuns: Dispatch<SetStateAction<RunInfo[]>>
   setMessages: Dispatch<SetStateAction<MessageInfo[]>>
   refreshSessions: () => Promise<unknown>
@@ -36,6 +38,9 @@ export function useComposerQueueController({
   const [deletingQueuedRunId, setDeletingQueuedRunId] = useState<string | null>(
     null,
   )
+  const [movingQueuedRunId, setMovingQueuedRunId] = useState<string | null>(
+    null,
+  )
   const [editingMessageId, setEditingMessageId] = useState<number | null>(null)
   const [editDraft, setEditDraft] = useState('')
   const [editSaving, setEditSaving] = useState(false)
@@ -43,6 +48,7 @@ export function useComposerQueueController({
   const interjectQueuedRun = useCallback(
     async (runId: string) => {
       if (!activeSessionId) return
+      const sessionId = activeSessionId
       setInterjectingRunId(runId)
       try {
         const result = await api.interjectRun(runId)
@@ -55,15 +61,25 @@ export function useComposerQueueController({
                 : run,
           ),
         )
-        message.success('已插话，当前任务会在下一步处理')
-        void api.listRuns(activeSessionId).then(setRuns)
+        // 插话并入的是正在执行的 Run，焦点跟着切过去，后续输出才会实时显示
+        showRun(result.active_run)
+        void api.listMessages(sessionId).then((list) => {
+          if (activeSessionIdRef.current === sessionId) setMessages(list)
+        })
+        void api.listRuns(sessionId).then((list) => {
+          if (activeSessionIdRef.current === sessionId) setRuns(list)
+        })
         void refreshSessions()
-        void refreshSessionContext(activeSessionId)
+        void refreshSessionContext(sessionId)
       } catch (error) {
         console.error(error)
         const detail = apiErrorMessage(error)
-        void api.listRuns(activeSessionId).then(setRuns)
-        void api.listMessages(activeSessionId).then(setMessages)
+        void api.listRuns(sessionId).then((list) => {
+          if (activeSessionIdRef.current === sessionId) setRuns(list)
+        })
+        void api.listMessages(sessionId).then((list) => {
+          if (activeSessionIdRef.current === sessionId) setMessages(list)
+        })
         void refreshSessions()
         if (
           detail.includes('已经开始执行') ||
@@ -77,7 +93,7 @@ export function useComposerQueueController({
         setInterjectingRunId(null)
       }
     },
-    [activeSessionId, refreshSessionContext, refreshSessions],
+    [activeSessionId, activeSessionIdRef, refreshSessionContext, refreshSessions],
   )
 
   const startQueuedEdit = useCallback((run: RunInfo) => {
@@ -92,6 +108,7 @@ export function useComposerQueueController({
 
   const saveQueuedEdit = useCallback(async () => {
     if (!activeSessionId || !queuedEditRunId) return
+    const sessionId = activeSessionId
     const content = queuedEditDraft.trim()
     if (!content) {
       message.warning('消息内容不能为空')
@@ -102,8 +119,11 @@ export function useComposerQueueController({
       await api.updateQueuedRun(queuedEditRunId, content)
       setQueuedEditRunId(null)
       setQueuedEditDraft('')
-      setRuns(await api.listRuns(activeSessionId))
-      setMessages(await api.listMessages(activeSessionId))
+      const runs = await api.listRuns(sessionId)
+      const messages = await api.listMessages(sessionId)
+      if (activeSessionIdRef.current !== sessionId) return
+      setRuns(runs)
+      setMessages(messages)
       message.success('等待消息已更新')
     } catch (error) {
       console.error(error)
@@ -111,17 +131,21 @@ export function useComposerQueueController({
     } finally {
       setQueuedEditSaving(false)
     }
-  }, [activeSessionId, queuedEditDraft, queuedEditRunId])
+  }, [activeSessionId, activeSessionIdRef, queuedEditDraft, queuedEditRunId])
 
   const deleteQueuedRun = useCallback(
     async (run: RunInfo) => {
       if (!activeSessionId) return
+      const sessionId = activeSessionId
       setDeletingQueuedRunId(run.id)
       try {
         await api.deleteQueuedRun(run.id)
         if (queuedEditRunId === run.id) cancelQueuedEdit()
-        setRuns(await api.listRuns(activeSessionId))
-        setMessages(await api.listMessages(activeSessionId))
+        const runs = await api.listRuns(sessionId)
+        const messages = await api.listMessages(sessionId)
+        if (activeSessionIdRef.current !== sessionId) return
+        setRuns(runs)
+        setMessages(messages)
         void refreshSessions()
         message.success('等待消息已删除')
       } catch (error) {
@@ -133,10 +157,31 @@ export function useComposerQueueController({
     },
     [
       activeSessionId,
+      activeSessionIdRef,
       cancelQueuedEdit,
       queuedEditRunId,
       refreshSessions,
     ],
+  )
+
+  const moveQueuedRun = useCallback(
+    async (runId: string, direction: 'up' | 'down') => {
+      if (!activeSessionId) return
+      const sessionId = activeSessionId
+      setMovingQueuedRunId(runId)
+      try {
+        await api.moveQueuedRun(runId, direction)
+        if (activeSessionIdRef.current !== sessionId) return
+        const runs = await api.listRuns(sessionId)
+        if (activeSessionIdRef.current === sessionId) setRuns(runs)
+      } catch (error) {
+        console.error(error)
+        message.warning(`调整排队顺序失败：${String(error)}`)
+      } finally {
+        setMovingQueuedRunId(null)
+      }
+    },
+    [activeSessionId, activeSessionIdRef, setRuns],
   )
 
   const startEditMessage = useCallback((message: MessageInfo) => {
@@ -151,6 +196,7 @@ export function useComposerQueueController({
 
   const submitEditMessage = useCallback(async () => {
     if (!activeSessionId || editingMessageId === null) return
+    const sessionId = activeSessionId
     const content = editDraft.trim()
     if (!content) {
       message.warning('消息内容不能为空')
@@ -159,16 +205,20 @@ export function useComposerQueueController({
     setEditSaving(true)
     try {
       const run = await api.editLastMessage(
-        activeSessionId,
+        sessionId,
         editingMessageId,
         content,
       )
+      if (activeSessionIdRef.current !== sessionId) return
       setEditingMessageId(null)
       setEditDraft('')
-      setMessages(await api.listMessages(activeSessionId))
-      setRuns(await api.listRuns(activeSessionId))
+      const messages = await api.listMessages(sessionId)
+      const runs = await api.listRuns(sessionId)
+      if (activeSessionIdRef.current !== sessionId) return
+      setMessages(messages)
+      setRuns(runs)
       void refreshSessions()
-      void refreshSessionContext(activeSessionId)
+      void refreshSessionContext(sessionId)
       stickToBottomRef.current = true
       showRun(run)
       message.success('消息已更新，正在重新运行')
@@ -200,6 +250,7 @@ export function useComposerQueueController({
     setQueuedEditDraft,
     queuedEditSaving,
     deletingQueuedRunId,
+    movingQueuedRunId,
     editingMessageId,
     editDraft,
     setEditDraft,
@@ -209,6 +260,7 @@ export function useComposerQueueController({
     cancelQueuedEdit,
     saveQueuedEdit,
     deleteQueuedRun,
+    moveQueuedRun,
     startEditMessage,
     cancelEditMessage,
     submitEditMessage,

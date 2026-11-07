@@ -73,8 +73,35 @@ DEFAULT_RULES = (
     },
 )
 
-_DISK_SKIP_TYPES = {"tmpfs", "devtmpfs", "squashfs"}
+_DISK_SKIP_TYPES = {
+    "tmpfs",
+    "devtmpfs",
+    "squashfs",
+    "overlay",
+    "aufs",
+    "nsfs",
+    "shm",
+    "efivarfs",
+}
+_DISK_SKIP_MOUNT_PREFIXES = (
+    "/var/lib/docker/",
+    "/var/lib/containerd/",
+    "/var/lib/containers/",
+    "/var/lib/kubelet/",
+    "/run/docker/",
+    "/run/containerd/",
+    "/snap/",
+    "/sys/",
+)
 _DEFAULT_ALERT_RULES_LOCK = threading.Lock()
+
+
+def is_noise_disk_mount(mount: str, filesystem: str = "") -> bool:
+    """容器/快照类伪挂载：df 里同一块盘会重复几十行，展示与告警都只保留真实文件系统。"""
+    if (filesystem or "").strip().lower() in _DISK_SKIP_TYPES:
+        return True
+    path = (mount or "").strip()
+    return any(path.startswith(prefix) for prefix in _DISK_SKIP_MOUNT_PREFIXES)
 
 
 def _now() -> datetime:
@@ -167,28 +194,30 @@ def parse_metrics(raw: str, observed_at: datetime) -> list[dict[str, Any]]:
         except ValueError:
             pass
 
+    disks: dict[str, dict[str, Any]] = {}
     for line in (sections.get("__OPS_DF__") or "").splitlines():
         parts = line.split()
         if len(parts) < 7 or not parts[5].endswith("%"):
             continue
         filesystem, fstype = parts[0], parts[1]
-        if fstype in _DISK_SKIP_TYPES:
+        mount = " ".join(parts[6:])
+        if is_noise_disk_mount(mount, fstype):
             continue
         try:
             percent = float(parts[5].rstrip("%"))
         except ValueError:
             continue
-        metrics.append(
-            {
+        # 同一设备在 df 里可能出现多次（bind mount），使用率相同，只留最短挂载点
+        key = filesystem or f"mount:{mount}"
+        existing = disks.get(key)
+        if existing is None or len(mount) < len(str(existing["dimensions"]["mount"])):
+            disks[key] = {
                 "metric": DISK_METRIC,
                 "value": _clamp(percent),
                 "unit": "percent",
-                "dimensions": {
-                    "mount": " ".join(parts[6:]),
-                    "filesystem": filesystem,
-                },
+                "dimensions": {"mount": mount, "filesystem": filesystem},
             }
-        )
+    metrics.extend(disks.values())
 
     failed_text = (sections.get("__OPS_FAILED__") or "").strip().splitlines()
     if failed_text:
@@ -430,7 +459,7 @@ def render_monitoring_page(
             + "\n> 监控已启用，但尚无采样数据。Worker 运行后会按间隔写入指标。\n"
         ), None
     latest = _latest_by_series(samples)
-    parts = [header, "### 指标摘要", ""]
+    parts = [header, "### 指标摘要\n\n"]
     labels = {
         CPU_METRIC: ("CPU", "%"),
         MEMORY_METRIC: ("内存", "%"),
@@ -448,15 +477,15 @@ def render_monitoring_page(
     if rows:
         parts.append("| 指标 | 最新值 |\n|---|---|\n")
         parts.extend(f"| {label} | {value} |\n" for label, value in rows)
-    disk_rows = [
-        [
-            dimensions.get("mount") or dimensions.get("mountpoint") or "—",
-            dimensions.get("filesystem") or dimensions.get("device") or "—",
-            f"{value:g}%",
-        ]
-        for metric, dimensions, value in latest.values()
-        if metric == DISK_METRIC and ("mount" in dimensions or "mountpoint" in dimensions)
-    ]
+    disk_rows = []
+    for metric, dimensions, value in latest.values():
+        if metric != DISK_METRIC:
+            continue
+        mount = str(dimensions.get("mount") or dimensions.get("mountpoint") or "")
+        filesystem = str(dimensions.get("filesystem") or dimensions.get("device") or "")
+        if not mount or is_noise_disk_mount(mount, filesystem):
+            continue
+        disk_rows.append([mount, filesystem or "—", f"{value:g}%"])
     if disk_rows:
         parts.append("\n### 磁盘\n\n| 挂载点 | 文件系统 | 使用率 |\n|---|---|---|\n")
         parts.extend(f"| {mount} | {filesystem} | {value} |\n" for mount, filesystem, value in disk_rows)

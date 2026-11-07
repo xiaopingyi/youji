@@ -70,17 +70,11 @@ import {
   type ConnectSessionSpec,
   type ConnectionGroupInfo,
   type ConnectionLinkInfo,
-  type CustomToolInfo,
   type InteractionProfileInfo,
   type InteractionRecording,
-  type CustomToolPayload,
-  type CustomToolTestResult,
-  type McpPresetInfo,
-  type McpServerInfo,
-  type McpServerPayload,
-  type McpToolInfo,
   type ModelProviderInfo,
   type ModelProviderPayload,
+  type ProviderModelPayload,
   type OtpCredentialInfo,
   type ProviderTestResult,
   type ServerTargetInfo,
@@ -104,8 +98,6 @@ import {
   formatInteractionVars,
   isConnectionTab,
   matchesGroup,
-  parseEnvText,
-  parseHeaderText,
   parseInteractionVars,
 } from './shared'
 
@@ -115,7 +107,6 @@ export function useSettingsController(props: SettingsPageProps) {
     initialSection = 'model',
     onClose,
     onChanged,
-    onOpenMonitoring,
     onOpenKnowledge,
   } = props
   const [section, setSection] = useState<SectionKey>(
@@ -138,8 +129,6 @@ export function useSettingsController(props: SettingsPageProps) {
   const [connectionGroups, setConnectionGroups] = useState<ConnectionGroupInfo[]>([])
   const [interactionProfiles, setInteractionProfiles] = useState<InteractionProfileInfo[]>([])
   const [otpCredentials, setOtpCredentials] = useState<OtpCredentialInfo[]>([])
-  const [mcpServers, setMcpServers] = useState<McpServerInfo[]>([])
-  const [customTools, setCustomTools] = useState<CustomToolInfo[]>([])
   const [defaults, setDefaults] = useState<SettingsDefaults | null>(null)
   const [status, setStatus] = useState<SettingsStatus | null>(null)
   const [loading, setLoading] = useState(true)
@@ -150,10 +139,6 @@ export function useSettingsController(props: SettingsPageProps) {
   const [modelsProvider, setModelsProvider] = useState<ModelProviderInfo | null>(null)
   const [serverModalOpen, setServerModalOpen] = useState(false)
   const [editingServer, setEditingServer] = useState<ServerTargetInfo | null>(null)
-  const [mcpModalOpen, setMcpModalOpen] = useState(false)
-  const [mcpPresets, setMcpPresets] = useState<McpPresetInfo[]>([])
-  const [mcpPresetTarget, setMcpPresetTarget] = useState<McpPresetInfo | null>(null)
-  const [editingMcp, setEditingMcp] = useState<McpServerInfo | null>(null)
   const [testingProviderId, setTestingProviderId] = useState<string | null>(null)
   const [testingServerId, setTestingServerId] = useState<string | null>(null)
   const [connectingServerId, setConnectingServerId] = useState<string | null>(null)
@@ -180,22 +165,9 @@ export function useSettingsController(props: SettingsPageProps) {
   const [sshImportError, setSshImportError] = useState<string | null>(null)
   const [sshImportGroup, setSshImportGroup] = useState('')
   const [selectedSshAliases, setSelectedSshAliases] = useState<string[]>([])
-  const [discoveringMcpId, setDiscoveringMcpId] = useState<string | null>(null)
-  const [mcpDiscovery, setMcpDiscovery] = useState<{
-    serverName: string
-    tools: McpToolInfo[]
-  } | null>(null)
-  const [customModalOpen, setCustomModalOpen] = useState(false)
-  const [editingCustom, setEditingCustom] = useState<CustomToolInfo | null>(null)
-  const [customTestTarget, setCustomTestTarget] = useState<CustomToolInfo | null>(null)
-  const [customTestArguments, setCustomTestArguments] = useState('{}')
-  const [customTestResult, setCustomTestResult] = useState<CustomToolTestResult | null>(null)
-  const [customTestLoading, setCustomTestLoading] = useState(false)
   const [testModal, setTestModal] = useState<TestModalState | null>(null)
   const [providerForm] = Form.useForm()
   const [serverForm] = Form.useForm()
-  const [mcpForm] = Form.useForm()
-  const [customForm] = Form.useForm()
   const [defaultsForm] = Form.useForm()
   const serverAuthMethod = (Form.useWatch('auth_method', serverForm) ??
     'key') as 'key' | 'password' | 'agent'
@@ -252,9 +224,6 @@ export function useSettingsController(props: SettingsPageProps) {
           connectionGroupList,
           interactionProfileList,
           otpList,
-          mcpList,
-          mcpPresetList,
-          customList,
           defaultsData,
           statusData,
         ] = await Promise.all([
@@ -265,9 +234,6 @@ export function useSettingsController(props: SettingsPageProps) {
           api.listConnectionGroups(),
           api.listInteractionProfiles(),
           api.listOtpCredentials(false),
-          api.listMcpServers(),
-          api.listMcpPresets(),
-          api.listCustomTools(),
           api.getSettingsDefaults(),
           api.getSettingsStatus(),
         ])
@@ -278,9 +244,6 @@ export function useSettingsController(props: SettingsPageProps) {
         setConnectionGroups(connectionGroupList)
         setInteractionProfiles(interactionProfileList)
         setOtpCredentials(otpList)
-        setMcpServers(mcpList)
-        setMcpPresets(mcpPresetList)
-        setCustomTools(customList)
         setDefaults(defaultsData)
         setStatus(statusData)
       } catch (error) {
@@ -356,7 +319,7 @@ export function useSettingsController(props: SettingsPageProps) {
     setProviderModalOpen(true)
   }
 
-  const saveProvider = async () => {
+  const saveProvider = async (pendingModels?: ProviderModelPayload[]) => {
     const values = await providerForm.validateFields()
     const isNew = !editingProvider
     const payload: ModelProviderPayload = {
@@ -373,16 +336,36 @@ export function useSettingsController(props: SettingsPageProps) {
       const saved = editingProvider
         ? await api.updateModelProvider(editingProvider.id, payload)
         : await api.createModelProvider(payload)
+      let addedCount = 0
+      let skippedCount = 0
+      if (pendingModels?.length) {
+        try {
+          const result = await api.addProviderModels(saved.id, pendingModels)
+          addedCount = result.added.length
+          skippedCount = result.skipped.length
+        } catch (error) {
+          setProviderModalOpen(false)
+          await reloadAfterChange()
+          openProviderModels(saved)
+          message.error(`连接已保存，但添加模型失败：${errorText(error)}`)
+          return
+        }
+      }
       setProviderModalOpen(false)
+      const addedNote = addedCount
+        ? `，已添加 ${addedCount} 个模型${
+            skippedCount ? `（跳过 ${skippedCount} 个已存在项）` : ''
+          }`
+        : ''
       message.success(
         payload.protocol === 'anthropic'
           ? '连接已保存；Anthropic 协议适配将在下一阶段接入'
           : isNew
-            ? '连接已创建，请在模型目录中获取并添加模型'
-            : '模型连接已更新',
+            ? `连接已创建${addedNote || '，请在模型目录中获取并添加模型'}`
+            : `模型连接已更新${addedNote}`,
       )
       await reloadAfterChange()
-      if (isNew || saved.model_count === 0) {
+      if (pendingModels === undefined && (isNew || saved.model_count === 0)) {
         openProviderModels(saved)
       }
     } catch (error) {
@@ -416,6 +399,7 @@ export function useSettingsController(props: SettingsPageProps) {
             otp_credential_id: target.otp_credential_id ?? undefined,
             otp_mode: target.otp_mode ?? 'interactive',
             restartable_services: target.restartable_services,
+            read_roots: target.read_roots ?? [],
             enabled: target.enabled,
           }
         : {
@@ -433,6 +417,7 @@ export function useSettingsController(props: SettingsPageProps) {
             password: '',
             otp_mode: 'interactive',
             restartable_services: [],
+            read_roots: [],
             enabled: true,
           },
     )
@@ -493,6 +478,7 @@ export function useSettingsController(props: SettingsPageProps) {
           ? values.compat_post_steps || ''
           : undefined,
       restartable_services: values.restartable_services ?? [],
+      read_roots: values.read_roots ?? [],
       enabled: Boolean(values.enabled),
     }
     setSaving(true)
@@ -509,198 +495,6 @@ export function useSettingsController(props: SettingsPageProps) {
       message.error(`保存失败：${errorText(error)}`)
     } finally {
       setSaving(false)
-    }
-  }
-
-  const openMcpModal = (server?: McpServerInfo) => {
-    setEditingMcp(server ?? null)
-    mcpForm.resetFields()
-    mcpForm.setFieldsValue(
-      server
-        ? {
-            ...server,
-            env: '',
-            args: server.args,
-            allowed_tools: server.allowed_tools,
-          }
-        : {
-            name: '',
-            description: '',
-            command: '',
-            args: [],
-            env: '',
-            approval_mode: 'auto',
-            allowed_tools: [],
-            trust_readonly_annotations: false,
-            timeout_seconds: 30,
-            enabled: true,
-          },
-    )
-    setMcpModalOpen(true)
-  }
-
-  const saveMcp = async () => {
-    const values = await mcpForm.validateFields()
-    let env: Record<string, string> | undefined
-    try {
-      const envText = String(values.env || '').trim()
-      if (envText) env = parseEnvText(envText)
-    } catch (error) {
-      message.error(errorText(error))
-      return
-    }
-    const payload: McpServerPayload = {
-      name: values.name.trim(),
-      description: values.description?.trim() || null,
-      command: values.command.trim(),
-      args: values.args ?? [],
-      approval_mode: values.approval_mode,
-      allowed_tools: values.allowed_tools ?? [],
-      trust_readonly_annotations: Boolean(values.trust_readonly_annotations),
-      timeout_seconds: Number(values.timeout_seconds || 30),
-      enabled: Boolean(values.enabled),
-    }
-    if (env) payload.env = env
-    setSaving(true)
-    try {
-      if (editingMcp) {
-        await api.updateMcpServer(editingMcp.id, payload)
-      } else {
-        await api.createMcpServer(payload)
-      }
-      message.success('MCP Server 已保存，下一条消息生效')
-      setMcpModalOpen(false)
-      await load(true)
-    } catch (error) {
-      message.error(`保存失败：${errorText(error)}`)
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  const discoverMcp = async (server: McpServerInfo) => {
-    setDiscoveringMcpId(server.id)
-    try {
-      const tools = await api.discoverMcpTools(server.id)
-      setMcpDiscovery({ serverName: server.name, tools })
-    } catch (error) {
-      message.error(`发现工具失败：${errorText(error)}`)
-    } finally {
-      setDiscoveringMcpId(null)
-    }
-  }
-
-  const handleMcpPresetInstalled = async (server: McpServerInfo) => {
-    setMcpPresetTarget(null)
-    await load(true)
-    await discoverMcp(server)
-  }
-
-  const openCustomModal = (tool?: CustomToolInfo) => {
-    setEditingCustom(tool ?? null)
-    customForm.resetFields()
-    customForm.setFieldsValue(
-      tool
-        ? {
-            ...tool,
-            headers: '',
-            input_schema: JSON.stringify(tool.input_schema, null, 2),
-            domain: tool.domain ?? '',
-            tags: tool.tags,
-            allowed_hosts: tool.allowed_hosts,
-          }
-        : {
-            name: '',
-            description: '',
-            method: 'GET',
-            url: '',
-            headers: '',
-            input_schema: '{\n  "type": "object",\n  "properties": {}\n}',
-            allowed_hosts: [],
-            domain: '',
-            tags: [],
-            read_only: true,
-            approval_mode: 'auto',
-            timeout_seconds: 15,
-            enabled: true,
-            version: '1.0',
-          },
-    )
-    setCustomModalOpen(true)
-  }
-
-  const saveCustom = async () => {
-    const values = await customForm.validateFields()
-    let schema: Record<string, unknown>
-    try {
-      schema = JSON.parse(values.input_schema || '{}') as Record<string, unknown>
-    } catch {
-      message.error('输入 Schema 不是合法 JSON')
-      return
-    }
-    let headers: Record<string, string> | undefined
-    try {
-      const text = String(values.headers || '').trim()
-      if (text) headers = parseHeaderText(text)
-    } catch (error) {
-      message.error(errorText(error))
-      return
-    }
-    const payload: CustomToolPayload = {
-      name: values.name.trim(),
-      description: values.description?.trim() || null,
-      method: values.method,
-      url: values.url.trim(),
-      input_schema: schema,
-      allowed_hosts: values.allowed_hosts ?? [],
-      domain: values.domain?.trim() || null,
-      tags: values.tags ?? [],
-      read_only: Boolean(values.read_only),
-      approval_mode: values.approval_mode,
-      timeout_seconds: Number(values.timeout_seconds || 15),
-      enabled: Boolean(values.enabled),
-      version: values.version?.trim() || '1.0',
-    }
-    if (headers) payload.headers = headers
-    setSaving(true)
-    try {
-      if (editingCustom) {
-        await api.updateCustomTool(editingCustom.id, payload)
-      } else {
-        await api.createCustomTool(payload)
-      }
-      message.success('自定义工具已保存，新运行直接生效')
-      setCustomModalOpen(false)
-      await load(true)
-    } catch (error) {
-      message.error(`保存失败：${errorText(error)}`)
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  const openCustomTest = (tool: CustomToolInfo) => {
-    setCustomTestTarget(tool)
-    setCustomTestArguments('{}')
-    setCustomTestResult(null)
-  }
-
-  const sendCustomTest = async () => {
-    if (!customTestTarget) return
-    let args: Record<string, unknown>
-    try {
-      args = JSON.parse(customTestArguments || '{}') as Record<string, unknown>
-    } catch {
-      message.error('测试参数不是合法 JSON')
-      return
-    }
-    setCustomTestLoading(true)
-    try {
-      setCustomTestResult(await api.testCustomTool(customTestTarget.id, args))
-    } catch (error) {
-      setCustomTestResult({ ok: false, error: errorText(error) })
-    } finally {
-      setCustomTestLoading(false)
     }
   }
 
@@ -1057,15 +851,12 @@ export function useSettingsController(props: SettingsPageProps) {
 
   return {
     defaultsForm,
-    customForm,
-    mcpForm,
     serverForm,
     providerForm,
     firstRun,
     initialSection,
     onClose,
     onChanged,
-    onOpenMonitoring,
     onOpenKnowledge,
     section,
     setSection,
@@ -1093,10 +884,6 @@ export function useSettingsController(props: SettingsPageProps) {
     setInteractionProfiles,
     otpCredentials,
     setOtpCredentials,
-    mcpServers,
-    setMcpServers,
-    customTools,
-    setCustomTools,
     defaults,
     setDefaults,
     status,
@@ -1117,13 +904,6 @@ export function useSettingsController(props: SettingsPageProps) {
     setServerModalOpen,
     editingServer,
     setEditingServer,
-    mcpModalOpen,
-    setMcpModalOpen,
-    mcpPresets,
-    mcpPresetTarget,
-    setMcpPresetTarget,
-    editingMcp,
-    setEditingMcp,
     testingProviderId,
     setTestingProviderId,
     testingServerId,
@@ -1164,22 +944,6 @@ export function useSettingsController(props: SettingsPageProps) {
     setSshImportGroup,
     selectedSshAliases,
     setSelectedSshAliases,
-    discoveringMcpId,
-    setDiscoveringMcpId,
-    mcpDiscovery,
-    setMcpDiscovery,
-    customModalOpen,
-    setCustomModalOpen,
-    editingCustom,
-    setEditingCustom,
-    customTestTarget,
-    setCustomTestTarget,
-    customTestArguments,
-    setCustomTestArguments,
-    customTestResult,
-    setCustomTestResult,
-    customTestLoading,
-    setCustomTestLoading,
     testModal,
     setTestModal,
     serverAuthMethod,
@@ -1206,14 +970,6 @@ export function useSettingsController(props: SettingsPageProps) {
     saveProvider,
     openServerModal,
     saveServer,
-    openMcpModal,
-    saveMcp,
-    discoverMcp,
-    handleMcpPresetInstalled,
-    openCustomModal,
-    saveCustom,
-    openCustomTest,
-    sendCustomTest,
     saveDefaults,
     testProvider,
     testServer,

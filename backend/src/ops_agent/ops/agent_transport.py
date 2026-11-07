@@ -504,3 +504,15 @@ __all__ = [
     "try_run_remote",
     "update_endpoint",
 ]
+
+
+def agent_owns_alias(alias: str) -> bool:
+    """别名是否由常驻 Agent 端点接管（含已停用：此时不应绕过它走 SSH）。"""
+    repo = _gateway.repo()
+    if repo is None:
+        return False
+    try:
+        endpoint = _find_endpoint_for_alias(repo, alias)
+    except Exception:  # noqa: BLE001 - 查询失败按未接管处理
+        return False
+    return endpoint is not None and endpoint.status in ("active", "disabled")

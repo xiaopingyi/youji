@@ -1262,6 +1262,10 @@ const opsP0Api = {
       `/api/ops/backup-rules/${encodeURIComponent(ruleId)}`,
       { method: 'DELETE' },
     ),
+  getRunArtifacts: (runId: string) =>
+    request<OpsRunArtifacts>(
+      `/api/ops/runs/${encodeURIComponent(runId)}/artifacts`,
+    ),
   requestOpsAction: (payload: OpsActionPayload) =>
     request<OpsActionRequestResult>('/api/ops/actions', {
       method: 'POST',
@@ -1735,6 +1739,35 @@ const opsP0Api = {
     request<OpsAgentJobInfo[]>(
       `/api/ops/agent-endpoints/${encodeURIComponent(endpointId)}/jobs?limit=${limit}`,
     ),
+}
+
+export interface OpsRunArtifacts {
+  backups: {
+    id: string
+    server_id: string
+    source_path: string
+    version: number
+    size_bytes: number
+    status: string
+    pinned: boolean
+    created_at: string | null
+  }[]
+  files: {
+    id: string
+    server_id: string
+    path: string
+    operation: string
+    status: string
+    backup_id: string | null
+    created_at: string | null
+  }[]
+  changes: {
+    id: string
+    title: string
+    status: string
+    risk_level: string
+    created_at: string | null
+  }[]
 }
 
 export const opsApi = {

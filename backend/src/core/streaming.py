@@ -18,6 +18,38 @@ CANCEL_CHECK_SECONDS = 0.5
 STREAM_IDLE_TIMEOUT_SECONDS = 120.0
 STREAM_MAX_SECONDS = 300.0
 
+# 明确拒绝过 parallel_tool_calls 的模型：后续请求不再携带该参数
+_PARALLEL_UNSUPPORTED: set[str] = set()
+
+
+def supports_parallel_tool_calls(model: str) -> bool:
+    return bool(model) and model not in _PARALLEL_UNSUPPORTED
+
+
+def note_parallel_tool_calls_unsupported(model: str) -> None:
+    if model:
+        _PARALLEL_UNSUPPORTED.add(model)
+
+
+def _request_stream(client: Any, request_options: dict[str, Any]) -> Any:
+    try:
+        return _open_stream(client, request_options)
+    except BadRequestError as exc:
+        model = str(request_options.get("model") or "")
+        if request_options.get("parallel_tool_calls") and (
+            "parallel_tool_calls" in str(exc).lower()
+        ):
+            # 有些 OpenAI 兼容网关不认这个参数：去掉后重试，并记住该模型
+            note_parallel_tool_calls_unsupported(model)
+            logger.info("模型 %s 不支持 parallel_tool_calls，已去掉该参数重试", model)
+            retry = {
+                key: value
+                for key, value in request_options.items()
+                if key != "parallel_tool_calls"
+            }
+            return _open_stream(client, retry)
+        raise
+
 
 class StreamAborted(Exception):
     """流式过程中检测到取消。"""
@@ -169,7 +201,7 @@ def create_model_turn(
     on_reasoning: Callable[[str], None] | None = None,
     should_stop: Callable[[], bool] | None = None,
 ) -> ModelTurn:
-    response = _open_stream(client, request_options)
+    response = _request_stream(client, request_options)
     if _looks_like_full_response(response):
         choice = response.choices[0]
         message = choice.message

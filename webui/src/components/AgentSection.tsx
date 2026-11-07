@@ -164,14 +164,8 @@ export function AgentSection({ workspaceId, servers }: Props) {
   }
 
   return (
-    <Space direction="vertical" size="middle" style={{ width: '100%' }}>
-      <Alert
-        type="info"
-        showIcon
-        message="常驻被控端（反向出网）"
-        description="被控机主动轮询后端领取任务，不需要开放 SSH 入站。注册令牌只能使用一次，换取 24 小时会话令牌；数据库只保存令牌摘要。端点启用后，该服务器的远程命令优先走 Agent 通道；停用会显式报错，不会静默回退 SSH。任务有超时与输出上限，被控端还会执行本地拒绝规则。"
-      />
-      <Space wrap>
+    <div className="ops-stack">
+      <div className="ops-toolbar">
         <Button icon={<ReloadOutlined />} loading={loading} onClick={() => void load()}>
           刷新
         </Button>
@@ -183,12 +177,15 @@ export function AgentSection({ workspaceId, servers }: Props) {
         >
           新建 Agent 端点
         </Button>
-        <Typography.Text type="secondary">
-          共 {endpoints.length} 个端点；可用服务器 {servers.length} 台
-        </Typography.Text>
-      </Space>
+      </div>
+      <div className="ops-section">
+        <div className="ops-section-head">
+          <span className="ops-section-title">Agent 端点</span>
+          <span className="ops-section-count">{endpoints.length}</span>
+          <span className="ops-section-sub">可用服务器 {servers.length} 台</span>
+        </div>
       {endpoints.length === 0 ? (
-        <Empty description="当前项目还没有 Agent 端点。创建后把注册令牌交给被控机执行一次注册。" />
+        <Empty className="ops-empty-card" description="当前项目还没有 Agent 端点。创建后把注册令牌交给被控机执行一次注册。" />
       ) : (
         <Table<OpsAgentEndpointInfo>
           size="small"
@@ -296,6 +293,7 @@ export function AgentSection({ workspaceId, servers }: Props) {
           ]}
         />
       )}
+      </div>
 
       <Modal
         title="新建 Agent 端点"
@@ -378,16 +376,10 @@ export function AgentSection({ workspaceId, servers }: Props) {
         destroyOnClose
       >
         <Space direction="vertical" size="middle" style={{ width: '100%' }}>
-          <Alert
-            type="info"
-            showIcon
-            message="只保留脱敏后的任务元数据与截断输出"
-            description="任务输出按创建时的上限截断；失败与超时会保留错误原因，便于排查。"
-          />
           {jobsLoading ? (
             <Typography.Text type="secondary">加载中…</Typography.Text>
           ) : jobs.length === 0 ? (
-            <Empty description="还没有任务记录" />
+            <Empty className="ops-empty-card" description="还没有任务记录" />
           ) : (
             <Table<OpsAgentJobInfo>
               size="small"
@@ -460,6 +452,6 @@ export function AgentSection({ workspaceId, servers }: Props) {
           )}
         </Space>
       </Drawer>
-    </Space>
+    </div>
   )
 }

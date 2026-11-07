@@ -15,6 +15,7 @@ from ops_agent.repositories.checks import CheckRepositoryMixin
 from ops_agent.repositories.ops import OpsRepositoryMixin
 from ops_agent.repositories.wiki import WikiRepositoryMixin
 from ops_agent.repositories.command_policy import CommandPolicyRepositoryMixin
+from ops_agent.repositories.config_plans import ConfigPlanRepositoryMixin
 from ops_agent.repositories.changes import ChangeRepositoryMixin
 from ops_agent.repositories.agent_transport import AgentTransportRepositoryMixin
 from ops_agent.repositories.data_sources import DataSourceRepositoryMixin
@@ -28,6 +29,8 @@ from ops_agent.repositories.retention import RetentionRepositoryMixin
 from ops_agent.repositories.runs import RunRepositoryMixin
 from ops_agent.repositories.sessions import SessionRepositoryMixin
 from ops_agent.repositories.settings import SettingsRepositoryMixin
+from ops_agent.repositories.task_states import TaskStateRepositoryMixin
+from ops_agent.repositories.file_checkpoints import FileCheckpointRepositoryMixin
 from ops_agent.repositories.usage import UsageRepositoryMixin
 from ops_agent.repositories.workspaces import WorkspaceRepositoryMixin
 
@@ -36,7 +39,10 @@ class SqlRepository(
     SessionRepositoryMixin,
     RunRepositoryMixin,
     SettingsRepositoryMixin,
+    TaskStateRepositoryMixin,
+    FileCheckpointRepositoryMixin,
     CommandPolicyRepositoryMixin,
+    ConfigPlanRepositoryMixin,
     ChangeRepositoryMixin,
     AgentTransportRepositoryMixin,
     DataSourceRepositoryMixin,

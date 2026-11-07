@@ -313,7 +313,22 @@ class _Builder:
         elif executable in _CROSS_HOST:
             opaque_reason = "跨主机/命名空间执行无法静态分析"
         elif executable == "docker" and "exec" in [item.lower() for item in args[:3]]:
-            opaque_reason = "容器内命令无法静态分析"
+            # 只读的容器内命令按内层 argv 继续静态分析，写操作仍按无法确认处理
+            inner = _docker_exec_inner(args)
+            if inner is None or not _docker_exec_readonly(inner):
+                opaque_reason = "容器内命令无法静态分析"
+            else:
+                children.append(
+                    self._from_argv(
+                        list(inner),
+                        depth=depth + 1,
+                        raw=" ".join(inner),
+                        nested=(),
+                        has_expansion=any(_has_dynamic(item) for item in inner),
+                        inherited_paths=(),
+                        inherited_unresolved=False,
+                    )
+                )
         elif executable == "kubectl" and "exec" in [item.lower() for item in args[:3]]:
             opaque_reason = "集群内命令无法静态分析"
 
@@ -473,6 +488,94 @@ def _skip_checked(
         args, value_options=value_options, boolean_options=boolean_options
     )
     return None if index < 0 else index
+
+
+_DOCKER_EXEC_READONLY = frozenset(
+    {
+        "cat",
+        "ls",
+        "grep",
+        "egrep",
+        "fgrep",
+        "head",
+        "tail",
+        "wc",
+        "stat",
+        "df",
+        "du",
+        "ps",
+        "top",
+        "free",
+        "uname",
+        "hostname",
+        "date",
+        "id",
+        "whoami",
+        "env",
+        "which",
+        "echo",
+        "printf",
+        "test",
+        "lsblk",
+        "ss",
+        "netstat",
+        "journalctl",
+    }
+)
+
+
+def _docker_exec_readonly(inner: Sequence[str]) -> bool:
+    """容器内命令是否只读；写操作保持 ask，避免误放行删除/重启。"""
+    if not inner:
+        return False
+    name = inner[0].rsplit("/", 1)[-1]
+    args = [item.lower() for item in inner[1:8]]
+    if name in _DOCKER_EXEC_READONLY:
+        return True
+    if name == "sed":
+        return not any(item == "-i" or item.startswith("--in-place") for item in args)
+    if name == "find":
+        return not any(
+            item in {"-exec", "-execdir", "-ok", "-okdir", "-delete"} for item in args
+        )
+    if name == "systemctl":
+        return any(
+            item
+            in {
+                "status",
+                "is-active",
+                "is-enabled",
+                "list-units",
+                "list-timers",
+                "show",
+                "cat",
+            }
+            for item in args
+        )
+    if name == "docker":
+        return any(
+            item in {"ps", "logs", "inspect", "images", "stats"} for item in args
+        )
+    return False
+
+
+_DOCKER_EXEC_VALUE_FLAGS = frozenset(
+    {"-u", "--user", "-w", "--workdir", "-e", "--env", "--env-file", "--detach-keys"}
+)
+
+
+def _docker_exec_inner(args: Sequence[str]) -> tuple[str, ...] | None:
+    """docker exec 的容器内命令；定位不到时返回 None（按 opaque 处理）。"""
+    lowered = [item.lower() for item in args[:3]]
+    if "exec" not in lowered:
+        return None
+    rest = list(args[lowered.index("exec") + 1 :])
+    index = 0
+    while index < len(rest) and rest[index].startswith("-"):
+        index += 2 if rest[index] in _DOCKER_EXEC_VALUE_FLAGS else 1
+    if index + 1 >= len(rest):
+        return None
+    return tuple(rest[index + 1 :])
 
 
 def _unwrap(executable: str, args: Sequence[str]) -> tuple[list[str] | None, str | None]:

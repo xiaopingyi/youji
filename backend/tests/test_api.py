@@ -106,19 +106,107 @@ def test_events_stream_replays_and_finishes() -> None:
     assert "event: status" in body
 
 
-def test_event_history_excludes_stream_fragments_and_redacts() -> None:
+def test_event_history_merges_stream_fragments_and_redacts() -> None:
     client, repo = make_client()
     session = repo.create_session()
     run = repo.create_run(session.id, "检查服务")
-    repo.append_event(run.id, "assistant_delta", {"content": "partial"})
     repo.append_event(run.id, "assistant_thinking", {"content": "thinking"})
+    repo.append_event(run.id, "assistant_delta", {"content": "partial"})
+    repo.append_event(run.id, "assistant_thinking", {"content": "thinking more"})
+    repo.append_event(run.id, "tool_call", {"id": "c1", "name": "run_shell"})
+    repo.append_event(run.id, "assistant_thinking", {"content": "second"})
     repo.append_event(run.id, "tool_result", {"content": "Authorization: Bearer secret-value"})
 
     response = client.get(f"/api/runs/{run.id}/events/history")
     assert response.status_code == 200
-    assert all(item["kind"] not in {"assistant_delta", "assistant_thinking"} for item in response.json())
+    items = response.json()
+    kinds = [item["kind"] for item in items if item["kind"] != "status"]
+    assert "assistant_delta" not in kinds
+    # 连续思考快照合并为一段，只保留最新内容；后续思考单独成段
+    thinking = [item for item in items if item["kind"] == "assistant_thinking"]
+    assert [item["payload"]["content"] for item in thinking] == ["thinking more", "second"]
+    assert kinds == ["assistant_thinking", "tool_call", "assistant_thinking", "tool_result"]
     assert "secret-value" not in response.text
     assert client.get("/api/runs/missing/events/history").status_code == 404
+
+
+def test_first_question_auto_titles_default_session() -> None:
+    from ops_agent.api_routers.runs import _derive_session_title
+
+    client, repo = make_client()
+    session = client.post(
+        "/api/sessions", json={"title": "新的运维会话"}
+    ).json()
+    question = (
+        "帮我看看这个服务器上的 embykeeper 服务状态，"
+        "并检查最近的日志和重启记录"
+    )
+    response = client.post(
+        f"/api/sessions/{session['id']}/runs", json={"question": question}
+    )
+    assert response.status_code == 201
+    sessions = client.get("/api/sessions").json()
+    item = next(entry for entry in sessions if entry["id"] == session["id"])
+    assert item["title"] == _derive_session_title(question)
+    assert item["title"] != "新的运维会话"
+    assert len(item["title"]) <= 33
+
+    # 第二条消息不再改标题
+    client.post(
+        f"/api/sessions/{session['id']}/runs", json={"question": "继续"}
+    )
+    sessions = client.get("/api/sessions").json()
+    item = next(entry for entry in sessions if entry["id"] == session["id"])
+    assert item["title"] == _derive_session_title(question)
+
+
+def test_manual_session_title_is_preserved() -> None:
+    client, repo = make_client()
+    session = client.post(
+        "/api/sessions", json={"title": "生产环境巡检"}
+    ).json()
+    client.post(
+        f"/api/sessions/{session['id']}/runs",
+        json={"question": "帮我检查一下磁盘使用率"},
+    )
+    sessions = client.get("/api/sessions").json()
+    item = next(entry for entry in sessions if entry["id"] == session["id"])
+    assert item["title"] == "生产环境巡检"
+
+
+def test_friendly_model_errors() -> None:
+    from core.model_errors import friendly_model_error
+
+    no_channel = (
+        "Error code: 503 - {'error': {'code': 'model_not_found', "
+        "'message': '分组 玩具 下模型 deepseek-v4.1-flash 无可用渠道（distributor）'}}"
+    )
+    message = friendly_model_error(Exception(no_channel))
+    assert message is not None
+    assert "模型" in message and "不可用" in message
+
+    assert "限流" in (friendly_model_error("429 Too Many Requests") or "")
+    assert "额度" in (friendly_model_error("insufficient quota") or "")
+    assert "鉴权" in (friendly_model_error("401 invalid_api_key") or "")
+    assert friendly_model_error("普通业务错误") is None
+
+
+def test_cancel_run_signals_running_command() -> None:
+    from core.run_context import clear_cancel, is_cancelled
+
+    client, repo = make_client()
+    session = client.post("/api/sessions", json={"title": "取消测试"}).json()
+    run = client.post(
+        f"/api/sessions/{session['id']}/runs", json={"question": "跑一个长命令"}
+    ).json()
+    repo.update_run_status(run["id"], "running")
+    try:
+        response = client.post(f"/api/runs/{run['id']}/cancel")
+        assert response.status_code == 200
+        # 同一进程内立即置位，长命令的 watcher 会立刻杀掉进程组
+        assert is_cancelled(run["id"])
+    finally:
+        clear_cancel(run["id"])
 
 
 def test_events_stream_respects_after_parameter() -> None:
@@ -372,7 +460,9 @@ def test_client_tool_result_endpoint() -> None:
         f"/api/runs/{run['id']}/client-tools/call-1/result",
         json={"content": "again"},
     )
-    assert duplicate.status_code == 409
+    assert duplicate.status_code == 200
+    assert duplicate.json()["status"] == "completed"
+    assert duplicate.json()["result_content"] == "hello-client"
 
 
 def test_knowledge_documents_are_workspace_scoped(tmp_path) -> None:

@@ -18,6 +18,41 @@ EVIDENCE_RULES = (
 
 EXPERT_CATALOG: tuple[dict[str, Any], ...] = (
     {
+        "key": "config-assistant",
+        "name": "配置助手",
+        "category": "配置",
+        "icon": "server",
+        "description": "用自然语言新建工作区、服务器、跳板机/堡垒机、连接链路与交互流程；生成计划、确认审批后执行。",
+        "tags": ["配置", "服务器", "跳板机", "堡垒机", "工作区"],
+        "tools": [
+            "config_list",
+            "config_plan",
+            "config_apply",
+            "search_wiki",
+        ],
+        "max_iterations": 12,
+        "suggested_prompts": [
+            "新建一个残联测试工作区",
+            "把 10.52.22.212 加进残联工作区，走 jump-190 和残联设备网关",
+            "新建一台跳板机，地址 10.36.16.190，账号 yixiaoping",
+        ],
+        "base_prompt": (
+            "你是服务器配置助手，负责把用户的自然语言配置需求整理成计划并执行。\n"
+            "工作方式：\n"
+            "1. 先调用 config_list 检查已有工作区、服务器、接入节点、链路和交互流程；"
+            "禁止猜测 ID，禁止重复创建。\n"
+            "2. 缺失字段一次问清：别名、地址、端口、账号、认证方式、跳板/堡垒机、"
+            "交互流程变量。\n"
+            "3. 调用 config_plan 生成计划；把步骤、缺失、冲突、警告和密钥需求展示给用户。\n"
+            "4. 计划必须经用户确认后才能调用 config_apply；该工具会再次人工审批。\n"
+            "5. 绝不在聊天里索取、记录或回显密码、OTP 种子等敏感信息；"
+            "需要密码时提示用户通过安全填密弹窗填写。\n"
+            "6. 第一版只支持新建；修改、删除和凭据轮换引导用户去设置页操作。\n"
+            "7. 执行后汇报每一步结果；失败时说明已创建对象、失败步骤和下一步。\n"
+            f"{EVIDENCE_RULES}"
+        ),
+    },
+    {
         "key": "server-health",
         "name": "服务器健康巡检专家",
         "category": "巡检",
@@ -292,7 +327,9 @@ def _draft_config(expert: dict[str, Any]) -> dict[str, Any]:
         "base_prompt": expert["base_prompt"],
         "prompt_item_id": None,
         "skill_item_ids": [],
-        "tools": list(expert["tools"]),
+        "tools": list(
+            dict.fromkeys([*expert["tools"], "search_wiki"])
+        ),
         "model": "",
         "knowledge_scope": "public",
         "max_iterations": int(expert["max_iterations"]),
@@ -303,6 +340,27 @@ def _draft_config(expert: dict[str, Any]) -> dict[str, Any]:
         "catalog_key": expert["key"],
         "builtin": True,
     }
+
+
+def upgrade_builtin_expert_tools(repo: Any) -> int:
+    """把新工具补进已播种的内置专家（幂等，不改用户自建 agent）。"""
+    catalog = {item["key"]: item for item in EXPERT_CATALOG}
+    updated = 0
+    for agent in repo.list_agents():
+        config = dict(agent.draft_config or {})
+        if not config.get("builtin"):
+            continue
+        expert = catalog.get(str(config.get("catalog_key") or ""))
+        if expert is None:
+            continue
+        tools = list(config.get("tools") or [])
+        if "search_wiki" in tools:
+            continue
+        config["tools"] = list(dict.fromkeys([*tools, "search_wiki"]))
+        repo.update_agent(agent.id, draft_config=config)
+        publish_agent(repo, agent.id)
+        updated += 1
+    return updated
 
 
 def seed_experts(repo: Any) -> int:

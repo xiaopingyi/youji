@@ -350,7 +350,8 @@ P1–P4 可以在现有目录里完成（只加新模块、改依赖方向），
 - macOS 签名/公证需要有效的 Developer ID Application 证书与 Apple 公证凭据；本机当前没有有效证书，配置已就绪，`npm run dist:dmg` 在凭据存在时自动签名/公证。
 - Windows 安装包已由 GitHub Actions 的 Windows runner 产出（未签名，SmartScreen 会提示）；本地 macOS 仍不能交叉编译 Windows sidecar。
 - `documents`/`scheduled_tasks` 的 `project_alias` 列未在本次范围内，仍留在共享表。
-- 真实 E2E 为只读（模型 + SSH + 工具）；写审批链路与 PostgreSQL 模式未做真实端到端（有测试覆盖）。
+- 真实 E2E 为只读（模型 + SSH + 工具）；写审批链路未做真实端到端（有测试覆盖）。
+- PostgreSQL 模式已冻结（2026-11-06）：运行时仅支持本地 SQLite，`OPS_AGENT_STORAGE=postgres` 或 PG 连接串会直接报错；多人共用后端需先实现服务端 + 同步服务。
 
 ## 14. 已确认与后续
 

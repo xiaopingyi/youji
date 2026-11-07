@@ -224,13 +224,22 @@ def test_shell_tool_gate_allows_and_denies_by_policy() -> None:
     assert denied.code == "user_rule_denied"
 
 
-def test_run_shell_has_no_host_wide_lease() -> None:
+def test_run_shell_lease_is_bound_to_exact_command() -> None:
     scope = build_lease_scope(
         _shell_tool(),
         {"host": "hw-253", "command": "echo hi"},
         permission_mode="full",
     )
-    assert scope is None
+    assert scope is not None
+    assert scope["kind"] == "exact_command"
+    other = build_lease_scope(
+        _shell_tool(),
+        {"host": "hw-253", "command": "echo bye"},
+        permission_mode="full",
+    )
+    from core.leases import lease_matches
+
+    assert not lease_matches(scope, other)
 
 
 def test_shell_wrapper_and_dialect_probe(monkeypatch) -> None:
@@ -463,3 +472,26 @@ def test_run_shell_runner_rejects_bash_syntax_on_sh(monkeypatch) -> None:
             {"host": "xinjiapo", "command": "[[ -f /etc/passwd ]] && echo yes"},
             settings,
         )
+
+
+def test_docker_exec_readonly_commands_are_allowed() -> None:
+    for command in (
+        "sudo -n docker exec embykeeper sed -n '1,20p' /app/x.py",
+        "sudo -n docker exec app grep -rn 'needle' /app",
+        "sudo -n docker exec app cat /etc/hosts",
+        "sudo -n docker exec app systemctl status nginx",
+        "sudo -n docker exec app docker ps",
+    ):
+        decision = _decide(command)
+        assert decision is not None and decision.effect == "allow", command
+
+
+def test_docker_exec_write_commands_still_ask() -> None:
+    for command in (
+        "sudo -n docker exec app rm -rf /data",
+        "sudo -n docker exec app sed -i 's/a/b/' /app/conf",
+        "sudo -n docker exec app systemctl restart nginx",
+        "sudo -n docker exec app sh -c 'rm -rf /data'",
+    ):
+        decision = _decide(command)
+        assert decision is not None and decision.effect == "ask", command

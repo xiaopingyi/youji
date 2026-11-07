@@ -180,11 +180,6 @@ def _migrate_app_settings_policy(engine: Engine) -> None:
 
 
 def migrate(engine: Engine) -> None:
-    last_run_at_type = (
-        "TIMESTAMP WITH TIME ZONE"
-        if engine.dialect.name == "postgresql"
-        else "DATETIME"
-    )
     _ensure_column(
         engine,
         "server_targets",
@@ -294,7 +289,7 @@ def migrate(engine: Engine) -> None:
         engine,
         "server_targets",
         "last_tested_at",
-        f"last_tested_at {last_run_at_type}",
+        "last_tested_at DATETIME",
     )
     _ensure_column(engine, "server_targets", "last_test_ok", "last_test_ok BOOLEAN")
     _ensure_column(
@@ -303,6 +298,7 @@ def migrate(engine: Engine) -> None:
         "last_test_error",
         "last_test_error VARCHAR(500)",
     )
+    _ensure_column(engine, "server_targets", "read_roots", "read_roots JSON")
     _ensure_column(
         engine, "access_nodes", "config_alias", "config_alias VARCHAR(64)"
     )

@@ -11,6 +11,69 @@ from sqlalchemy import or_, select
 from core.db import DocumentChunkRecord, DocumentRecord
 from ops_agent.repositories.base import _now, _search_terms
 
+try:
+    import numpy as np
+except ImportError:  # pragma: no cover - 没有 numpy 时退回纯 Python 计算
+    np = None  # type: ignore[assignment]
+
+
+def _chunk_hit(row: Any, score: float) -> dict[str, Any]:
+    chunk_id, content, seq, document_id, _embedding, title, workspace_id = row
+    return {
+        "chunk_id": chunk_id,
+        "content": content,
+        "seq": seq,
+        "document_id": document_id,
+        "title": title,
+        "workspace_id": workspace_id,
+        "score": round(float(score), 6),
+    }
+
+
+def _rank_chunks(
+    rows: list[Any], query_vector: list[float], top_k: int
+) -> list[dict[str, Any]]:
+    """SQLite 模式下的余弦排序：numpy 批量计算，缺少依赖时退回纯 Python。"""
+    if top_k <= 0 or not rows:
+        return []
+    dimension = len(query_vector)
+    if np is not None:
+        query = np.asarray(query_vector, dtype=np.float32)
+        vectors: list[list[float]] = []
+        kept: list[Any] = []
+        for row in rows:
+            embedding = row[4]
+            if not embedding or len(embedding) != dimension:
+                continue
+            vectors.append(embedding)
+            kept.append(row)
+        if not kept:
+            return []
+        matrix = np.asarray(vectors, dtype=np.float32)
+        norms = np.linalg.norm(matrix, axis=1)
+        norms[norms == 0] = 1.0
+        query_norm = float(np.linalg.norm(query)) or 1.0
+        scores = (matrix @ query) / (norms * query_norm)
+        limit = min(top_k, len(kept))
+        # 只做一次部分排序，避免对上万 chunk 全量排序
+        top = np.argpartition(-scores, limit - 1)[:limit]
+        top = top[np.argsort(-scores[top])]
+        return [
+            _chunk_hit(kept[int(index)], float(scores[int(index)]))
+            for index in top
+        ]
+    query_norm = math.sqrt(sum(value * value for value in query_vector)) or 1.0
+    scored: list[tuple[float, Any]] = []
+    for row in rows:
+        embedding = row[4]
+        if not embedding or len(embedding) != dimension:
+            continue
+        norm = math.sqrt(sum(value * value for value in embedding)) or 1.0
+        dot = sum(left * right for left, right in zip(query_vector, embedding))
+        scored.append((dot / (norm * query_norm), row))
+    scored.sort(key=lambda item: item[0], reverse=True)
+    return [_chunk_hit(row, score) for score, row in scored[:top_k]]
+
 
 class KnowledgeRepositoryMixin:
     # ---------- knowledge ----------
@@ -234,7 +297,11 @@ class KnowledgeRepositoryMixin:
         workspace_id: str | None = None,
     ) -> list[dict[str, Any]]:
         stmt = select(
-            DocumentChunkRecord,
+            DocumentChunkRecord.id,
+            DocumentChunkRecord.content,
+            DocumentChunkRecord.seq,
+            DocumentChunkRecord.document_id,
+            DocumentChunkRecord.embedding,
             DocumentRecord.title,
             DocumentRecord.workspace_id,
         ).join(DocumentRecord, DocumentChunkRecord.document_id == DocumentRecord.id)
@@ -246,23 +313,5 @@ class KnowledgeRepositoryMixin:
         )
         with self._sf() as session:
             rows = session.execute(stmt).all()
-        query_norm = math.sqrt(sum(value * value for value in query_vector)) or 1.0
-        scored: list[dict[str, Any]] = []
-        for chunk, title, alias in rows:
-            vector = chunk.embedding or []
-            norm = math.sqrt(sum(value * value for value in vector)) or 1.0
-            dot = sum(left * right for left, right in zip(query_vector, vector))
-            scored.append(
-                {
-                    "chunk_id": chunk.id,
-                    "content": chunk.content,
-                    "seq": chunk.seq,
-                    "document_id": chunk.document_id,
-                    "title": title,
-                    "workspace_id": alias,
-                    "score": round(dot / (query_norm * norm), 6),
-                }
-            )
-        scored.sort(key=lambda item: item["score"], reverse=True)
-        return scored[:top_k]
+        return _rank_chunks(list(rows), query_vector, top_k)
 

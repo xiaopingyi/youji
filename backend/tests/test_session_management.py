@@ -221,3 +221,19 @@ def test_export_session_markdown_redacts_secrets() -> None:
     assert "sk-live-123456" not in body
     assert "tok-secret" not in body
     assert "sk-approval-secret" not in body
+
+
+def test_session_supports_multiple_project_aliases() -> None:
+    client, repo = make_client()
+    created = client.post(
+        "/api/sessions",
+        json={"title": "多服务器", "project_aliases": ["xinjiapo", "hw-253"]},
+    ).json()
+    assert created["project_aliases"] == ["xinjiapo", "hw-253"]
+
+    updated = client.patch(
+        f"/api/sessions/{created['id']}",
+        json={"project_aliases": ["hw-253", "nas"]},
+    ).json()
+    assert updated["project_aliases"] == ["hw-253", "nas"]
+    assert updated["project_alias"] == "hw-253"

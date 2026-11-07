@@ -134,3 +134,52 @@ def test_unattended_run_never_waits_for_approval() -> None:
         ).effect
         == "allow"
     )
+
+
+def test_tainted_run_readonly_shell_commands_still_run() -> None:
+    from types import SimpleNamespace
+
+    tool = make_tool(
+        "run_shell",
+        read_only=False,
+        destructive=True,
+        requires_approval=True,
+        policy_driven=True,
+    )
+    settings = SimpleNamespace(command_policy={})
+    readonly = evaluate_tool_call(
+        tool,
+        {"command": "sudo -n sed -n '540,600p' /opt/embykeeper/patches/cli.py"},
+        permission_mode="full",
+        settings=settings,
+        tainted=True,
+    )
+    assert readonly.effect == "allow", readonly.code
+
+    write = evaluate_tool_call(
+        tool,
+        {"command": "sudo -n rm -rf /tmp/embykeeper"},
+        permission_mode="full",
+        settings=settings,
+        tainted=True,
+    )
+    assert write.effect == "ask"
+    assert write.code == "tainted_context_escalation"
+
+
+def test_readonly_shell_command_sudo_scope() -> None:
+    from core.shell_safety import readonly_shell_command
+
+    command = "sudo -n sed -n '1,20p' /opt/x.py"
+    assert readonly_shell_command(command, allow_sudo=True)
+    assert not readonly_shell_command(command)
+    assert not readonly_shell_command("sudo -n sed -i 's/a/b/' /opt/x.py", allow_sudo=True)
+    assert not readonly_shell_command("sudo -n rm -rf /tmp/x", allow_sudo=True)
+    assert not readonly_shell_command("sudo -n bash -c 'rm -rf /tmp/x'", allow_sudo=True)
+    assert readonly_shell_command(
+        "cd /opt/embykeeper/data && sudo -n python3 -c \"\nimport json\nprint(json.load(open('cache.json')))\n\"",
+        allow_sudo=True,
+    )
+    assert not readonly_shell_command(
+        "cd /opt/embykeeper && sudo -n docker ps", allow_sudo=True
+    )

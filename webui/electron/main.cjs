@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, dialog, shell, clipboard } = require('electron')
+const { app, BrowserWindow, Menu, dialog, shell, clipboard, ipcMain, session } = require('electron')
 const { spawn } = require('node:child_process')
 const fs = require('node:fs')
 const path = require('node:path')
@@ -7,13 +7,19 @@ const API_PORT = 8787
 const API_ORIGIN = `http://127.0.0.1:${API_PORT}`
 const devUrl = process.env.ELECTRON_START_URL
 
-// 开发版与已安装客户端隔离单实例锁和用户数据，避免互相抢占
+// 开发版与已安装客户端隔离单实例锁和用户数据，避免互相抢占；
+// E2E 用 OPS_AGENT_USER_DATA_DIR 指向临时目录，避免污染本机开发数据
 if (!app.isPackaged) {
   app.setName('Ops Agent Studio Dev')
-  app.setPath('userData', path.join(app.getPath('appData'), 'ops-agent-studio-dev'))
+  app.setPath(
+    'userData',
+    process.env.OPS_AGENT_USER_DATA_DIR ||
+      path.join(app.getPath('appData'), 'ops-agent-studio-dev'),
+  )
 }
 
 let mainWindow = null
+const windows = new Set()
 let backendProcess = null
 let backendLog = null
 let backendExited = false
@@ -28,7 +34,9 @@ function userDataPath(...parts) {
 }
 
 function envFilePath() {
-  return app.isPackaged ? userDataPath('.env') : path.join(repoRoot(), '.env')
+  if (app.isPackaged) return userDataPath('.env')
+  // 与后端共用同一个环境变量：开发/联调时可指向隔离配置
+  return process.env.OPS_AGENT_ENV_FILE || path.join(repoRoot(), '.env')
 }
 
 function backendBinaryPath() {
@@ -64,6 +72,39 @@ async function isBackendHealthy() {
   } catch {
     return false
   }
+}
+
+// 后端把 token 落在数据目录；.env 里显式配置时优先使用
+function readApiToken() {
+  const configured = readEnvValue(envFilePath(), 'OPS_AGENT_API_TOKEN')
+  // .env 里可能带引号，python-dotenv 会去掉，这里保持一致
+  if (configured) return configured.replace(/^['"]|['"]$/g, '')
+  try {
+    const token = fs.readFileSync(userDataPath('api-token'), 'utf8').trim()
+    return token || null
+  } catch {
+    return null
+  }
+}
+
+const { CSP_POLICY } = require('./csp-policy.cjs')
+
+function installContentSecurityPolicy() {
+  // 开发模式走 Vite（需要 HMR），不注入；打包与本地构建产物都适用
+  if (devUrl) return
+  session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
+    // 只给文档响应加 CSP，避免污染 API/静态资源响应
+    if (details.resourceType !== 'mainFrame' && details.resourceType !== 'subFrame') {
+      callback({})
+      return
+    }
+    callback({
+      responseHeaders: {
+        ...details.responseHeaders,
+        'Content-Security-Policy': [CSP_POLICY],
+      },
+    })
+  })
 }
 
 function readEnvValue(file, key) {
@@ -174,8 +215,8 @@ function isExternalWebUrl(url) {
   }
 }
 
-function createWindow() {
-  mainWindow = new BrowserWindow({
+function createWindow(sessionId = null) {
+  const win = new BrowserWindow({
     width: 1360,
     height: 860,
     minWidth: 1080,
@@ -187,18 +228,21 @@ function createWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      preload: path.join(__dirname, 'preload.cjs'),
     },
   })
+  windows.add(win)
+  if (!mainWindow || mainWindow.isDestroyed()) mainWindow = win
 
-  void mainWindow.loadFile(path.join(__dirname, 'loading.html'))
-  mainWindow.once('ready-to-show', () => mainWindow?.show())
+  void win.loadFile(path.join(__dirname, 'loading.html'))
+  win.once('ready-to-show', () => win.show())
 
   // 外部链接交给系统浏览器，避免在客户端内打开
-  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+  win.webContents.setWindowOpenHandler(({ url }) => {
     if (isExternalWebUrl(url)) void shell.openExternal(url)
     return { action: 'deny' }
   })
-  mainWindow.webContents.on('context-menu', (_event, params) => {
+  win.webContents.on('context-menu', (_event, params) => {
     const template = []
     const editFlags = params.editFlags || {}
 
@@ -206,7 +250,7 @@ function createWindow() {
       for (const suggestion of params.dictionarySuggestions.slice(0, 5)) {
         template.push({
           label: suggestion,
-          click: () => mainWindow?.webContents.replaceMisspelling(suggestion),
+          click: () => win.webContents.replaceMisspelling(suggestion),
         })
       }
       template.push({ type: 'separator' })
@@ -273,28 +317,43 @@ function createWindow() {
       if (template.length) template.push({ type: 'separator' })
       template.push({
         label: '检查元素',
-        click: () =>
-          mainWindow?.webContents.inspectElement(params.x, params.y),
+        click: () => win.webContents.inspectElement(params.x, params.y),
       })
     }
 
     if (template.length) {
-      if (!mainWindow || mainWindow.isDestroyed()) return
-      Menu.buildFromTemplate(template).popup({ window: mainWindow })
+      if (win.isDestroyed()) return
+      Menu.buildFromTemplate(template).popup({ window: win })
     }
   })
-  mainWindow.on('closed', () => {
-    mainWindow = null
+  win.on('closed', () => {
+    windows.delete(win)
+    if (mainWindow === win) mainWindow = null
   })
+  return win
 }
 
-function loadApp() {
-  if (!mainWindow || mainWindow.isDestroyed()) return
+function loadApp(win = mainWindow, sessionId = null) {
+  if (!win || win.isDestroyed()) return
+  const query = sessionId ? `session=${encodeURIComponent(sessionId)}` : ''
   if (devUrl) {
-    void mainWindow.loadURL(devUrl)
+    const separator = devUrl.includes('?') ? '&' : '?'
+    void win.loadURL(sessionId ? `${devUrl}${separator}${query}` : devUrl)
   } else {
-    void mainWindow.loadFile(path.join(__dirname, '..', 'dist', 'index.html'))
+    void win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'), {
+      query: sessionId ? { session: String(sessionId) } : undefined,
+    })
   }
+}
+
+function openSessionWindow(sessionId) {
+  const win = createWindow(String(sessionId))
+  if (backendReady) {
+    loadApp(win, String(sessionId))
+  } else {
+    void ensureBackend().then(() => loadApp(win, String(sessionId)))
+  }
+  return true
 }
 
 function buildMenu() {
@@ -326,21 +385,30 @@ if (!gotSingleInstanceLock) {
   app.quit()
 } else {
   app.on('second-instance', () => {
-    if (!mainWindow) return
-    if (mainWindow.isMinimized()) mainWindow.restore()
-    mainWindow.focus()
+    const target = BrowserWindow.getFocusedWindow() || mainWindow
+    if (!target || target.isDestroyed()) return
+    if (target.isMinimized()) target.restore()
+    target.focus()
   })
 
   app.whenReady().then(async () => {
+    installContentSecurityPolicy()
     buildMenu()
-    createWindow()
+    ipcMain.handle('ops-agent:open-session-window', (_event, sessionId) =>
+      openSessionWindow(sessionId),
+    )
+    ipcMain.handle('ops-agent:api-token', () => readApiToken())
+    const first = createWindow()
     backendReady = await ensureBackend()
-    loadApp()
+    loadApp(first)
     app.on('activate', async () => {
-      if (BrowserWindow.getAllWindows().length !== 0) return
-      createWindow()
+      if (BrowserWindow.getAllWindows().length !== 0) {
+        BrowserWindow.getAllWindows()[0].focus()
+        return
+      }
+      const win = createWindow()
       if (!backendReady) backendReady = await ensureBackend()
-      loadApp()
+      loadApp(win)
     })
   })
 }

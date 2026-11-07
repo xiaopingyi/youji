@@ -453,7 +453,7 @@ export function ServerModal({ c }: { c: SettingsController }) {
           </FormSection>
           <FormSection
             title="权限与状态"
-            description="只有被显式授权的 systemd 服务才能被重启。"
+            description="只有被显式授权的 systemd 服务才能被重启；可读目录之外的路径会进入审批。"
           >
             <Form.Item
               name="restartable_services"
@@ -464,6 +464,18 @@ export function ServerModal({ c }: { c: SettingsController }) {
                 mode="tags"
                 tokenSeparators={[',', ' ']}
                 placeholder="nginx.service"
+                options={[]}
+              />
+            </Form.Item>
+            <Form.Item
+              name="read_roots"
+              label="可读目录"
+              extra="run_command 只读该服务器下列目录；留空则沿用全局默认（/opt、/var/log、/srv）。目录外路径会请求审批。"
+            >
+              <Select
+                mode="tags"
+                tokenSeparators={[',', ' ']}
+                placeholder="/home/logs"
                 options={[]}
               />
             </Form.Item>

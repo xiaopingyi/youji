@@ -75,8 +75,9 @@ def test_project_resources_wiki_and_jobs(tmp_path) -> None:
     pages = client.get(
         f"/api/ops/projects/{workspace_id}/wiki/pages"
     ).json()
-    assert len(pages) == 8
-    page = next(item for item in pages if item["category"] == "identity")
+    assert len(pages) == 1
+    page = pages[0]
+    assert page["category"] == "handbook"
     detail = client.get(f"/api/ops/wiki/pages/{page['id']}").json()
     assert "Ubuntu 24.04" in detail["content_md"]
     note = client.put(
@@ -330,7 +331,7 @@ def test_wiki_search_export_versions_and_rollback(tmp_path) -> None:
         for item in client.get(
             f"/api/ops/projects/{workspace_id}/wiki/pages"
         ).json()
-        if item["category"] == "identity" and item["scope_id"] == "web-1"
+        if item["category"] == "handbook" and item["scope_id"] == "web-1"
     )
     detail = client.get(f"/api/ops/wiki/pages/{page['id']}").json()
     original = detail["content_md"]
@@ -350,10 +351,10 @@ def test_wiki_search_export_versions_and_rollback(tmp_path) -> None:
         workspace_id=workspace_id,
         scope_type="server",
         scope_id="web-1",
-        category="identity",
+        category="handbook",
         title=page["title"],
         content_md="# changed content",
-        content_json={"category": "identity"},
+        content_json={"category": "handbook"},
         freshness_at=None,
     )
     versions = client.get(f"/api/ops/wiki/pages/{page['id']}").json()["versions"]
@@ -586,3 +587,38 @@ def test_alert_rule_import_export_reset_and_scope(tmp_path) -> None:
         "/api/ops/alert-rules", params={"workspace_id": workspace_id}
     ).json()
     assert all(item["builtin"] for item in remaining)
+
+
+def test_run_artifacts_lists_backups_and_file_operations(tmp_path) -> None:
+    client, repo, workspace_id = _setup(tmp_path)
+    session = repo.create_session("排查会话", workspace_id=workspace_id)
+    run = repo.create_run(session.id, "检查 nginx 配置")
+    backup = repo.create_file_backup(
+        workspace_id=workspace_id,
+        server_id="web-1",
+        source_path="/etc/nginx/nginx.conf",
+        backup_path="/tmp/backups/nginx.conf.v1",
+        kind="text",
+        destination="local",
+        size_bytes=2048,
+        sha256="deadbeef",
+        rule_id=None,
+        version=1,
+        expires_at=None,
+        run_id=run.id,
+    )
+    repo.append_event(run.id, "approval_required", {"approval_id": "ap-1"})
+    repo.create_file_operation(
+        workspace_id=workspace_id,
+        server_id="web-1",
+        path="/etc/nginx/nginx.conf",
+        operation="write",
+        backup_id=backup.id,
+        approval_id="ap-1",
+    )
+    payload = client.get(f"/api/ops/runs/{run.id}/artifacts").json()
+    assert [item["id"] for item in payload["backups"]] == [backup.id]
+    assert payload["backups"][0]["source_path"] == "/etc/nginx/nginx.conf"
+    assert payload["files"][0]["path"] == "/etc/nginx/nginx.conf"
+    assert payload["files"][0]["operation"] == "write"
+    assert payload["changes"] == []

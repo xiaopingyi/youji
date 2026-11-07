@@ -22,7 +22,14 @@ class LibraryRepositoryMixin:
     # ---------- library ----------
 
     def create_library_item(
-        self, *, kind: str, name: str, description: str | None, content: str
+        self,
+        *,
+        kind: str,
+        name: str,
+        description: str | None,
+        content: str,
+        catalog_key: str | None = None,
+        permissions: dict[str, Any] | None = None,
     ) -> LibraryItemRecord:
         with self._sf() as session:
             record = LibraryItemRecord(
@@ -31,10 +38,25 @@ class LibraryRepositoryMixin:
                 name=name,
                 description=description,
                 draft_content=content,
+                catalog_key=catalog_key,
+                permissions=dict(permissions or {}),
             )
             session.add(record)
             session.commit()
             return record
+
+    def get_library_item_by_catalog(
+        self, kind: str, catalog_key: str
+    ) -> LibraryItemRecord | None:
+        with self._sf() as session:
+            return session.scalar(
+                select(LibraryItemRecord)
+                .where(
+                    LibraryItemRecord.kind == kind,
+                    LibraryItemRecord.catalog_key == catalog_key,
+                )
+                .limit(1)
+            )
 
     def list_library_items(self, kind: str | None = None) -> list[LibraryItemRecord]:
         with self._sf() as session:
@@ -54,6 +76,7 @@ class LibraryRepositoryMixin:
         name: str | None = None,
         description: str | None = None,
         content: str | None = None,
+        permissions: dict[str, Any] | None = None,
     ) -> LibraryItemRecord | None:
         with self._sf() as session:
             record = session.get(LibraryItemRecord, item_id)
@@ -65,6 +88,8 @@ class LibraryRepositoryMixin:
                 record.description = description
             if content is not None:
                 record.draft_content = content
+            if permissions is not None:
+                record.permissions = dict(permissions)
             record.updated_at = _now()
             session.commit()
             return record

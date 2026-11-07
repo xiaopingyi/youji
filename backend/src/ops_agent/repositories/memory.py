@@ -518,8 +518,6 @@ class MemoryRepositoryMixin:
                 .order_by(MemoryJobRecord.id)
                 .limit(1)
             )
-            if self.dialect == "postgresql":
-                stmt = stmt.with_for_update(skip_locked=True)
             record = session.scalar(stmt)
             if record is None:
                 return None

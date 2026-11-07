@@ -18,7 +18,13 @@ export interface SessionInfo {
   model_entry_id: string | null
   workspace_id: string | null
   project_alias: string | null
+  project_aliases: string[]
+  skill_item_ids: string[]
+  mcp_server_ids: string[] | null
   permission_mode: string
+  plan_approval: boolean
+  goal_mode: boolean
+  goal_max_rounds: number
   share_memory: boolean
   pinned: boolean
   unread: boolean
@@ -33,7 +39,11 @@ export interface WorkspaceInfo {
   description: string | null
   folders: string[]
   instructions: string | null
+  icon: string | null
+  color: string | null
+  index_enabled: boolean
   enabled: boolean
+  sort_order?: number
   retrieval_revision?: number
   archived_at?: string | null
   session_count: number | null
@@ -46,7 +56,10 @@ export interface WorkspacePayload {
   description?: string | null
   folders: string[]
   instructions?: string | null
-  enabled: boolean
+  icon?: string | null
+  color?: string | null
+  index_enabled?: boolean
+  enabled?: boolean
 }
 
 export interface WorkspaceBrowseEntry {
@@ -133,10 +146,17 @@ export interface ProviderModelFetchCandidate {
 }
 
 export interface ProviderModelFetchResult {
-  provider_id: string
+  provider_id: string | null
   base_url: string
   protocol: string
   models: ProviderModelFetchCandidate[]
+}
+
+export interface ModelCandidatesFetchRequest {
+  base_url: string
+  api_key?: string
+  protocol?: 'openai' | 'anthropic'
+  provider_id?: string
 }
 
 export interface ProviderModelTestResult {
@@ -222,16 +242,99 @@ export interface RunInfo {
   error: string | null
   cancel_requested: boolean
   agent_version_id: string | null
+  parent_run_id?: string | null
   attachment_ids: string[]
   created_at: string | null
   started_at: string | null
   finished_at: string | null
 }
 
+export interface ActiveRunInfo extends RunInfo {
+  session_title: string
+  workspace_id: string | null
+  pending_approvals: number
+}
+
+export interface NeedsMeItem {
+  id: string
+  kind: 'approval' | 'question' | 'failed' | string
+  session_id: string
+  run_id: string
+  session_title: string
+  question: string
+  summary: string
+  status: string
+  created_at: string | null
+}
+
+export interface FileCheckpointDiff {
+  id: string
+  path: string
+  diff: string
+  truncated: boolean
+}
+
+export interface FileCheckpointInfo {
+  id: string
+  session_id: string
+  run_id: string | null
+  workspace_id: string | null
+  path: string
+  operation: string
+  before_exists: boolean
+  before_sha256: string | null
+  after_sha256: string | null
+  size_bytes: number
+  status: string
+  created_at: string | null
+  restored_at: string | null
+}
+
+export interface TaskStateItem {
+  id?: string
+  key?: string
+  kind?: string
+  type?: string
+  text?: string
+  label?: string
+  summary?: string
+  server?: string | null
+  path?: string | null
+  ref?: string | null
+  source?: string
+  status?: string
+  source_run_id?: string | null
+  source_event_id?: number | null
+}
+
+export interface TaskStateInfo {
+  session_id: string
+  version: number
+  status: string
+  goal: string | null
+  constraints: Array<string | TaskStateItem>
+  decisions: TaskStateItem[]
+  plan: TaskStateItem[]
+  open_questions: TaskStateItem[]
+  artifacts: TaskStateItem[]
+  summary: string | null
+  summary_covers_event_id: number
+  last_event_id: number
+  last_run_id: string | null
+  parent_session_id: string | null
+  forked_from_event_id: number | null
+}
+
 export interface RunEventInfo {
   seq: number
   kind: string
   payload: Record<string, unknown>
+}
+
+export interface SessionSnapshotInfo {
+  messages: MessageInfo[]
+  runs: RunInfo[]
+  run_events: Record<string, RunEventInfo[]>
 }
 
 export interface LeaseOption {
@@ -350,10 +453,18 @@ export interface ProjectContextItem {
   memory_id?: string
   revision_id?: string
   event_id?: number
+  session_id?: string
   chunk_id?: number | string
+  document_id?: string
   title?: string
   content?: string
   snippet?: string
+  kind?: string
+  role?: string
+  tool_name?: string
+  entity?: string
+  predicate?: string
+  workspace_id?: string | null
   environment_alias?: string | null
   score?: number
   created_at?: string | null
@@ -386,9 +497,28 @@ export interface LibraryItemInfo {
   name: string
   description: string | null
   draft_content: string
+  /** 内置目录安装来源；用户自建为 null */
+  catalog_key?: string | null
+  /** 技能声明的命令权限（只读子命令白名单等） */
+  permissions?: Record<string, unknown>
   latest_version: number | null
   created_at: string | null
   updated_at: string | null
+}
+
+export interface SkillPresetInfo {
+  id: string
+  title: string
+  description: string
+  category: string
+  icon: string
+  tags: string[]
+  permissions?: Record<string, unknown>
+  installed: boolean
+  item_id: string | null
+  version: number | null
+  /** 有多少专家的草稿引用了这个技能 */
+  used_by: number
 }
 
 export interface LibraryVersionInfo {
@@ -795,6 +925,7 @@ export interface ServerTargetInfo {
   default_connection: ConnectionSummary | null
   legacy_connection: boolean
   restartable_services: string[]
+  read_roots: string[]
   enabled: boolean
   last_tested_at: string | null
   last_test_ok: boolean | null
@@ -1029,6 +1160,7 @@ export interface ServerTargetPayload {
   compat_user?: string | null
   compat_password?: string | null
   restartable_services?: string[]
+  read_roots?: string[]
   enabled?: boolean
 }
 
@@ -1306,6 +1438,7 @@ export interface McpServerInfo {
   trust_readonly_annotations: boolean
   timeout_seconds: number
   preset_id: string | null
+  workspace_id: string | null
   created_at: string | null
   updated_at: string | null
 }
@@ -1322,6 +1455,7 @@ export interface McpServerPayload {
   allowed_tools?: string[]
   trust_readonly_annotations?: boolean
   timeout_seconds?: number
+  workspace_id?: string | null
 }
 
 export interface McpToolInfo {

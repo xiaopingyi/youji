@@ -217,3 +217,73 @@ def test_prune_ops_events_protects_active_rows() -> None:
         assert session.get(OpsJobRecord, active_job.id) is not None
         assert session.get(OpsJobRecord, old_job.id) is None
         assert session.get(FileOperationRecord, old_op.id) is None
+
+
+def test_prune_run_events_only_touches_old_finished_runs() -> None:
+    from core.db import RunRecord
+
+    repo, engine = _setup()
+    session = repo.create_session(title="保留")
+    old_run = repo.create_run(session.id, "旧运行")
+    new_run = repo.create_run(session.id, "新运行")
+    active_run = repo.create_run(session.id, "进行中")
+    for run in (old_run, new_run, active_run):
+        repo.append_event(run.id, "tool_call", {"id": f"c-{run.id[:6]}", "name": "probe"})
+    repo.update_run_status(old_run.id, "succeeded")
+    repo.update_run_status(new_run.id, "failed")
+
+    with make_session_factory(engine)() as raw:
+        raw.get(RunRecord, old_run.id).finished_at = NOW - timedelta(days=400)
+        raw.get(RunRecord, new_run.id).finished_at = NOW - timedelta(days=10)
+        raw.commit()
+
+    before = len(repo.list_events(old_run.id))
+    result = repo.prune_run_events(retention_days=180, now=NOW)
+
+    assert result == {"runs": 1, "events": before}
+    assert repo.list_events(old_run.id) == []
+    assert repo.list_events(new_run.id)
+    assert repo.list_events(active_run.id)
+    # 消息（用户提问与最终回答）不随事件清理
+    assert len(repo.list_messages(session.id)) >= 3
+
+
+def test_maintain_retention_can_disable_run_event_pruning() -> None:
+    from ops_agent.config import Settings
+    from ops_agent.ops.retention import maintain_retention
+
+    repo, _engine = _setup()
+    settings = Settings(
+        base_url="https://llm.example/v1",
+        api_key="test",
+        model="test-model",
+        run_event_retention_days=0,
+    )
+    stats = maintain_retention(repo, settings, now=NOW)
+    assert stats["run_events"] == {"runs": 0, "events": 0}
+
+
+def test_maintain_retention_prunes_old_run_events() -> None:
+    from core.db import RunRecord
+    from ops_agent.config import Settings
+    from ops_agent.ops.retention import maintain_retention
+
+    repo, engine = _setup()
+    session = repo.create_session(title="保留")
+    run = repo.create_run(session.id, "旧运行")
+    repo.append_event(run.id, "tool_call", {"id": "c1", "name": "probe"})
+    repo.update_run_status(run.id, "succeeded")
+    with make_session_factory(engine)() as raw:
+        raw.get(RunRecord, run.id).finished_at = NOW - timedelta(days=400)
+        raw.commit()
+
+    settings = Settings(
+        base_url="https://llm.example/v1",
+        api_key="test",
+        model="test-model",
+        run_event_retention_days=180,
+    )
+    stats = maintain_retention(repo, settings, now=NOW)
+
+    assert stats["run_events"]["runs"] == 1
+    assert repo.list_events(run.id) == []

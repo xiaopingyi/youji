@@ -2,17 +2,30 @@
 
 from __future__ import annotations
 
+import base64
 from datetime import datetime, timezone
 
 from sqlalchemy import create_engine
 
 from core.db import init_db, make_session_factory
 from ops_agent.config import Settings
-from ops_agent.ops.collectors import CollectorResult, Fact, collect_server
+from ops_agent.ops.collectors import (
+    CollectorResult,
+    Fact,
+    _nginx_sites,
+    _nginx_upstreams,
+    _parse,
+    collect_server,
+)
 from ops_agent.ops.jobs import enqueue_scan, process_next_ops_job
 from ops_agent.ops.observations import ingest_scan
 from ops_agent.ops.scope import resolve_server_scope
-from ops_agent.ops.wiki import refresh_project_wiki, refresh_server_wiki
+from ops_agent.ops.wiki import (
+    _render_deploy_scripts,
+    _render_nginx,
+    refresh_project_wiki,
+    refresh_server_wiki,
+)
 from ops_agent.repo import SqlRepository
 
 
@@ -119,14 +132,29 @@ def test_ingest_and_wiki_are_deterministic_facts() -> None:
     facts = repo.list_facts("ws-1", "web-1")
     assert {fact.fact_key for fact in facts} >= {"os.name", "failed_count", "disks"}
     pages = refresh_server_wiki(repo, "ws-1", "web-1")
-    assert len(pages) == 8
-    services_page = repo.get_wiki_page("ws-1", "server", "web-1", "services")
-    assert services_page is not None
-    assert "失败服务数：1" in services_page.content_md
-    assert "old.service" in services_page.content_md
-    assert "模型推断" in services_page.content_md
+    assert len(pages) == 1
+    handbook = repo.get_wiki_page("ws-1", "server", "web-1", "handbook")
+    assert handbook is not None
+    assert handbook.title == "web-1 · 运维手册"
+    assert "## 中间件" in handbook.content_md
+    assert "## 部署与更新" in handbook.content_md
+    assert "## 站点与入口" in handbook.content_md
+    assert "## 服务与端口" in handbook.content_md
+    assert "失败服务数：1" in handbook.content_md
+    assert "old.service" in handbook.content_md
+    assert "模型推断" in handbook.content_md
+    assert "## 服务依赖" in handbook.content_md
+    assert "## 资源与进程" in handbook.content_md
+    assert "## 值班手册" in handbook.content_md
     overview = refresh_project_wiki(repo, "ws-1", "演示项目")
     assert "绑定服务器 1 台" in overview.content_md
+    assert "### 中间件" in overview.content_md
+    assert "### 采集与阅读约定" in overview.content_md
+    architecture = repo.get_wiki_page("ws-1", "project", "ws-1", "architecture")
+    assert architecture is not None
+    assert "## 服务器与角色" in architecture.content_md
+    assert "## 入口与站点" in architecture.content_md
+    assert "## 对外监听" in architecture.content_md
     events = repo.list_pending_ops_events()
     assert any(event.event_type == "observation.batch_committed" for event in events)
     assert repo.get_evidence(facts[0].evidence_id) is not None
@@ -189,6 +217,28 @@ def test_collector_parsing_with_mock_remote(monkeypatch) -> None:
             "__OPS_SSHD__\nPermitRootLogin no\nPasswordAuthentication no\n"
             "__OPS_SUDO__\nroot ALL=(ALL:ALL) ALL\n"
         ),
+        "deploy": (
+            "__OPS_BIN__\nnginx\t/usr/sbin/nginx\nredis-server\t/usr/bin/redis-server\n"
+            "__OPS_VER__\nnginx\tnginx version: nginx/1.24.0\n"
+            "__OPS_UNIT__\nnginx.service\t/usr/sbin/nginx\t/var/lib/nginx\n"
+            "__OPS_PROC__\n/usr/sbin/nginx -g daemon on\n"
+            "__OPS_NGX__\n--prefix=/etc/nginx\n--conf-path=/etc/nginx/nginx.conf\n"
+            "/etc/nginx/conf.d/default.conf\n"
+            "__OPS_CONTAINERS__\n"
+            "cache\tredis:7\tUp 2 days (healthy)\t0.0.0.0:6379->6379/tcp\n"
+            "__OPS_CONTAINER_ENV__\n###cache\nREDIS_URL=redis://:secret@127.0.0.1:6379/0\n"
+            "__OPS_CERTS__\n/etc/ssl/example.pem\tCN = example.com\tJun  1 12:00:00 2030 GMT\n"
+        ),
+        "health": (
+            "__OPS_FREE__\n"
+            "              total        used        free      shared  buff/cache   available\n"
+            "Mem:           7935        1134        4632          32        2168        6504\n"
+            "Swap:          2047           0        2047\n"
+            "__OPS_TOP_CPU__\n%CPU %MEM COMMAND\n12.3  1.2 nginx\n"
+            "__OPS_FD__\n1234\t0\t9223372036854775807\n"
+            "__OPS_REBOOT__\n/var/run/reboot-required\n"
+            "__OPS_UPGRADES__\n17\n"
+        ),
     }
     calls: list[str] = []
 
@@ -201,6 +251,8 @@ def test_collector_parsing_with_mock_remote(monkeypatch) -> None:
             ("__OPS_ADDR__", "network"),
             ("__OPS_DF__", "storage"),
             ("__OPS_USER__", "security"),
+            ("__OPS_BIN__", "deploy"),
+            ("__OPS_FREE__", "health"),
         )
         for marker, key in markers:
             if marker in command:
@@ -209,13 +261,204 @@ def test_collector_parsing_with_mock_remote(monkeypatch) -> None:
 
     monkeypatch.setattr("ops_agent.ops.collectors.run_remote", fake_run_remote)
     results = collect_server(_settings(), "web-1", mode="quick")
-    assert len(results) == 6
+    assert len(results) == 8
     by_id = {item.collector_id: item for item in results}
     assert by_id["identity"].status == "success"
     assert by_id["services"].status == "success"
     assert by_id["ports"].status == "success"
     assert by_id["storage"].status == "success"
     assert by_id["security"].status == "success"
-    assert calls == ["web-1"] * 6
+    assert by_id["deploy"].status == "success"
+    assert by_id["health"].status == "success"
+    assert calls == ["web-1"] * 8
     assert by_id["services"].facts[2].value == 1
     assert by_id["security"].facts[2].value["PermitRootLogin"] == "no"
+    deploy_facts = {fact.key: fact.value for fact in by_id["deploy"].facts}
+    assert deploy_facts["middleware_count"] == 2
+    assert deploy_facts["middleware"][0] == {
+        "name": "nginx",
+        "path": "/usr/sbin/nginx",
+        "version": "nginx version: nginx/1.24.0",
+    }
+    assert deploy_facts["units"][0]["workdir"] == "/var/lib/nginx"
+    assert deploy_facts["nginx_options"]["conf-path"] == "/etc/nginx/nginx.conf"
+    assert deploy_facts["nginx_files"] == ["/etc/nginx/conf.d/default.conf"]
+    assert deploy_facts["containers"][0]["status"] == "Up 2 days (healthy)"
+    assert "secret" not in deploy_facts["container_env"][0]["value"]
+    assert deploy_facts["certs"][0]["subject"] == "CN = example.com"
+    health_facts = {fact.key: fact.value for fact in by_id["health"].facts}
+    assert health_facts["memory"]["mem_total_mb"] == 7935.0
+    assert health_facts["top_cpu"][0]["name"] == "nginx"
+    assert health_facts["reboot_required"] is True
+    assert health_facts["upgradable_count"] == 17
+
+
+def test_deploy_collector_reads_scripts_and_nginx_sites() -> None:
+    script = "#!/bin/sh\nexport DB_PASSWORD=hunter2\ndocker compose up -d\n"
+    compose = "services:\n  db:\n    environment:\n      POSTGRES_PASSWORD: pgpass\n"
+    nginx = (
+        "server {\n"
+        "    listen 443 ssl;\n"
+        "    server_name example.com www.example.com;\n"
+        "    ssl_certificate /etc/ssl/example.pem;\n"
+        "    location / { proxy_pass http://user:secret@10.0.0.5:8080; }\n"
+        "}\n"
+    )
+    encoded = lambda text: base64.b64encode(text.encode()).decode()
+    raw = (
+        "__OPS_BIN__\nnginx\t/usr/sbin/nginx\n"
+        "__OPS_DEPLOY_FILES__\n"
+        f"/opt/app/deploy.sh\t{encoded(script)}\n"
+        f"/opt/app/docker-compose.yml\t{encoded(compose)}\n"
+        "__OPS_NGINX_FILES__\n"
+        f"/etc/nginx/conf.d/app.conf\t{encoded(nginx)}\n"
+    )
+    facts = {fact.key: fact.value for fact in _parse("deploy", raw)}
+    assert facts["deploy_script_paths"] == [
+        "/opt/app/deploy.sh",
+        "/opt/app/docker-compose.yml",
+    ]
+    deploy_text = facts["deploy_scripts"][0]["content"]
+    assert "DB_PASSWORD=***" in deploy_text
+    assert "hunter2" not in deploy_text
+    assert "pgpass" not in facts["deploy_scripts"][1]["content"]
+    site = facts["nginx_sites"][0]
+    assert site["server_names"] == ["example.com", "www.example.com"]
+    assert site["listen"] == ["443 ssl"]
+    assert site["ssl_certificates"] == ["/etc/ssl/example.pem"]
+    assert site["targets"] == ["http://user:***@10.0.0.5:8080"]
+
+
+def test_parse_strips_shell_prompt_prefixes() -> None:
+    services = (
+        "[root@host ~]# __OPS_RUNNING__\n"
+        "nginx.service loaded active running nginx\n"
+        "__OPS_FAILED__\n"
+        "broken.service loaded failed failed broken\n"
+    )
+    facts = {fact.key: fact.value for fact in _parse("services", services)}
+    assert facts["running"] == ["nginx.service"]
+    assert facts["failed"] == ["broken.service"]
+
+    ports = (
+        "[root@host ~]# __OPS_PORTS__\n"
+        'tcp LISTEN 0 128 0.0.0.0:81 0.0.0.0:* '
+        'users:(("nginx",pid=12,fd=7),("nginx",pid=13,fd=7))\n'
+    )
+    facts = {fact.key: fact.value for fact in _parse("ports", ports)}
+    assert facts["ports"][0]["port"] == "81"
+    assert facts["ports"][0]["process"] == "nginx"
+    assert facts["ports"][0]["pid"] == "12"
+
+
+def test_nginx_sites_are_split_per_server_block() -> None:
+    config = """
+    upstream backend {
+        server 10.0.0.5:7091;
+        server 10.0.0.6:7091;
+    }
+    server {
+        listen 83;
+        location / { root /srv/www/mobile/; }
+        location /api { proxy_pass http://backend; }
+    }
+    # server { listen 443 ssl; }
+    server {
+        listen 81;
+        server_name app.example.com;
+        location / { root /srv/www/focus/; }
+        location /video { proxy_pass http://10.0.0.9:9080/; }
+    }
+    """
+    configs = [{"path": "/etc/nginx/conf.d/app.conf", "content": config}]
+    sites = _nginx_sites(configs)
+    assert len(sites) == 2
+    assert sites[0]["listen"] == ["83"]
+    assert "/srv/www/mobile/" in sites[0]["targets"]
+    assert sites[0]["locations"][1]["proxy_pass"] == "http://backend"
+    assert sites[1]["server_names"] == ["app.example.com"]
+    upstreams = _nginx_upstreams(configs)
+    assert upstreams[0]["name"] == "backend"
+    assert upstreams[0]["servers"] == ["10.0.0.5:7091", "10.0.0.6:7091"]
+
+
+def test_deploy_wiki_shows_sites_and_update_steps() -> None:
+    encoded = lambda text: base64.b64encode(text.encode()).decode()
+    service = (
+        "#!/bin/bash\n"
+        "case $1 in\n"
+        "    restart)\n"
+        "        ;;\n"
+        "    deploy)\n"
+        "        ;;\n"
+        "    sync-www)\n"
+        "        ;;\n"
+        "    sync-jar)\n"
+        "        ;;\n"
+        "esac\n"
+        'REMOTE="root@10.0.0.6"\n'
+    )
+    html = "#!/bin/bash\nserver=$1\nyarn build\n"
+    raw = (
+        "__OPS_STARTUP_SCRIPTS__\n"
+        f"/home/project/service.sh\t{encoded(service)}\n"
+        f"/home/project/html.sh\t{encoded(html)}\n"
+        "__OPS_RC_LOCAL__\n"
+        "touch /var/lock/subsys/local\n"
+        "/home/project/service.sh restart nanancl-back\n"
+        "__OPS_APP_PROC__\n"
+        "##123\n"
+        "user=root\n"
+        "cwd=/home/project/apps\n"
+        "exe=/usr/bin/java\n"
+        "cmd=/usr/bin/java -jar /home/project/apps/nanancl-back-0.0.1.jar\n"
+        "__OPS_APP_FILES__\n"
+        "/home/project/apps/nanancl-back-0.0.1.jar\t2026-01-01 10:00\t1000\n"
+        "__OPS_SRC_DIRS__\n"
+        "/home/project/src/nanancl-back\n"
+    )
+    values = {fact.key: fact.value for fact in _parse("deploy", raw)}
+    values["ports"] = [{"port": "7091", "pid": "123", "process": "java"}]
+    values["nginx_sites"] = [
+        {
+            "file": "/usr/local/nginx/conf/vhosts/project.conf",
+            "listen": ["83"],
+            "server_names": [],
+            "roots": [],
+            "proxies": [],
+            "locations": [
+                {"match": "/", "root": "/home/project/apps/www/mobile/"},
+                {"match": "/api", "proxy_pass": "http://backend"},
+            ],
+            "targets": ["/home/project/apps/www/mobile/", "http://backend"],
+            "ssl_certificates": [],
+            "ssl_certificate_keys": [],
+            "access_log": [],
+            "error_log": [],
+        }
+    ]
+    values["nginx_upstreams"] = [
+        {
+            "name": "backend",
+            "file": "/usr/local/nginx/conf/vhosts/project.conf",
+            "servers": ["10.0.0.5:7091", "10.0.0.6:7091"],
+        }
+    ]
+    values["nginx_configs"] = [
+        {
+            "path": "/usr/local/nginx/conf/vhosts/project.conf",
+            "content": "server { listen 83; }",
+        }
+    ]
+    deploy_md = _render_deploy_scripts(values)
+    assert "更新发布步骤" in deploy_md
+    assert "./service.sh deploy nanancl-back" in deploy_md
+    assert "./html.sh mobile" in deploy_md
+    assert "./service.sh sync-jar" in deploy_md
+    assert "请先完成上面的手工备份" in deploy_md
+    nginx_md = _render_nginx(values)
+    assert "站点" in nginx_md
+    assert "83" in nginx_md
+    assert "http://backend" in nginx_md
+    assert "10.0.0.5:7091" in nginx_md
+    assert "nginx -t && nginx -s reload" in deploy_md

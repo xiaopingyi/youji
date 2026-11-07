@@ -309,13 +309,22 @@ def _scan_job(repo: Any, settings: Any, job: Any) -> dict[str, Any]:
             ok = any(item.status in {"success", "partial"} for item in collectors)
             succeeded += 1 if ok else 0
             failed += 0 if ok else 1
-            results.append(
-                {
-                    "server_id": server_id,
-                    "status": "succeeded" if ok else "failed",
-                    "batch_id": batch_id,
-                }
-            )
+            entry: dict[str, Any] = {
+                "server_id": server_id,
+                "status": "succeeded" if ok else "failed",
+                "batch_id": batch_id,
+            }
+            if not ok:
+                # 采集器没抛异常但全部返回失败时，error 字段原本是空白的，
+                # 前端只能看到一个 failed 状态、看不到原因。
+                # 这里把各采集器的失败信息拼起来，保证失败一定有据可查。
+                reasons = [
+                    f"{item.collector_id}: {item.error or '采集失败'}"
+                    for item in collectors
+                    if item.status not in {"success", "partial"}
+                ]
+                entry["error"] = ("；".join(reasons) or "采集器未返回任何结果")[:500]
+            results.append(entry)
         except Exception as exc:
             failed += 1
             results.append(

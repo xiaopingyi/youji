@@ -340,29 +340,27 @@ export function DataSourceSection({ workspaceId, servers }: Props) {
   const isRedis = kind === 'redis'
 
   return (
-    <Space direction="vertical" size="middle" style={{ width: '100%' }}>
-      <Alert
-        type="info"
-        showIcon
-        message="只读查询控制台"
-        description="默认只允许单条只读语句：SQL 仅 SELECT/WITH/SHOW/EXPLAIN/DESCRIBE/VALUES；Redis 只放行只读命令白名单。查询结果不落库，执行记录只保存脱敏语句与统计信息。"
-      />
-      <Space wrap>
+    <div className="ops-stack">
+      <div className="ops-toolbar">
         <Button icon={<ReloadOutlined />} loading={loading} onClick={() => void load()}>
           刷新
         </Button>
         <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
           新建数据源
         </Button>
+        <span className="ops-toolbar-spacer" />
         <Button loading={overviewLoading} onClick={() => void openOverview()}>
           性能概览
         </Button>
-        <Typography.Text type="secondary">
-          共 {sources.length} 个数据源，查询默认最多 200 行
-        </Typography.Text>
-      </Space>
+      </div>
+      <div className="ops-section">
+        <div className="ops-section-head">
+          <span className="ops-section-title">数据源</span>
+          <span className="ops-section-count">{sources.length}</span>
+          <span className="ops-section-sub">只读查询，单次最多返回 200 行</span>
+        </div>
       {sources.length === 0 ? (
-        <Empty description="当前项目还没有数据源" />
+        <Empty className="ops-empty-card" description="当前项目还没有数据源" />
       ) : (
         <Table<OpsDataSourceInfo>
           size="small"
@@ -446,6 +444,7 @@ export function DataSourceSection({ workspaceId, servers }: Props) {
           ]}
         />
       )}
+      </div>
 
       <Modal
         title={editing ? '编辑数据源' : '新建数据源'}
@@ -874,6 +873,6 @@ export function DataSourceSection({ workspaceId, servers }: Props) {
           )}
         </Space>
       </Drawer>
-    </Space>
+    </div>
   )
 }

@@ -25,12 +25,7 @@ import {
   message,
 } from 'antd'
 import {
-  ApiOutlined,
   ArrowLeftOutlined,
-  BarChartOutlined,
-  BgColorsOutlined,
-  BookOutlined,
-  BugOutlined,
   CloudServerOutlined,
   CopyOutlined,
   DatabaseOutlined,
@@ -39,10 +34,7 @@ import {
   DesktopOutlined,
   DownloadOutlined,
   EditOutlined,
-  FileProtectOutlined,
   FilterOutlined,
-  FolderOpenOutlined,
-  GatewayOutlined,
   ImportOutlined,
   InfoCircleOutlined,
   PlayCircleOutlined,
@@ -59,7 +51,19 @@ import {
   VideoCameraOutlined,
 } from '@ant-design/icons'
 
+import {
+  NAV_GROUPS,
+  NAV_ITEMS,
+  type NavItem,
+  type SectionKey,
+} from './navItems'
+import { errorText } from './errors'
 import { AccessNodesSettings } from '../AccessNodesSettings'
+
+export { errorText } from './errors'
+
+export { NAV_GROUPS, NAV_ITEMS } from './navItems'
+export type { SectionKey } from './navItems'
 import { ConnectionsSettings } from '../ConnectionsSettings'
 import { ExternalToolsSettings } from '../ExternalToolsSettings'
 import { GroupSelect } from '../GroupSelect'
@@ -91,28 +95,11 @@ import {
   type SettingsDefaults,
   type SettingsStatus,
 } from '../../api'
-import type { ThemeMode } from '../../app/useTheme'
+import type { PaletteId } from '../../app/palettes'
+import type { ResolvedTheme, ThemeMode } from '../../app/useTheme'
 
 const { Sider, Content } = Layout
 const { Text, Title } = Typography
-
-export type SectionKey =
-  | 'model'
-  | 'connections'
-  | 'servers'
-  | 'nodes'
-  | 'links'
-  | 'otp'
-  | 'interaction'
-  | 'external'
-  | 'mcp'
-  | 'custom'
-  | 'approval'
-  | 'policy'
-  | 'knowledge'
-  | 'monitor'
-  | 'appearance'
-  | 'advanced'
 
 export const CONNECTION_TABS = ['servers', 'nodes', 'links', 'otp', 'interaction'] as const
 export type ConnectionTab = (typeof CONNECTION_TABS)[number]
@@ -120,22 +107,6 @@ export type ConnectionTab = (typeof CONNECTION_TABS)[number]
 export function isConnectionTab(value: SectionKey): value is ConnectionTab {
   return (CONNECTION_TABS as readonly string[]).includes(value)
 }
-
-export interface NavItem {
-  key: SectionKey
-  label: string
-  hint: string
-  description: string
-  group: 'connection' | 'runtime' | 'system'
-  icon: ReactNode
-  future?: boolean
-}
-
-export const NAV_GROUPS: { key: NavItem['group']; label: string }[] = [
-  { key: 'connection', label: '连接与工具' },
-  { key: 'runtime', label: '运行策略' },
-  { key: 'system', label: '系统' },
-]
 
 const SERVER_AUTH_LABELS: Record<string, string> = {
   key: 'SSH 密钥',
@@ -250,100 +221,6 @@ export const SERVER_TEST_STAGE_LABELS: Record<string, string> = {
   tssh: '启动 tssh',
   login: '登录交互',
 }
-
-export const NAV_ITEMS: NavItem[] = [
-  {
-    key: 'model',
-    label: '模型服务',
-    hint: '对话模型连接',
-    description:
-      '连接 OpenAI 兼容的对话服务，自动识别模型能力并管理计费单价。',
-    group: 'connection',
-    icon: <ApiOutlined />,
-  },
-  {
-    key: 'connections',
-    label: '连接管理',
-    hint: '服务器、节点、链路与口令',
-    description:
-      '统一管理目标服务器、跳板机/堡垒机节点、连接链路和动态口令；四类配置在同一页面完成。',
-    group: 'connection',
-    icon: <GatewayOutlined />,
-  },
-  {
-    key: 'external',
-    label: '外部应用',
-    hint: '终端、SFTP 与目录打开方式',
-    description: '配置从当前会话一键打开 SSH、SFTP 和本地工作区目录时使用的桌面应用。',
-    group: 'connection',
-    icon: <FolderOpenOutlined />,
-  },
-  {
-    key: 'mcp',
-    label: 'MCP 工具',
-    hint: 'MCP 市场与已安装',
-    description: '从市场一键安装常用 MCP，或自定义接入任意 stdio MCP Server，并控制工具与审批策略。',
-    group: 'connection',
-    icon: <ToolOutlined />,
-  },
-  {
-    key: 'custom',
-    label: '自定义工具',
-    hint: 'HTTP API 工具与权限',
-    description: '把内部 HTTP API 注册成工具，配置请求参数、鉴权、主机白名单与审批。',
-    group: 'connection',
-    icon: <ThunderboltOutlined />,
-  },
-  {
-    key: 'approval',
-    label: '运行与审批',
-    hint: '迭代预算与审批有效期',
-    description: '控制审批有效期、上下文预算，以及单次运行可消耗的 Token、时长与费用。',
-    group: 'runtime',
-    icon: <SafetyCertificateOutlined />,
-  },
-  {
-    key: 'policy',
-    label: '命令执行策略',
-    hint: '规则、观察与测试',
-    description:
-      '用结构化规则限制危险命令与敏感读取；先在观察模式统计命中率，再切换为强制拦截。',
-    group: 'runtime',
-    icon: <FileProtectOutlined />,
-  },
-  {
-    key: 'knowledge',
-    label: '知识库',
-    hint: '语义检索与检索范围',
-    description: '管理可选的语义检索服务与默认检索范围，并进入知识库管理工作区文档。',
-    group: 'runtime',
-    icon: <BookOutlined />,
-  },
-  {
-    key: 'monitor',
-    label: '监控与计费',
-    hint: '用量、预算与告警',
-    description: '查看 Token 用量、费用、失败运行和审批积压，定位运行异常。',
-    group: 'system',
-    icon: <BarChartOutlined />,
-  },
-  {
-    key: 'appearance',
-    label: '外观',
-    hint: '主题与语言',
-    description: '切换浅色、深色或跟随系统主题，并查看当前界面语言与密度。',
-    group: 'system',
-    icon: <BgColorsOutlined />,
-  },
-  {
-    key: 'advanced',
-    label: '高级诊断',
-    hint: '配置来源与连接状态',
-    description: '查看数据库、配置来源、默认模型与密钥存储方式。',
-    group: 'system',
-    icon: <BugOutlined />,
-  },
-]
 
 export function SettingsPanel({
   icon,
@@ -542,9 +419,11 @@ export interface SettingsPageProps {
   initialSection?: SectionKey
   themeMode: ThemeMode
   onThemeModeChange: (mode: ThemeMode) => void
+  themeResolved: ResolvedTheme
+  colorPalette: PaletteId
+  onColorPaletteChange: (palette: PaletteId) => void
   onClose: () => void
   onChanged: () => void
-  onOpenMonitoring: () => void
   onOpenKnowledge: () => void
 }
 
@@ -553,11 +432,6 @@ export function contextSourceLabel(source: string): string {
   if (source === 'known') return '内置能力'
   if (source === 'fallback' || source === 'default') return '默认值'
   return '手动配置'
-}
-
-export function errorText(error: unknown): string {
-  const text = error instanceof Error ? error.message : String(error)
-  return text.length > 400 ? `${text.slice(0, 400)}…` : text
 }
 
 export function matchesGroup(value: string | null | undefined, filter: string | null) {

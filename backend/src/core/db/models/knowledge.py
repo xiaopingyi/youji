@@ -19,7 +19,6 @@ from sqlalchemy import (
     UniqueConstraint,
     func,
 )
-from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from core.db.base import (
@@ -203,7 +202,15 @@ class WorkspaceRecord(Base):
     description: Mapped[str | None] = mapped_column(String(500))
     folders: Mapped[list[str]] = mapped_column(JSON_TYPE, default=list)
     instructions: Mapped[str | None] = mapped_column(Text)
+    icon: Mapped[str | None] = mapped_column(String(32))
+    color: Mapped[str | None] = mapped_column(String(16))
+    index_enabled: Mapped[bool] = mapped_column(
+        Boolean, default=True, nullable=False
+    )
     enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    sort_order: Mapped[int] = mapped_column(
+        Integer, default=0, nullable=False, server_default="0"
+    )
     retrieval_revision: Mapped[int] = mapped_column(
         Integer, default=0, nullable=False
     )
@@ -224,6 +231,11 @@ class LibraryItemRecord(Base):
     name: Mapped[str] = mapped_column(String(200))
     description: Mapped[str | None] = mapped_column(String(500))
     draft_content: Mapped[str] = mapped_column(Text)
+    # 内置目录安装来源（skill_presets 的 id）；用户自建条目为 NULL
+    catalog_key: Mapped[str | None] = mapped_column(String(64), index=True)
+    permissions: Mapped[dict[str, Any]] = mapped_column(
+        JSON_TYPE, default=dict, nullable=False
+    )
     created_at: Mapped[datetime] = mapped_column(
         UTCDateTime(), server_default=func.now(), nullable=False
     )

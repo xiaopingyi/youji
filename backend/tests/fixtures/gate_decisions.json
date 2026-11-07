@@ -516,11 +516,11 @@
     },
     "context": "auto",
     "decision": {
-      "code": "workspace_shell",
+      "code": "workspace_shell_readonly",
       "destructive": true,
-      "effect": "ask",
+      "effect": "allow",
       "read_only": false,
-      "reason": "本地命令始终需要审批",
+      "reason": "本地只读命令自动执行",
       "source": "builtin"
     },
     "tool": "workspace_shell"
@@ -1231,11 +1231,11 @@
     },
     "context": "full",
     "decision": {
-      "code": "workspace_shell",
+      "code": "workspace_shell_readonly",
       "destructive": true,
-      "effect": "ask",
+      "effect": "allow",
       "read_only": false,
-      "reason": "本地命令始终需要审批",
+      "reason": "本地只读命令自动执行",
       "source": "builtin"
     },
     "tool": "workspace_shell"
@@ -1844,11 +1844,11 @@
     },
     "context": "always_ask",
     "decision": {
-      "code": "workspace_shell",
+      "code": "workspace_shell_readonly",
       "destructive": true,
-      "effect": "ask",
+      "effect": "allow",
       "read_only": false,
-      "reason": "本地命令始终需要审批",
+      "reason": "本地只读命令自动执行",
       "source": "builtin"
     },
     "tool": "workspace_shell"
@@ -3512,11 +3512,11 @@
     },
     "context": "auto_leased",
     "decision": {
-      "code": "workspace_shell",
+      "code": "workspace_shell_readonly",
       "destructive": true,
-      "effect": "ask",
+      "effect": "allow",
       "read_only": false,
-      "reason": "本地命令始终需要审批",
+      "reason": "本地只读命令自动执行",
       "source": "builtin"
     },
     "tool": "workspace_shell"
@@ -4229,11 +4229,11 @@
     },
     "context": "full_leased",
     "decision": {
-      "code": "workspace_shell",
+      "code": "workspace_shell_readonly",
       "destructive": true,
-      "effect": "ask",
+      "effect": "allow",
       "read_only": false,
-      "reason": "本地命令始终需要审批",
+      "reason": "本地只读命令自动执行",
       "source": "builtin"
     },
     "tool": "workspace_shell"
@@ -4662,11 +4662,11 @@
     },
     "context": "auto_no_settings",
     "decision": {
-      "code": "workspace_shell",
+      "code": "workspace_shell_readonly",
       "destructive": true,
-      "effect": "ask",
+      "effect": "allow",
       "read_only": false,
-      "reason": "本地命令始终需要审批",
+      "reason": "本地只读命令自动执行",
       "source": "builtin"
     },
     "tool": "workspace_shell"
@@ -5093,11 +5093,11 @@
     },
     "context": "full_no_settings",
     "decision": {
-      "code": "workspace_shell",
+      "code": "workspace_shell_readonly",
       "destructive": true,
-      "effect": "ask",
+      "effect": "allow",
       "read_only": false,
-      "reason": "本地命令始终需要审批",
+      "reason": "本地只读命令自动执行",
       "source": "builtin"
     },
     "tool": "workspace_shell"

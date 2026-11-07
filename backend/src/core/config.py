@@ -70,8 +70,6 @@ class CoreSettings:
     tool_retry_base_delay_seconds: float = 0.4
     database_url: str | None = field(default=None, repr=False)
     storage: str = "auto"
-    pg_sslmode: str | None = None
-    pg_sslrootcert: str | None = None
     embedding_base_url: str | None = field(default=None)
     embedding_api_key: str | None = field(default=None, repr=False)
     embedding_model: str = "qwen3-embedding:0.6b"
@@ -80,6 +78,7 @@ class CoreSettings:
     knowledge_workspace_id: str | None = None
     default_max_iterations: int = 12
     default_system_prompt: str | None = None
+    worker_concurrency: int = 8
     approval_ttl_minutes: int = 30
     context_max_tokens: int = 12000
     model_context_window: int = 128000
@@ -115,8 +114,6 @@ class CoreSettings:
             ),
             database_url=optional_value(source, "OPS_AGENT_DATABASE_URL"),
             storage=(source.get("OPS_AGENT_STORAGE", "auto").strip().lower() or "auto"),
-            pg_sslmode=optional_value(source, "OPS_AGENT_PG_SSLMODE"),
-            pg_sslrootcert=optional_value(source, "OPS_AGENT_PG_SSLROOTCERT"),
             embedding_base_url=optional_value(source, "OPS_AGENT_EMBEDDING_BASE_URL")
             or base_url,
             embedding_api_key=optional_value(source, "OPS_AGENT_EMBEDDING_API_KEY")
@@ -132,6 +129,9 @@ class CoreSettings:
             default_max_iterations=int_value(source, "OPS_AGENT_MAX_ITERATIONS", 12),
             default_system_prompt=optional_value(
                 source, "OPS_AGENT_DEFAULT_SYSTEM_PROMPT"
+            ),
+            worker_concurrency=max(
+                1, min(32, int_value(source, "OPS_AGENT_WORKER_CONCURRENCY", 8))
             ),
             approval_ttl_minutes=int_value(
                 source, "OPS_AGENT_APPROVAL_TTL_MINUTES", 30

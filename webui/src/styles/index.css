@@ -19,8 +19,15 @@
 @import './history.css';
 @import './audit.css';
 @import './plan.css';
-@import './monitor.css';
 @import './command-policy.css';
 @import './wiki-docs.css';
+@import './ops-console.css';
+@import './command-palette.css';
+@import './usage-panel.css';
+@import './config-plan.css';
+@import './hover-scroll.css';
+@import './settings-workbench.css';
 @import './responsive.css';
 @import './dark.css';
+/* 配色覆盖必须排在 dark.css 之后，才能压住同名变量的深色值 */
+@import './palettes.css';

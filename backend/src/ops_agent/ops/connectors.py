@@ -18,6 +18,7 @@ from ops_agent.ops.monitoring import (
     _now,
     ensure_default_alert_rules,
     evaluate_alerts,
+    is_noise_disk_mount,
 )
 
 PROMETHEUS_TIMEOUT_SECONDS = 10.0
@@ -377,6 +378,15 @@ def sync_source(
                 )
     else:
         result["errors"].append({"error": f"不支持的数据源类型：{kind}"})
+    samples = [
+        item
+        for item in samples
+        if item["metric"] != "disk.percent"
+        or not is_noise_disk_mount(
+            str(item["dimensions"].get("mount") or item["dimensions"].get("mountpoint") or ""),
+            str(item["dimensions"].get("device") or ""),
+        )
+    ]
     if samples:
         try:
             repo.add_metric_samples(samples)

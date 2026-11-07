@@ -1,4 +1,4 @@
-"""LangGraph checkpoint 双实现：PostgreSQL 或本地 SQLite。"""
+"""LangGraph checkpoint：本地 SQLite。"""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from contextlib import contextmanager
 from sqlalchemy.engine import make_url
 
 from core.config import Settings
-from core.db import is_sqlite_url, make_checkpoint_conninfo
+from core.db import is_sqlite_url
 
 
 @contextmanager
@@ -29,8 +29,4 @@ def open_checkpointer(settings: Settings) -> Iterator[object]:
             connection.close()
         return
 
-    from langgraph.checkpoint.postgres import PostgresSaver
-
-    with PostgresSaver.from_conn_string(make_checkpoint_conninfo(settings)) as saver:
-        saver.setup()
-        yield saver
+    raise RuntimeError("仅支持 SQLite checkpoint（PostgreSQL 模式已冻结）")

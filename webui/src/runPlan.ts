@@ -40,43 +40,6 @@ function normalizeItems(raw: unknown): RunPlanItem[] {
   return items
 }
 
-function firstLine(value: string): string {
-  const line = value
-    .split('\n')
-    .map((item) => item.trim())
-    .find((item) => item.length > 0)
-  const sentence = (line || '').split(/[。！？!?]/)[0]?.trim() || line || ''
-  return sentence.slice(0, 120)
-}
-
-function stepsPlan(events: RunEventInfo[], run: RunInfo | null): RunPlan | null {
-  const steps = events.filter((event) => event.kind === 'agent_step')
-  if (steps.length === 0) return null
-  const running = run ? ACTIVE_STATUSES.has(run.status) : false
-  const lastSeq = steps[steps.length - 1].seq
-  const items: RunPlanItem[] = []
-  steps.forEach((event, index) => {
-    const tools = Array.isArray(event.payload.tools)
-      ? Array.from(
-          new Set(
-            event.payload.tools
-              .map((item) => String(item))
-              .filter((item) => item && item !== UPDATE_PLAN_TOOL),
-          ),
-        )
-      : []
-    const narration = firstLine(String(event.payload.narration || ''))
-    if (!narration && tools.length === 0) return
-    const title = narration || `执行 ${tools.join('、')}`
-    items.push({
-      id: `step-${event.seq}`,
-      title: title || `步骤 ${index + 1}`,
-      status: running && event.seq === lastSeq ? 'in_progress' : 'completed',
-    })
-  })
-  return items.length > 0 ? { items, source: 'steps', active: running } : null
-}
-
 export function buildRunPlan(
   events: RunEventInfo[],
   run: RunInfo | null,
@@ -93,5 +56,6 @@ export function buildRunPlan(
     }
     return { items, source: 'model', active: Boolean(run && ACTIVE_STATUSES.has(run.status)) }
   }
-  return stepsPlan(events, run)
+  // 没有模型给出的计划就不显示，避免把工具调用冒充成计划步骤
+  return null
 }

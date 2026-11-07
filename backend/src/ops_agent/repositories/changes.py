@@ -101,6 +101,20 @@ class ChangeRepositoryMixin:
                 statement = statement.where(ChangeStepRecord.kind == kind)
             return list(session.scalars(statement))
 
+    def list_change_steps_by_approvals(
+        self, approval_ids: list[str]
+    ) -> list[ChangeStepRecord]:
+        if not approval_ids:
+            return []
+        with self._sf() as session:
+            return list(
+                session.scalars(
+                    select(ChangeStepRecord)
+                    .where(ChangeStepRecord.approval_id.in_(approval_ids))
+                    .order_by(ChangeStepRecord.created_at.desc())
+                )
+            )
+
     def get_change_step(self, step_id: str) -> ChangeStepRecord | None:
         with self._sf() as session:
             return session.get(ChangeStepRecord, step_id)

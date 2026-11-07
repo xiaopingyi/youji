@@ -11,6 +11,7 @@ import select
 import shlex
 import shutil
 import struct
+import signal
 import subprocess
 import termios
 import time
@@ -22,6 +23,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from ops_agent.config import ServerTarget
 from ops_agent.otp import totp_code
 from core.storage import data_dir
+from core.run_context import CURRENT_REPO, CURRENT_RUN_ID, is_cancelled
 
 _SECRET_KEY = b"THE_UNSAFE_KEY_FOR_ENCODING_ONLY"
 _LOGIN_SETTLE_SECONDS = 8.0
@@ -328,6 +330,11 @@ class _Session:
         deadline: float,
     ) -> re.Match[str] | None:
         while time.time() < deadline:
+            if is_cancelled(CURRENT_RUN_ID.get(), CURRENT_REPO.get()):
+                self.close()
+                from core.loop import AgentCancelled
+
+                raise AgentCancelled("运行已取消，兼容通道已终止")
             self.read(0.2)
             match = pattern.search(_clean_text(self.text))
             if match:
@@ -342,22 +349,31 @@ class _Session:
 
     def close(self) -> None:
         try:
-            self.write("exit\n")
-        except OSError:
-            pass
-        try:
-            self.process.wait(timeout=2)
-        except subprocess.TimeoutExpired:
-            self.process.terminate()
+            if self.process.poll() is None:
+                try:
+                    self.write("exit\n")
+                except OSError:
+                    pass
             try:
-                self.process.wait(timeout=2)
+                self.process.wait(timeout=1)
             except subprocess.TimeoutExpired:
-                self.process.kill()
-                self.process.wait(timeout=2)
-        try:
-            os.close(self.master_fd)
-        except OSError:
-            pass
+                # 子进程可能还占着 PTY：杀掉整个进程组，避免关闭时卡住或泄漏 fd
+                try:
+                    os.killpg(self.process.pid, signal.SIGKILL)
+                except OSError:
+                    try:
+                        self.process.kill()
+                    except OSError:
+                        pass
+                try:
+                    self.process.wait(timeout=2)
+                except subprocess.TimeoutExpired:
+                    pass
+        finally:
+            try:
+                os.close(self.master_fd)
+            except OSError:
+                pass
 
 
 def _login_error(text: str) -> str | None:

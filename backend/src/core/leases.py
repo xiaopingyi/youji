@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import re
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 
@@ -14,7 +16,6 @@ LEASE_SCOPE_KEYS = ("tool", "source", "host", "resource", "kind", "digest")
 
 _NON_LEASABLE_TOOLS = frozenset(
     {
-        "workspace_shell",
         "search_tools",
         "update_plan",
         "dispatch_subagent",
@@ -26,6 +27,23 @@ _NON_LEASABLE_TOOLS = frozenset(
         "k8s_rollout",
         "k8s_delete_pod",
     }
+)
+
+# 只有“读起来像诊断”的命令才允许生成同命令租约；变更/写盘/凭据一律逐条审批。
+_SHELL_CHANGE_MARKERS = re.compile(
+    r"(?<![0-9&])>{1,2}(?!\s*/dev/null)"
+    r"|<<"
+    r"|\b(rm|mv|cp|ln|tee|truncate|chmod|chown|kill|pkill|reboot|shutdown)\b"
+    r"|\bsed\s+-i|\bsystemctl\s+(restart|stop|start|enable|disable|daemon-reload)"
+    r"|\bdocker\s+(rm|run|stop|start|restart|compose|cp|build|pull|push)"
+    r"|\b(pip|pip3|npm|yarn|apt|apt-get|yum|dnf|brew)\s+(install|remove|uninstall|update|upgrade)"
+    r"|\bcrontab\s+(-e|-r)"
+    r"|\b(CREATE|ALTER|DROP|INSERT|UPDATE|DELETE|TRUNCATE|GRANT|REVOKE)\b",
+    re.IGNORECASE,
+)
+_SHELL_SECRET_MARKERS = re.compile(
+    r"(\.env|\.ssh/|id_rsa|id_ed25519|credential|secret|\.pem\b|\.key\b|\.netrc|\.pgpass)",
+    re.IGNORECASE,
 )
 
 
@@ -79,9 +97,23 @@ def build_lease_scope(
         # 第三方工具没有配置摘要时不允许生成租约，避免租约脱离具体版本。
         return None
 
-    if tool.name == "run_shell":
-        # 任意 Shell 的审批必须绑定具体命令；主机级租约会让后续 ask 规则失效。
-        return None
+    if tool.name == "run_shell" or tool.name == "workspace_shell":
+        # 只对“同一条命令”放行：不会把主机级能力扩大成任意命令。
+        command = _normalized(parsed.get("command"))
+        if not command:
+            return None
+        if _SHELL_CHANGE_MARKERS.search(command) or _SHELL_SECRET_MARKERS.search(
+            command
+        ):
+            return None
+        return _scope(
+            tool,
+            source=source,
+            host=host,
+            resource=hashlib.sha256(command.encode("utf-8")).hexdigest(),
+            kind="exact_command",
+            label=f"{host or '本地'} · 本次运行内重复执行同一命令",
+        )
 
     if tool.name == "run_command":
         # 只读命令在策略通过后可直接执行；需要审批的情况一律来自具体命令，

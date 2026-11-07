@@ -7,11 +7,18 @@ import os
 import signal
 import subprocess
 import tempfile
+import threading
 from pathlib import Path
 from typing import Any
 
+from core.run_context import CURRENT_REPO, CURRENT_RUN_ID, is_cancelled
 from core.shell_safety import dangerous_command_reason
+from core.tool_stream import collect_process_output
 from core.tools.types import Tool
+from agent_ext_workspace.checkpoints import (
+    capture_workspace_write,
+    finalize_workspace_write,
+)
 from agent_ext_workspace.workspaces import WorkspaceError, workspace_folders
 
 WORKSPACE_LIST_TOOL = "workspace_list"
@@ -275,6 +282,19 @@ def _workspace_write(arguments: dict[str, Any], access: WorkspaceAccess) -> str:
     mode = str(arguments.get("mode") or "overwrite")
     if mode not in ("overwrite", "append"):
         raise WorkspacePathError("mode 只能是 overwrite 或 append")
+    run_id = CURRENT_RUN_ID.get()
+    repo = CURRENT_REPO.get()
+    try:
+        checkpoint = capture_workspace_write(
+            repo,
+            run_id,
+            access.workspace,
+            target,
+            operation="create" if not target.exists() else mode,
+        )
+    except Exception:
+        # 检查点失败不能阻断已经获准的文件写入。
+        checkpoint = None
     if mode == "append":
         with target.open("a", encoding="utf-8") as handle:
             handle.write(content)
@@ -292,6 +312,7 @@ def _workspace_write(arguments: dict[str, Any], access: WorkspaceAccess) -> str:
             if os.path.exists(temp_name):
                 os.unlink(temp_name)
         written = len(data)
+    finalize_workspace_write(repo, checkpoint, target)
     lines = content.count("\n") + (1 if content and not content.endswith("\n") else 0)
     return (
         f"已写入 {access.relative(target)}（{mode}，{_format_size(written)}，"
@@ -303,34 +324,94 @@ def _workspace_shell(arguments: dict[str, Any], access: WorkspaceAccess) -> str:
     command = str(arguments.get("command") or "").strip()
     if not command:
         raise WorkspacePathError("command 不能为空")
-    cwd = access.resolve(str(arguments.get("cwd") or "."), must_exist=True)
-    if not cwd.is_dir():
-        raise WorkspacePathError("cwd 必须是文件夹")
+    raw_cwd = str(arguments.get("cwd") or "").strip()
+    # 省略或 "." 表示沿用会话当前目录，只有明确切换时才改
+    target: Path | None = None
+    if raw_cwd and raw_cwd not in {".", "./"}:
+        target = access.resolve(raw_cwd, must_exist=True)
+        if not target.is_dir():
+            raise WorkspacePathError("cwd 必须是文件夹")
     timeout = max(5, min(int(arguments.get("timeout_seconds") or 30), 120))
     max_output = max(1000, min(int(arguments.get("max_output_chars") or 12000), 50000))
-    process = subprocess.Popen(
-        command,
-        shell=True,
-        cwd=str(cwd),
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-        errors="replace",
-        start_new_session=True,
-    )
+    run_id = CURRENT_RUN_ID.get()
+    repo = CURRENT_REPO.get()
+    if is_cancelled(run_id, repo):
+        from core.loop import AgentCancelled
+
+        raise AgentCancelled("运行已被取消")
+
     timed_out = False
-    try:
-        stdout, stderr = process.communicate(timeout=timeout)
-    except subprocess.TimeoutExpired:
-        timed_out = True
+    if run_id:
+        # 同一运行内复用长驻 shell：cwd、环境变量跨命令保留
+        from core.shell_session import ShellSessionGone, get_session
+
+        text = ""
+        exit_code = 0
+        for attempt in range(2):
+            session = get_session(str(access.roots[0]), run_id=run_id)
+            try:
+                text, exit_code, timed_out = session.run(
+                    command,
+                    timeout=timeout,
+                    cwd=str(target) if target else None,
+                    run_id=run_id,
+                    repo=repo,
+                )
+                break
+            except ShellSessionGone:
+                if attempt:
+                    raise
+        if timed_out:
+            exit_code = -1
+        actual_cwd = Path(session.cwd)
+        combined = text
+    else:
+        cwd = target or access.roots[0]
+        process = subprocess.Popen(
+            command,
+            shell=True,
+            cwd=str(cwd),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            start_new_session=True,
+        )
+        cancelled = threading.Event()
+        monitor_stop = threading.Event()
+
+        def watch_cancel() -> None:
+            # 用户点停止后立即杀掉命令进程组，不必等满 timeout
+            while not monitor_stop.wait(0.4):
+                if is_cancelled(run_id, repo):
+                    cancelled.set()
+                    try:
+                        os.killpg(process.pid, signal.SIGKILL)
+                    except OSError:
+                        try:
+                            process.kill()
+                        except OSError:
+                            pass
+                    return
+
+        if run_id:
+            threading.Thread(
+                target=watch_cancel, name="workspace-shell-cancel", daemon=True
+            ).start()
         try:
-            os.killpg(process.pid, signal.SIGKILL)
-        except OSError:
-            process.kill()
-        stdout, stderr = process.communicate()
-    output = stdout or ""
-    error = stderr or ""
-    combined = output + (f"\n[stderr]\n{error}" if error.strip() else "")
+            stdout, stderr, timed_out = collect_process_output(
+                process, timeout=timeout
+            )
+        finally:
+            monitor_stop.set()
+        if cancelled.is_set():
+            from core.loop import AgentCancelled
+
+            raise AgentCancelled("运行已取消，命令已终止")
+        output = stdout or ""
+        error = stderr or ""
+        combined = output + (f"\n[stderr]\n{error}" if error.strip() else "")
+        actual_cwd = cwd
+        exit_code = process.returncode
+
     truncated = len(combined) > max_output
     combined = combined[:max_output]
     reason = dangerous_command_reason(command)
@@ -340,12 +421,25 @@ def _workspace_shell(arguments: dict[str, Any], access: WorkspaceAccess) -> str:
     if reason:
         flags.append(f"风险：{reason}")
     header = (
-        f"命令：{command}\n目录：{access.relative(cwd)}\n"
-        f"退出码：{process.returncode}"
+        f"命令：{command}\n目录：{access.relative(actual_cwd)}\n"
+        f"退出码：{exit_code}"
         + (f" · {' · '.join(flags)}" if flags else "")
     )
     suffix = "\n（输出已截断）" if truncated else ""
     return f"{header}\n\n{combined or '(无输出)'}{suffix}"
+
+
+def _workspace_shell_readonly_check(
+    arguments: dict[str, Any], settings: Any
+) -> bool:
+    from core.shell_readonly import allowed_ssh_hosts, readonly_shell_command_deep
+
+    command = str(arguments.get("command") or "")
+    return readonly_shell_command_deep(
+        command,
+        allowed_hosts=allowed_ssh_hosts(settings),
+        skill_permissions=getattr(settings, "skill_command_permissions", ()),
+    )
 
 
 def build_workspace_tools(workspace: Any) -> dict[str, Tool]:
@@ -491,7 +585,11 @@ def build_workspace_tools(workspace: Any) -> dict[str, Tool]:
             name=WORKSPACE_SHELL_TOOL,
             description=(
                 f"在本地工作区目录执行 Shell 命令。{scope}"
+                "同一运行内复用同一个 shell：工作目录、环境变量和 shell 变量会跨命令保留，"
+                "不必每次重复 cd。互不依赖的检查尽量合并到一条命令里。"
                 "命令始终需要人工审批；它可能访问工作区之外的本地文件，请谨慎使用。"
+                "需要多步修改同一脚本/配置时，先读取确认，再一次把全部修改、重启和验证"
+                "写进同一条命令（一个脚本/heredoc），避免拆成多次调用导致反复审批。"
             ),
             parameters={
                 "type": "object",
@@ -499,7 +597,7 @@ def build_workspace_tools(workspace: Any) -> dict[str, Tool]:
                     "command": {"type": "string", "description": "Shell 命令"},
                     "cwd": {
                         "type": "string",
-                        "description": "工作目录，默认第一个工作区根目录",
+                        "description": "要切换到的目录；省略或 . 表示沿用当前目录",
                     },
                     "timeout_seconds": {
                         "type": "integer",
@@ -527,6 +625,7 @@ def build_workspace_tools(workspace: Any) -> dict[str, Tool]:
             domain="workspace",
             tags=("workspace", "shell", "write", "destructive"),
             read_only=False,
+            read_only_check=_workspace_shell_readonly_check,
         ),
     }
     return tools
@@ -558,6 +657,8 @@ def workspace_prompt(workspace: Any) -> str:
         "workspace_shell 可在工作区目录执行本地命令，但它始终需要人工审批，"
         "且命令本身可能访问工作区之外的本地文件。",
         "不要在工作区之外创建、修改或删除文件；引用文件时使用工作区内的路径。",
+        "需要在同一台主机或同一脚本上做多步修改时，先读取确认，再用一条命令（一个 heredoc/脚本）"
+        "完成全部修改、重启和验证，减少审批次数；不要按行拆成多次 workspace_shell 调用。",
     ]
     if instructions:
         lines.extend(["", "工作区补充说明：", instructions])
