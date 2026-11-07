@@ -1,3 +1,5 @@
+# 注意：当前仅支持 SQLite 存储（PostgreSQL 模式已冻结并移除），只适合单进程运行。
+# 不要同时启动本文件中的 api 与 worker 两个容器；请只启动一个 `ops-agent desktop` 容器。
 services:
   api:
     build:
