@@ -150,7 +150,7 @@ HANDBOOK_ORDER = (
 MONITORING_FALLBACK = "> 监控模块尚未启用或尚未采集。\n"
 
 SECTION_SOURCES = {
-    "identity": "OS 发行版、内核、架构、运行时长",
+    "identity": "OS 发行版、内核、架构、CPU 核数/型号、内存总量、运行时长",
     "middleware": "PATH 内常见中间件二进制与版本",
     "dependencies": "compose 服务声明、容器依赖类环境变量",
     "deploy": "应用进程、启动/更新脚本、rc.local、部署目录与更新步骤",
@@ -217,6 +217,15 @@ def _render_middleware(values: dict[str, Any]) -> str:
                 ],
             )
             + "\n"
+        )
+    elif any(
+        str(item.get("name") or "").lower() in {"docker", "podman"}
+        for item in middleware
+    ):
+        parts.append(
+            "### 容器（0）\n\n"
+            "> Docker 已安装，当前未发现运行或停止的容器"
+            "（或当前用户无权限读取）。\n"
         )
     return "\n".join(parts)
 
@@ -1004,6 +1013,9 @@ def render_category_body(category: str, facts: list[Any]) -> str:
             ["系统版本", values.get("os.version")],
             ["内核", values.get("kernel")],
             ["架构", values.get("arch")],
+            ["CPU", values.get("cpu.model") or "—"],
+            ["CPU 核数", values.get("cpu.cores") or "—"],
+            ["内存总量", values.get("memory.total") or "—"],
             ["虚拟化 / 机型", " · ".join(
                 item for item in (values.get("virt"), values.get("product")) if item
             ) or "—"],

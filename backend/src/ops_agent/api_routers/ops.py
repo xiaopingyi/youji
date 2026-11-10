@@ -706,11 +706,16 @@ def build_ops_router(deps: ApiDeps) -> APIRouter:
         workspace_id: str, q: str = Query(min_length=1, max_length=200)
     ) -> list[dict[str, Any]]:
         workspace_or_404(workspace_id)
-        return [
-            _page_dict(page, include_content=False)
-            for page in repo().search_wiki_pages(workspace_id, q)
-            if page.category in VISIBLE_WIKI_CATEGORIES
-        ]
+        items = repo().search_wiki_hybrid(workspace_id, q, limit=20)
+        page_ids = [str(item.get("page_id") or "") for item in items]
+        pages = repo().get_wiki_pages_by_ids(page_ids)
+        results: list[dict[str, Any]] = []
+        for page_id in page_ids:
+            page = pages.get(page_id)
+            if page is None or page.category not in VISIBLE_WIKI_CATEGORIES:
+                continue
+            results.append(_page_dict(page, include_content=False))
+        return results
 
     @router.get("/api/ops/projects/{workspace_id}/metrics")
     def metric_trend(

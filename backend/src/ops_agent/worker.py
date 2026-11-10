@@ -434,6 +434,49 @@ def _run_is_read_only(run: Any) -> bool:
     )
 
 
+def _build_wiki_embedder(settings_service: Any, settings: Settings) -> Any:
+    info = settings_service.get_embedding_settings()
+    if not info.get("configured"):
+        return None
+    record = settings_service.repo.get_app_settings()
+    key = settings_service.secret_box.decrypt(
+        getattr(record, "embedding_api_key_ciphertext", None)
+    )
+    embed_settings = dataclasses.replace(
+        settings,
+        embedding_base_url=info.get("base_url"),
+        embedding_model=info.get("model"),
+        embedding_api_key=key,
+        embedding_configured=True,
+    )
+    return build_embedding_client(embed_settings)
+
+
+def _wiki_embed_loop(settings: Settings) -> None:
+    """后台补 Wiki 向量，避免检索请求被嵌入服务拖住。"""
+    from core.secret_store import SecretBox
+    from ops_agent.settings_service import SettingsService
+
+    engine = make_engine(settings)
+    repo = SqlRepository(make_session_factory(engine))
+    settings_service = SettingsService(repo, SecretBox())
+    interval = max(
+        10,
+        int(os.environ.get("OPS_AGENT_WIKI_EMBED_INTERVAL_SECONDS", "30") or 30),
+    )
+    while True:
+        started = time.monotonic()
+        try:
+            embedder = _build_wiki_embedder(settings_service, settings)
+            if embedder is not None:
+                embedded = repo.ensure_wiki_embeddings(embedder, limit=16)
+                if embedded:
+                    print(f"[wiki] 后台补齐 {embedded} 个块向量", flush=True)
+        except Exception:
+            print("[wiki] 后台补向量失败，下轮重试", flush=True)
+        time.sleep(max(5.0, interval - (time.monotonic() - started)))
+
+
 def _monitor_loop(settings: Settings) -> None:
     """独立监控线程：采样不受长时间 Run 影响。"""
     from core.secret_store import SecretBox
@@ -796,6 +839,12 @@ def run_worker(
             name="ops-agent-run-watchdog",
             daemon=True,
         ).start()
+        threading.Thread(
+            target=_wiki_embed_loop,
+            args=(settings,),
+            name="ops-agent-wiki-embed",
+            daemon=True,
+        ).start()
     custom_tool_service = CustomToolService(repo, SecretBox())
     mcp_manager = McpManager(repo.list_mcp_servers(), SecretBox())
     mcp_manager.start()
@@ -807,6 +856,12 @@ def run_worker(
         retention_days=settings.context_ref_retention_days,
         max_total_bytes=settings.context_ref_max_bytes,
     )
+    try:
+        rebuilt = repo.backfill_wiki_index()
+        if rebuilt:
+            print(f"[wiki] 启动回填完成：{rebuilt} 个页面", flush=True)
+    except Exception:
+        print("[wiki] 启动回填失败，将在首次检索时重试", flush=True)
     last_maintenance = 0.0
     last_scheduler_tick = 0.0
     last_notify_retry = 0.0

@@ -797,7 +797,7 @@ def build_ops_tools(*, repo: Any = None) -> dict[str, Tool]:
 WIKI_SEARCH_TOOL = "search_wiki"
 
 
-def _wiki_search_tool(repo: Any) -> Tool:
+def _wiki_search_tool(repo: Any, embedder: Any = None) -> Tool:
     def run(arguments: dict[str, Any], settings: Any) -> str:
         query = str(arguments.get("query") or "").strip()
         top_k = max(1, min(int(arguments.get("top_k") or 5), 10))
@@ -806,13 +806,45 @@ def _wiki_search_tool(repo: Any) -> Tool:
             return "当前会话未绑定工作区，无法检索 Wiki。"
         if not query:
             return "请提供检索关键词。"
+        query_vector = None
+        if embedder is not None:
+            try:
+                query_vector = embedder.embed(
+                    [query], timeout_seconds=4.0, attempts=1
+                )[0]
+            except Exception:
+                query_vector = None
+        items = (
+            repo.search_wiki_hybrid(
+                workspace_id,
+                query,
+                query_vector=query_vector,
+                limit=top_k,
+            )
+            if hasattr(repo, "search_wiki_hybrid")
+            else []
+        )
+        if items:
+            blocks: list[str] = []
+            for item in items:
+                content = str(item.get("content") or "").strip()
+                observed = item.get("freshness_at") or item.get("updated_at")
+                blocks.append(
+                    f"## {item.get('title')}\n"
+                    f"- page_id：{item.get('page_id')}\n"
+                    f"- 分类：{item.get('category')} · 范围：{item.get('scope_type')}/{item.get('scope_id')}\n"
+                    f"- 更新：{observed or '—'}\n"
+                    f"- 检索：{item.get('retrieval', 'hybrid')}\n\n"
+                    f"{content[:1200]}"
+                )
+            return "\n\n---\n\n".join(blocks)
         pages = repo.search_wiki_pages(workspace_id, query, limit=top_k)
         if not pages:
             return (
                 f"Wiki 中没有与「{query}」相关的内容。"
                 "可以再用 search_knowledge 检索文档，或上机采集确认。"
             )
-        blocks: list[str] = []
+        blocks = []
         for page in pages:
             content = str(getattr(page, "content_md", "") or "").strip()
             observed = getattr(page, "freshness_at", None) or getattr(
@@ -820,6 +852,7 @@ def _wiki_search_tool(repo: Any) -> Tool:
             )
             blocks.append(
                 f"## {page.title}\n"
+                f"- page_id：{page.id}\n"
                 f"- 分类：{page.category} · 范围：{page.scope_type}/{page.scope_id}\n"
                 f"- 更新：{observed or '—'}\n\n"
                 f"{content[:1200]}"
@@ -832,7 +865,7 @@ def _wiki_search_tool(repo: Any) -> Tool:
             "检索本项目的运维 Wiki（项目信息、架构与接入、各服务器运维手册）。"
             "回答主机状态、服务与端口、部署、Nginx、存储、安全、备份等问题前应先检索 Wiki；"
             "Wiki 里已有的事实不要重复上机采集。只读操作。"
-            "检索到相关页面后，用 wiki_read 获取完整内容（本工具只返回摘要）。"
+            "本工具返回摘要与 page_id；需要完整内容时用 wiki_read(page_id=...)。"
         ),
         parameters={
             "type": "object",
@@ -872,7 +905,7 @@ def build_registry(*, repo: Any = None, embedder: Any = None) -> dict[str, Tool]
         knowledge_search=knowledge_search,
     )
     if repo is not None:
-        tools[WIKI_SEARCH_TOOL] = _wiki_search_tool(repo)
+        tools[WIKI_SEARCH_TOOL] = _wiki_search_tool(repo, embedder)
     from ops_agent.extensions import register_default_extensions
 
     register_default_extensions()

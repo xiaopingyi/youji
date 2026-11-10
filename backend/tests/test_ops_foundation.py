@@ -25,6 +25,7 @@ from ops_agent.ops.wiki import (
     _render_nginx,
     refresh_project_wiki,
     refresh_server_wiki,
+    render_category_body,
 )
 from ops_agent.repo import SqlRepository
 
@@ -462,3 +463,61 @@ def test_deploy_wiki_shows_sites_and_update_steps() -> None:
     assert "http://backend" in nginx_md
     assert "10.0.0.5:7091" in nginx_md
     assert "nginx -t && nginx -s reload" in deploy_md
+
+def test_identity_parses_cpu_and_memory() -> None:
+    raw = (
+        "__OPS_OS__\nPRETTY_NAME=\"Ubuntu 24.04\"\nVERSION_ID=\"24.04\"\n"
+        "__OPS_UNAME__\nLinux 6.8.0 x86_64\n"
+        "__OPS_CPU__\n4\nIntel(R) Xeon(R) Platinum 8375C CPU @ 2.90GHz\n"
+        "__OPS_MEM__\n16.0 GiB\n"
+        "__OPS_UPTIME__\nup 2 days\n"
+    )
+
+    facts = _parse("identity", raw)
+    values = {fact.key: fact.value for fact in facts}
+
+    assert values["cpu.cores"] == "4"
+    assert "Xeon" in values["cpu.model"]
+    assert values["memory.total"] == "16.0 GiB"
+    body = render_category_body("identity", facts)
+    assert "CPU 核数" in body and "4" in body
+    assert "内存总量" in body and "16.0 GiB" in body
+
+
+def test_deploy_render_includes_container_inventory() -> None:
+    facts = [
+        Fact(
+            "deploy",
+            "containers",
+            [
+                {
+                    "name": "cache",
+                    "image": "redis:7",
+                    "status": "Up 2 days",
+                    "ports": "0.0.0.0:6379->6379/tcp",
+                }
+            ],
+        )
+    ]
+
+    body = render_category_body("deploy", facts)
+
+    assert "容器（1）" in body
+    assert "cache" in body
+    assert "redis:7" in body
+
+
+def test_docker_empty_state_is_explicit() -> None:
+    facts = [
+        Fact(
+            "deploy",
+            "middleware",
+            [{"name": "docker", "path": "/usr/bin/docker", "version": "26.1.4"}],
+        ),
+        Fact("deploy", "containers", []),
+    ]
+
+    body = render_category_body("deploy", facts)
+
+    assert "容器（0）" in body
+    assert "Docker 已安装" in body

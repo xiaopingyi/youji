@@ -1586,7 +1586,7 @@
   },
   "search_wiki": {
     "defer_loading": false,
-    "description": "检索本项目的运维 Wiki（项目信息、架构与接入、各服务器运维手册）。回答主机状态、服务与端口、部署、Nginx、存储、安全、备份等问题前应先检索 Wiki；Wiki 里已有的事实不要重复上机采集。只读操作。检索到相关页面后，用 wiki_read 获取完整内容（本工具只返回摘要）。",
+    "description": "检索本项目的运维 Wiki（项目信息、架构与接入、各服务器运维手册）。回答主机状态、服务与端口、部署、Nginx、存储、安全、备份等问题前应先检索 Wiki；Wiki 里已有的事实不要重复上机采集。只读操作。本工具返回摘要与 page_id；需要完整内容时用 wiki_read(page_id=...)。",
     "destructive": false,
     "domain": "knowledge",
     "executor": "server",
@@ -1764,38 +1764,6 @@
       "wiki",
       "readonly",
       "job"
-    ],
-    "version": "1.0"
-  },
-  "wiki_search": {
-    "defer_loading": false,
-    "description": "检索当前项目的 Server Wiki 页面（确定性事实）。回答主机状态、服务部署、端口、重启方式等问题前先调用本工具；找到相关页面后用 wiki_read 获取完整内容。",
-    "destructive": false,
-    "domain": "wiki",
-    "executor": "server",
-    "name": "wiki_search",
-    "parameters": {
-      "properties": {
-        "query": {
-          "description": "检索关键词",
-          "type": "string"
-        },
-        "workspace_id": {
-          "description": "项目 ID，可省略",
-          "type": "string"
-        }
-      },
-      "required": [
-        "query"
-      ],
-      "type": "object"
-    },
-    "read_only": true,
-    "requires_approval": false,
-    "source": "builtin",
-    "tags": [
-      "wiki",
-      "readonly"
     ],
     "version": "1.0"
   },

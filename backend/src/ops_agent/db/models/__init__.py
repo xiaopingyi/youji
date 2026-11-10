@@ -19,7 +19,12 @@ from ops_agent.db.models.ops import (
     OpsResourceLockRecord,
     ProjectResourceRecord,
 )
-from ops_agent.db.models.wiki import WikiNoteRecord, WikiPageRecord, WikiVersionRecord
+from ops_agent.db.models.wiki import (
+    WikiChunkRecord,
+    WikiNoteRecord,
+    WikiPageRecord,
+    WikiVersionRecord,
+)
 from ops_agent.db.models.backup import (
     BackupReservationRecord,
     BackupRuleRecord,
@@ -70,6 +75,7 @@ __all__ = [
     "OpsJobEffectRecord",
     "OpsResourceLockRecord",
     "WikiPageRecord",
+    "WikiChunkRecord",
     "WikiVersionRecord",
     "WikiNoteRecord",
     "BackupRuleRecord",

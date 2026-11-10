@@ -54,6 +54,12 @@ _COMMANDS: dict[str, str] = {
     "identity": (
         "printf '__OPS_OS__\\n'; cat /etc/os-release 2>/dev/null; "
         "printf '__OPS_UNAME__\\n'; uname -srm; "
+        "printf '__OPS_CPU__\\n'; "
+        "(nproc 2>/dev/null || grep -c '^processor' /proc/cpuinfo 2>/dev/null); "
+        "lscpu 2>/dev/null | sed -n 's/^Model name:[[:space:]]*//p' | head -n 1; "
+        "printf '__OPS_MEM__\\n'; "
+        "awk '/^MemTotal:/{printf \"%.1f GiB\", $2/1048576}' /proc/meminfo 2>/dev/null; "
+        "printf '\\n'; "
         "printf '__OPS_UPTIME__\\n'; uptime -p 2>/dev/null || uptime; "
         "printf '__OPS_VIRT__\\n'; (systemd-detect-virt 2>/dev/null | head -n 1); "
         "cat /sys/class/dmi/id/product_name 2>/dev/null; "
@@ -280,6 +286,10 @@ class Fact:
     key: str
     value: Any
     unit: str | None = None
+
+    @property
+    def fact_key(self) -> str:
+        return self.key
 
 
 @dataclass
@@ -966,6 +976,25 @@ def _parse(collector_id: str, raw: str) -> list[Fact]:
                         Fact("identity", "arch", parts[2]),
                     ]
                 )
+        cpu_lines = _lines(sections.get("__OPS_CPU__", ""))
+        cpu_cores = next(
+            (line.strip() for line in cpu_lines if line.strip().isdigit()), ""
+        )
+        cpu_model = next(
+            (
+                line.strip()
+                for line in cpu_lines
+                if line.strip() and not line.strip().isdigit()
+            ),
+            "",
+        )
+        if cpu_cores:
+            facts.append(Fact("identity", "cpu.cores", cpu_cores))
+        if cpu_model:
+            facts.append(Fact("identity", "cpu.model", cpu_model))
+        memory_total = sections.get("__OPS_MEM__", "").strip()
+        if memory_total:
+            facts.append(Fact("identity", "memory.total", memory_total))
         uptime = sections.get("__OPS_UPTIME__", "").strip()
         if uptime:
             facts.append(Fact("identity", "uptime", uptime))

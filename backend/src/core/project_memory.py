@@ -23,6 +23,12 @@ from core.tools.types import Tool
 logger = logging.getLogger(__name__)
 
 RRF_K = 60
+SOURCE_WEIGHTS = {
+    "wiki": 1.35,
+    "memory": 1.0,
+    "knowledge": 0.9,
+    "history": 0.7,
+}
 DEFAULT_RECALL_ITEMS = 5
 MAX_ITEM_CHARS = 700
 QUERY_EMBED_CACHE_SIZE = 1000
@@ -104,6 +110,7 @@ class RecallResult:
                     "memory_id": item.get("memory_id"),
                     "event_id": item.get("event_id"),
                     "chunk_id": item.get("chunk_id"),
+                    "page_id": item.get("page_id"),
                     "environment": item.get("environment_alias"),
                     "score": item.get("score"),
                 }
@@ -147,6 +154,8 @@ def _result_cache_key(
 
 
 def _rrf_key(item: dict[str, Any]) -> str:
+    if item.get("type") == "wiki":
+        return f"wiki:{item.get('page_id')}"
     if item.get("type") == "memory":
         return f"memory:{item.get('memory_id')}"
     if item.get("type") == "knowledge":
@@ -160,6 +169,18 @@ def _format_item(item: dict[str, Any]) -> str:
     )
     if len(content) > MAX_ITEM_CHARS:
         content = content[:MAX_ITEM_CHARS] + "…"
+    if item.get("type") == "wiki":
+        updated = str(
+            item.get("freshness_at") or item.get("updated_at") or ""
+        )[:10]
+        page_id = item.get("page_id")
+        meta = []
+        if updated:
+            meta.append(f"更新于 {updated}")
+        if page_id:
+            meta.append(f"page_id={page_id}")
+        suffix = f"（{'，'.join(meta)}）" if meta else ""
+        return f"- [项目 Wiki]{suffix}《{item.get('title') or '页面'}》 {content}"
     if item.get("type") == "memory":
         env = item.get("environment_alias") or "项目"
         updated = str(item.get("valid_from") or "")[:10]
@@ -208,7 +229,7 @@ def recall_project_context(
     question: str,
     token_budget: int = 2000,
     include_current_session: bool = False,
-    types: tuple[str, ...] = ("memory", "knowledge", "history"),
+    types: tuple[str, ...] = ("wiki", "memory", "knowledge", "history"),
     knowledge_visibility: str | None = None,
     max_items: int = DEFAULT_RECALL_ITEMS,
     per_type_limit: int = 3,
@@ -250,6 +271,25 @@ def recall_project_context(
     lists: dict[str, list[dict[str, Any]]] = {}
     degraded_reason = embedding_reason
     candidate_truncated = False
+
+    if "wiki" in types:
+        try:
+            if hasattr(repo, "search_wiki_hybrid"):
+                wiki = repo.search_wiki_hybrid(
+                    workspace_id,
+                    question,
+                    query_vector=query_vector,
+                    limit=3,
+                )
+                for item in wiki:
+                    item["type"] = "wiki"
+                lists["wiki"] = wiki
+            else:
+                lists["wiki"] = []
+        except Exception as exc:
+            logger.warning("Wiki 检索失败：%s", exc)
+            lists["wiki"] = []
+            degraded_reason = degraded_reason or "wiki_search_failed"
 
     if "memory" in types:
         try:
@@ -309,10 +349,11 @@ def recall_project_context(
 
     fused: dict[str, float] = {}
     by_key: dict[str, dict[str, Any]] = {}
-    for items in lists.values():
+    for kind, items in lists.items():
+        weight = SOURCE_WEIGHTS.get(kind, 1.0)
         for rank, item in enumerate(items, start=1):
             key = _rrf_key(item)
-            fused[key] = fused.get(key, 0.0) + 1.0 / (RRF_K + rank)
+            fused[key] = fused.get(key, 0.0) + weight / (RRF_K + rank)
             by_key.setdefault(key, item)
     ordered = sorted(
         by_key.values(), key=lambda item: fused.get(_rrf_key(item), 0.0), reverse=True
@@ -359,10 +400,12 @@ def _search_tool(
         raw_types = arguments.get("types")
         if isinstance(raw_types, list) and raw_types:
             types = tuple(
-                item for item in raw_types if item in ("memory", "knowledge", "history")
+                item
+                for item in raw_types
+                if item in ("wiki", "memory", "knowledge", "history")
             )
         else:
-            types = ("memory", "knowledge", "history")
+            types = ("wiki", "memory", "knowledge", "history")
         try:
             limit = max(1, min(int(arguments.get("limit") or 6), 10))
         except (TypeError, ValueError):

@@ -1,0 +1,48 @@
+{"id":"disk-01","query":"/var 快满了，怎么清理","expected_title":"web-01 磁盘巡检手册","intent":"troubleshoot","label_status":"draft","label_source":"manual"}
+{"id":"disk-02","query":"磁盘使用率 78% 正常吗","expected_title":"web-01 磁盘巡检手册","intent":"lookup","label_status":"draft","label_source":"manual"}
+{"id":"disk-03","query":"nginx 日志占用太大","expected_title":"web-01 磁盘巡检手册","intent":"troubleshoot","label_status":"draft","label_source":"manual"}
+{"id":"disk-04","query":"logrotate 怎么压缩归档","expected_title":"web-01 磁盘巡检手册","intent":"howto","label_status":"draft","label_source":"manual"}
+{"id":"disk-05","query":"删除 30 天前日志","expected_title":"web-01 磁盘巡检手册","intent":"howto","label_status":"draft","label_source":"manual"}
+{"id":"disk-06","query":"/var/log/nginx 8.2G 怎么处理","expected_title":"web-01 磁盘巡检手册","intent":"troubleshoot","label_status":"draft","label_source":"manual"}
+{"id":"nginx-01","query":"nginx 502 错误怎么排查","expected_title":"web-02 Nginx 排障","intent":"troubleshoot","label_status":"draft","label_source":"manual"}
+{"id":"nginx-02","query":"上游 php-fpm 超时","expected_title":"web-02 Nginx 排障","intent":"troubleshoot","label_status":"draft","label_source":"manual"}
+{"id":"nginx-03","query":"error.log 在哪里","expected_title":"web-02 Nginx 排障","intent":"lookup","label_status":"draft","label_source":"manual"}
+{"id":"nginx-04","query":"502 是 nginx 还是后端问题","expected_title":"web-02 Nginx 排障","intent":"troubleshoot","label_status":"draft","label_source":"manual"}
+{"id":"nginx-05","query":"php-fpm 响应头超时","expected_title":"web-02 Nginx 排障","intent":"troubleshoot","label_status":"draft","label_source":"manual"}
+{"id":"nginx-06","query":"查看 nginx 错误日志","expected_title":"web-02 Nginx 排障","intent":"lookup","label_status":"draft","label_source":"manual"}
+{"id":"db-01","query":"PostgreSQL 端口是多少","expected_title":"数据库手册","intent":"lookup","label_status":"draft","label_source":"manual"}
+{"id":"db-02","query":"数据库数据目录在哪","expected_title":"数据库手册","intent":"lookup","label_status":"draft","label_source":"manual"}
+{"id":"db-03","query":"pg_dump 怎么做备份","expected_title":"数据库手册","intent":"howto","label_status":"draft","label_source":"manual"}
+{"id":"db-04","query":"PostgreSQL 15 版本确认","expected_title":"数据库手册","intent":"lookup","label_status":"draft","label_source":"manual"}
+{"id":"db-05","query":"5432 端口连不上","expected_title":"数据库手册","intent":"troubleshoot","label_status":"draft","label_source":"manual"}
+{"id":"db-06","query":"数据库备份命令","expected_title":"数据库手册","intent":"howto","label_status":"draft","label_source":"manual"}
+{"id":"backup-01","query":"备份目录在哪","expected_title":"备份手册","intent":"lookup","label_status":"draft","label_source":"manual"}
+{"id":"backup-02","query":"rsync 每日几点同步","expected_title":"备份手册","intent":"lookup","label_status":"draft","label_source":"manual"}
+{"id":"backup-03","query":"备份保留多少天","expected_title":"备份手册","intent":"lookup","label_status":"draft","label_source":"manual"}
+{"id":"backup-04","query":"怎么恢复备份","expected_title":"备份手册","intent":"howto","label_status":"draft","label_source":"manual"}
+{"id":"backup-05","query":"备份完整性怎么校验","expected_title":"备份手册","intent":"howto","label_status":"draft","label_source":"manual"}
+{"id":"backup-06","query":"/data/backup 是什么","expected_title":"备份手册","intent":"lookup","label_status":"draft","label_source":"manual"}
+{"id":"cache-01","query":"Redis 端口和密码","expected_title":"缓存手册","intent":"lookup","label_status":"draft","label_source":"manual"}
+{"id":"cache-02","query":"Redis 持久化方式","expected_title":"缓存手册","intent":"lookup","label_status":"draft","label_source":"manual"}
+{"id":"cache-03","query":"maxmemory 淘汰策略","expected_title":"缓存手册","intent":"lookup","label_status":"draft","label_source":"manual"}
+{"id":"cache-04","query":"RDB 和 AOF 区别","expected_title":"缓存手册","intent":"lookup","label_status":"draft","label_source":"manual"}
+{"id":"cache-05","query":"requirepass 怎么配置","expected_title":"缓存手册","intent":"howto","label_status":"draft","label_source":"manual"}
+{"id":"cache-06","query":"缓存内存满了怎么办","expected_title":"缓存手册","intent":"troubleshoot","label_status":"draft","label_source":"manual"}
+{"id":"k8s-01","query":"k8s 节点状态怎么查","expected_title":"Kubernetes 集群手册","intent":"howto","label_status":"draft","label_source":"manual"}
+{"id":"k8s-02","query":"查看 Pod 日志","expected_title":"Kubernetes 集群手册","intent":"howto","label_status":"draft","label_source":"manual"}
+{"id":"k8s-03","query":"kubeconfig 在哪","expected_title":"Kubernetes 集群手册","intent":"lookup","label_status":"draft","label_source":"manual"}
+{"id":"k8s-04","query":"namespace 列表","expected_title":"Kubernetes 集群手册","intent":"lookup","label_status":"draft","label_source":"manual"}
+{"id":"k8s-05","query":"kubectl 集群信息","expected_title":"Kubernetes 集群手册","intent":"lookup","label_status":"draft","label_source":"manual"}
+{"id":"k8s-06","query":"Kubernetes 1.30 升级注意","expected_title":"Kubernetes 集群手册","intent":"howto","label_status":"draft","label_source":"manual"}
+{"id":"cert-01","query":"证书什么时候到期","expected_title":"TLS 证书手册","intent":"lookup","label_status":"draft","label_source":"manual"}
+{"id":"cert-02","query":"TLS 证书路径","expected_title":"TLS 证书手册","intent":"lookup","label_status":"draft","label_source":"manual"}
+{"id":"cert-03","query":"certbot 自动续期","expected_title":"TLS 证书手册","intent":"howto","label_status":"draft","label_source":"manual"}
+{"id":"cert-04","query":"证书过期怎么处理","expected_title":"TLS 证书手册","intent":"troubleshoot","label_status":"draft","label_source":"manual"}
+{"id":"cert-05","query":"/etc/nginx/ssl 下是什么","expected_title":"TLS 证书手册","intent":"lookup","label_status":"draft","label_source":"manual"}
+{"id":"cert-06","query":"证书续期后要重启 nginx 吗","expected_title":"TLS 证书手册","intent":"troubleshoot","label_status":"draft","label_source":"manual"}
+{"id":"fw-01","query":"防火墙规则怎么看","expected_title":"防火墙手册","intent":"lookup","label_status":"draft","label_source":"manual"}
+{"id":"fw-02","query":"开放了哪些端口","expected_title":"防火墙手册","intent":"lookup","label_status":"draft","label_source":"manual"}
+{"id":"fw-03","query":"firewalld 放行 443","expected_title":"防火墙手册","intent":"howto","label_status":"draft","label_source":"manual"}
+{"id":"fw-04","query":"80 端口是否开放","expected_title":"防火墙手册","intent":"lookup","label_status":"draft","label_source":"manual"}
+{"id":"fw-05","query":"firewall-cmd 用法","expected_title":"防火墙手册","intent":"howto","label_status":"draft","label_source":"manual"}
+{"id":"fw-06","query":"防火墙怎么加端口","expected_title":"防火墙手册","intent":"howto","label_status":"draft","label_source":"manual"}

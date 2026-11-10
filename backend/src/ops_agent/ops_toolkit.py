@@ -96,24 +96,6 @@ def _json(value: Any) -> str:
 
 
 def build_ops_repo_tools(repo: Any) -> dict[str, Tool]:
-    def wiki_search(arguments: dict[str, Any], settings: Any) -> str:
-        workspace = _workspace(arguments, settings)
-        pages = repo.search_wiki_pages(workspace, str(arguments.get("query") or ""))
-        return _json(
-            [
-                {
-                    "page_id": page.id,
-                    "title": page.title,
-                    "category": page.category,
-                    "scope_type": page.scope_type,
-                    "scope_id": page.scope_id,
-                    "content": page.content_md[:1200],
-                    "updated_at": page.updated_at,
-                }
-                for page in pages
-            ]
-        )
-
     def wiki_read(arguments: dict[str, Any], settings: Any) -> str:
         page = None
         page_id = str(arguments.get("page_id") or "").strip()
@@ -356,26 +338,6 @@ def build_ops_repo_tools(repo: Any) -> dict[str, Tool]:
         return _json({"deleted": deleted, "count": len(deleted)})
 
     return {
-        "wiki_search": Tool(
-            name="wiki_search",
-            description=(
-                "检索当前项目的 Server Wiki 页面（确定性事实）。"
-                "回答主机状态、服务部署、端口、重启方式等问题前先调用本工具；"
-                "找到相关页面后用 wiki_read 获取完整内容。"
-            ),
-            parameters={
-                "type": "object",
-                "properties": {
-                    "query": {"type": "string", "description": "检索关键词"},
-                    "workspace_id": {"type": "string", "description": "项目 ID，可省略"},
-                },
-                "required": ["query"],
-            },
-            runner=wiki_search,
-            domain="wiki",
-            tags=("wiki", "readonly"),
-            validator=_workspace_validator,
-        ),
         "wiki_read": Tool(
             name="wiki_read",
             description=(
