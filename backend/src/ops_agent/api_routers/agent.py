@@ -9,6 +9,7 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import StreamingResponse
 
 from ops_agent.api_deps import ApiDeps
 from ops_agent.api_models import (
@@ -17,6 +18,7 @@ from ops_agent.api_models import (
     OpsAgentJobClaimRequest,
     OpsAgentJobOutputRequest,
     OpsAgentJobResultRequest,
+    OpsAgentUploadProgressRequest,
 )
 from ops_agent.ops.agent_transport import (
     AgentAuthError,
@@ -28,7 +30,10 @@ from ops_agent.ops.agent_transport import (
     heartbeat,
     job_status,
     refresh_session,
+    report_upload_progress,
     submit_result,
+    upload_manifest,
+    upload_source,
 )
 
 
@@ -186,6 +191,58 @@ def build_agent_router(deps: ApiDeps) -> APIRouter:
         token = _bearer_token(request)
         try:
             job = job_status(repo(), token=token, job_id=job_id)
+        except AgentTransportError as exc:
+            _raise_transport(exc)
+        return {"job": _job_dict(job)}
+
+    @router.get("/api/agent/jobs/{job_id}/upload")
+    def upload_manifest_route(job_id: str, request: Request) -> dict[str, Any]:
+        token = _bearer_token(request)
+        try:
+            manifest = upload_manifest(repo(), token=token, job_id=job_id)
+        except AgentTransportError as exc:
+            _raise_transport(exc)
+        return {"upload": manifest}
+
+    @router.get("/api/agent/jobs/{job_id}/data")
+    def upload_data_route(
+        job_id: str, request: Request, offset: int = 0
+    ) -> StreamingResponse:
+        token = _bearer_token(request)
+        try:
+            path, total, start = upload_source(
+                repo(), token=token, job_id=job_id, offset=offset
+            )
+        except AgentTransportError as exc:
+            _raise_transport(exc)
+
+        def chunks() -> Any:
+            with path.open("rb") as handle:
+                handle.seek(start)
+                while True:
+                    chunk = handle.read(256 * 1024)
+                    if not chunk:
+                        return
+                    yield chunk
+
+        return StreamingResponse(
+            chunks(),
+            media_type="application/octet-stream",
+            headers={
+                "Content-Length": str(max(0, total - start)),
+                "Cache-Control": "no-store",
+            },
+        )
+
+    @router.post("/api/agent/jobs/{job_id}/progress")
+    def upload_progress_route(
+        job_id: str, request: Request, payload: OpsAgentUploadProgressRequest
+    ) -> dict[str, Any]:
+        token = _bearer_token(request)
+        try:
+            job = report_upload_progress(
+                repo(), token=token, job_id=job_id, uploaded=payload.uploaded
+            )
         except AgentTransportError as exc:
             _raise_transport(exc)
         return {"job": _job_dict(job)}

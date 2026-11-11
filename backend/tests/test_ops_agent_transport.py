@@ -1161,3 +1161,257 @@ def test_agent_cancel_over_real_http(tmp_path, monkeypatch) -> None:
         client.close_sessions()
         server.should_exit = True
         server_thread.join(timeout=5)
+
+
+def _serve_app(app):
+    import socket
+
+    import uvicorn
+
+    probe = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    probe.bind(("127.0.0.1", 0))
+    port = probe.getsockname()[1]
+    probe.close()
+    server = uvicorn.Server(
+        uvicorn.Config(app, host="127.0.0.1", port=port, log_level="error")
+    )
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+    deadline = time.monotonic() + 10
+    while not server.started and time.monotonic() < deadline:
+        time.sleep(0.02)
+    assert server.started
+    return server, thread, port
+
+
+def test_agent_file_upload_round_trip_and_resume(tmp_path, monkeypatch) -> None:
+    import hashlib
+    import os
+    from pathlib import Path
+
+    from ops_agent.agent_client import AgentClient
+    from ops_agent.ops.agent_transport import enqueue_upload_job
+
+    monkeypatch.setenv("OPS_AGENT_SECRET_KEY_FILE", str(tmp_path / "agent.key"))
+    repo, workspace, _other = _setup(tmp_path)
+    active, token = _enrolled(repo, workspace)
+    repo.update_agent_endpoint(
+        active.id, capabilities={"shell_session": True, "file_upload": True}
+    )
+    server, thread, port = _serve_app(create_app(repo=repo))
+    client = AgentClient(
+        server=f"http://127.0.0.1:{port}",
+        session_token=token,
+        deny_patterns=(),
+    )
+    try:
+        source = tmp_path / "pkg.bin"
+        data = os.urandom(5 * 1024 * 1024 + 123)
+        source.write_bytes(data)
+        remote_dir = tmp_path / "remote" / "upload"
+        remote_dir.mkdir(parents=True)
+        remote_path = str(remote_dir / "pkg.bin")
+        temp_path = f"{remote_path}.upload-abc12345"
+        digest = hashlib.sha256(data).hexdigest()
+
+        job = enqueue_upload_job(
+            repo,
+            endpoint_id=active.id,
+            local_path=source,
+            remote_path=remote_path,
+            temp_path=temp_path,
+            total_bytes=len(data),
+            sha256=digest,
+            resume=False,
+            timeout_seconds=60,
+        )
+        claimed = client.claim(0)
+        assert claimed is not None and claimed["id"] == job.id
+        assert claimed["kind"] == "file_upload"
+        result = client.execute(claimed)
+        assert result["status"] == "succeeded", result
+        client.report(claimed["id"], result)
+
+        assert Path(remote_path).read_bytes() == data
+        assert not Path(temp_path).exists()
+        stored = repo.get_agent_job(claimed["id"])
+        assert stored.status == "succeeded"
+        assert stored.progress_bytes == len(data)
+
+        # 预置 300KB 临时文件，验证从断点续传。
+        Path(temp_path).write_bytes(data[:300_000])
+        offsets: list[int] = []
+        original = client._download_upload
+
+        def spy(job_id, offset, sink):
+            offsets.append(offset)
+            return original(job_id, offset, sink)
+
+        client._download_upload = spy
+        resumed = enqueue_upload_job(
+            repo,
+            endpoint_id=active.id,
+            local_path=source,
+            remote_path=remote_path,
+            temp_path=temp_path,
+            total_bytes=len(data),
+            sha256=digest,
+            resume=True,
+            timeout_seconds=60,
+        )
+        claimed = client.claim(0)
+        assert claimed is not None and claimed["id"] == resumed.id
+        result = client.execute(claimed)
+        assert result["status"] == "succeeded", result
+        client.report(claimed["id"], result)
+        assert offsets == [300_000]
+        assert Path(remote_path).read_bytes() == data
+        assert repo.get_agent_job(resumed.id).progress_bytes == len(data)
+
+        # 临时文件内容损坏时校验失败并丢弃，避免下次一直从坏前缀续传。
+        Path(temp_path).write_bytes(b"x" * 300_000)
+        broken = enqueue_upload_job(
+            repo,
+            endpoint_id=active.id,
+            local_path=source,
+            remote_path=remote_path,
+            temp_path=temp_path,
+            total_bytes=len(data),
+            sha256=digest,
+            resume=True,
+            timeout_seconds=60,
+        )
+        claimed = client.claim(0)
+        assert claimed is not None and claimed["id"] == broken.id
+        result = client.execute(claimed)
+        assert result["status"] == "failed"
+        assert "sha256" in (result.get("error") or "")
+        assert not Path(temp_path).exists()
+        assert Path(remote_path).read_bytes() == data
+    finally:
+        client.close_sessions()
+        server.should_exit = True
+        thread.join(timeout=5)
+
+
+def test_upload_job_requires_capability_and_endpoint_ownership(tmp_path) -> None:
+    import hashlib
+
+    from ops_agent.ops.agent_transport import (
+        enqueue_upload_job,
+        upload_manifest,
+    )
+
+    repo, workspace, _other = _setup(tmp_path)
+    active, token = _enrolled(repo, workspace)
+    source = tmp_path / "pkg.bin"
+    source.write_bytes(b"data")
+    with pytest.raises(AgentTransportError, match="版本过旧"):
+        enqueue_upload_job(
+            repo,
+            endpoint_id=active.id,
+            local_path=source,
+            remote_path="/upload/pkg.bin",
+            temp_path="/upload/pkg.bin.upload-12345678",
+            total_bytes=4,
+            sha256=hashlib.sha256(b"data").hexdigest(),
+            resume=False,
+        )
+
+    repo.update_agent_endpoint(active.id, capabilities={"file_upload": True})
+    job = enqueue_upload_job(
+        repo,
+        endpoint_id=active.id,
+        local_path=source,
+        remote_path="/upload/pkg.bin",
+        temp_path="/upload/pkg.bin.upload-12345678",
+        total_bytes=4,
+        sha256=hashlib.sha256(b"data").hexdigest(),
+        resume=False,
+    )
+    manifest = upload_manifest(repo, token=token, job_id=job.id)
+    assert manifest["remote_path"] == "/upload/pkg.bin"
+    assert manifest["total_bytes"] == 4
+    assert "local_path" not in manifest
+
+    _second, other_token = _enrolled(repo, workspace, alias="web-2")
+    with pytest.raises(AgentJobError):
+        upload_manifest(repo, token=other_token, job_id=job.id)
+
+
+def test_agent_file_upload_cancel_keeps_temp(tmp_path, monkeypatch) -> None:
+    import hashlib
+    import os
+    from pathlib import Path
+
+    from ops_agent.agent_client import AgentClient
+    from ops_agent.ops.agent_transport import enqueue_upload_job
+
+    monkeypatch.setenv("OPS_AGENT_SECRET_KEY_FILE", str(tmp_path / "agent.key"))
+    repo, workspace, _other = _setup(tmp_path)
+    active, token = _enrolled(repo, workspace)
+    repo.update_agent_endpoint(active.id, capabilities={"file_upload": True})
+    server, thread, port = _serve_app(create_app(repo=repo))
+    client = AgentClient(
+        server=f"http://127.0.0.1:{port}",
+        session_token=token,
+        deny_patterns=(),
+    )
+    try:
+        source = tmp_path / "big.bin"
+        data = os.urandom(20 * 1024 * 1024)
+        source.write_bytes(data)
+        remote_dir = tmp_path / "remote" / "upload"
+        remote_dir.mkdir(parents=True)
+        remote_path = str(remote_dir / "big.bin")
+        temp_path = f"{remote_path}.upload-cancel01"
+        job = enqueue_upload_job(
+            repo,
+            endpoint_id=active.id,
+            local_path=source,
+            remote_path=remote_path,
+            temp_path=temp_path,
+            total_bytes=len(data),
+            sha256=hashlib.sha256(data).hexdigest(),
+            resume=False,
+            timeout_seconds=60,
+        )
+        claimed = client.claim(0)
+        assert claimed is not None
+
+        def slow_download(job_id, offset, sink):
+            with source.open("rb") as handle:
+                handle.seek(offset)
+                while True:
+                    chunk = handle.read(256 * 1024)
+                    if not chunk:
+                        return
+                    sink(chunk)
+                    time.sleep(0.02)
+
+        monkeypatch.setattr(client, "_download_upload", slow_download)
+        result: dict[str, object] = {}
+
+        def run() -> None:
+            result["value"] = client.execute(claimed)
+
+        worker = threading.Thread(target=run)
+        worker.start()
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            try:
+                if Path(temp_path).stat().st_size > 0:
+                    break
+            except OSError:
+                pass
+            time.sleep(0.02)
+        repo.cancel_agent_job(job.id)
+        worker.join(timeout=10)
+
+        assert result["value"]["status"] == "cancelled"
+        assert Path(temp_path).exists()
+        assert not Path(remote_path).exists()
+    finally:
+        client.close_sessions()
+        server.should_exit = True
+        thread.join(timeout=5)

@@ -71,6 +71,11 @@ class AgentJobRecord(Base):
         Integer, default=20000, nullable=False
     )
     status: Mapped[str] = mapped_column(String(16), default="queued", nullable=False)
+    # 文件上传等任务的服务端私有参数，不通过任务接口返回给被控端。
+    payload: Mapped[dict[str, Any] | None] = mapped_column(JSON_TYPE)
+    progress_bytes: Mapped[int] = mapped_column(
+        Integer, default=0, nullable=False
+    )
     exit_code: Mapped[int | None] = mapped_column(Integer)
     stdout: Mapped[str | None] = mapped_column(Text)
     partial_stdout: Mapped[str | None] = mapped_column(Text)

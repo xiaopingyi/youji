@@ -3,9 +3,26 @@
 from __future__ import annotations
 
 from datetime import datetime
+from pathlib import Path
 from typing import Any
 
 from ops_agent.config import Settings
+
+
+def _prune_attachments(repo: Any, settings: Settings, now: datetime | None) -> dict[str, int]:
+    days = int(getattr(settings, "attachment_retention_days", 90) or 0)
+    if days <= 0 or not hasattr(repo, "prune_attachments"):
+        return {"records": 0, "files": 0, "failed": 0}
+    paths = repo.prune_attachments(retention_days=days, now=now)
+    removed = 0
+    failed = 0
+    for raw in paths:
+        try:
+            Path(raw).unlink(missing_ok=True)
+            removed += 1
+        except OSError:
+            failed += 1
+    return {"records": len(paths), "files": removed, "failed": failed}
 
 
 def maintain_retention(
@@ -48,10 +65,18 @@ def maintain_retention(
         if retention_days > 0
         else {"runs": 0, "events": 0}
     )
+    agent_days = int(getattr(settings, "agent_job_retention_days", 30) or 0)
+    agent_jobs = (
+        repo.prune_agent_jobs(retention_days=agent_days, now=now)
+        if agent_days > 0 and hasattr(repo, "prune_agent_jobs")
+        else 0
+    )
     return {
         "wiki_versions": wiki_versions,
         "evidence": evidence,
         "events": events,
         "deliveries": deliveries,
         "run_events": run_events,
+        "agent_jobs": agent_jobs,
+        "attachments": _prune_attachments(repo, settings, now),
     }

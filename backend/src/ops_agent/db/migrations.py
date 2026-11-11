@@ -317,6 +317,13 @@ def migrate(engine: Engine) -> None:
     )
     _ensure_column(engine, "agent_jobs", "session_key", "session_key VARCHAR(64)")
     _ensure_column(engine, "agent_jobs", "partial_stdout", "partial_stdout TEXT")
+    _ensure_column(engine, "agent_jobs", "payload", "payload JSON")
+    _ensure_column(
+        engine,
+        "agent_jobs",
+        "progress_bytes",
+        "progress_bytes INTEGER NOT NULL DEFAULT 0",
+    )
     _migrate_app_settings_policy(engine)
     _migrate_approvals_policy(engine)
     _migrate_sessions_resource(engine)

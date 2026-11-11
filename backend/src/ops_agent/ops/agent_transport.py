@@ -17,6 +17,7 @@ import threading
 import uuid
 import time
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from typing import Any
 
 from ops_agent.ops.scope import project_server_ids
@@ -33,6 +34,9 @@ CLAIM_WAIT_SECONDS = 25
 AGENT_SESSION_IDLE_SECONDS = 15 * 60
 JOB_TIMEOUT_GRACE_SECONDS = 10
 TRUNCATION_MARKER = "\n...[输出已截断]"
+
+UPLOAD_JOB_KIND = "file_upload"
+MAX_UPLOAD_JOB_TIMEOUT_SECONDS = 3600
 
 JOB_TERMINAL_STATUSES = ("succeeded", "failed", "timeout", "cancelled")
 
@@ -347,6 +351,108 @@ def enqueue_job(
     )
 
 
+def enqueue_upload_job(
+    repo: Any,
+    *,
+    endpoint_id: str,
+    local_path: str | Path,
+    remote_path: str,
+    temp_path: str,
+    total_bytes: int,
+    sha256: str,
+    resume: bool,
+    mode: int = 0o644,
+    timeout_seconds: int = 600,
+) -> Any:
+    """下发文件上传任务；文件内容由被控端从受令牌保护的数据接口读取。"""
+    record = get_endpoint(repo, endpoint_id)
+    if record.status != "active":
+        raise AgentTransportError("Agent 端点未启用，不能下发上传任务")
+    capabilities = getattr(record, "capabilities", None)
+    if not isinstance(capabilities, dict) or not capabilities.get("file_upload"):
+        raise AgentTransportError(
+            "Agent 端点客户端版本过旧，不支持文件上传；请升级被控端"
+        )
+    total = int(total_bytes)
+    if total < 0:
+        raise AgentTransportError("上传大小不合法")
+    digest = str(sha256 or "").strip().lower()
+    if len(digest) != 64:
+        raise AgentTransportError("上传摘要不合法")
+    timeout = max(
+        30, min(int(timeout_seconds or 600), MAX_UPLOAD_JOB_TIMEOUT_SECONDS)
+    )
+    now = _now()
+    return repo.create_agent_job(
+        endpoint_id=record.id,
+        workspace_id=record.workspace_id,
+        server_alias=record.server_alias,
+        kind=UPLOAD_JOB_KIND,
+        session_key=None,
+        command="",
+        timeout_seconds=timeout,
+        max_output_chars=1000,
+        status="queued",
+        payload={
+            "local_path": str(local_path),
+            "remote_path": str(remote_path),
+            "temp_path": str(temp_path),
+            "total_bytes": total,
+            "sha256": digest,
+            "resume": bool(resume),
+            "mode": int(mode),
+        },
+        progress_bytes=0,
+        expires_at=now + timedelta(seconds=timeout + JOB_TIMEOUT_GRACE_SECONDS),
+    )
+
+
+def _upload_job(repo: Any, *, token: str | None, job_id: str) -> Any:
+    endpoint = authenticate(repo, token)
+    job = repo.get_agent_job(job_id)
+    if job is None or job.endpoint_id != endpoint.id:
+        raise AgentJobError("任务不存在或不属于当前端点")
+    if getattr(job, "kind", "command") != UPLOAD_JOB_KIND:
+        raise AgentJobError("任务不是文件上传任务")
+    return job
+
+
+def upload_manifest(repo: Any, *, token: str | None, job_id: str) -> dict[str, Any]:
+    job = _upload_job(repo, token=token, job_id=job_id)
+    payload = dict(getattr(job, "payload", None) or {})
+    return {
+        "remote_path": payload.get("remote_path"),
+        "temp_path": payload.get("temp_path"),
+        "total_bytes": int(payload.get("total_bytes") or 0),
+        "sha256": payload.get("sha256"),
+        "resume": bool(payload.get("resume")),
+        "mode": int(payload.get("mode") or 0o644),
+    }
+
+
+def upload_source(
+    repo: Any, *, token: str | None, job_id: str, offset: int = 0
+) -> tuple[Path, int, int]:
+    job = _upload_job(repo, token=token, job_id=job_id)
+    payload = dict(getattr(job, "payload", None) or {})
+    path = Path(str(payload.get("local_path") or ""))
+    total = int(payload.get("total_bytes") or 0)
+    if not path.is_file():
+        raise AgentTransportError("上传源文件不存在")
+    start = max(0, min(int(offset or 0), total))
+    return path, total, start
+
+
+def report_upload_progress(
+    repo: Any, *, token: str | None, job_id: str, uploaded: int
+) -> Any:
+    job = _upload_job(repo, token=token, job_id=job_id)
+    total = int((getattr(job, "payload", None) or {}).get("total_bytes") or 0)
+    return repo.set_agent_job_progress(
+        job_id, max(0, min(int(uploaded or 0), total))
+    )
+
+
 def claim_job(
     repo: Any,
     *,
@@ -514,6 +620,7 @@ def _wait_for_job(
     max_output_chars: int,
     label: str,
     partial_sink: Any = None,
+    progress_sink: Any = None,
     run_id: str | None = None,
 ) -> Any:
     from core.loop import AgentCancelled
@@ -522,6 +629,7 @@ def _wait_for_job(
     deadline = time.monotonic() + max(1, int(timeout)) + 5
     current = job
     last_partial = 0
+    last_progress = -1
     last_cancel_check = 0.0
     while True:
         current = repo.get_agent_job(job.id)
@@ -532,6 +640,15 @@ def _wait_for_job(
             if len(partial) > last_partial:
                 partial_sink(len(partial), partial[-4000:])
                 last_partial = len(partial)
+        if progress_sink is not None:
+            progress = int(getattr(current, "progress_bytes", 0) or 0)
+            if progress > last_progress:
+                last_progress = progress
+                total = int(
+                    (getattr(current, "payload", None) or {}).get("total_bytes")
+                    or 0
+                )
+                progress_sink(progress, total)
         if current.status in JOB_TERMINAL_STATUSES:
             break
         now = time.monotonic()
@@ -662,6 +779,71 @@ def _session_lost(exc: AgentTransportError) -> bool:
     )
 
 
+def try_upload_to_agent(
+    alias: str,
+    local_path: str | Path,
+    remote_path: str,
+    temp_path: str,
+    *,
+    total_bytes: int,
+    sha256: str,
+    resume: bool,
+    timeout: int = 600,
+    on_progress: Any = None,
+) -> bool:
+    """Agent 端点接管时通过被控端上传文件；未接管返回 False。"""
+    repo = _gateway.repo()
+    if repo is None:
+        return False
+    try:
+        endpoint = _find_endpoint_for_alias(repo, alias)
+    except Exception:  # noqa: BLE001 - 查询失败按未接管处理
+        return False
+    if endpoint is None:
+        return False
+    if endpoint.status == "disabled":
+        raise AgentTransportError(f"Agent 端点「{endpoint.name}」已停用")
+    if endpoint.status != "active":
+        return False
+    expires = _as_utc(endpoint.token_expires_at)
+    if expires is None or expires <= _now():
+        raise AgentTransportError(
+            f"Agent 端点「{endpoint.name}」会话已过期，请重新注册或重签令牌"
+        )
+    job = enqueue_upload_job(
+        repo,
+        endpoint_id=endpoint.id,
+        local_path=local_path,
+        remote_path=remote_path,
+        temp_path=temp_path,
+        total_bytes=total_bytes,
+        sha256=sha256,
+        resume=resume,
+        timeout_seconds=timeout,
+    )
+
+    def sink(uploaded: int, total: int) -> None:
+        if on_progress is None:
+            return
+        try:
+            on_progress(uploaded, total)
+        except Exception:  # noqa: BLE001 - 进度回调失败不影响上传
+            pass
+
+    from core.run_context import CURRENT_RUN_ID
+
+    _wait_for_job(
+        repo,
+        job,
+        timeout=int(job.timeout_seconds or timeout),
+        max_output_chars=1000,
+        label=endpoint.name,
+        progress_sink=sink,
+        run_id=CURRENT_RUN_ID.get(),
+    )
+    return True
+
+
 def try_run_remote(
     alias: str,
     command: str,
@@ -783,6 +965,7 @@ __all__ = [
     "create_endpoint",
     "delete_endpoint",
     "enqueue_job",
+    "enqueue_upload_job",
     "enroll",
     "get_endpoint",
     "heartbeat",
@@ -792,7 +975,11 @@ __all__ = [
     "rotate_endpoint",
     "submit_result",
     "try_run_remote",
+    "try_upload_to_agent",
     "update_endpoint",
+    "upload_manifest",
+    "upload_source",
+    "report_upload_progress",
 ]
 
 

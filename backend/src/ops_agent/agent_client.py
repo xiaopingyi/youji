@@ -20,6 +20,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -55,6 +56,10 @@ class AgentClientError(RuntimeError):
 
 
 class AgentAuthExpired(AgentClientError):
+    pass
+
+
+class _UploadCancelled(AgentClientError):
     pass
 
 
@@ -492,6 +497,7 @@ class AgentClient:
             "python": sys.version.split()[0],
             "shell_session": True,
             "shell": "/bin/bash",
+            "file_upload": True,
         }
 
     # ---------- 后端交互 ----------
@@ -584,6 +590,156 @@ class AgentClient:
             token=self.session_token,
             timeout=5,
         )
+
+    def upload_manifest(self, job_id: str) -> dict[str, Any]:
+        payload = _request(
+            "GET",
+            f"{self.server}/api/agent/jobs/{job_id}/upload",
+            token=self.session_token,
+            timeout=10,
+        )
+        upload = payload.get("upload")
+        return upload if isinstance(upload, dict) else {}
+
+    def report_upload_progress(self, job_id: str, uploaded: int) -> None:
+        try:
+            _request(
+                "POST",
+                f"{self.server}/api/agent/jobs/{job_id}/progress",
+                {"uploaded": max(0, int(uploaded))},
+                token=self.session_token,
+                timeout=5,
+            )
+        except Exception:  # noqa: BLE001 - 进度上报失败不影响上传
+            pass
+
+    def _download_upload(self, job_id: str, offset: int, sink: Any) -> None:
+        url = (
+            f"{self.server}/api/agent/jobs/{job_id}/data"
+            f"?offset={max(0, int(offset))}"
+        )
+        request = urllib.request.Request(
+            url,
+            headers={
+                "Accept": "application/octet-stream",
+                "Authorization": f"Bearer {self.session_token}",
+            },
+            method="GET",
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=60) as response:
+                while True:
+                    chunk = response.read(256 * 1024)
+                    if not chunk:
+                        return
+                    sink(chunk)
+        except urllib.error.HTTPError as exc:
+            detail = exc.read().decode("utf-8", errors="replace")
+            if exc.code in (401, 403):
+                raise AgentAuthExpired(f"HTTP {exc.code}：{detail}") from exc
+            raise AgentClientError(f"HTTP {exc.code}：{detail}") from exc
+        except urllib.error.URLError as exc:
+            raise AgentClientError(f"下载上传数据失败：{exc.reason}") from exc
+
+    def _execute_upload(self, job: dict[str, Any]) -> dict[str, Any]:
+        job_id = str(job.get("id") or "")
+        if not job_id:
+            return _session_failure("上传任务缺少 id")
+        try:
+            manifest = self.upload_manifest(job_id)
+        except AgentClientError as exc:
+            return _session_failure(f"读取上传清单失败：{exc}")
+        remote_path = str(manifest.get("remote_path") or "")
+        temp_path = str(manifest.get("temp_path") or "")
+        total = int(manifest.get("total_bytes") or 0)
+        expected = str(manifest.get("sha256") or "").lower()
+        resume = bool(manifest.get("resume"))
+        mode = int(manifest.get("mode") or 0o644)
+        if (
+            not remote_path.startswith("/")
+            or not temp_path.startswith(remote_path + ".upload-")
+            or temp_path == remote_path
+        ):
+            return _session_failure("上传目标路径不合法")
+        if total < 0:
+            return _session_failure("上传大小不合法")
+
+        offset = 0
+        if resume:
+            try:
+                size = os.path.getsize(temp_path)
+                offset = size if 0 <= size <= total else 0
+            except OSError:
+                offset = 0
+        written = offset
+        last_progress = offset
+        digest = hashlib.sha256()
+        stop_watch, cancelled = self._watch_job(job_id)
+        try:
+            if offset:
+                self.report_upload_progress(job_id, offset)
+            if offset:
+                with open(temp_path, "rb") as existing:
+                    while True:
+                        chunk = existing.read(256 * 1024)
+                        if not chunk:
+                            break
+                        digest.update(chunk)
+                handle = open(temp_path, "ab")
+            else:
+                handle = open(temp_path, "wb")
+
+            def sink(chunk: bytes) -> None:
+                nonlocal written, last_progress
+                if cancelled.is_set():
+                    raise _UploadCancelled("上传已取消")
+                handle.write(chunk)
+                written += len(chunk)
+                digest.update(chunk)
+                if written - last_progress >= 4 * 1024 * 1024:
+                    last_progress = written
+                    self.report_upload_progress(job_id, written)
+
+            with handle:
+                self._download_upload(job_id, offset, sink)
+                handle.flush()
+            if cancelled.is_set():
+                raise _UploadCancelled("上传已取消")
+            actual_size = os.path.getsize(temp_path)
+            if actual_size != total:
+                try:
+                    os.remove(temp_path)
+                except OSError:
+                    pass
+                raise AgentClientError(
+                    f"上传后大小不一致：期望 {total}，实际 {actual_size}"
+                )
+            if expected and digest.hexdigest() != expected:
+                try:
+                    os.remove(temp_path)
+                except OSError:
+                    pass
+                raise AgentClientError("上传后 sha256 校验失败")
+            os.chmod(temp_path, mode & 0o777)
+            os.replace(temp_path, remote_path)
+            self.report_upload_progress(job_id, total)
+            return {
+                "status": "succeeded",
+                "exit_code": 0,
+                "stdout": f"uploaded {total} bytes",
+                "stderr": "",
+                "error": None,
+                "truncated": False,
+            }
+        except _UploadCancelled as exc:
+            return {
+                **_session_failure(str(exc)),
+                "status": "cancelled",
+            }
+        except Exception as exc:  # noqa: BLE001 - 上传失败统一上报
+            return _session_failure(f"文件上传失败：{exc}")
+        finally:
+            stop_watch.set()
 
     def job_status(self, job_id: str) -> dict[str, Any]:
         payload = _request(
@@ -681,6 +837,8 @@ class AgentClient:
             if cancelled.is_set():
                 self.sessions.pop(session_key, None)
             return result
+        if kind == "file_upload":
+            return self._execute_upload(job)
         if kind == "session_close":
             shell = self.sessions.pop(session_key, None)
             if shell is not None:
@@ -769,7 +927,7 @@ class AgentClient:
 
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="ops-agent-client", description="有迹常驻被控端"
+        prog="ops-agent-client", description="YOUJI常驻被控端"
     )
     parser.add_argument("--server", default="", help="后端地址，例如 http://127.0.0.1:8000")
     parser.add_argument(

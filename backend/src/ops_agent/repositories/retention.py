@@ -7,8 +7,9 @@ from typing import Any
 
 from sqlalchemy import delete, func, select
 
-from core.db import RunEventRecord, RunRecord
+from core.db import AttachmentRecord, RunEventRecord, RunRecord
 from ops_agent.db.models import (
+    AgentJobRecord,
     AlertInstanceRecord,
     FileOperationRecord,
     OpsEvidenceRecord,
@@ -170,3 +171,48 @@ class RetentionRepositoryMixin:
                 deleted_events += max(0, int(deleted or 0))
             session.commit()
         return {"runs": len(run_ids), "events": deleted_events}
+
+    def prune_agent_jobs(
+        self, *, retention_days: int, now: datetime | None = None
+    ) -> int:
+        """清理已结束的 Agent 任务；排队/执行中的任务不在这里删除。"""
+        current = now or _now()
+        cutoff = current - timedelta(days=max(1, int(retention_days)))
+        with self._sf() as session:
+            deleted = session.execute(
+                delete(AgentJobRecord).where(
+                    AgentJobRecord.status.in_(
+                        ("succeeded", "failed", "timeout", "cancelled")
+                    ),
+                    func.coalesce(
+                        AgentJobRecord.finished_at, AgentJobRecord.created_at
+                    )
+                    < cutoff,
+                )
+            ).rowcount
+            session.commit()
+        return max(0, int(deleted or 0))
+
+    def prune_attachments(
+        self, *, retention_days: int, now: datetime | None = None
+    ) -> list[str]:
+        """删除过期附件记录并返回其存储路径，由调用方删除文件。"""
+        current = now or _now()
+        cutoff = current - timedelta(days=max(1, int(retention_days)))
+        with self._sf() as session:
+            records = list(
+                session.scalars(
+                    select(AttachmentRecord).where(
+                        AttachmentRecord.created_at < cutoff
+                    )
+                )
+            )
+            paths = [
+                str(record.storage_path)
+                for record in records
+                if record.storage_path
+            ]
+            for record in records:
+                session.delete(record)
+            session.commit()
+        return paths

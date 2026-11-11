@@ -170,3 +170,47 @@ def test_cleanup_skips_unsafe_temp_path() -> None:
     assert stats == {"scanned": 1, "removed": 0, "kept": 1}
     assert job.id in repo.upload_jobs
     assert "路径不合法" in job.error
+
+
+def test_cleanup_uses_agent_channel_for_agent_hosts(monkeypatch) -> None:
+    from ops_agent.ops import upload_cleanup
+
+    repo = FakeRepo()
+    job = _job(repo, host="agent-host")
+    calls: list[tuple[str, str]] = []
+    monkeypatch.setattr(upload_cleanup, "_agent_owned", lambda host: host == "agent-host")
+    monkeypatch.setattr(
+        upload_cleanup,
+        "_remove_via_agent",
+        lambda host, path: calls.append((host, path)),
+    )
+
+    def fail_connect(target: object) -> tuple[object, list[object]]:
+        raise AssertionError("Agent 主机不应走 SFTP")
+
+    stats = cleanup_stale_upload_jobs(
+        repo, _settings(), now=NOW, connector=fail_connect
+    )
+
+    assert stats == {"scanned": 1, "removed": 1, "kept": 0}
+    assert calls == [("agent-host", job.temp_path)]
+    assert job.id not in repo.upload_jobs
+
+
+def test_cleanup_keeps_agent_job_when_remove_fails(monkeypatch) -> None:
+    from ops_agent.ops import upload_cleanup
+
+    repo = FakeRepo()
+    job = _job(repo, host="agent-host")
+    monkeypatch.setattr(upload_cleanup, "_agent_owned", lambda host: True)
+
+    def offline(host: str, path: str) -> None:
+        raise OSError("agent offline")
+
+    monkeypatch.setattr(upload_cleanup, "_remove_via_agent", offline)
+
+    stats = cleanup_stale_upload_jobs(repo, _settings(), now=NOW)
+
+    assert stats == {"scanned": 1, "removed": 0, "kept": 1}
+    assert job.id in repo.upload_jobs
+    assert "清理 Agent 临时文件失败" in job.error

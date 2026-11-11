@@ -208,6 +208,20 @@ class AgentTransportRepositoryMixin:
                 session.refresh(record)
             return record
 
+    def set_agent_job_progress(
+        self, job_id: str, uploaded: int
+    ) -> AgentJobRecord | None:
+        with self._sf() as session:
+            record = session.get(AgentJobRecord, job_id)
+            if record is None:
+                return None
+            if record.status != "claimed":
+                return record
+            record.progress_bytes = max(0, int(uploaded))
+            session.commit()
+            session.refresh(record)
+            return record
+
     def finish_agent_job(self, job_id: str, **fields: Any) -> AgentJobRecord | None:
         with self._sf() as session:
             record = session.get(AgentJobRecord, job_id)

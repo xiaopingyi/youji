@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import create_engine, select
 
-from core.db import init_db, make_session_factory
+from core.db import AttachmentRecord, init_db, make_session_factory
+from ops_agent.config import Settings
 from ops_agent.db.models import (
+    AgentJobRecord,
     AlertInstanceRecord,
     FileOperationRecord,
     OpsEvidenceRecord,
@@ -287,3 +290,111 @@ def test_maintain_retention_prunes_old_run_events() -> None:
 
     assert stats["run_events"]["runs"] == 1
     assert repo.list_events(run.id) == []
+
+
+def test_prune_agent_jobs_keeps_active_and_recent() -> None:
+    repo, engine = _setup()
+    endpoint = repo.create_agent_endpoint(
+        workspace_id="ws-agent",
+        name="边缘节点",
+        server_alias="web-1",
+    )
+
+    def make(status: str, days: int, *, finished: bool = True) -> str:
+        job = repo.create_agent_job(
+            endpoint_id=endpoint.id,
+            workspace_id=endpoint.workspace_id,
+            server_alias=endpoint.server_alias,
+            kind="command",
+            command="echo hi",
+            timeout_seconds=5,
+            max_output_chars=100,
+            status=status,
+        )
+        with make_session_factory(engine)() as session:
+            record = session.get(AgentJobRecord, job.id)
+            record.created_at = NOW - timedelta(days=days)
+            record.finished_at = (
+                NOW - timedelta(days=days) if finished else None
+            )
+            session.commit()
+        return job.id
+
+    old = make("succeeded", 40)
+    recent = make("failed", 5)
+    active = make("claimed", 40, finished=False)
+
+    assert repo.prune_agent_jobs(retention_days=30, now=NOW) == 1
+    remaining = {item.id for item in repo.list_agent_jobs(limit=100)}
+    assert remaining == {recent, active}
+    assert old not in remaining
+
+
+def test_maintain_retention_prunes_attachments(tmp_path) -> None:
+    from ops_agent.ops.retention import maintain_retention
+
+    repo, engine = _setup()
+    session = repo.create_session("附件会话")
+    old_file = tmp_path / "old.bin"
+    new_file = tmp_path / "new.bin"
+    old_file.write_bytes(b"old")
+    new_file.write_bytes(b"new")
+    old = repo.create_attachment(
+        session_id=session.id,
+        filename="old.bin",
+        content_type="application/octet-stream",
+        size=3,
+        storage_path=str(old_file),
+        text_content=None,
+    )
+    fresh = repo.create_attachment(
+        session_id=session.id,
+        filename="new.bin",
+        content_type="application/octet-stream",
+        size=3,
+        storage_path=str(new_file),
+        text_content=None,
+    )
+    with make_session_factory(engine)() as db:
+        old_record = db.get(AttachmentRecord, old.id)
+        old_record.created_at = NOW - timedelta(days=120)
+        new_record = db.get(AttachmentRecord, fresh.id)
+        new_record.created_at = NOW - timedelta(days=1)
+        db.commit()
+
+    settings = dataclasses.replace(
+        Settings.from_env({}), attachment_retention_days=90
+    )
+    stats = maintain_retention(repo, settings, now=NOW)
+
+    assert stats["attachments"] == {"records": 1, "files": 1, "failed": 0}
+    assert not old_file.exists()
+    assert new_file.exists()
+    assert repo.get_attachment(old.id) is None
+    assert repo.get_attachment(fresh.id) is not None
+
+
+def test_attachment_retention_zero_disables_cleanup(tmp_path) -> None:
+    from ops_agent.ops.retention import maintain_retention
+
+    repo, engine = _setup()
+    session = repo.create_session("附件会话")
+    attachment = repo.create_attachment(
+        session_id=session.id,
+        filename="keep.bin",
+        content_type=None,
+        size=1,
+        storage_path=str(tmp_path / "keep.bin"),
+        text_content=None,
+    )
+    with make_session_factory(engine)() as db:
+        db.get(AttachmentRecord, attachment.id).created_at = NOW - timedelta(days=400)
+        db.commit()
+
+    settings = dataclasses.replace(
+        Settings.from_env({}), attachment_retention_days=0
+    )
+    stats = maintain_retention(repo, settings, now=NOW)
+
+    assert stats["attachments"]["records"] == 0
+    assert repo.get_attachment(attachment.id) is not None

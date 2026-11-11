@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import shlex
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable
 
@@ -32,6 +33,23 @@ def _temp_path_allowed(job: Any) -> bool:
     if not remote or not temporary or temporary == remote:
         return False
     return remote.startswith("/") and temporary.startswith(remote + ".upload-")
+
+
+def _agent_owned(host: str) -> bool:
+    from ops_agent.ops.agent_transport import agent_owns_alias
+
+    return agent_owns_alias(host)
+
+
+def _remove_via_agent(host: str, remote_path: str) -> None:
+    from ops_agent.ops.agent_transport import try_run_remote
+
+    try_run_remote(
+        host,
+        f"rm -f -- {shlex.quote(remote_path)}",
+        timeout=10,
+        max_output_chars=1000,
+    )
 
 
 def _keep(repo: Any, job: Any, message: str) -> None:
@@ -76,6 +94,15 @@ def cleanup_stale_upload_jobs(
         if not _temp_path_allowed(job):
             _keep(repo, job, "临时文件路径不合法，已跳过清理")
             stats["kept"] += 1
+            continue
+        if _agent_owned(job.host):
+            try:
+                _remove_via_agent(job.host, job.temp_path)
+                repo.delete_upload_job(job.id)
+                stats["removed"] += 1
+            except Exception as exc:  # noqa: BLE001 - 单台主机失败不影响其他任务
+                _keep(repo, job, f"清理 Agent 临时文件失败：{exc}")
+                stats["kept"] += 1
             continue
         target = find_target(settings, job.host)
         if target is None:
