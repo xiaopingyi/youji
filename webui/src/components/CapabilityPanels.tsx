@@ -805,8 +805,8 @@ export function McpPanel() {
                 }
               />
               <Text type="secondary" className="kb-hint">
-                留空表示放行该 Server 发现的所有工具，但这些工具默认需要审批；
-                只有显式列出且声明为只读的工具才免审批。
+                留空表示放行该 Server 发现的所有工具；开启下面的「信任只读注解」后，
+                自称只读的工具免审批，其余工具仍需审批。
               </Text>
             </div>
             <div className="kb-field">
@@ -819,7 +819,7 @@ export function McpPanel() {
                   }
                 />
                 <Text type="secondary" className="kb-hint">
-                  仅对「允许工具」内且 MCP 自称只读的工具免审批，请只对可信 Server 开启
+                  开启后，已放行且 MCP 自称只读的工具免审批；请只对可信 Server 开启
                 </Text>
               </Space>
             </div>

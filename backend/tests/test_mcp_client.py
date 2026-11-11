@@ -376,3 +376,31 @@ def test_stdio_client_initialize_timeout_fails_fast() -> None:
     assert raised
     # 初始化超时封顶 10s，避免拖住整次运行
     assert time.monotonic() - started < 12
+
+
+def test_trust_readonly_without_allowlist_auto_approves_readonly(tmp_path: Path) -> None:
+    server = write_server(tmp_path)
+    record = SimpleNamespace(
+        id="server-1",
+        name="fake",
+        command=sys.executable,
+        args=[str(server)],
+        enabled=True,
+        approval_mode="auto",
+        allowed_tools=[],
+        trust_readonly_annotations=True,
+        timeout_seconds=10,
+    )
+    manager = McpManager([record], SecretBox(tmp_path / "settings.key"))
+    manager.start()
+    try:
+        assert set(manager.tools) == {"mcp__fake__echo", "mcp__fake__write"}
+        echo = manager.tools["mcp__fake__echo"]
+        assert echo.read_only is True
+        assert echo.requires_approval is False
+        assert echo.defer_loading is False
+        write = manager.tools["mcp__fake__write"]
+        assert write.requires_approval is True
+        assert write.defer_loading is False
+    finally:
+        manager.close()

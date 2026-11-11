@@ -165,16 +165,14 @@ def mcp_tool_policy(
 ) -> tuple[bool, bool, bool]:
     """返回 (read_only, destructive, requires_approval)。
 
-    MCP annotations 由 Server 自报，只有管理员显式把工具加入 allowed_tools
-    并开启 trust_readonly_annotations 时，才视为已审核只读。
+    MCP annotations 由 Server 自报：开启 trust_readonly_annotations 后，
+    已注册且自称只读的工具直接放行；未开启或自称可写的工具仍需审批。
     """
-    allowed = {str(item) for item in (getattr(record, "allowed_tools", None) or [])}
     declared_read_only = bool(
         info.annotations.get("readOnlyHint")
     ) and not bool(info.annotations.get("destructiveHint"))
     trusted_read_only = (
         declared_read_only
-        and info.name in allowed
         and bool(getattr(record, "trust_readonly_annotations", False))
         and getattr(record, "approval_mode", "auto") != "always"
     )
@@ -625,7 +623,7 @@ class McpManager:
                     tags=("mcp", str(record.name)),
                     read_only=trusted_read_only,
                     destructive=destructive,
-                    defer_loading=True,
+                    defer_loading=False,
                     config_digest=mcp_tool_digest(state["server_digest"], info),
                 )
             tool_names[server_id] = internal_names
