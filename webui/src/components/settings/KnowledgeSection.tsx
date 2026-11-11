@@ -131,10 +131,34 @@ export function KnowledgeSection({ c }: { c: SettingsController }) {
     saving,
     saveDefaults,
   } = c
+  const autoSaveTimer = useRef<number | null>(null)
+  useEffect(
+    () => () => {
+      if (autoSaveTimer.current !== null) {
+        window.clearTimeout(autoSaveTimer.current)
+        autoSaveTimer.current = null
+      }
+    },
+    [],
+  )
+  const scheduleAutoSave = () => {
+    if (autoSaveTimer.current !== null) {
+      window.clearTimeout(autoSaveTimer.current)
+    }
+    autoSaveTimer.current = window.setTimeout(() => {
+      autoSaveTimer.current = null
+      void saveDefaults({ silent: true })
+    }, 650)
+  }
   return (
     <div className="settings-section-stack">
       <EmbeddingSettings />
-      <Form form={defaultsForm} layout="vertical" className="settings-form">
+      <Form
+        form={defaultsForm}
+        layout="vertical"
+        className="settings-form"
+        onValuesChange={scheduleAutoSave}
+      >
         <SettingsPanel
           icon={<BookOutlined />}
           title="检索策略"
@@ -181,7 +205,7 @@ export function KnowledgeSection({ c }: { c: SettingsController }) {
         </SettingsPanel>
         <div className="settings-action-bar">
           <span className="settings-action-hint">
-            <InfoCircleOutlined /> 保存后立即对新会话生效
+            <InfoCircleOutlined /> {saving ? '正在自动保存…' : '改动会自动保存，立即对新会话生效'}
           </span>
           <Space>
             <Button
@@ -195,13 +219,6 @@ export function KnowledgeSection({ c }: { c: SettingsController }) {
               }}
             >
               还原修改
-            </Button>
-            <Button
-              type="primary"
-              loading={saving}
-              onClick={() => void saveDefaults()}
-            >
-              保存配置
             </Button>
           </Space>
         </div>

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Alert, Button, Input, Switch, message } from 'antd'
 import {
   ApiOutlined,
@@ -44,7 +44,7 @@ export function EmbeddingSettings() {
     void load()
   }, [load])
 
-  const save = async () => {
+  const save = async (options?: { silent?: boolean }) => {
     setSaving(true)
     setTestResult(null)
     try {
@@ -55,12 +55,14 @@ export function EmbeddingSettings() {
         ...(apiKey.trim() ? { api_key: apiKey.trim() } : {}),
       })
       setInfo(data)
-      setApiKey('')
-      message.success(
-        data.enabled
-          ? '语义检索已启用，下一条消息生效'
-          : '已改为关键词检索，知识库与工具检索继续可用',
-      )
+      if (!options?.silent) {
+        setApiKey('')
+        message.success(
+          data.enabled
+            ? '语义检索已启用，下一条消息生效'
+            : '已改为关键词检索，知识库与工具检索继续可用',
+        )
+      }
     } catch (error) {
       message.error(`保存失败：${errorText(error)}`)
     } finally {
@@ -85,6 +87,23 @@ export function EmbeddingSettings() {
       setTesting(false)
     }
   }
+
+  /* 改动自动保存：开关立即生效，文本输入停手 800ms 后保存 */
+  const autoSavedRef = useRef('')
+  const signature = `${enabled}|${baseUrl.trim()}|${model.trim()}|${apiKey.trim()}`
+  useEffect(() => {
+    if (!info) return
+    if (!autoSavedRef.current) {
+      autoSavedRef.current = `${info.enabled}|${info.base_url ?? ''}|${info.model ?? ''}|`
+      if (signature === autoSavedRef.current) return
+    }
+    if (signature === autoSavedRef.current) return
+    const timer = window.setTimeout(() => {
+      autoSavedRef.current = signature
+      void save({ silent: true })
+    }, 800)
+    return () => window.clearTimeout(timer)
+  }, [signature, info])
 
   return (
     <SettingsPanel
@@ -199,9 +218,9 @@ export function EmbeddingSettings() {
             测试连接
           </Button>
         )}
-        <Button type="primary" loading={saving} onClick={() => void save()}>
-          保存
-        </Button>
+        <span className="settings-action-hint">
+          {saving ? '正在自动保存…' : '改动自动保存，下一条消息生效'}
+        </span>
       </div>
     </SettingsPanel>
   )

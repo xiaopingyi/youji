@@ -498,7 +498,7 @@ export function useSettingsController(props: SettingsPageProps) {
     }
   }
 
-  const saveDefaults = async () => {
+  const saveDefaults = async (options?: { silent?: boolean }) => {
     const values = defaultsForm.getFieldsValue()
     // 两个设置页共用一份配置，切页后未挂载的字段不会出现在 getFieldsValue 中
     const systemPrompt =
@@ -548,8 +548,10 @@ export function useSettingsController(props: SettingsPageProps) {
         default_provider_id: updated.default_provider_id ?? undefined,
         default_system_prompt: updated.default_system_prompt ?? '',
       })
-      message.success('默认配置已保存')
-      await reloadAfterChange()
+      if (!options?.silent) {
+        message.success('默认配置已保存')
+        await reloadAfterChange()
+      }
     } catch (error) {
       message.error(`保存失败：${errorText(error)}`)
     } finally {

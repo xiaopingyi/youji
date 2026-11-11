@@ -24,7 +24,7 @@ const THEME_LABELS: Record<ThemeMode, string> = {
   system: '跟随系统',
 }
 
-/* 配色有 5 个色板，放不进右对齐的 control 列，所以单独占一块：说明 + 色板条 */
+/* 配色有 6 个色板，放不进右对齐的 control 列，所以单独占一块：说明 + 色板条 */
 function PaletteBlock({
   themeResolved,
   colorPalette,

@@ -147,6 +147,26 @@ export function ApprovalSection({ c }: { c: SettingsController }) {
   const withCurrent = (values: number[], current: number) =>
     Array.from(new Set([...values, Number(current || 0)])).sort((a, b) => a - b)
 
+  const autoSaveTimer = useRef<number | null>(null)
+  useEffect(
+    () => () => {
+      if (autoSaveTimer.current !== null) {
+        window.clearTimeout(autoSaveTimer.current)
+        autoSaveTimer.current = null
+      }
+    },
+    [],
+  )
+  const scheduleAutoSave = () => {
+    if (autoSaveTimer.current !== null) {
+      window.clearTimeout(autoSaveTimer.current)
+    }
+    autoSaveTimer.current = window.setTimeout(() => {
+      autoSaveTimer.current = null
+      void saveDefaults({ silent: true })
+    }, 650)
+  }
+
   const minuteOptions = withCurrent(
     [10, 15, 30, 60, 120, 240, 480, 1440],
     defaults?.approval_ttl_minutes ?? 30,
@@ -186,7 +206,12 @@ export function ApprovalSection({ c }: { c: SettingsController }) {
   ).map((value) => ({ value, label: `${value} 次` }))
 
   return (
-    <Form form={defaultsForm} layout="vertical" className="settings-form">
+    <Form
+      form={defaultsForm}
+      layout="vertical"
+      className="settings-form"
+      onValuesChange={scheduleAutoSave}
+    >
       <div className="settings-form-panels">
         <SettingsPanel
           icon={<SafetyCertificateOutlined />}
@@ -331,7 +356,7 @@ export function ApprovalSection({ c }: { c: SettingsController }) {
       </div>
       <div className="settings-action-bar">
         <span className="settings-action-hint">
-          <InfoCircleOutlined /> 保存后立即对新运行生效
+          <InfoCircleOutlined /> {saving ? '正在自动保存…' : '改动会自动保存，立即对新运行生效'}
         </span>
         <Space>
           <Button
@@ -345,9 +370,6 @@ export function ApprovalSection({ c }: { c: SettingsController }) {
             }}
           >
             还原修改
-          </Button>
-          <Button type="primary" loading={saving} onClick={() => void saveDefaults()}>
-            保存配置
           </Button>
         </Space>
       </div>

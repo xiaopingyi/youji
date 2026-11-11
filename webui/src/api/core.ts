@@ -1,5 +1,5 @@
 import { auditQuery, authFetch, request, withBase } from './client'
-import type { ActiveRunInfo, AgentInfo, AgentVersionInfo, ApprovalInfo, AttachmentInfo, AuditLogFilters, AuditLogInfo, AuditLogPage, AvailableModelInfo, ClientToolCallInfo, ContextCompactResult, ContextRefInfo, CustomToolInfo, CustomToolPayload, CustomToolTestResult, DocumentInfo, EmbeddingSettingsInfo, EmbeddingSettingsPayload, EmbeddingTestResult, EvalResultInfo, EvalRunInfo, FileCheckpointDiff, FileCheckpointInfo, KnowledgeHit, LeaseInfo, LibraryItemInfo, LibraryVersionInfo, McpPresetInfo, McpServerInfo, McpServerPayload, McpToolInfo, MemoryInfo, MemoryListInfo, MemoryStatusInfo, MessageFeedbackInfo, MessageFeedbackInput, MessageInfo, ModelCandidatesFetchRequest, ModelProviderInfo, NeedsMeItem, ModelProviderPayload, NotificationChannelInfo, NotificationDeliveryInfo, NotificationRouteInfo, ProjectContextResult, ProviderModelFetchResult, ProviderModelInfo, ProviderModelPayload, ProviderModelTestResult, ProviderTestResult, RunEventInfo, RunInfo, ScheduledRunInfo, ScheduledTaskInfo, ScheduledTaskPayload, SessionContextInfo, SessionInfo, SessionSnapshotInfo, SettingsDefaults, SettingsStatus, SkillPresetInfo, TaskStateInfo, ToolCatalogInfo, UsageAlerts, UsageSummary } from './types'
+import type { ActiveRunInfo, AgentInfo, AgentVersionInfo, ApprovalInfo, AttachmentInfo, AuditLogFilters, AuditLogInfo, AuditLogPage, AvailableModelInfo, ClientToolCallInfo, ContextCompactResult, ContextRefInfo, CustomToolInfo, CustomToolPayload, CustomToolTestResult, DocumentInfo, EmbeddingSettingsInfo, EmbeddingSettingsPayload, EmbeddingTestResult, EvalResultInfo, EvalRunInfo, FileCheckpointDiff, FileCheckpointInfo, KnowledgeHit, LeaseInfo, LibraryItemInfo, LibraryVersionInfo, LocalSettingsInfo, McpPresetInfo, McpServerInfo, McpServerPayload, McpToolInfo, MemoryInfo, MemoryListInfo, MemoryStatusInfo, MessageFeedbackInfo, MessageFeedbackInput, MessageInfo, ModelCandidatesFetchRequest, ModelProviderInfo, NeedsMeItem, ModelProviderPayload, NotificationChannelInfo, NotificationDeliveryInfo, NotificationRouteInfo, ProjectContextResult, ProviderModelFetchResult, ProviderModelInfo, ProviderModelPayload, ProviderModelTestResult, ProviderTestResult, RunEventInfo, RunInfo, ScheduledRunInfo, ScheduledTaskInfo, ScheduledTaskPayload, SessionContextInfo, SessionInfo, SessionSnapshotInfo, SettingsDefaults, SettingsStatus, SkillPresetInfo, TaskStateInfo, ToolCatalogInfo, UsageAlerts, UsageSummary } from './types'
 
 export const coreApi = {
     listSessionLeases: (sessionId: string) =>
@@ -185,12 +185,13 @@ export const coreApi = {
     decision: 'approved' | 'rejected',
     leaseMinutes = 0,
     rememberRoots = false,
+    grantDirectory = false,
   ) =>
-    request<{ outcome: string; approval: ApprovalInfo; lease: LeaseInfo | null }>(
+    request<{ outcome: string; approval: ApprovalInfo; lease: LeaseInfo | null; granted_directories?: string[] }>(
       `/api/approvals/${approvalId}/decision`,
       {
         method: 'POST',
-        body: JSON.stringify({ decision, lease_minutes: leaseMinutes, remember_roots: rememberRoots }),
+        body: JSON.stringify({ decision, lease_minutes: leaseMinutes, remember_roots: rememberRoots, grant_directory: grantDirectory }),
       },
     ),
     listClientTools: (runId: string) =>
@@ -434,7 +435,10 @@ export const coreApi = {
     request<AgentVersionInfo>(`/api/agents/${agentId}/publish`, { method: 'POST' }),
     deleteAgent: (agentId: string) =>
     request<{ id: string; deleted: boolean }>(`/api/agents/${agentId}`, { method: 'DELETE' }),
-    getUsageSummary: (days = 7) => request<UsageSummary>(`/api/usage/summary?days=${days}`),
+    getUsageSummary: (days = 7, tzOffset = 0) =>
+      request<UsageSummary>(
+        `/api/usage/summary?days=${days}&tz_offset=${tzOffset}`,
+      ),
     getUsageAlerts: () => request<UsageAlerts>('/api/usage/alerts'),
     listAuditLogs: (params: AuditLogFilters & { page?: number; limit?: number } = {}) =>
     request<AuditLogPage>(`/api/audit-logs?${auditQuery(params)}`),
@@ -603,6 +607,12 @@ export const coreApi = {
     testEmbeddingSettings: (payload: { base_url?: string; model?: string; api_key?: string }) =>
     request<EmbeddingTestResult>('/api/settings/embedding/test', {
       method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+    getLocalSettings: () => request<LocalSettingsInfo>('/api/settings/local'),
+    updateLocalSettings: (payload: LocalSettingsInfo) =>
+    request<LocalSettingsInfo>('/api/settings/local', {
+      method: 'PUT',
       body: JSON.stringify(payload),
     }),
     getSettingsDefaults: () => request<SettingsDefaults>('/api/settings/defaults'),

@@ -1,4 +1,4 @@
-/* 审计日志面板 */
+/* 用量与审计 → 审计记录 */
 
 /* ---- Audit log panel ---- */
 
@@ -26,60 +26,169 @@
   width: 124px;
 }
 
-.audit-meta {
+.audit-note {
+  margin: 0 0 10px;
+  color: var(--text-faint);
+  font-size: 11px;
+  line-height: 16px;
+}
+
+/* 按天分组的流水：只保留时间、动作+摘要、类型与结果，恒定不变的操作者/资源挪到详情里 */
+.audit-flow {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.audit-day {
+  display: flex;
+  flex-direction: column;
+}
+
+.audit-day-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 8px;
-  color: var(--text-muted);
-  font-size: 12px;
+  gap: 8px;
+  padding: 2px 8px 6px;
+  color: var(--text-tertiary);
+  font-size: 11px;
 }
 
-.audit-action,
-.audit-actor,
-.audit-resource {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  line-height: 1.35;
+.audit-day-head span:last-child {
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
 }
 
-.audit-action small,
-.audit-actor small,
-.audit-resource small {
-  overflow: hidden;
-  color: var(--text-muted);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 12px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.audit-action small {
-  font-size: 12px;
-}
-
-.audit-summary-cell {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.audit-table .ant-table-tbody > tr {
+.audit-row {
+  display: grid;
+  grid-template-columns: 58px 7px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
   cursor: pointer;
 }
 
-.audit-table .ant-table-cell {
-  font-size: 13px;
+.audit-row:hover {
+  background: var(--surface-soft);
 }
 
-.audit-table .ant-tag {
-  margin-inline-end: 0;
+.audit-row:focus-visible {
+  outline: none;
+  box-shadow: var(--antd-focus-shadow);
+}
+
+.audit-row-clock {
+  color: var(--text-tertiary);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.audit-row-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--text-faint);
+}
+
+.audit-row-dot.is-ok {
+  background: var(--success);
+}
+
+.audit-row-dot.is-bad {
+  background: var(--danger);
+}
+
+.audit-row-dot.is-warn {
+  background: var(--warning);
+}
+
+.audit-row-dot.is-muted {
+  background: var(--border-strong);
+}
+
+.audit-row-body {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.audit-row-action {
+  flex: none;
+  color: var(--text);
   font-size: 12px;
-  line-height: 18px;
+  font-weight: 600;
+}
+
+.audit-row-summary {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-tertiary);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.audit-row-cat {
+  flex: none;
+  color: var(--text-faint);
+  font-size: 11px;
+}
+
+.audit-row-outcome {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--surface-soft);
+  color: var(--text-tertiary);
+  font-size: 10px;
+  line-height: 16px;
+}
+
+.audit-row-outcome.is-ok {
+  background: var(--success-soft);
+  color: var(--success-text);
+}
+
+.audit-row-outcome.is-bad {
+  background: var(--danger-soft);
+  color: var(--danger-text);
+}
+
+.audit-row-outcome.is-warn {
+  background: var(--warning-soft);
+  color: var(--warning-text);
+}
+
+.audit-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-soft);
+  color: var(--text-faint);
+  font-size: 11px;
+}
+
+@media (max-width: 720px) {
+  .audit-row {
+    grid-template-columns: 52px 7px minmax(0, 1fr) auto;
+  }
+
+  .audit-row-cat {
+    display: none;
+  }
 }
 
 .audit-detail-summary {
@@ -399,7 +508,7 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   background: var(--surface-soft);
-  color: #46505f;
+  color: var(--text-secondary);
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 12px;
   line-height: 1.6;

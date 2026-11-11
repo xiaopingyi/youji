@@ -4,7 +4,7 @@
  */
 import { useEffect, useState } from 'react'
 
-export type PaletteId = 'graphite' | 'ink' | 'iris' | 'paper' | 'mono'
+export type PaletteId = 'graphite' | 'pine' | 'ink' | 'iris' | 'paper' | 'mono'
 
 export interface PaletteMeta {
   id: PaletteId
@@ -22,6 +22,15 @@ export const PALETTES: PaletteMeta[] = [
     preview: {
       light: ['#f2f2f3', '#ffffff', '#4f6bff', '#1f2329'],
       dark: ['#141416', '#1e1e22', '#6b82ff', '#ececef'],
+    },
+  },
+  {
+    id: 'pine',
+    label: '松绿',
+    hint: '白纸底 + 深绿主操作，与官网一致',
+    preview: {
+      light: ['#f7f8f5', '#ffffff', '#0d6b4f', '#101410'],
+      dark: ['#0f1412', '#171d19', '#58b894', '#e8eee9'],
     },
   },
   {

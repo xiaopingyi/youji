@@ -143,7 +143,7 @@ export const JobsSection = memo(function JobsSection({
                 if (!reason) {
                   return job.status === 'failed' ||
                     job.status === 'partial' ? (
-                    <Tooltip title="后端未记录具体原因，可到审计日志查看该批次详情">
+                    <Tooltip title="后端未记录具体原因，可到「用量与审计 → 审计记录」查看该批次详情">
                       <span className="ops-cell-warn">未记录原因</span>
                     </Tooltip>
                   ) : (

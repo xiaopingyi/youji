@@ -79,8 +79,8 @@ export const CORE_SETTINGS_SECTIONS = new Set([
   'model',
   'approval',
   'knowledge',
+  'local',
   'monitor',
-  'audit',
   'appearance',
   'advanced',
 ])

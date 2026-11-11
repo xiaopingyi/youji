@@ -128,6 +128,16 @@ export function useRunStreamController({
           if (!sameSession) return
           const seq = Number(event.id) || 0
           setEvents((prev) => {
+            // 历史预填已包含该段思考，回放时不要重复追加
+            if (
+              prev.some(
+                (item) =>
+                  item.kind === 'assistant_thinking' &&
+                  String(item.payload?.content ?? '') === content,
+              )
+            ) {
+              return prev
+            }
             for (let index = prev.length - 1; index >= 0; index -= 1) {
               const item = prev[index]
               if (item.kind === 'assistant_thinking') {

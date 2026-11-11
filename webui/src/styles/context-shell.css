@@ -76,16 +76,22 @@
 }
 
 .pane-brand-mark {
-  width: 24px;
-  height: 24px;
+  width: 28px;
+  height: 28px;
   flex: none;
   display: grid;
   place-items: center;
   border: 0;
-  border-radius: var(--radius-sm);
-  background: var(--surface-hover);
-  color: var(--text-secondary);
-  font-size: 14px;
+  border-radius: 7px;
+  /* 浅底 + 主题色轨迹：既跟随配色，又不让色块抢走注意力 */
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  box-shadow: inset 0 0 0 1px var(--accent-line);
+}
+
+.pane-brand-mark svg {
+  width: 100%;
+  height: 100%;
 }
 
 .pane-brand-copy {

@@ -7,6 +7,116 @@
  * 每套都要同时给出浅色与深色，且保持文字对背景 >= 4.5:1。
  */
 
+/* ========== 松绿 pine：白纸底 + 深绿主操作，与官网一致 ========== */
+
+:root[data-palette='pine'] {
+  --accent: #0d6b4f;
+  --accent-strong: #0a4f3a;
+  --accent-hover: #0a4f3a;
+  --accent-active: #083d2d;
+  --accent-link: #0d6b4f;
+  --accent-2: #3f9c7a;
+  --accent-soft: #edf5f1;
+  --accent-line: #d6e8df;
+  --accent-text: #0a4f3a;
+
+  --canvas: #f7f8f5;
+  --surface: #ffffff;
+  --surface-soft: #fbfcfa;
+  --surface-hover: #eff2ed;
+  --border: #e5e8e1;
+  --border-soft: #eef1ea;
+  --border-strong: #ccd2c8;
+  --gray-active: #e9eee6;
+
+  --text: #101410;
+  --text-primary: #101410;
+  --text-secondary: #2c322b;
+  --text-tertiary: #4d5449;
+  --text-desc: #5d655b;
+  --text-muted: #6f766c;
+  --text-faint: #8a9187;
+
+  --code-bg: #101410;
+  --code-text: #d9e3dc;
+  --code-pre-bg: #f7f8f5;
+  --code-pre-text: #101410;
+  --code-pre-border: #e5e8e1;
+
+  --btn-primary-bg: #0d6b4f;
+  --btn-primary-bg-hover: #0a4f3a;
+  --btn-primary-text: #ffffff;
+
+  --warning: #b7791f;
+  --warning-text: #8a5a12;
+  --warning-soft: #fbf4e7;
+  --warning-line: #f0e2c4;
+
+  --antd-bg-layout: #f7f8f5;
+  --antd-bg-elevated: #ffffff;
+  --antd-text-secondary: #2c322b;
+  --antd-text-tertiary: #6f766c;
+  --antd-border: #e5e8e1;
+  --antd-border-soft: #eef1ea;
+  --antd-fill-tertiary: #eff2ed;
+  --antd-selected-bg: #edf5f1;
+  --antd-focus-shadow: 0 0 0 3px rgba(13, 107, 79, 0.12);
+}
+
+:root[data-theme='dark'][data-palette='pine'] {
+  --accent: #58b894;
+  --accent-strong: #7bcfad;
+  --accent-hover: #7bcfad;
+  --accent-active: #46a380;
+  --accent-link: #7bcfad;
+  --accent-2: #3f9c7a;
+  --accent-soft: rgba(88, 184, 148, 0.16);
+  --accent-line: rgba(88, 184, 148, 0.32);
+  --accent-text: #a7ddc6;
+
+  --canvas: #0f1412;
+  --surface: #171d19;
+  --surface-soft: #131915;
+  --surface-hover: #222b25;
+  --border: #34423a;
+  --border-soft: #26322b;
+  --border-strong: #46574c;
+  --gray-active: #2a352e;
+
+  --text: #e8eee9;
+  --text-primary: #e8eee9;
+  --text-secondary: #c4cec6;
+  --text-tertiary: #a2ada4;
+  --text-desc: #95a097;
+  --text-muted: #89958b;
+  --text-faint: #6d7a70;
+
+  --code-bg: #0b100d;
+  --code-text: #d9e3dc;
+  --code-pre-bg: #0b100d;
+  --code-pre-text: #d9e3dc;
+  --code-pre-border: #26322b;
+
+  --btn-primary-bg: #58b894;
+  --btn-primary-bg-hover: #7bcfad;
+  --btn-primary-text: #0f1412;
+
+  --warning: #d6a24a;
+  --warning-text: #e3b56a;
+  --warning-soft: rgba(214, 162, 74, 0.15);
+  --warning-line: rgba(214, 162, 74, 0.34);
+
+  --antd-bg-layout: #0f1412;
+  --antd-bg-elevated: #1e2721;
+  --antd-text-secondary: #c4cec6;
+  --antd-text-tertiary: #89958b;
+  --antd-border: #34423a;
+  --antd-border-soft: #26322b;
+  --antd-fill-tertiary: #222b25;
+  --antd-selected-bg: #222b25;
+  --antd-focus-shadow: 0 0 0 3px rgba(88, 184, 148, 0.2);
+}
+
 /* ========== 黛蓝 ink：蓝灰中性 + 深靛主操作 ========== */
 
 :root[data-palette='ink'] {

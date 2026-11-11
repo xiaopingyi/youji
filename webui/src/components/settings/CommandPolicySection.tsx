@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Alert,
   Button,
@@ -282,7 +282,7 @@ export function CommandPolicySection() {
     void loadObservability(obsDays)
   }, [obsDays, loadObservability])
 
-  const saveEnforcement = async () => {
+  const saveEnforcement = async (options?: { silent?: boolean }) => {
     setSavingEnforcement(true)
     try {
       const result = await api.updateCommandPolicyEnforcement({
@@ -291,14 +291,33 @@ export function CommandPolicySection() {
         enabled,
       })
       setPayload((current) => (current ? { ...current, ...result } : current))
-      message.success(`已保存，策略修订 ${result.revision}`)
-      void loadObservability(obsDays)
+      if (!options?.silent) {
+        message.success(`已保存，策略修订 ${result.revision}`)
+        void loadObservability(obsDays)
+      }
     } catch (error) {
       message.error(`保存失败：${errorText(error)}`)
     } finally {
       setSavingEnforcement(false)
     }
   }
+
+  /* 生效方式/严格档/总开关改变后自动保存，不再需要手动点保存 */
+  const lastEnforcementRef = useRef('')
+  useEffect(() => {
+    if (!payload) return
+    const signature = `${enforcement}|${strict}|${enabled}`
+    if (!lastEnforcementRef.current) {
+      lastEnforcementRef.current = `${payload.enforcement}|${payload.strict}|${payload.enabled}`
+      if (signature === lastEnforcementRef.current) return
+    }
+    if (signature === lastEnforcementRef.current) return
+    const timer = window.setTimeout(() => {
+      lastEnforcementRef.current = signature
+      void saveEnforcement({ silent: true })
+    }, 400)
+    return () => window.clearTimeout(timer)
+  }, [enabled, enforcement, payload, strict])
 
   const saveToolPolicy = async (
     tool: ToolPolicyInfo,
@@ -707,13 +726,9 @@ export function CommandPolicySection() {
           />
         </SettingsList>
         <div className="settings-row-actions">
-          <Button
-            type="primary"
-            loading={savingEnforcement}
-            onClick={() => void saveEnforcement()}
-          >
-            保存生效方式
-          </Button>
+          <span className="settings-action-hint">
+            <InfoCircleOutlined /> {savingEnforcement ? '正在自动保存…' : '改动自动保存，立即对新运行生效'}
+          </span>
         </div>
       </SettingsPanel>
 

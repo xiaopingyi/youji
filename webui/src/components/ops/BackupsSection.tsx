@@ -400,7 +400,7 @@ export const BackupsSection = memo(function BackupsSection({
           description={pendingAction?.summary}
         />
         <Text type="secondary" style={{ display: 'block', marginTop: 12 }}>
-          确认后立即执行，结果会写入审计日志。
+          确认后立即执行，结果会写入审计记录。
         </Text>
       </Modal>
       <Modal

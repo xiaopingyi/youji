@@ -1,9 +1,19 @@
-/* 用量与计费（设置 → 用量与计费） */
+/* 用量与审计 → 用量概览 */
+
+.usage-audit-tabs .ant-tabs-nav {
+  margin-bottom: 14px;
+}
 
 .usage-panel {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 18px;
+}
+
+.usage-loading {
+  align-items: center;
+  justify-content: center;
+  min-height: 260px;
 }
 
 .usage-toolbar {
@@ -16,82 +26,84 @@
   flex: 1;
 }
 
-.usage-kpis {
+/* 数字条：不加卡片、不加图标，只用底色与分隔线，避免仪表盘感 */
+.usage-figures {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 10px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--border-soft);
 }
 
-.usage-kpi {
+.usage-figure {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 14px 16px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg, 10px);
-  background: var(--surface);
+  gap: 3px;
+  min-width: 0;
+  padding-left: 20px;
+  border-left: 1px solid var(--border-soft);
 }
 
-.usage-kpi-label {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--text-tertiary);
-  font-size: 12px;
+.usage-figure:first-child {
+  padding-left: 0;
+  border-left: 0;
 }
 
-.usage-kpi-value {
+.usage-figure-value {
   color: var(--text);
-  font-size: 22px;
+  font-size: 20px;
   font-weight: 600;
-  line-height: 1.2;
+  line-height: 1.25;
   font-variant-numeric: tabular-nums;
 }
 
-.usage-kpi-meta {
+.usage-figure-label {
+  color: var(--text-tertiary);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.usage-figure-sub {
+  overflow: hidden;
   color: var(--text-faint);
   font-size: 11px;
   line-height: 15px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.usage-card {
+.usage-section {
   display: flex;
   flex-direction: column;
-  padding: 16px 18px 14px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg, 10px);
-  background: var(--surface);
+  gap: 10px;
 }
 
-.usage-card-head {
+.usage-section-head {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin-bottom: 14px;
+  min-height: 24px;
 }
 
-.usage-card-head h3 {
-  margin: 0;
-  color: var(--text);
-  font-size: 13px;
+.usage-section-title {
+  color: var(--text-secondary);
+  font-size: 12px;
   font-weight: 600;
-  line-height: 18px;
+  letter-spacing: 0.02em;
 }
 
-.usage-card-head p {
-  margin: 2px 0 0;
+.usage-section-tools {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.usage-section-note {
   color: var(--text-faint);
   font-size: 11px;
-  line-height: 15px;
 }
 
-.usage-card-legend {
-  flex: none;
-  color: var(--text-faint);
-  font-size: 11px;
-}
-
+/* 趋势 */
 .usage-chart {
   display: flex;
   gap: 10px;
@@ -101,8 +113,8 @@
 .usage-chart-axis {
   display: flex;
   flex: none;
-  width: 40px;
-  height: 132px;
+  width: 52px;
+  height: 112px;
   flex-direction: column;
   justify-content: space-between;
   align-items: flex-end;
@@ -119,7 +131,7 @@
 
 .usage-chart-plot {
   position: relative;
-  height: 132px;
+  height: 112px;
 }
 
 .usage-chart-grid {
@@ -134,7 +146,7 @@
 .usage-chart-grid i {
   display: block;
   height: 1px;
-  background: var(--border);
+  background: var(--border-soft);
 }
 
 .usage-bars {
@@ -156,24 +168,31 @@
 .usage-bar > i {
   display: block;
   width: 100%;
-  border-radius: 4px 4px 0 0;
-  background: #4f6bff;
-  transition: background 0.15s ease;
+  max-width: 36px;
+  margin: 0 auto;
+  border-radius: 3px 3px 0 0;
+  background: var(--accent);
+  opacity: 0.9;
+  transition:
+    opacity 0.15s ease,
+    background 0.15s ease;
 }
 
 .usage-bar:hover > i {
-  background: #3f59e8;
+  opacity: 1;
+  background: var(--accent-hover);
 }
 
 .usage-bar > i.is-empty {
   border-radius: 2px;
-  background: var(--border-strong);
+  background: var(--border);
+  opacity: 1;
 }
 
 .usage-chart-labels {
   display: flex;
   gap: 6px;
-  margin-top: 8px;
+  margin-top: 7px;
 }
 
 .usage-chart-labels span {
@@ -186,126 +205,155 @@
   white-space: nowrap;
 }
 
-.usage-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
-  gap: 10px;
-}
-
-.usage-models {
+.usage-tip {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-}
-
-.usage-model-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(60px, 1.4fr) auto;
-  align-items: center;
-  gap: 10px;
+  gap: 2px;
   font-size: 12px;
+  line-height: 1.5;
 }
 
-.usage-model-name {
-  overflow: hidden;
-  color: var(--text-secondary);
-  white-space: nowrap;
-  text-overflow: ellipsis;
+.usage-tip strong {
+  font-weight: 600;
 }
 
-.usage-model-track {
-  height: 6px;
-  border-radius: 3px;
-  background: var(--border);
-  overflow: hidden;
-}
-
-.usage-model-track > i {
-  display: block;
-  height: 100%;
-  border-radius: 3px;
-  background: #4f6bff;
-}
-
-.usage-model-value {
-  color: var(--text-tertiary);
+.usage-hint {
+  margin: 0;
+  color: var(--text-faint);
   font-size: 11px;
-  font-variant-numeric: tabular-nums;
-}
-
-.usage-alerts {
-  display: flex;
-  flex-direction: column;
-}
-
-.usage-alert-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 0;
-  border-top: 1px solid var(--border-soft);
-  font-size: 12px;
-}
-
-.usage-alert-row:first-child {
-  border-top: 0;
-  padding-top: 2px;
-}
-
-.usage-alert-icon {
-  flex: none;
-  display: flex;
-  font-size: 13px;
-}
-
-.usage-alert-icon.is-danger {
-  color: #e5484d;
-}
-
-.usage-alert-icon.is-warning {
-  color: #f59e0b;
-}
-
-.usage-alert-text {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  color: var(--text-secondary);
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.usage-alert-tag {
-  flex: none;
-  padding: 1px 6px;
-  border-radius: 4px;
-  background: var(--border);
-  color: var(--text-tertiary);
-  font-size: 10px;
   line-height: 16px;
 }
 
-.usage-clear {
+/* 去向 */
+.usage-breakdown {
   display: flex;
+  flex-direction: column;
+}
+
+.usage-breakdown-head,
+.usage-breakdown-row {
+  display: grid;
+  grid-template-columns: minmax(160px, 320px) minmax(120px, 1fr) 74px 64px 48px;
   align-items: center;
-  gap: 8px;
-  padding: 18px 0;
+  gap: 12px;
+}
+
+.usage-breakdown.is-no-cost .usage-breakdown-head,
+.usage-breakdown.is-no-cost .usage-breakdown-row {
+  grid-template-columns: minmax(160px, 320px) minmax(120px, 1fr) 64px 48px;
+}
+
+.usage-breakdown-head {
+  padding: 0 6px 6px;
+  border-bottom: 1px solid var(--border-soft);
+  color: var(--text-faint);
+  font-size: 10px;
+  text-align: right;
+}
+
+.usage-breakdown-head span:first-child,
+.usage-breakdown-head .is-share {
+  text-align: left;
+}
+
+.usage-breakdown-row {
+  padding: 7px 6px;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.usage-breakdown-row:last-child {
+  border-bottom: 0;
+}
+
+.usage-breakdown-name {
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.usage-breakdown-name em {
+  margin-left: 6px;
+  color: var(--text-faint);
+  font-size: 10px;
+  font-style: normal;
+}
+
+.usage-breakdown-track {
+  height: 4px;
+  overflow: hidden;
+  border-radius: var(--radius-full);
+  background: var(--surface-hover);
+}
+
+.usage-breakdown-track > i {
+  display: block;
+  height: 100%;
+  border-radius: var(--radius-full);
+  background: var(--accent);
+}
+
+.usage-breakdown-value {
+  color: var(--text-faint);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.usage-breakdown-value.is-cost {
+  color: var(--text-secondary);
+}
+
+/* 运行与预算 */
+.usage-facts {
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--border-soft);
+}
+
+.usage-fact {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.usage-fact:last-child {
+  border-bottom: 0;
+}
+
+.usage-fact-label {
+  flex: none;
+  width: 84px;
   color: var(--text-tertiary);
   font-size: 12px;
 }
 
-.usage-clear .anticon {
-  color: #12b76a;
+.usage-fact-value {
+  flex: 1;
+  min-width: 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.65;
 }
 
-@media (max-width: 1180px) {
-  .usage-kpis {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
+.usage-fact-reasons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+}
 
-  .usage-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
+.usage-fact-reason {
+  color: var(--text-tertiary);
+}
+
+.usage-fact-action {
+  flex: none;
+  height: auto;
+  padding: 0;
+  font-size: 12px;
 }
 
 .usage-footnote {
@@ -313,4 +361,33 @@
   color: var(--text-faint);
   font-size: 11px;
   line-height: 17px;
+}
+
+@media (max-width: 1180px) {
+  .usage-figures {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: 16px;
+  }
+
+  .usage-figure:nth-child(3) {
+    padding-left: 0;
+    border-left: 0;
+  }
+}
+
+@media (max-width: 760px) {
+  .usage-breakdown-head,
+  .usage-breakdown-row {
+    grid-template-columns: minmax(0, 1fr) minmax(60px, 1.2fr) 74px 48px;
+  }
+
+  .usage-breakdown.is-no-cost .usage-breakdown-head,
+  .usage-breakdown.is-no-cost .usage-breakdown-row {
+    grid-template-columns: minmax(0, 1fr) minmax(60px, 1.2fr) 48px;
+  }
+
+  .usage-breakdown-head .is-tokens,
+  .usage-breakdown-value.is-tokens {
+    display: none;
+  }
 }

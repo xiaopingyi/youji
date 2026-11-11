@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Button, Checkbox, Modal, Space, Spin, Tag, Timeline as AntTimeline, Typography, message } from 'antd'
+import { Button, Checkbox, Modal, Progress, Space, Spin, Tag, Timeline as AntTimeline, Typography, message } from 'antd'
 import { RightOutlined } from '@ant-design/icons'
 
 import { api, type RunEventInfo } from '../api'
@@ -11,6 +11,7 @@ const { Text } = Typography
 const EVENT_COLOR: Record<string, string> = {
   status: 'gray',
   tool_call: 'blue',
+  tool_progress: 'blue',
   tool_result: 'green',
   answer: 'green',
   error: 'red',
@@ -91,6 +92,7 @@ type DecideHandler = (
   decision: 'approved' | 'rejected',
   leaseMinutes?: number,
   rememberRoots?: boolean,
+  grantDirectory?: boolean,
 ) => Promise<DecideOutcome> | void
 
 interface TimelineProps {
@@ -123,6 +125,49 @@ function EventBody({ event }: { event: RunEventInfo }) {
           <pre className="code">{String(payload.arguments ?? '')}</pre>
         </div>
       )
+    case 'tool_progress': {
+      const percent = Number(payload.percent ?? 0)
+      const phase = String(payload.phase ?? 'uploading')
+      const uploaded = Number(payload.uploaded ?? 0)
+      const total = Number(payload.total ?? 0)
+      const resumed = Number(payload.resumed_from ?? 0)
+      const capabilities = payload.capabilities as
+        | { random_write?: boolean; append?: boolean; posix_rename?: boolean }
+        | undefined
+      const label =
+        phase === 'done'
+          ? '上传完成'
+          : phase === 'verifying'
+            ? '校验中'
+            : resumed > 0
+              ? '续传中'
+              : '上传中'
+      return (
+        <div className="event-title">
+          <Tag color={phase === 'done' ? 'green' : 'blue'}>{label}</Tag>
+          <span>
+            {String(payload.host ?? '')}:{String(payload.remote_path ?? '')}
+          </span>
+          <Progress
+            percent={percent}
+            size="small"
+            status={phase === 'done' ? 'success' : 'active'}
+            style={{ marginTop: 6 }}
+          />
+          <Text type="secondary" style={{ fontSize: 12 }}>
+            {formatByteSize(uploaded)} / {formatByteSize(total)}
+            {resumed > 0 ? ` · 从 ${formatByteSize(resumed)} 续传` : ''}
+          </Text>
+          {phase === 'done' && capabilities ? (
+            <Space size={4} wrap>
+              {capabilities.random_write ? <Tag>随机写</Tag> : null}
+              {capabilities.append ? <Tag>追加</Tag> : null}
+              {capabilities.posix_rename ? <Tag>原子重命名</Tag> : null}
+            </Space>
+          ) : null}
+        </div>
+      )
+    }
     case 'tool_result':
       return (
         <div className="event-title">
@@ -386,9 +431,10 @@ export function ApprovalCard({
     decision: 'approved' | 'rejected',
     minutes = 0,
     remember = false,
+    grantDirectory = false,
   ) => {
     const outcome = await Promise.resolve(
-      onDecide(approvalId, decision, minutes, remember),
+      onDecide(approvalId, decision, minutes, remember, grantDirectory),
     )
     if (outcome === 'stale') setStale(true)
   }
@@ -410,6 +456,12 @@ export function ApprovalCard({
     ? policy.suggested_roots.map(String)
     : []
   const [rememberRoots, setRememberRoots] = useState(false)
+  const localGrantTool = [
+    'local_list',
+    'local_read',
+    'local_write',
+    'upload_to_server',
+  ].includes(String(payload.tool_name ?? ''))
   const approvalRiskLevel = String(payload.risk_level ?? '')
   const approvalRiskLabel = String(payload.risk_label ?? '')
   const approvalRiskSource = String(payload.risk_source ?? '')
@@ -627,6 +679,16 @@ export function ApprovalCard({
             >
               仅本次批准
             </Button>
+            {localGrantTool ? (
+              <Button
+                size="small"
+                loading={isDeciding}
+                disabled={othersDeciding}
+                onClick={() => void submit('approved', 0, false, true)}
+              >
+                本任务允许该目录
+              </Button>
+            ) : null}
             {leaseEligible ? (
               <Button
                 size="small"
@@ -653,6 +715,14 @@ export function ApprovalCard({
       )}
     </div>
   )
+}
+
+function formatByteSize(value: number): string {
+  if (!Number.isFinite(value) || value <= 0) return '0 B'
+  if (value >= 1024 * 1024 * 1024) return `${(value / (1024 * 1024 * 1024)).toFixed(1)} GB`
+  if (value >= 1024 * 1024) return `${(value / (1024 * 1024)).toFixed(1)} MB`
+  if (value >= 1024) return `${(value / 1024).toFixed(1)} KB`
+  return `${Math.round(value)} B`
 }
 
 function oneLine(value: unknown, limit = 90) {
@@ -687,6 +757,13 @@ function traceSummary(event: RunEventInfo): TraceSummary {
         title: `调用 ${toolDisplayName(String(payload.name ?? ''))}`,
         meta: oneLine(payload.arguments),
         expandable: true,
+        defaultOpen: false,
+      }
+    case 'tool_progress':
+      return {
+        title: '上传进度',
+        meta: `${String(payload.remote_path ?? '')} ${String(payload.percent ?? 0)}%`,
+        expandable: false,
         defaultOpen: false,
       }
     case 'tool_result':

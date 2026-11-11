@@ -2,46 +2,62 @@ import { useCallback, useEffect, useState } from 'react'
 import {
   Button,
   Descriptions,
+  Empty,
   Input,
   Modal,
   Select,
   Space,
-  Table,
-  Tag,
-  Tooltip,
-  Typography,
+  Spin,
   message,
 } from 'antd'
-import type { TableProps } from 'antd'
 import {
   DownloadOutlined,
+  LeftOutlined,
   ReloadOutlined,
+  RightOutlined,
   SearchOutlined,
 } from '@ant-design/icons'
 
 import { api, type AuditLogInfo } from '../api'
 import { formatTime } from '../status'
 
-const { Text } = Typography
-
-const CATEGORY_META: Record<string, { label: string; color: string }> = {
-  execution: { label: '工具执行', color: 'blue' },
-  approval: { label: '审批', color: 'gold' },
-  permission: { label: '权限', color: 'orange' },
-  configuration: { label: '配置', color: 'purple' },
-  automation: { label: '自动化', color: 'cyan' },
-  data_access: { label: '数据访问', color: 'geekblue' },
-  lifecycle: { label: '生命周期', color: 'red' },
+const CATEGORY_LABEL: Record<string, string> = {
+  execution: '工具执行',
+  approval: '审批',
+  permission: '权限',
+  configuration: '配置',
+  automation: '自动化',
+  data_access: '数据访问',
+  lifecycle: '生命周期',
+  security: '安全',
+  ops: '运维',
 }
 
-const OUTCOME_META: Record<string, { label: string; color: string }> = {
-  succeeded: { label: '成功', color: 'green' },
-  failed: { label: '失败', color: 'red' },
-  requested: { label: '请求中', color: 'gold' },
-  approved: { label: '已批准', color: 'green' },
-  rejected: { label: '已拒绝', color: 'red' },
-  cancelled: { label: '已取消', color: 'default' },
-  expired: { label: '已过期', color: 'orange' },
+const OUTCOME_META: Record<string, { label: string; tone: string }> = {
+  succeeded: { label: '成功', tone: 'ok' },
+  failed: { label: '失败', tone: 'bad' },
+  requested: { label: '请求中', tone: 'warn' },
+  approved: { label: '已批准', tone: 'ok' },
+  rejected: { label: '已拒绝', tone: 'bad' },
+  denied: { label: '已拦截', tone: 'warn' },
+  cancelled: { label: '已取消', tone: 'muted' },
+  expired: { label: '已过期', tone: 'warn' },
+}
+
+const SEVERITY_LABEL: Record<string, string> = {
+  info: '信息',
+  warning: '警告',
+  error: '错误',
+  critical: '严重',
+}
+
+const SOURCE_LABEL: Record<string, string> = {
+  api: '接口',
+  runtime: '运行时',
+  scheduler: '定时任务',
+  worker: '后台任务',
+  desktop: '桌面端',
+  cli: '命令行',
 }
 
 const ACTION_LABELS: Record<string, string> = {
@@ -52,11 +68,15 @@ const ACTION_LABELS: Record<string, string> = {
   'approval.approved': '审批通过',
   'approval.rejected': '审批拒绝',
   'permission.changed': '权限变更',
+  'permission.denied': '权限拦截',
+  'api.auth_denied': '鉴权失败',
+  'lease.created': '免审批租约',
   'session.exported': '会话导出',
   'session.deleted': '会话删除',
   'session.stopped': '会话停止',
   'audit.exported': '审计导出',
   'run.budget_exceeded': '预算中断',
+  'tool_policy.updated': '命令策略更新',
   'config.create': '配置新增',
   'config.update': '配置更新',
   'config.delete': '配置删除',
@@ -70,17 +90,61 @@ const ACTION_LABELS: Record<string, string> = {
   'config.forget': '遗忘',
   'config.run': '触发任务',
   'config.execute': '执行操作',
+  'command_policy.rule_created': '策略规则新增',
+  'command_policy.rule_deleted': '策略规则删除',
+  'command_policy.rule_toggled': '策略规则启停',
+  'check.scan': '巡检扫描',
+  'backup.pin': '备份保留',
+  'backup.cleanup': '备份清理',
+  'ops.backup.execute': '执行备份',
+  'ops.backup.backup.requested': '备份请求',
+  'ops.backup.restore.requested': '恢复请求',
+  'ops.backup.delete.requested': '删除请求',
+  'ops.backup.cleanup.requested': '清理请求',
 }
 
-const CATEGORY_OPTIONS = Object.entries(CATEGORY_META).map(([value, meta]) => ({
+const CATEGORY_OPTIONS = Object.entries(CATEGORY_LABEL).map(([value, label]) => ({
   value,
-  label: meta.label,
+  label,
 }))
 
 const OUTCOME_OPTIONS = Object.entries(OUTCOME_META).map(([value, meta]) => ({
   value,
   label: meta.label,
 }))
+
+const PAGE_SIZE = 20
+
+function clockOf(value: string | null): string {
+  if (!value) return ''
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return ''
+  return date.toLocaleTimeString('zh-CN', {
+    hour12: false,
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  })
+}
+
+function dayKeyOf(value: string | null): string {
+  const date = value ? new Date(value) : new Date(Number.NaN)
+  if (Number.isNaN(date.getTime())) return 'unknown'
+  const month = `${date.getMonth() + 1}`.padStart(2, '0')
+  const day = `${date.getDate()}`.padStart(2, '0')
+  return `${date.getFullYear()}-${month}-${day}`
+}
+
+function dayLabel(key: string): string {
+  if (key === 'unknown') return '时间未知'
+  const today = new Date()
+  const yesterday = new Date()
+  yesterday.setDate(today.getDate() - 1)
+  if (key === dayKeyOf(today.toISOString())) return '今天'
+  if (key === dayKeyOf(yesterday.toISOString())) return '昨天'
+  const [year, month, day] = key.split('-')
+  return `${year} 年 ${Number(month)} 月 ${Number(day)} 日`
+}
 
 interface Props {
   active: boolean
@@ -107,7 +171,7 @@ export function AuditLogPanel({ active }: Props) {
         outcome,
         q: appliedQuery || undefined,
         page,
-        limit: 20,
+        limit: PAGE_SIZE,
       })
       setItems(result.items)
       setTotal(result.total)
@@ -155,82 +219,14 @@ export function AuditLogPanel({ active }: Props) {
     }
   }
 
-  const columns: TableProps<AuditLogInfo>['columns'] = [
-    {
-      title: '时间',
-      dataIndex: 'recorded_at',
-      width: 170,
-      render: (value: string | null) => (
-        <Text type="secondary" style={{ fontSize: 11 }}>
-          {formatTime(value)}
-        </Text>
-      ),
-    },
-    {
-      title: '类型',
-      dataIndex: 'category',
-      width: 100,
-      render: (value: string) => {
-        const meta = CATEGORY_META[value] ?? { label: value, color: 'default' }
-        return <Tag color={meta.color}>{meta.label}</Tag>
-      },
-    },
-    {
-      title: '动作',
-      dataIndex: 'action',
-      width: 150,
-      render: (value: string) => {
-        const label = ACTION_LABELS[value] ?? value
-        return (
-          <span className="audit-action">
-            <span>{label}</span>
-            {label !== value ? <small>{value}</small> : null}
-          </span>
-        )
-      },
-    },
-    {
-      title: '结果',
-      dataIndex: 'outcome',
-      width: 90,
-      render: (value: string) => {
-        const meta = OUTCOME_META[value] ?? { label: value, color: 'default' }
-        return <Tag color={meta.color}>{meta.label}</Tag>
-      },
-    },
-    {
-      title: '摘要',
-      dataIndex: 'summary',
-      ellipsis: true,
-      render: (value: string) => (
-        <Tooltip title={value}>
-          <span className="audit-summary-cell">{value || '—'}</span>
-        </Tooltip>
-      ),
-    },
-    {
-      title: '操作者',
-      dataIndex: 'actor_id',
-      width: 160,
-      render: (value: string, record) => (
-        <span className="audit-actor">
-          <span>{value}</span>
-          <small>{record.device_id || '—'}</small>
-        </span>
-      ),
-    },
-    {
-      title: '资源',
-      dataIndex: 'resource_id',
-      width: 150,
-      render: (value: string | null, record) => (
-        <span className="audit-resource">
-          <span>{record.resource_type || '—'}</span>
-          <small>{value || '—'}</small>
-        </span>
-      ),
-    },
-  ]
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE))
+  const groups: { key: string; items: AuditLogInfo[] }[] = []
+  for (const item of items) {
+    const key = dayKeyOf(item.recorded_at)
+    const last = groups[groups.length - 1]
+    if (last && last.key === key) last.items.push(item)
+    else groups.push({ key, items: [item] })
+  }
 
   return (
     <div className="audit-panel">
@@ -299,32 +295,99 @@ export function AuditLogPanel({ active }: Props) {
         </Space>
       </div>
 
-      <div className="audit-meta">
-        <span>共 {total} 条审计记录</span>
-        <span>仅保存脱敏摘要和元数据，不记录完整会话内容</span>
-      </div>
+      <p className="audit-note">
+        仅保存脱敏摘要与元数据，不记录完整会话内容。
+      </p>
 
-      <Table<AuditLogInfo>
-        className="audit-table"
-        size="small"
-        rowKey="id"
-        loading={loading}
-        dataSource={items}
-        columns={columns}
-        scroll={{ x: 1000 }}
-        locale={{ emptyText: '暂无审计记录' }}
-        onRow={(record) => ({
-          onClick: () => setSelected(record),
-        })}
-        pagination={{
-          current: page,
-          pageSize: 20,
-          total,
-          showSizeChanger: false,
-          showTotal: (value) => `共 ${value} 条`,
-          onChange: (next) => setPage(next),
-        }}
-      />
+      <Spin spinning={loading}>
+        {items.length === 0
+          ? !loading && (
+              <Empty
+                image={Empty.PRESENTED_IMAGE_SIMPLE}
+                description="暂无审计记录"
+              />
+            )
+          : (
+              <div className="audit-flow">
+                {groups.map((group) => (
+                  <section className="audit-day" key={group.key}>
+                    <header className="audit-day-head">
+                      <span>{dayLabel(group.key)}</span>
+                      <span>{group.items.length} 条</span>
+                    </header>
+                    {group.items.map((item) => {
+                      const meta = OUTCOME_META[item.outcome] ?? {
+                        label: item.outcome,
+                        tone: 'muted',
+                      }
+                      const action = ACTION_LABELS[item.action] ?? item.action
+                      const summary =
+                        item.summary && !item.summary.includes(action)
+                          ? item.summary
+                          : ''
+                      return (
+                        <button
+                          type="button"
+                          className="audit-row"
+                          key={item.id}
+                          onClick={() => setSelected(item)}
+                        >
+                          <span className="audit-row-clock">
+                            {clockOf(item.recorded_at) || '—'}
+                          </span>
+                          <span
+                            className={`audit-row-dot is-${meta.tone}`}
+                            aria-hidden="true"
+                          />
+                          <span className="audit-row-body">
+                            <span className="audit-row-action">{action}</span>
+                            {summary ? (
+                              <span className="audit-row-summary">
+                                {summary}
+                              </span>
+                            ) : null}
+                          </span>
+                          <span className="audit-row-cat">
+                            {CATEGORY_LABEL[item.category] ?? item.category}
+                          </span>
+                          <span className={`audit-row-outcome is-${meta.tone}`}>
+                            {meta.label}
+                          </span>
+                        </button>
+                      )
+                    })}
+                  </section>
+                ))}
+              </div>
+            )}
+      </Spin>
+
+      {total > 0 && (
+        <div className="audit-foot">
+          <span>
+            共 {total} 条
+            {totalPages > 1 ? ` · 第 ${page} / ${totalPages} 页` : ''}
+          </span>
+          <Space size={2}>
+            <Button
+              size="small"
+              type="text"
+              icon={<LeftOutlined />}
+              aria-label="上一页"
+              disabled={page <= 1 || loading}
+              onClick={() => setPage((value) => Math.max(1, value - 1))}
+            />
+            <Button
+              size="small"
+              type="text"
+              icon={<RightOutlined />}
+              aria-label="下一页"
+              disabled={page >= totalPages || loading}
+              onClick={() => setPage((value) => Math.min(totalPages, value + 1))}
+            />
+          </Space>
+        </div>
+      )}
 
       <Modal
         title="审计详情"
@@ -347,9 +410,16 @@ export function AuditLogPanel({ active }: Props) {
                   children: formatTime(selected.recorded_at),
                 },
                 {
+                  key: 'outcome',
+                  label: '结果',
+                  children:
+                    OUTCOME_META[selected.outcome]?.label ?? selected.outcome,
+                },
+                {
                   key: 'category',
                   label: '类型',
-                  children: CATEGORY_META[selected.category]?.label ?? selected.category,
+                  children:
+                    CATEGORY_LABEL[selected.category] ?? selected.category,
                 },
                 {
                   key: 'action',
@@ -361,9 +431,14 @@ export function AuditLogPanel({ active }: Props) {
                       : selected.action,
                 },
                 {
-                  key: 'outcome',
-                  label: '结果',
-                  children: OUTCOME_META[selected.outcome]?.label ?? selected.outcome,
+                  key: 'severity',
+                  label: '级别',
+                  children: SEVERITY_LABEL[selected.severity] ?? selected.severity,
+                },
+                {
+                  key: 'source',
+                  label: '来源',
+                  children: SOURCE_LABEL[selected.source] ?? selected.source,
                 },
                 {
                   key: 'actor',
@@ -371,19 +446,9 @@ export function AuditLogPanel({ active }: Props) {
                   children: `${selected.actor_id} / ${selected.device_id || '—'}`,
                 },
                 {
-                  key: 'severity',
-                  label: '级别',
-                  children: selected.severity,
-                },
-                {
                   key: 'resource',
                   label: '资源',
                   children: `${selected.resource_type || '—'} / ${selected.resource_id || '—'}`,
-                },
-                {
-                  key: 'source',
-                  label: '来源',
-                  children: selected.source,
                 },
                 {
                   key: 'session',

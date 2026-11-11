@@ -6,10 +6,10 @@ import {
   BarChartOutlined,
   BgColorsOutlined,
   BookOutlined,
-  BugOutlined,
   FileProtectOutlined,
   FolderOpenOutlined,
   GatewayOutlined,
+  InfoCircleOutlined,
   SafetyCertificateOutlined,
 } from '@ant-design/icons'
 
@@ -25,8 +25,8 @@ export type SectionKey =
   | 'approval'
   | 'policy'
   | 'knowledge'
+  | 'local'
   | 'monitor'
-  | 'audit'
   | 'appearance'
   | 'advanced'
 
@@ -102,22 +102,22 @@ export const NAV_ITEMS: NavItem[] = [
     icon: <BookOutlined />,
   },
   {
-    key: 'monitor',
-    label: '用量与计费',
-    hint: 'Token 消耗、费用与异常',
+    key: 'local',
+    label: '本地资源',
+    hint: '磁盘授权与文件上传',
     description:
-      '查看 Token 消耗趋势、费用估算与需要关注的失败运行；预算与审批有效期在「运行与审批」中配置。',
-    group: 'system',
-    icon: <BarChartOutlined />,
+      '配置智能体可读取、写入和上传的本机目录，以及敏感目录和大小上限。',
+    group: 'runtime',
+    icon: <FolderOpenOutlined />,
   },
   {
-    key: 'audit',
-    label: '审计日志',
-    hint: '操作、工具调用与审批记录',
+    key: 'monitor',
+    label: '用量与审计',
+    hint: '消耗、费用与操作记录',
     description:
-      '按时间查看谁在哪个会话执行了什么操作，包含工具调用、审批结果与配置变更，可按类别筛选或导出。',
+      '查看 Token 与费用趋势、消耗去向和运行预算，并检索本机操作、审批与配置变更记录。',
     group: 'system',
-    icon: <SafetyCertificateOutlined />,
+    icon: <BarChartOutlined />,
   },
   {
     key: 'appearance',
@@ -130,11 +130,11 @@ export const NAV_ITEMS: NavItem[] = [
   },
   {
     key: 'advanced',
-    label: '高级诊断',
-    hint: '配置来源与连接状态',
+    label: '关于与诊断',
+    hint: '版本、存储与连接状态',
     description:
-      '查看数据库、配置来源、默认模型与密钥存储方式。',
+      '查看版本、数据目录与连接就绪状态，并可复制不含密钥的诊断信息。',
     group: 'system',
-    icon: <BugOutlined />,
+    icon: <InfoCircleOutlined />,
   },
 ]

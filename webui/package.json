@@ -1,9 +1,9 @@
 {
   "name": "ops-agent-webui",
-  "productName": "Ops Agent Studio",
+  "productName": "有迹",
   "private": true,
   "version": "0.1.0",
-  "description": "Ops Agent Studio desktop client",
+  "description": "有迹 YOUJI 桌面客户端",
   "author": "yixiaoping",
   "type": "module",
   "main": "electron/main.cjs",
@@ -48,7 +48,7 @@
   },
   "build": {
     "appId": "com.opsagent.studio",
-    "productName": "Ops Agent Studio",
+    "productName": "有迹",
     "directories": {
       "output": "release",
       "buildResources": "build"
@@ -91,7 +91,7 @@
       ]
     },
     "dmg": {
-      "title": "Ops Agent Studio ${version}",
+      "title": "有迹 ${version}",
       "artifactName": "${productName}-${version}-${arch}.${ext}"
     },
     "win": {

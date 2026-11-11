@@ -1061,6 +1061,13 @@ body,
   overflow-wrap: anywhere;
 }
 
+.settings-row-value.about-mono {
+  color: var(--text-tertiary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
 .settings-row-actions {
   display: flex;
   align-items: center;

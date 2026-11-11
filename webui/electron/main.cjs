@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, dialog, shell, clipboard, ipcMain, session } = require('electron')
+const { app, BrowserWindow, Menu, dialog, shell, clipboard, ipcMain, session, screen } = require('electron')
 const { spawn } = require('node:child_process')
 const fs = require('node:fs')
 const path = require('node:path')
@@ -10,7 +10,7 @@ const devUrl = process.env.ELECTRON_START_URL
 // 开发版与已安装客户端隔离单实例锁和用户数据，避免互相抢占；
 // E2E 用 OPS_AGENT_USER_DATA_DIR 指向临时目录，避免污染本机开发数据
 if (!app.isPackaged) {
-  app.setName('Ops Agent Studio Dev')
+  app.setName('有迹 Dev')
   app.setPath(
     'userData',
     process.env.OPS_AGENT_USER_DATA_DIR ||
@@ -31,6 +31,64 @@ function repoRoot() {
 
 function userDataPath(...parts) {
   return path.join(app.getPath('userData'), ...parts)
+}
+
+const WINDOW_STATE_FILE = 'window-state.json'
+const WINDOW_MIN_WIDTH = 1080
+const WINDOW_MIN_HEIGHT = 700
+
+// 窗口状态只影响本机界面，独立小文件保存：后端未启动或数据库重建时也能恢复。
+function readWindowState() {
+  try {
+    const raw = JSON.parse(
+      fs.readFileSync(userDataPath(WINDOW_STATE_FILE), 'utf8'),
+    )
+    const bounds = raw?.bounds
+    if (!bounds) return {}
+    const values = [bounds.x, bounds.y, bounds.width, bounds.height]
+    if (!values.every(Number.isFinite)) return {}
+    if (bounds.width < WINDOW_MIN_WIDTH || bounds.height < WINDOW_MIN_HEIGHT) {
+      return {}
+    }
+    const visible = screen.getAllDisplays().some((display) => {
+      const area = display.workArea
+      return (
+        bounds.x < area.x + area.width &&
+        bounds.x + bounds.width > area.x &&
+        bounds.y < area.y + area.height &&
+        bounds.y + bounds.height > area.y
+      )
+    })
+    if (!visible) return {}
+    return { bounds, maximized: Boolean(raw.maximized) }
+  } catch {
+    return {}
+  }
+}
+
+function writeWindowState(win) {
+  if (!win || win.isDestroyed()) return
+  try {
+    const maximized = win.isMaximized()
+    const bounds = maximized ? win.getNormalBounds() : win.getBounds()
+    if (bounds.width < WINDOW_MIN_WIDTH || bounds.height < WINDOW_MIN_HEIGHT) {
+      return
+    }
+    const target = userDataPath(WINDOW_STATE_FILE)
+    const temporary = `${target}.${process.pid}.tmp`
+    fs.writeFileSync(
+      temporary,
+      JSON.stringify(
+        { bounds, maximized, updatedAt: new Date().toISOString() },
+        null,
+        2,
+      ),
+      { mode: 0o600 },
+    )
+    fs.renameSync(temporary, target)
+  } catch {
+    // 窗口状态属于可丢弃数据，写入失败不影响启动和退出。
+  }
 }
 
 function envFilePath() {
@@ -216,14 +274,14 @@ function isExternalWebUrl(url) {
 }
 
 function createWindow(sessionId = null) {
+  const saved = readWindowState()
   const win = new BrowserWindow({
-    width: 1360,
-    height: 860,
-    minWidth: 1080,
-    minHeight: 700,
-    title: 'Ops Agent Studio',
+    ...(saved.bounds || { width: 1360, height: 860 }),
+    minWidth: WINDOW_MIN_WIDTH,
+    minHeight: WINDOW_MIN_HEIGHT,
+    title: '有迹',
     show: false,
-    backgroundColor: '#f6f7f9',
+    backgroundColor: '#f7f8f5',
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
@@ -235,7 +293,28 @@ function createWindow(sessionId = null) {
   if (!mainWindow || mainWindow.isDestroyed()) mainWindow = win
 
   void win.loadFile(path.join(__dirname, 'loading.html'))
-  win.once('ready-to-show', () => win.show())
+  win.once('ready-to-show', () => {
+    if (saved.maximized) win.maximize()
+    win.show()
+  })
+
+  let windowStateTimer = null
+  const scheduleWindowState = () => {
+    if (windowStateTimer) clearTimeout(windowStateTimer)
+    windowStateTimer = setTimeout(() => {
+      windowStateTimer = null
+      writeWindowState(win)
+    }, 400)
+  }
+  win.on('resize', scheduleWindowState)
+  win.on('move', scheduleWindowState)
+  win.on('maximize', scheduleWindowState)
+  win.on('unmaximize', scheduleWindowState)
+  win.on('close', () => {
+    if (windowStateTimer) clearTimeout(windowStateTimer)
+    windowStateTimer = null
+    writeWindowState(win)
+  })
 
   // 外部链接交给系统浏览器，避免在客户端内打开
   win.webContents.setWindowOpenHandler(({ url }) => {

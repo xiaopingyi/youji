@@ -426,11 +426,11 @@ export function CommandPalette({ open, onClose, c }: Props) {
       },
       {
         id: 'nav-usage',
-        label: '用量与计费',
-        hint: 'Token 消耗、费用估算与失败运行',
+        label: '用量与审计',
+        hint: 'Token 消耗、费用估算与操作记录',
         group: '功能',
         icon: <BarChartOutlined />,
-        keywords: '用量 token 费用 计费 成本 失败 运行记录',
+        keywords: '用量 token 费用 计费 成本 失败 运行记录 审计 日志 审批记录',
         run: () => openSettings(false, 'monitor'),
       },
       {

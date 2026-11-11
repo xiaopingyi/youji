@@ -67,7 +67,6 @@ import {
   SettingOutlined,
   SwapOutlined,
   TeamOutlined,
-  ThunderboltFilled,
   ToolOutlined,
   WarningOutlined,
 } from '@ant-design/icons'
@@ -776,9 +775,17 @@ export function SessionSidebar({
         >
           <div className="session-pane">
             <div className="pane-brand">
-              <span className="pane-brand-mark"><ThunderboltFilled /></span>
+              <span className="pane-brand-mark" aria-hidden="true">
+                <svg viewBox="0 0 64 64">
+                  <line x1="17" y1="45" x2="47" y2="19" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" opacity=".5" />
+                  <circle cx="17" cy="45" r="4" fill="currentColor" />
+                  <circle cx="32" cy="32" r="4" fill="currentColor" />
+                  <rect x="41.5" y="13.5" width="11" height="11" rx="2.5" fill="currentColor" />
+                </svg>
+              </span>
               <span className="pane-brand-copy">
-                <span className="brand-name">Ops Agent</span>
+                <span className="brand-name">有迹</span>
+                <span className="brand-subtitle">YOUJI · 运维智能体</span>
               </span>
               <button
                 type="button"

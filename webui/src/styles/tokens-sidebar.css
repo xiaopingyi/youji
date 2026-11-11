@@ -261,16 +261,17 @@ body {
 }
 
 .pane-brand .brand-name {
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 600;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.02em;
   line-height: 20px;
 }
 
 .pane-brand .brand-subtitle {
-  font-size: 13px;
+  font-size: 11px;
+  letter-spacing: 0.02em;
   color: var(--text-muted);
-  line-height: 16px;
+  line-height: 15px;
 }
 
 /* 新建会话：安静的幽灵按钮，不用填充色抢注意力 */

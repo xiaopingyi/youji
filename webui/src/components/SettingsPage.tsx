@@ -58,7 +58,6 @@ import {
 } from '@ant-design/icons'
 
 import { AccessNodesSettings } from './AccessNodesSettings'
-import { AuditLogPanel } from './AuditLogPanel'
 import { ConnectionsSettings } from './ConnectionsSettings'
 import { ExternalToolsSettings } from './ExternalToolsSettings'
 import { GroupSelect } from './GroupSelect'
@@ -84,14 +83,15 @@ import {
   type SettingsDefaults,
   type SettingsStatus,
 } from '../api'
-import { AdvancedSection } from './settings/AdvancedSection'
+import { AboutSection } from './settings/AboutSection'
 import { AppearanceSection } from './settings/AppearanceSection'
 import { ConnectionsSection } from './settings/ConnectionsSection'
 import { CommandPolicySection } from './settings/CommandPolicySection'
 import { ApprovalSection } from './settings/ApprovalSection'
+import { LocalResourcesSection } from './settings/LocalResourcesSection'
 import { KnowledgeSection } from './settings/KnowledgeSection'
 import { ModelSection } from './settings/ModelSection'
-import { MonitorSection } from './settings/MonitorSection'
+import { UsageAuditSection } from './settings/UsageAuditSection'
 import { ProviderModal } from './settings/modals/ProviderModal'
 import { ServerModal } from './settings/modals/ServerModal'
 import { RecordingModal } from './settings/modals/RecordingModal'
@@ -316,10 +316,10 @@ export function SettingsPage(props: SettingsPageProps) {
         return <CommandPolicySection />
       case 'knowledge':
         return <KnowledgeSection c={c} />
+      case 'local':
+        return <LocalResourcesSection />
       case 'monitor':
-        return <MonitorSection c={c} />
-      case 'audit':
-        return <AuditLogPanel active />
+        return <UsageAuditSection c={c} />
       case 'appearance':
         return (
           <AppearanceSection
@@ -331,7 +331,7 @@ export function SettingsPage(props: SettingsPageProps) {
           />
         )
       case 'advanced':
-        return <AdvancedSection c={c} />
+        return <AboutSection c={c} />
       default:
         return null
     }

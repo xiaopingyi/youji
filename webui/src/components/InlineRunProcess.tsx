@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Button, Tag } from 'antd'
+import { Button, Tag, Progress } from 'antd'
 import { CheckOutlined, CloseOutlined, DownOutlined, LoadingOutlined, RightOutlined, StopOutlined, WarningOutlined } from '@ant-design/icons'
 
 import type { RunEventInfo, RunInfo } from '../api'
@@ -17,6 +17,16 @@ import { LazyMarkdown } from './LazyMarkdown'
 import { getRunOpen, rememberRunOpen } from '../app/runViewStore'
 
 /** 秒 → 44s / 12m / 1h12m，避免出现 4361s 这种读不出来的数字 */
+function formatBytes(value: number): string {
+  if (!Number.isFinite(value) || value <= 0) return '0 B'
+  if (value >= 1024 * 1024 * 1024) {
+    return `${(value / (1024 * 1024 * 1024)).toFixed(1)} GB`
+  }
+  if (value >= 1024 * 1024) return `${(value / (1024 * 1024)).toFixed(1)} MB`
+  if (value >= 1024) return `${(value / 1024).toFixed(1)} KB`
+  return `${Math.round(value)} B`
+}
+
 function formatElapsed(seconds: number): string {
   if (seconds < 60) return `${Math.round(seconds)}s`
   const totalMinutes = Math.floor(seconds / 60)
@@ -36,6 +46,7 @@ interface InlineRunProcessProps {  run: RunInfo
     decision: 'approved' | 'rejected',
     leaseMinutes?: number,
     rememberRoots?: boolean,
+    grantDirectory?: boolean,
   ) => Promise<'ok' | 'stale' | 'error'> | void
   onContinue: (compact: boolean) => void
   onOpenBudgetSettings: () => void
@@ -275,6 +286,16 @@ export function InlineRunProcess({ run, events, deciding, continuing, canContinu
       if (event.kind !== 'tool_output_delta') continue
       const callId = String(event.payload.id ?? '')
       if (callId) map.set(callId, String(event.payload.content ?? ''))
+    }
+    return map
+  }, [events])
+
+  const progressByCall = useMemo(() => {
+    const map = new Map<string, Record<string, unknown>>()
+    for (const event of events) {
+      if (event.kind !== 'tool_progress') continue
+      const callId = String(event.payload.id ?? '')
+      if (callId) map.set(callId, event.payload)
     }
     return map
   }, [events])
@@ -535,6 +556,9 @@ export function InlineRunProcess({ run, events, deciding, continuing, canContinu
               const preview = result
                 ? ''
                 : previewByCall.get(String(call.payload.id ?? '')) ?? ''
+              const progress = result
+                ? undefined
+                : progressByCall.get(String(call.payload.id ?? ''))
               return (
                 <div
                   className={`inline-tool-step${failed ? ' is-failed' : ''}${
@@ -595,6 +619,45 @@ export function InlineRunProcess({ run, events, deciding, continuing, canContinu
                       {expanded ? <DownOutlined /> : <RightOutlined />}
                     </span>
                   </button>
+                  {progress ? (
+                    <div style={{ padding: '4px 12px 8px 34px' }}>
+                      <Progress
+                        percent={Number(progress.percent ?? 0)}
+                        size="small"
+                        status={
+                          String(progress.phase ?? '') === 'done'
+                            ? 'success'
+                            : 'active'
+                        }
+                      />
+                      <small style={{ opacity: 0.7 }}>
+                        {String(progress.phase ?? '') === 'done'
+                          ? '上传完成'
+                          : String(progress.phase ?? '') === 'verifying'
+                            ? '校验中'
+                            : Number(progress.resumed_from ?? 0) > 0
+                              ? '续传中'
+                              : '上传中'}{' '}
+                        · {formatBytes(Number(progress.uploaded ?? 0))} /{' '}
+                        {formatBytes(Number(progress.total ?? 0))}
+                        {Number(progress.resumed_from ?? 0) > 0
+                          ? ` · 从 ${formatBytes(Number(progress.resumed_from))} 续传`
+                          : ''}
+                        {Number(progress.speed_bps ?? 0) > 0
+                          ? ` · ${formatBytes(Number(progress.speed_bps))}/s`
+                          : ''}
+                        {String(progress.phase ?? '') === 'done' &&
+                        progress.capabilities &&
+                        typeof progress.capabilities === 'object' ? (
+                          <span style={{ marginLeft: 6 }}>
+                            {(progress.capabilities as { random_write?: boolean }).random_write ? '随机写 ' : ''}
+                            {(progress.capabilities as { append?: boolean }).append ? '追加 ' : ''}
+                            {(progress.capabilities as { posix_rename?: boolean }).posix_rename ? '原子重命名' : ''}
+                          </span>
+                        ) : null}
+                      </small>
+                    </div>
+                  ) : null}
                   {preview ? (
                     <div className="inline-tool-preview">
                       <div className="inline-tool-preview-label">最新输出预览</div>

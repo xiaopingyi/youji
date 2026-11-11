@@ -656,7 +656,7 @@ class NotificationService:
         _send(
             record.kind,
             config,
-            "[Ops Agent] 通知渠道测试",
+            "[有迹] 通知渠道测试",
             f"渠道：{record.name}\n类型：{record.kind}\n时间：{time.strftime('%Y-%m-%d %H:%M:%S')}\n"
             "如果你收到这条消息，说明通知链路已打通。",
         )
@@ -984,7 +984,7 @@ def format_schedule_report(
         lines.extend(["", "错误信息：", error[:1500]])
     elif answer:
         lines.extend(["", "巡检结论：", answer[:3000]])
-    lines.extend(["", "—— 由 Ops Agent 自动发送"])
+    lines.extend(["", "—— 由有迹自动发送"])
     return title, "\n".join(lines)
 
 
@@ -996,7 +996,7 @@ def format_failure_report(
     run_id: str,
     finished_at: Any,
 ) -> tuple[str, str]:
-    title = "Ops Agent 运行失败"
+    title = "有迹 运行失败"
     lines = [
         f"- 会话：{session_title or '未命名会话'}",
         f"- 问题：{question[:300]}",
@@ -1006,6 +1006,6 @@ def format_failure_report(
         "错误信息：",
         (error or "未知错误")[:1500],
         "",
-        "—— 由 Ops Agent 自动发送",
+        "—— 由有迹自动发送",
     ]
     return title, "\n".join(lines)

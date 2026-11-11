@@ -1167,10 +1167,11 @@ export function useAppController() {
       decision: 'approved' | 'rejected',
       leaseMinutes = 0,
       rememberRoots = false,
+      grantDirectory = false,
     ): Promise<'ok' | 'stale' | 'error'> => {
       setDeciding(approvalId)
       try {
-        await api.decideApproval(approvalId, decision, leaseMinutes, rememberRoots)
+        await api.decideApproval(approvalId, decision, leaseMinutes, rememberRoots, grantDirectory)
         if (activeSessionId) void loadLeases(activeSessionId)
         return 'ok'
       } catch (error) {

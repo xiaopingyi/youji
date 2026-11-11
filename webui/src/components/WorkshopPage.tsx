@@ -12,10 +12,12 @@ import {
   Select,
   Space,
   Tag,
+  Tooltip,
   Typography,
   message,
 } from 'antd'
 import {
+  CloudUploadOutlined,
   DeleteOutlined,
   EditOutlined,
   FileTextOutlined,
@@ -114,6 +116,9 @@ export function WorkshopPage({
   const [detailAgent, setDetailAgent] = useState<AgentInfo | null>(null)
 
   const [kind, setKind] = useState<'prompt' | 'skill'>('skill')
+  const [skillCatalogFilter, setSkillCatalogFilter] = useState<
+    'all' | 'installed' | 'available'
+  >('all')
   const [itemName, setItemName] = useState('')
   const [itemContent, setItemContent] = useState('')
   const [editingItemId, setEditingItemId] = useState<string | null>(null)
@@ -449,6 +454,34 @@ export function WorkshopPage({
   )
   const visibleItems = kind === 'skill' ? skillItems : promptItems
 
+  /* 与 MCP 目录一致：全部 / 已安装 / 未安装，已安装排在前面 */
+  const installedSkillCount = skillPresets.filter((item) => item.installed).length
+  const visibleSkillPresets = useMemo(() => {
+    const list = skillPresets.filter((item) =>
+      skillCatalogFilter === 'installed'
+        ? item.installed
+        : skillCatalogFilter === 'available'
+          ? !item.installed
+          : true,
+    )
+    return [...list].sort(
+      (left, right) => Number(right.installed) - Number(left.installed),
+    )
+  }, [skillPresets, skillCatalogFilter])
+
+  /* 目录安装来源的库记录已经由上方「已安装」卡片代表，下方只列自建项，避免同一技能出现两次 */
+  const catalogSkillItems = useMemo(() => {
+    const map = new Map<string, LibraryItemInfo>()
+    items.forEach((item) => {
+      if (item.catalog_key) map.set(item.catalog_key, item)
+    })
+    return map
+  }, [items])
+  const customItems = useMemo(
+    () => visibleItems.filter((item) => !item.catalog_key),
+    [visibleItems],
+  )
+
   const categories = useMemo(() => {
     const known = new Set(agents.map((agent) => readMeta(agent).category))
     const ordered = CATEGORY_OPTIONS.filter((item) => known.has(item))
@@ -710,103 +743,146 @@ export function WorkshopPage({
                     <div className="cap-section">
                       <div className="cap-section-head">
                         <span className="cap-section-title">技能目录</span>
-                        <span className="cap-tile-meta">
-                          已安装 {skillPresets.filter((item) => item.installed).length}{' '}
-                          / {skillPresets.length}
-                        </span>
+                        <Segmented
+                          size="small"
+                          value={skillCatalogFilter}
+                          onChange={(value) =>
+                            setSkillCatalogFilter(
+                              value as 'all' | 'installed' | 'available',
+                            )
+                          }
+                          options={[
+                            { value: 'all', label: `全部 ${skillPresets.length}` },
+                            {
+                              value: 'installed',
+                              label: `已安装 ${installedSkillCount}`,
+                            },
+                            {
+                              value: 'available',
+                              label: `未安装 ${skillPresets.length - installedSkillCount}`,
+                            },
+                          ]}
+                        />
                       </div>
-                      <div className="cap-grid">
-                        {skillPresets.map((preset) => (
-                          <div
-                            key={preset.id}
-                            className={`cap-tile${preset.installed ? ' is-installed' : ''}`}
-                          >
-                            <div className="cap-tile-top">
-                              <span className="cap-tile-icon">
-                                {expertIconFor(preset.icon, preset.category)}
-                              </span>
-                              <span className="cap-tile-title">{preset.title}</span>
-                              {preset.installed ? (
-                                <Tag color="green" className="kb-tag">
-                                  已安装
-                                </Tag>
-                              ) : (
-                                <Button
-                                  size="small"
-                                  type="text"
-                                  className="cap-tile-add"
-                                  icon={<PlusOutlined />}
-                                  loading={installingPresetId === preset.id}
-                                  aria-label={`安装 ${preset.title}`}
-                                  onClick={() => void installSkillPreset(preset)}
-                                />
-                              )}
-                            </div>
-                            <div className="cap-tile-desc">{preset.description}</div>
-                            <div className="cap-tile-foot">
-                              <span className="cap-tile-cat">{preset.category}</span>
-                              <span className="cap-tile-foot-right">
-                                <span className="cap-tile-meta">
-                                  {!preset.installed
-                                    ? preset.tags.slice(0, 2).join(' · ')
-                                    : preset.used_by > 0
-                                      ? `被 ${preset.used_by} 个专家引用`
-                                      : `已发布 v${preset.version ?? 1}`}
+                      {visibleSkillPresets.length === 0 ? (
+                        <Empty
+                          image={Empty.PRESENTED_IMAGE_SIMPLE}
+                          description={
+                            skillCatalogFilter === 'installed'
+                              ? '还没有安装技能，可从「未安装」里挑一个'
+                              : skillCatalogFilter === 'available'
+                                ? '技能目录里的技能都已安装'
+                                : '技能目录暂时为空'
+                          }
+                        />
+                      ) : (
+                        <div className="cap-grid">
+                          {visibleSkillPresets.map((preset) => {
+                            const catalogItem = catalogSkillItems.get(preset.id)
+                            return (
+                            <div
+                              key={preset.id}
+                              className={`cap-tile${preset.installed ? ' is-installed' : ''}`}
+                            >
+                              <div className="cap-tile-top">
+                                <span className="cap-tile-icon">
+                                  {expertIconFor(preset.icon, preset.category)}
                                 </span>
+                                <span className="cap-tile-title">{preset.title}</span>
                                 {preset.installed ? (
-                                  <Popconfirm
-                                    title="卸载技能"
-                                    description={
-                                      preset.used_by > 0
-                                        ? `「${preset.title}」已被 ${preset.used_by} 个专家引用，卸载后引用会失效。`
-                                        : `删除「${preset.title}」的本地副本？`
-                                    }
-                                    okText="卸载"
-                                    cancelText="取消"
-                                    okButtonProps={{ danger: true }}
-                                    onConfirm={() => void uninstallSkillPreset(preset)}
-                                  >
-                                    <Button
-                                      type="text"
-                                      size="small"
-                                      danger
-                                      className="cap-tile-text-btn"
-                                      loading={uninstallingPresetId === preset.id}
+                                  <Tag color="green" className="kb-tag">
+                                    已安装
+                                  </Tag>
+                                ) : (
+                                  <Button
+                                    size="small"
+                                    type="text"
+                                    className="cap-tile-add"
+                                    icon={<PlusOutlined />}
+                                    loading={installingPresetId === preset.id}
+                                    aria-label={`安装 ${preset.title}`}
+                                    onClick={() => void installSkillPreset(preset)}
+                                  />
+                                )}
+                              </div>
+                              <div className="cap-tile-desc">{preset.description}</div>
+                              <div className="cap-tile-foot">
+                                <span className="cap-tile-cat">{preset.category}</span>
+                                <span className="cap-tile-foot-right">
+                                  <span className="cap-tile-meta">
+                                    {!preset.installed
+                                      ? preset.tags.slice(0, 2).join(' · ')
+                                      : preset.used_by > 0
+                                        ? `被 ${preset.used_by} 个专家引用`
+                                        : catalogItem?.latest_version
+                                          ? `已发布 v${catalogItem.latest_version}`
+                                          : `已发布 v${preset.version ?? 1}`}
+                                  </span>
+                                  {preset.installed && catalogItem ? (
+                                    <>
+                                      <Tooltip title="编辑内容">
+                                        <Button
+                                          type="text"
+                                          size="small"
+                                          icon={<EditOutlined />}
+                                          aria-label={`编辑 ${preset.title}`}
+                                          onClick={() => editItem(catalogItem)}
+                                        />
+                                      </Tooltip>
+                                      <Tooltip title="发布当前草稿">
+                                        <Button
+                                          type="text"
+                                          size="small"
+                                          icon={<CloudUploadOutlined />}
+                                          aria-label={`发布 ${preset.title}`}
+                                          onClick={() => void publishItem(catalogItem.id)}
+                                        />
+                                      </Tooltip>
+                                    </>
+                                  ) : null}
+                                  {preset.installed ? (
+                                    <Popconfirm
+                                      title="卸载技能"
+                                      description={
+                                        preset.used_by > 0
+                                          ? `「${preset.title}」已被 ${preset.used_by} 个专家引用，卸载后引用会失效。`
+                                          : `删除「${preset.title}」的本地副本？`
+                                      }
+                                      okText="卸载"
+                                      cancelText="取消"
+                                      okButtonProps={{ danger: true }}
+                                      onConfirm={() => void uninstallSkillPreset(preset)}
                                     >
-                                      卸载
-                                    </Button>
-                                  </Popconfirm>
-                                ) : null}
-                              </span>
+                                      <Button
+                                        type="text"
+                                        size="small"
+                                        className="cap-tile-remove"
+                                        icon={<DeleteOutlined />}
+                                        title={`卸载 ${preset.title}`}
+                                        aria-label={`卸载 ${preset.title}`}
+                                        loading={uninstallingPresetId === preset.id}
+                                      />
+                                    </Popconfirm>
+                                  ) : null}
+                                </span>
+                              </div>
                             </div>
-                          </div>
-                        ))}
-                      </div>
+                            )
+                          })}
+                        </div>
+                      )}
                     </div>
                   )}
-                  {visibleItems.length === 0 ? (
-                    <Empty
-                      image={Empty.PRESENTED_IMAGE_SIMPLE}
-                      description={
-                        kind === 'skill'
-                          ? '还没有技能：把一段可复用的操作流程写成技能，专家就能调用'
-                          : '还没有提示词：把常用的角色设定或问答模板沉淀下来'
-                      }
-                    >
-                      <Button
-                        type="primary"
-                        icon={<PlusOutlined />}
-                        onClick={() => {
-                          resetItemForm()
-                          setItemModalOpen(true)
-                        }}
-                      >
-                        新增{kind === 'skill' ? '技能' : '提示词'}
-                      </Button>
-                    </Empty>
-                  ) : (
-                    <div className="cap-grid">
-                      {visibleItems.map((item) => (
+                  {customItems.length > 0 ? (
+                    <div className="cap-section">
+                      <div className="cap-section-head">
+                        <span className="cap-section-title">
+                          {kind === 'skill' ? '自建技能' : '自建提示词'}
+                        </span>
+                        <span className="cap-tile-meta">{customItems.length} 个</span>
+                      </div>
+                      <div className="cap-grid">
+                        {customItems.map((item) => (
                         <div className="cap-tile" key={item.id}>
                           <div className="cap-tile-top">
                             <span className="cap-tile-icon">
@@ -873,9 +949,26 @@ export function WorkshopPage({
                             </div>
                           </div>
                         </div>
-                      ))}
+                        ))}
+                      </div>
                     </div>
-                  )}
+                  ) : kind === 'prompt' ? (
+                    <Empty
+                      image={Empty.PRESENTED_IMAGE_SIMPLE}
+                      description="还没有提示词：把常用的角色设定或问答模板沉淀下来"
+                    >
+                      <Button
+                        type="primary"
+                        icon={<PlusOutlined />}
+                        onClick={() => {
+                          resetItemForm()
+                          setItemModalOpen(true)
+                        }}
+                      >
+                        新增提示词
+                      </Button>
+                    </Empty>
+                  ) : null}
                 </div>
               ),
             },

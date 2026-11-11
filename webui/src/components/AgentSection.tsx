@@ -400,7 +400,9 @@ export function AgentSection({ workspaceId, servers }: Props) {
                             ? 'orange'
                             : value === 'failed'
                               ? 'red'
-                              : 'blue'
+                              : value === 'cancelled'
+                                ? 'default'
+                                : 'blue'
                       }
                     >
                       {value}

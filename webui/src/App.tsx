@@ -766,9 +766,14 @@ export default function App() {
 
   const welcomeNode = (
                     <div className="welcome">
-                      <div className="welcome-eyebrow">OPS COPILOT</div>
-                      <div className="welcome-mark">
-                        <ThunderboltFilled />
+                      <div className="welcome-eyebrow">有迹 YOUJI</div>
+                      <div className="welcome-mark" aria-hidden="true">
+                        <svg viewBox="0 0 64 64">
+                          <line x1="17" y1="45" x2="47" y2="19" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" opacity=".5" />
+                          <circle cx="17" cy="45" r="4" fill="currentColor" />
+                          <circle cx="32" cy="32" r="4" fill="currentColor" />
+                          <rect x="41.5" y="13.5" width="11" height="11" rx="2.5" fill="currentColor" />
+                        </svg>
                       </div>
                       <h1>今天需要检查什么？</h1>
                       <p>
@@ -1556,7 +1561,7 @@ export default function App() {
         title={
           <span className="full-access-title">
             <WarningOutlined />
-            允许 Ops Agent 使用完全访问？
+            允许有迹使用完全访问？
           </span>
         }
       >

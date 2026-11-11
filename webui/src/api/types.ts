@@ -738,6 +738,14 @@ export interface UsageSummary {
     avg_latency_ms: number
     cost_usd: number
   }>
+  by_session: Array<{
+    session_id: string
+    title: string
+    calls: number
+    total_tokens: number
+    cost_usd: number
+    last_used_at: string | null
+  }>
   by_day: Array<{
     date: string
     calls: number
@@ -1532,6 +1540,10 @@ export interface SettingsStatus {
   default_provider_name: string | null
   default_model: string | null
   servers: string[]
+  version?: string
+  data_dir?: string
+  database_path?: string | null
+  database_size_bytes?: number | null
 }
 
 export interface ProviderTestResult {
@@ -1612,4 +1624,33 @@ export interface ExternalToolLaunchResult {
   effective_argv: string[]
   display_target: string
   available: boolean
+}
+
+
+export interface LocalRootInfo {
+  path: string
+  label?: string | null
+  read: boolean
+  write: boolean
+  upload: boolean
+}
+
+export interface LocalRuleInfo {
+  path_prefix: string
+  effect: 'allow' | 'deny' | 'ask'
+}
+
+export interface LocalLimitsInfo {
+  read_max_bytes: number
+  write_max_bytes: number
+  upload_max_bytes: number
+}
+
+export interface LocalSettingsInfo {
+  enabled: boolean
+  mode: 'ask' | 'auto' | 'readonly' | 'deny'
+  roots: LocalRootInfo[]
+  rules: LocalRuleInfo[]
+  sensitive_paths: string[]
+  limits: LocalLimitsInfo
 }
