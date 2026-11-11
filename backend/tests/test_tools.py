@@ -37,6 +37,10 @@ def test_registry_tools_and_approval_flags() -> None:
         "k8s_logs",
         "k8s_rollout",
         "k8s_delete_pod",
+        "local_list",
+        "local_read",
+        "local_write",
+        "upload_to_server",
     }
     for tool in registry.values():
         assert tool.description
@@ -47,11 +51,14 @@ def test_registry_tools_and_approval_flags() -> None:
     assert registry["list_running_services"].read_only is True
     assert registry["run_diagnostic"].read_only is True
     assert registry["client__echo"].executor == "client"
+    assert registry["local_write"].requires_approval is True
+    assert registry["upload_to_server"].requires_approval is True
+    assert registry["local_read"].read_only is True
 
 
 def test_schemas_use_openai_function_shape() -> None:
     schemas = tool_schemas(build_registry())
-    assert len(schemas) == 17
+    assert len(schemas) == 21
     for schema in schemas:
         assert schema["type"] == "function"
         assert schema["function"]["name"]

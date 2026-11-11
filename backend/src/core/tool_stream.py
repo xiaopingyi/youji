@@ -33,6 +33,9 @@ _PIPE_GRACE_AFTER_EXIT = 1.0
 CURRENT_TOOL_STREAM: ContextVar[Callable[[int, str], None] | None] = ContextVar(
     "ops_tool_stream", default=None
 )
+CURRENT_TOOL_PROGRESS: ContextVar[Callable[[dict], None] | None] = ContextVar(
+    "ops_tool_progress", default=None
+)
 
 
 def _preview_sink(
@@ -76,10 +79,24 @@ def tool_output_scope(repo: Any, run_id: str | None, call_id: str | None):
     if repo is None or not run_id or not call_id:
         yield
         return
+    def emit_progress(payload: dict) -> None:
+        try:
+            repo.append_event(
+                run_id,
+                "tool_progress",
+                {"id": call_id, **payload},
+            )
+        except Exception:
+            logger.debug(
+                "写入工具进度失败：run=%s call=%s", run_id, call_id, exc_info=True
+            )
+
     token = CURRENT_TOOL_STREAM.set(_preview_sink(repo, run_id, call_id))
+    progress_token = CURRENT_TOOL_PROGRESS.set(emit_progress)
     try:
         yield
     finally:
+        CURRENT_TOOL_PROGRESS.reset(progress_token)
         CURRENT_TOOL_STREAM.reset(token)
 
 
@@ -91,6 +108,18 @@ def _kill(process: Any) -> None:
             process.kill()
         except OSError:
             pass
+
+
+def emit_tool_output(total: int, tail: str) -> None:
+    sink = CURRENT_TOOL_STREAM.get()
+    if sink is not None:
+        sink(total, tail)
+
+
+def emit_tool_progress(payload: dict) -> None:
+    sink = CURRENT_TOOL_PROGRESS.get()
+    if sink is not None:
+        sink(payload)
 
 
 def collect_process_output(

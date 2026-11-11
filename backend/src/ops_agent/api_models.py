@@ -78,6 +78,7 @@ class DecisionRequest(BaseModel):
     decided_by: str = Field(default="local-user", max_length=64)
     lease_minutes: int = Field(default=0, ge=0, le=60)
     remember_roots: bool = False
+    grant_directory: bool = False
 
 
 class ClientToolResultRequest(BaseModel):
@@ -1078,10 +1079,46 @@ class OpsAgentJobClaimRequest(BaseModel):
     wait_seconds: int = Field(default=0, ge=0, le=25)
 
 
+class OpsAgentJobOutputRequest(BaseModel):
+    chunk: str = Field(default="", max_length=20000)
+
+
 class OpsAgentJobResultRequest(BaseModel):
-    status: Literal["succeeded", "failed", "timeout"]
+    status: Literal["succeeded", "failed", "timeout", "cancelled"]
     exit_code: int | None = None
     stdout: str | None = None
     stderr: str | None = None
     error: str | None = None
     truncated: bool = False
+
+
+class LocalRootPayload(BaseModel):
+    path: str = Field(min_length=1, max_length=1000)
+    label: str | None = Field(default=None, max_length=100)
+    read: bool = True
+    write: bool = False
+    upload: bool = False
+
+
+class LocalRulePayload(BaseModel):
+    path_prefix: str = Field(min_length=1, max_length=1000)
+    effect: Literal["allow", "deny", "ask"] = "deny"
+
+
+class LocalLimitsPayload(BaseModel):
+    read_max_bytes: int = Field(default=1024 * 1024, ge=1, le=64 * 1024 * 1024)
+    write_max_bytes: int = Field(default=256 * 1024, ge=1, le=64 * 1024 * 1024)
+    upload_max_bytes: int = Field(
+        default=2 * 1024 * 1024 * 1024, ge=1, le=10 * 1024 * 1024 * 1024
+    )
+
+
+class LocalSettingsPayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool = True
+    mode: Literal["ask", "auto", "readonly", "deny"] = "ask"
+    roots: list[LocalRootPayload] = Field(default_factory=list)
+    rules: list[LocalRulePayload] = Field(default_factory=list)
+    sensitive_paths: list[str] = Field(default_factory=list)
+    limits: LocalLimitsPayload = Field(default_factory=LocalLimitsPayload)

@@ -31,6 +31,7 @@ from ops_agent.api_models import (
     DefaultsUpdateRequest,
     EmbeddingSettingsUpdateRequest,
     EmbeddingTestRequest,
+    LocalSettingsPayload,
     McpPresetInstallRequest,
     McpServerCreateRequest,
     McpServerDuplicateRequest,
@@ -687,6 +688,23 @@ def build_settings_router(deps: ApiDeps) -> APIRouter:
     ) -> dict[str, Any]:
         return service.get_defaults()
 
+    @router.get("/api/settings/local")
+    def get_local_settings(
+        service: SettingsService = Depends(deps.get_settings_service),
+    ) -> dict[str, Any]:
+        return service.get_local_settings()
+
+    @router.put("/api/settings/local")
+    def update_local_settings(
+        request: LocalSettingsPayload,
+        service: SettingsService = Depends(deps.get_settings_service),
+    ) -> dict[str, Any]:
+        result = deps.settings_action(
+            lambda: service.update_local_settings(request.model_dump())
+        )
+        deps.invalidate_runtime()
+        return result
+
     @router.get("/api/models")
     def list_available_models(
         service: SettingsService = Depends(deps.get_settings_service),
@@ -705,7 +723,9 @@ def build_settings_router(deps: ApiDeps) -> APIRouter:
         return result
 
     def policy_service() -> CommandPolicyService:
-        return CommandPolicyService(deps.get_repo())
+        return CommandPolicyService(
+            deps.get_repo(), deps.get_config_service()
+        )
 
     @router.get("/api/settings/command-policy")
     def get_command_policy() -> dict[str, Any]:

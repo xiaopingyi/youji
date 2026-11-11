@@ -452,3 +452,75 @@ def run_remote_chain(
             session.close()
         for transport in reversed(transports):
             transport.close()
+
+
+def open_sftp_chain(
+    target: ServerTarget,
+    *,
+    timeout: int = 15,
+    trace: list[dict[str, Any]] | None = None,
+) -> tuple[Any, list[Any]]:
+    """沿同一 SSH/跳板链路打开 SFTP；调用方负责关闭 SFTP 与 transports。"""
+
+    import paramiko
+
+    chain = resolve_chain(target)
+    _trace(
+        trace,
+        None,
+        "resolve",
+        "ok",
+        "链路：" + " → ".join(node.alias for node in chain),
+    )
+    connect_timeout = max(3, min(15, timeout))
+    transports: list[Any] = []
+    try:
+        first = chain[0]
+        sock = socket.create_connection(
+            (first.address, int(first.ssh_port or 22)), timeout=connect_timeout
+        )
+        try:
+            transports.append(
+                _open_transport(sock, first, connect_timeout, trace)
+            )
+        except Exception:
+            sock.close()
+            raise
+        for node in chain[1:]:
+            channel = transports[-1].open_channel(
+                "direct-tcpip",
+                (node.address, int(node.ssh_port or 22)),
+                ("127.0.0.1", 0),
+                timeout=connect_timeout,
+            )
+            try:
+                transports.append(
+                    _open_transport(channel, node, connect_timeout, trace)
+                )
+            except Exception:
+                channel.close()
+                raise
+        sftp = paramiko.SFTPClient.from_transport(transports[-1])
+        if sftp is None:
+            raise SshChainError("无法建立 SFTP 会话")
+        return sftp, transports
+    except Exception:
+        for transport in reversed(transports):
+            try:
+                transport.close()
+            except Exception:
+                pass
+        raise
+
+
+def close_sftp(sftp: Any, transports: list[Any]) -> None:
+    try:
+        if sftp is not None:
+            sftp.close()
+    except Exception:
+        pass
+    for transport in reversed(transports):
+        try:
+            transport.close()
+        except Exception:
+            pass

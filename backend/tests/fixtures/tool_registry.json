@@ -1141,6 +1141,121 @@
     ],
     "version": "1.0"
   },
+  "local_list": {
+    "defer_loading": false,
+    "description": "列出已授权本地目录中的文件。路径必须是绝对路径，且位于设置页“本地资源”授权的读目录内；敏感目录始终不可访问。",
+    "destructive": false,
+    "domain": "local",
+    "executor": "server",
+    "name": "local_list",
+    "parameters": {
+      "properties": {
+        "limit": {
+          "description": "最多返回条数，默认 100",
+          "maximum": 300,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "path": {
+          "description": "绝对路径",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "type": "object"
+    },
+    "read_only": true,
+    "requires_approval": false,
+    "source": "builtin",
+    "tags": [
+      "local",
+      "files",
+      "readonly"
+    ],
+    "version": "1.0"
+  },
+  "local_read": {
+    "defer_loading": false,
+    "description": "读取已授权本地目录中的文本文件，受读取大小上限约束；二进制文件请使用上传工具。",
+    "destructive": false,
+    "domain": "local",
+    "executor": "server",
+    "name": "local_read",
+    "parameters": {
+      "properties": {
+        "max_bytes": {
+          "description": "读取上限，默认使用设置值",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "path": {
+          "description": "绝对路径",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "type": "object"
+    },
+    "read_only": true,
+    "requires_approval": false,
+    "source": "builtin",
+    "tags": [
+      "local",
+      "files",
+      "readonly"
+    ],
+    "version": "1.0"
+  },
+  "local_write": {
+    "defer_loading": false,
+    "description": "写入已授权本地目录中的文本文件，需要人工审批；仅支持 overwrite 或 append，敏感目录与符号链接拒绝写入。",
+    "destructive": false,
+    "domain": "local",
+    "executor": "server",
+    "name": "local_write",
+    "parameters": {
+      "properties": {
+        "content": {
+          "description": "文本内容",
+          "type": "string"
+        },
+        "create_dirs": {
+          "description": "父目录不存在时是否创建，默认 true",
+          "type": "boolean"
+        },
+        "mode": {
+          "description": "覆盖或追加，默认 overwrite",
+          "enum": [
+            "overwrite",
+            "append"
+          ],
+          "type": "string"
+        },
+        "path": {
+          "description": "绝对路径",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "content"
+      ],
+      "type": "object"
+    },
+    "read_only": false,
+    "requires_approval": true,
+    "source": "builtin",
+    "tags": [
+      "local",
+      "files",
+      "write"
+    ],
+    "version": "1.0"
+  },
   "propose_batch_change": {
     "defer_loading": false,
     "description": "把多主机部署/更新整理成变更计划（草稿），本身不执行任何远端操作。用于需要在一组服务器上串行执行同一操作的场景：每台服务器生成一个执行步骤，可选一个只读核验步骤和一个回滚步骤。计划会出现在运维控制台的变更页，由用户检查、提交并逐台审批后才执行。生成前必须先与用户确认目标服务器、执行命令、核验与回滚方式。",
@@ -1504,7 +1619,7 @@
   },
   "run_shell": {
     "defer_loading": false,
-    "description": "完全访问模式的通用 Shell：在授权主机执行任意命令，支持管道、重定向、后台服务操作和 sudo -n。命令会先经过安全策略：灾难性命令（如 rm -rf /、格式化磁盘、关机）直接拒绝，命中用户规则时拒绝或请求确认。同一运行内会复用一条远端 shell（tssh 兼容主机会过一次堡垒机菜单后保持）：环境变量、工作目录和 shell 变量都会保留，不必每条命令都写 cd 或重新 export/激活虚拟环境；超时或会话退出后会自动重建。一条命令里可以组合多个互不依赖的检查（管道、重定向、&& 或小脚本）。不要使用交互式命令；sudo 需要主机为当前 SSH 用户配置 NOPASSWD。",
+    "description": "完全访问模式的通用 Shell：在授权主机执行任意命令，支持管道、重定向、后台服务操作和 sudo -n。命令会先经过安全策略：灾难性命令（如 rm -rf /、格式化磁盘、关机）直接拒绝，命中用户规则时拒绝或请求确认。同一运行内会复用一条远端 shell（tssh 兼容主机会过一次堡垒机菜单后保持，常驻 Agent 端点使用被控端持久会话）：环境变量、工作目录和 shell 变量都会保留，不必每条命令都写 cd 或重新 export/激活虚拟环境；超时或会话退出后会自动重建。一条命令里可以组合多个互不依赖的检查（管道、重定向、&& 或小脚本）。不要使用交互式命令；sudo 需要主机为当前 SSH 用户配置 NOPASSWD。",
     "destructive": true,
     "domain": "shell",
     "executor": "server",
@@ -1664,6 +1779,51 @@
       "meta",
       "plan",
       "readonly"
+    ],
+    "version": "1.0"
+  },
+  "upload_to_server": {
+    "defer_loading": false,
+    "description": "把已授权本地上传目录中的文件通过 SFTP 上传到服务器；远端路径必须位于服务器允许写入的根目录内。需要人工审批，上传后校验大小并返回 sha256。",
+    "destructive": true,
+    "domain": "local",
+    "executor": "server",
+    "name": "upload_to_server",
+    "parameters": {
+      "properties": {
+        "host": {
+          "description": "服务器别名",
+          "type": "string"
+        },
+        "local_path": {
+          "description": "本机绝对路径",
+          "type": "string"
+        },
+        "remote_path": {
+          "description": "远端绝对路径",
+          "type": "string"
+        },
+        "timeout_seconds": {
+          "description": "超时秒数，默认 30",
+          "maximum": 300,
+          "minimum": 5,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "host",
+        "local_path",
+        "remote_path"
+      ],
+      "type": "object"
+    },
+    "read_only": false,
+    "requires_approval": true,
+    "source": "builtin",
+    "tags": [
+      "local",
+      "upload",
+      "write"
     ],
     "version": "1.0"
   },

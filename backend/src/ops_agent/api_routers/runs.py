@@ -9,6 +9,8 @@ import re
 from typing import Any
 
 import anyio
+from pathlib import Path
+
 from fastapi import APIRouter, Depends, Header, HTTPException
 from fastapi.responses import StreamingResponse
 
@@ -74,6 +76,58 @@ def _apply_session_title(repo: Any, session_id: str, question: str) -> None:
     auto_title = getattr(repo, "auto_title_session", None)
     if callable(auto_title):
         auto_title(session_id, title)
+
+
+_LOCAL_GRANT_TOOLS = {
+    "local_list",
+    "local_read",
+    "local_write",
+    "upload_to_server",
+}
+
+
+def _grant_local_directory(repo: Any, record: Any) -> list[str]:
+    tool_name = str(getattr(record, "tool_name", ""))
+    if tool_name not in _LOCAL_GRANT_TOOLS:
+        return []
+    arguments = getattr(record, "arguments", None) or {}
+    raw = arguments.get("path") or arguments.get("local_path")
+    if not raw:
+        return []
+    path = Path(str(raw)).expanduser()
+    if not path.is_absolute():
+        return []
+    directory = path if path.is_dir() else path.parent
+    capability = (
+        "upload"
+        if tool_name == "upload_to_server"
+        else "write"
+        if tool_name == "local_write"
+        else "read"
+    )
+    from ops_agent.local_grants import grant_directory
+
+    granted = grant_directory(record.run_id, directory, capability)
+    if granted is None:
+        return []
+    try:
+        repo.record_audit(
+            category="local_access",
+            action="local.grant",
+            outcome="succeeded",
+            summary=f"本任务允许访问本地目录：{granted}",
+            resource_type="local_path",
+            resource_id=str(granted),
+            source="api",
+            metadata={
+                "run_id": record.run_id,
+                "tool_name": tool_name,
+                "capability": capability,
+            },
+        )
+    except Exception:
+        pass
+    return [str(granted)]
 
 
 def _remember_outside_roots(repo: Any, record: Any) -> list[str]:
@@ -455,6 +509,13 @@ def build_runs_router(deps: ApiDeps) -> APIRouter:
             and record is not None
         ):
             remembered = _remember_outside_roots(repo, record)
+        granted: list[str] = []
+        if (
+            request.decision == "approved"
+            and request.grant_directory
+            and record is not None
+        ):
+            granted = _grant_local_directory(repo, record)
         lease = (
             repo.get_lease_by_approval(approval_id)
             if request.decision == "approved" and request.lease_minutes > 0
@@ -465,6 +526,7 @@ def build_runs_router(deps: ApiDeps) -> APIRouter:
             "approval": _approval_dict(record),
             "lease": _lease_dict(lease) if lease is not None else None,
             "remembered_roots": remembered,
+            "granted_directories": granted,
         }
 
     @router.get("/api/runs/{run_id}/client-tools")
