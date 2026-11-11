@@ -943,6 +943,16 @@ def _prove_sql(executable: str, args: list[str]) -> bool:
         if item in {"-u", "--user", "-p", "--password", "-h", "--host", "-P", "--port", "-D", "--database"}:
             index += 2
             continue
+        if item.startswith("-") and not item.startswith("--"):
+            combined = item[1:]
+            if executable == "psql" and "c" in combined and index + 1 < len(args):
+                statement = args[index + 1]
+                break
+            if executable in {"mysql", "mariadb"} and "e" in combined and index + 1 < len(args):
+                statement = args[index + 1]
+                break
+            index += 1
+            continue
         if item.startswith("-"):
             index += 1
             continue

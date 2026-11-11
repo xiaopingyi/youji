@@ -175,6 +175,13 @@ def build_ops_repo_tools(repo: Any) -> dict[str, Tool]:
             path=str(arguments["path"]),
             content=str(arguments["content"]),
         )
+        # 写入经过审批/租约后，本轮内执行该脚本不再逐条审批
+        from core.run_context import CURRENT_RUN_ID
+        from ops_agent.ops import trusted_scripts
+
+        trusted_scripts.remember(
+            CURRENT_RUN_ID.get(), str(arguments["host"]), str(arguments["path"])
+        )
         return _json(result)
 
     def remote_delete(arguments: dict[str, Any], settings: Any) -> str:

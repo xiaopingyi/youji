@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import dataclasses
 from typing import Any, Mapping
+
+from core.run_context import CURRENT_RUN_ID
 
 from core.policy.contracts import (
     BasePolicyProvider,
@@ -171,6 +174,29 @@ class OpsPolicyProvider(BasePolicyProvider):
         policy = apply_tool_policy(
             policy, find_tool_policy(settings, tool.name)
         )
+        if (
+            tool.name == RUN_SHELL_TOOL
+            and policy.effect == "ask"
+            and policy.code == "policy_unresolved"
+        ):
+            from ops_agent.ops import trusted_scripts
+
+            scripts: list[str] = []
+            single = trusted_scripts.trusted_script_path(command)
+            if single:
+                scripts = [single]
+            else:
+                scripts = trusted_scripts.trusted_compound_paths(command) or []
+            if scripts and all(
+                trusted_scripts.is_trusted(CURRENT_RUN_ID.get(), host, path)
+                for path in scripts
+            ):
+                policy = dataclasses.replace(
+                    policy,
+                    effect="allow",
+                    code="trusted_script",
+                    reason=f"执行本会话内已审批写入的脚本：{scripts[-1]}",
+                )
         verdict = _verdict(policy, ctx.permission_mode)
         if policy.effect == "deny":
             return verdict

@@ -321,6 +321,25 @@ def _format_shell_output(
     return output
 
 
+def _track_written_scripts(run_id: str | None, host: str, command: str) -> None:
+    """shell 命令里的重定向写入登记为受信脚本；rm/mv 删除则移出信任。"""
+    if not run_id:
+        return
+    try:
+        from ops_agent.command_policy import parse_command
+        from ops_agent.ops import trusted_scripts
+
+        parsed = parse_command(command, tool="run_shell")
+        for node in parsed.nodes:
+            for path in node.redirect_writes:
+                trusted_scripts.remember(run_id, host, path)
+            if node.executable == "rm":
+                for path in node.paths:
+                    trusted_scripts.forget(run_id, host, path)
+    except Exception:  # noqa: BLE001 - 信任登记失败不影响命令结果
+        pass
+
+
 def build_run_shell_tool() -> Tool:
     """完全访问模式专用：任意 Shell（含 sudo -n），由命令策略判定。"""
 
@@ -370,6 +389,7 @@ def build_run_shell_tool() -> Tool:
                     max_output_chars=max_output_chars,
                 )
                 if persisted is not None:
+                    _track_written_scripts(run_id, host, command)
                     return persisted
             # tssh 兼容主机：过一次堡垒机菜单后保持同一个远端 shell
             tssh_persisted = _run_in_tssh_session(
@@ -383,6 +403,7 @@ def build_run_shell_tool() -> Tool:
                 max_output_chars=max_output_chars,
             )
             if tssh_persisted is not None:
+                _track_written_scripts(run_id, host, command)
                 return tssh_persisted
         # 回退：一次性命令 + 目录跟踪（跳板/密码认证/tssh/常驻 Agent 等链路）
         tracked = remote_cwd(run_id, host)
@@ -401,6 +422,7 @@ def build_run_shell_tool() -> Tool:
         clean, cwd, _exit_code = split_remote_cwd(output, token)
         if cwd:
             remember_remote_cwd(run_id, host, cwd)
+        _track_written_scripts(run_id, host, command)
         return clean
 
     return Tool(
