@@ -1,9 +1,9 @@
 {
   "name": "ops-agent-webui",
-  "productName": "有迹",
+  "productName": "YOUJI",
   "private": true,
   "version": "0.1.0",
-  "description": "有迹 YOUJI 桌面客户端",
+  "description": "YOUJI 桌面客户端",
   "author": "yixiaoping",
   "type": "module",
   "main": "electron/main.cjs",
@@ -19,6 +19,7 @@
     "sign:backend": "bash scripts/sign-backend.sh",
     "bootstrap:env": "bash scripts/make-bootstrap-env.sh",
     "dist:app": "npm run build && npm run backend:bundle && npm run sign:backend && npm run bootstrap:env && electron-builder --mac dir --arm64",
+    "dist:zip": "npm run build && npm run backend:bundle && npm run sign:backend && npm run bootstrap:env && electron-builder --mac zip --arm64",
     "dist:dmg": "npm run dist:app && ./scripts/make-dmg.sh",
     "dist:mac": "npm run dist:dmg",
     "dist:win": "npm run build && npm run backend:bundle:win && npm run bootstrap:env && electron-builder --win nsis --x64"
@@ -27,6 +28,7 @@
     "@ant-design/icons": "^6.3.4",
     "@xyflow/react": "^12.12.0",
     "antd": "^5.21.6",
+    "electron-updater": "^6.8.11",
     "jsqr": "^1.4.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
@@ -48,7 +50,7 @@
   },
   "build": {
     "appId": "com.opsagent.studio",
-    "productName": "有迹",
+    "productName": "YOUJI",
     "directories": {
       "output": "release",
       "buildResources": "build"
@@ -79,6 +81,12 @@
           "arch": [
             "arm64"
           ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "arm64"
+          ]
         }
       ],
       "icon": "build/icon.icns",
@@ -91,7 +99,7 @@
       ]
     },
     "dmg": {
-      "title": "有迹 ${version}",
+      "title": "YOUJI ${version}",
       "artifactName": "${productName}-${version}-${arch}.${ext}"
     },
     "win": {

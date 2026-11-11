@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Ops Agent Studio｜可审批、可回放的 AI 运维 Agent</title>
-  <meta name="description" content="Ops Agent Studio 是本地优先的 AI 运维 Agent：用自然语言完成服务器巡检、排障与变更，读写分级、操作审批、执行过程可回放，数据留在本机。">
+  <title>YOUJI｜可审批、可回放的 AI 运维 Agent</title>
+  <meta name="description" content="YOUJI 是本地优先的 AI 运维 Agent：用自然语言完成服务器巡检、排障与变更，读写分级、操作审批、执行过程可回放，数据留在本机。">
   <meta name="keywords" content="AI 运维,运维 Agent,服务器巡检,SSH 运维助手,LangGraph,可审批 AI,MCP 运维,运维知识库">
   <meta name="author" content="yixiaoping">
   <meta name="robots" content="index,follow,max-image-preview:large">
@@ -14,18 +14,18 @@
   <link rel="stylesheet" href="assets/styles.css">
   <link rel="alternate" hreflang="zh-CN" href="https://xiaopingyi.github.io/remote-ops-agent/">
   <meta property="og:type" content="website">
-  <meta property="og:site_name" content="Ops Agent Studio">
+  <meta property="og:site_name" content="YOUJI">
   <meta property="og:locale" content="zh_CN">
-  <meta property="og:title" content="Ops Agent Studio｜可审批、可回放的 AI 运维 Agent">
+  <meta property="og:title" content="YOUJI｜可审批、可回放的 AI 运维 Agent">
   <meta property="og:description" content="用自然语言完成服务器巡检、排障与变更。读写分级、变更审批、过程可回放，数据留在本机。">
   <meta property="og:url" content="https://xiaopingyi.github.io/remote-ops-agent/">
   <meta property="og:image" content="https://xiaopingyi.github.io/remote-ops-agent/assets/og-cover.png">
   <meta property="og:image:type" content="image/png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="Ops Agent Studio 产品封面">
+  <meta property="og:image:alt" content="YOUJI 产品封面">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Ops Agent Studio｜可审批、可回放的 AI 运维 Agent">
+  <meta name="twitter:title" content="YOUJI｜可审批、可回放的 AI 运维 Agent">
   <meta name="twitter:description" content="用自然语言完成服务器巡检、排障与变更。读写分级、变更审批、过程可回放，数据留在本机。">
   <meta name="twitter:image" content="https://xiaopingyi.github.io/remote-ops-agent/assets/og-cover.png">
   <script>document.documentElement.classList.add('js')</script>
@@ -37,7 +37,7 @@
         "@type": "WebSite",
         "@id": "https://xiaopingyi.github.io/remote-ops-agent/#website",
         "url": "https://xiaopingyi.github.io/remote-ops-agent/",
-        "name": "Ops Agent Studio",
+        "name": "YOUJI",
         "alternateName": "remote-ops-agent",
         "description": "本地优先、可审批、可回放的 AI 运维 Agent。",
         "inLanguage": "zh-CN",
@@ -49,7 +49,7 @@
       },
       {
         "@type": "SoftwareApplication",
-        "name": "Ops Agent Studio",
+        "name": "YOUJI",
         "url": "https://xiaopingyi.github.io/remote-ops-agent/",
         "applicationCategory": "DeveloperApplication",
         "applicationSubCategory": "IT Operations",
@@ -81,7 +81,7 @@
         "mainEntity": [
           {
             "@type": "Question",
-            "name": "Ops Agent Studio 和直接给 AI 一个 SSH 终端有什么区别？",
+            "name": "YOUJI 和直接给 AI 一个 SSH 终端有什么区别？",
             "acceptedAnswer": {
               "@type": "Answer",
               "text": "普通终端把模型输出直接交给 shell，缺少分级与审计。这里把每次工具调用写入运行事件：只读命令走白名单，写操作默认需要人工审批，执行过程和结果都能回放。"
@@ -116,7 +116,7 @@
             "name": "支持哪些模型服务？",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "任何兼容 OpenAI Chat Completions 的服务都可以接入：填写 Base URL、API Key 与模型名即可，支持多服务、多模型与默认模型切换。"
+              "text": "兼容 OpenAI Chat Completions 与 Anthropic Messages 的服务都可以接入：填写 Base URL、API Key 与模型名即可，支持多服务、多模型与默认模型切换。"
             }
           },
           {
@@ -146,7 +146,7 @@
 
   <header class="site-head">
     <div class="shell head-inner">
-      <a class="brand" href="index.html" aria-label="Ops Agent Studio 首页">
+      <a class="brand" href="index.html" aria-label="YOUJI 首页">
         <span class="brand-mark" aria-hidden="true">&gt;<i>_</i></span>
         OPS AGENT STUDIO
         <span class="brand-cn">运维智能体</span>
@@ -354,7 +354,7 @@
         <div class="gallery gallery-2">
           <figure class="shot reveal span-all">
             <div class="shot-head"><span><b>01</b> / 对话 · 执行过程</span><span>chat-inspection.png</span></div>
-            <img src="assets/chat-inspection.png" width="1440" height="1120" loading="eager" alt="Ops Agent Studio 会话界面：磁盘巡检的思考、并行工具调用与结论表格">
+            <img src="assets/chat-inspection.png" width="1440" height="1120" loading="eager" alt="YOUJI 会话界面：磁盘巡检的思考、并行工具调用与结论表格">
             <figcaption>同一轮内并行发出两条只读命令，思考与工具结果按序展开，结论以表格呈现。</figcaption>
           </figure>
           <figure class="shot reveal">
@@ -382,7 +382,7 @@
         <div class="faq reveal">
           <article class="faq-item">
             <span class="faq-no">01</span>
-            <h3>Ops Agent Studio 和直接给 AI 一个 SSH 终端有什么区别？</h3>
+            <h3>YOUJI 和直接给 AI 一个 SSH 终端有什么区别？</h3>
             <div class="answer"><p>普通终端把模型输出直接交给 shell，缺少分级与审计。这里把每次工具调用写入运行事件：只读命令走白名单，写操作默认需要人工审批，执行过程和结果都能回放。</p></div>
           </article>
           <article class="faq-item">
@@ -403,7 +403,7 @@
           <article class="faq-item">
             <span class="faq-no">05</span>
             <h3>支持哪些模型服务？</h3>
-            <div class="answer"><p>任何兼容 OpenAI Chat Completions 的服务都可以接入：填写 Base URL、API Key 与模型名即可，支持多服务、多模型与默认模型切换。</p></div>
+            <div class="answer"><p>兼容 OpenAI Chat Completions 与 Anthropic Messages 的服务都可以接入：填写 Base URL、API Key 与模型名即可，支持多服务、多模型与默认模型切换。</p></div>
           </article>
           <article class="faq-item">
             <span class="faq-no">06</span>
@@ -459,7 +459,7 @@
         </div>
       </div>
       <div class="foot-bottom">
-        <span>© 2026 Ops Agent Studio</span>
+        <span>© 2026 YOUJI</span>
         <span>LOCAL-FIRST · APPROVAL-GATED · REPLAYABLE</span>
       </div>
     </div>

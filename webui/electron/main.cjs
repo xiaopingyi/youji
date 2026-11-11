@@ -3,6 +3,8 @@ const { spawn } = require('node:child_process')
 const fs = require('node:fs')
 const path = require('node:path')
 
+const updater = require('./updater.cjs')
+
 const API_PORT = 8787
 const API_ORIGIN = `http://127.0.0.1:${API_PORT}`
 const devUrl = process.env.ELECTRON_START_URL
@@ -10,7 +12,7 @@ const devUrl = process.env.ELECTRON_START_URL
 // 开发版与已安装客户端隔离单实例锁和用户数据，避免互相抢占；
 // E2E 用 OPS_AGENT_USER_DATA_DIR 指向临时目录，避免污染本机开发数据
 if (!app.isPackaged) {
-  app.setName('有迹 Dev')
+  app.setName('YOUJI Dev')
   app.setPath(
     'userData',
     process.env.OPS_AGENT_USER_DATA_DIR ||
@@ -190,7 +192,11 @@ function startBackend(envFile) {
   const storage = app.isPackaged ? configuredStorage || 'local' : configuredStorage
   backendExited = false
   backendLog = fs.createWriteStream(userDataPath('backend.log'), { flags: 'a' })
-  backendLog.write(`\n===== ${new Date().toISOString()} starting backend =====\n`)
+  const logStream = backendLog
+  const writeLog = (chunk) => {
+    if (!logStream.writableEnded) logStream.write(chunk)
+  }
+  writeLog(`\n===== ${new Date().toISOString()} starting backend =====\n`)
   backendProcess = spawn(binary, ['desktop', '--port', String(API_PORT)], {
     cwd: backendCwd(),
     env: {
@@ -202,15 +208,16 @@ function startBackend(envFile) {
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   })
-  backendProcess.stdout.pipe(backendLog)
-  backendProcess.stderr.pipe(backendLog)
+  backendProcess.stdout.on('data', writeLog)
+  backendProcess.stderr.on('data', writeLog)
   backendProcess.on('error', (error) => {
     backendExited = true
-    backendLog?.write(`spawn error: ${error.message}\n`)
+    writeLog(`spawn error: ${error.message}\n`)
   })
   backendProcess.on('exit', (code, signal) => {
     backendExited = true
-    backendLog?.write(`backend exited: code=${code} signal=${signal}\n`)
+    writeLog(`backend exited: code=${code} signal=${signal}\n`)
+    if (!logStream.writableEnded) logStream.end()
     backendProcess = null
   })
   return { ok: true }
@@ -279,7 +286,7 @@ function createWindow(sessionId = null) {
     ...(saved.bounds || { width: 1360, height: 860 }),
     minWidth: WINDOW_MIN_WIDTH,
     minHeight: WINDOW_MIN_HEIGHT,
-    title: '有迹',
+    title: 'YOUJI',
     show: false,
     backgroundColor: '#f7f8f5',
     webPreferences: {
@@ -449,6 +456,14 @@ function buildMenu() {
           label: '打开后端日志',
           click: () => void shell.openPath(userDataPath('backend.log')),
         },
+        {
+          label: '检查更新…',
+          click: () => {
+            const target = BrowserWindow.getFocusedWindow() || mainWindow
+            if (target && !target.isDestroyed()) target.focus()
+            void updater.check({ manual: true })
+          },
+        },
         { role: 'reload' },
       ],
     },
@@ -477,9 +492,12 @@ if (!gotSingleInstanceLock) {
       openSessionWindow(sessionId),
     )
     ipcMain.handle('ops-agent:api-token', () => readApiToken())
+    updater.registerIpc()
+    updater.init()
     const first = createWindow()
     backendReady = await ensureBackend()
     loadApp(first)
+    updater.startPeriodicCheck()
     app.on('activate', async () => {
       if (BrowserWindow.getAllWindows().length !== 0) {
         BrowserWindow.getAllWindows()[0].focus()

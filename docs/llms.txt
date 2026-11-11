@@ -1,4 +1,4 @@
-# Ops Agent Studio
+# YOUJI
 
 > 本地优先、可审批、可回放的 AI 运维 Agent。用自然语言完成服务器巡检、排障与变更；读写分级、命令策略、人工审批、事件回放。后端 FastAPI + LangGraph，前端 React + Electron，数据保存在本机 SQLite。
 
@@ -12,7 +12,7 @@
 
 ## 关键事实
 
-- 产品名：Ops Agent Studio（仓库 remote-ops-agent），版本 0.1.0。
+- 产品名：YOUJI（仓库 remote-ops-agent），版本 0.1.0。
 - 定位：单机本地优先；不做多设备同步、不提供沙箱隔离。
 - 权限模式：只读、自动、完全；交互式 Shell 仅在完全模式暴露。
 - 审批动作：仅本次批准、重复此命令 30 分钟、拒绝。

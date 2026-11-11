@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>文档｜有迹</title>
-  <meta name="description" content="有迹使用文档：快速开始、SSH 与堡垒机接入、自然语言生成连接、服务器 Wiki、巡检监控、批量变更、权限、审计与已知限制。">
+  <title>文档｜YOUJI</title>
+  <meta name="description" content="YOUJI使用文档：快速开始、SSH 与堡垒机接入、自然语言生成连接、服务器 Wiki、巡检监控、批量变更、权限、审计与已知限制。">
   <meta name="theme-color" content="#ffffff">
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
   <link rel="stylesheet" href="assets/site.css">
@@ -31,9 +31,9 @@
 
   <header class="site-head">
     <div class="shell head-inner">
-      <a class="brand" href="index.html" aria-label="有迹首页">
+      <a class="brand" href="index.html" aria-label="YOUJI首页">
         <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 64 64" aria-hidden="true"><line x1="17" y1="45" x2="47" y2="19" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" opacity=".5"/><circle cx="17" cy="45" r="4" fill="currentColor"/><circle cx="32" cy="32" r="4" fill="currentColor"/><rect x="41.5" y="13.5" width="11" height="11" rx="2.5" fill="currentColor"/></svg></span>
-        <span class="brand-text"><span class="brand-name">有迹</span><span class="brand-en">YOUJI</span></span>
+        <span class="brand-text"><span class="brand-name">YOUJI</span><span class="brand-en">YOUJI</span></span>
         <span class="brand-cn">运维智能体</span>
       </a>
       <nav class="site-nav" aria-label="主导航">
@@ -101,13 +101,13 @@
     </aside>
 
     <div class="docs-body">
-      <h1>有迹 使用文档</h1>
+      <h1>YOUJI 使用文档</h1>
       <p class="doc-lede">这是桌面客户端的使用文档。它覆盖从安装、接入、采集、巡检到变更与审计的主路径；不包含源码编译与服务端部署说明。</p>
       <button class="docs-toggle" type="button" data-docs-toggle aria-expanded="false">目录</button>
 
       <section id="intro">
         <h2>产品定位</h2>
-        <p>有迹是一个本地优先的运维智能体。桌面客户端负责界面，本机后端负责模型调用、工具执行与事件落库，数据保存在本机 SQLite 文件。</p>
+        <p>YOUJI是一个本地优先的运维智能体。桌面客户端负责界面，本机后端负责模型调用、工具执行与事件落库，数据保存在本机 SQLite 文件。</p>
         <p>它解决的是三件事：</p>
         <ul>
           <li><b>接入现有环境</b>：服务器、堡垒机、链路与交互流程分开管理，不要求迁移现有登录方式。</li>
@@ -144,12 +144,12 @@
             <tr><td>Linux</td><td>未提供</td><td>当前版本不承诺 Linux 客户端。</td></tr>
           </tbody>
         </table>
-        <p>当前不提供自动更新。升级前建议先退出客户端并备份数据目录；新版本不会自动回滚数据。</p>
+        <p>桌面端支持手动触发的在线更新：检查、下载和重启安装都由用户确认。macOS 自动替换要求签名与公证；升级前建议备份数据目录，新版本不会自动回滚数据。</p>
       </section>
 
       <section id="connect-model">
         <h2>连接模型服务</h2>
-        <p>任何兼容 OpenAI Chat Completions 的服务都可以接入。最少需要 Base URL、API Key 与模型名；保存后可以测试连接并从服务端拉取模型目录。</p>
+        <p>支持 OpenAI Chat Completions 与 Anthropic Messages 两种协议。最少需要 Base URL、API Key 与模型名；保存后可以测试连接并从服务端拉取模型目录。</p>
         <ul>
           <li>支持多服务、多模型并存，并指定新任务的默认模型。</li>
           <li>API Key 加密保存，界面只显示是否已配置，不回显明文。</li>
@@ -325,7 +325,7 @@ config_apply      写入配置（始终审批）</code></pre>
         <ul>
           <li>只支持 SQLite 单进程；不要同时启动 API 与 worker 两个容器。</li>
           <li>没有多用户身份与 RBAC，审计粒度到会话与运行。</li>
-          <li>不提供多设备同步、多人协作与自动更新。</li>
+          <li>不提供多设备同步与多人协作；在线更新需要已签名/公证的安装包。</li>
           <li>不是沙箱，命令在目标主机上真实执行；隔离依赖主机侧配置。</li>
           <li>Windows 持续集成打包验证尚未纳入当前版本。</li>
           <li>桌面端与端到端测试需要本机 Chrome；部分主机场景需要真实 SSH 环境。</li>
@@ -376,8 +376,8 @@ config_apply      写入配置（始终审批）</code></pre>
     <div class="shell">
       <div class="foot-grid">
         <div>
-          <a class="foot-brand" href="index.html"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 64 64" aria-hidden="true"><line x1="17" y1="45" x2="47" y2="19" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" opacity=".5"/><circle cx="17" cy="45" r="4" fill="currentColor"/><circle cx="32" cy="32" r="4" fill="currentColor"/><rect x="41.5" y="13.5" width="11" height="11" rx="2.5" fill="currentColor"/></svg></span><span class="brand-text"><span class="brand-name">有迹</span><span class="brand-en">YOUJI</span></span></a>
-          <p class="foot-note">有迹：让每一次运维都留下可回看的痕迹。本地优先的运维智能体；截图使用虚构主机 10.20.0.x 与示例模型，不含真实基础设施信息。</p>
+          <a class="foot-brand" href="index.html"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 64 64" aria-hidden="true"><line x1="17" y1="45" x2="47" y2="19" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" opacity=".5"/><circle cx="17" cy="45" r="4" fill="currentColor"/><circle cx="32" cy="32" r="4" fill="currentColor"/><rect x="41.5" y="13.5" width="11" height="11" rx="2.5" fill="currentColor"/></svg></span><span class="brand-text"><span class="brand-name">YOUJI</span><span class="brand-en">YOUJI</span></span></a>
+          <p class="foot-note">YOUJI：让每一次运维都留下可回看的痕迹。本地优先的运维智能体；截图使用虚构主机 10.20.0.x 与示例模型，不含真实基础设施信息。</p>
         </div>
         <div class="foot-col">
           <h3>产品</h3>
@@ -403,7 +403,7 @@ config_apply      写入配置（始终审批）</code></pre>
         </div>
       </div>
       <div class="foot-bottom">
-        <span>© 2026 有迹 YOUJI</span>
+        <span>© 2026 YOUJI</span>
         <span>LOCAL-FIRST · APPROVAL-GATED · REPLAYABLE</span>
       </div>
     </div>

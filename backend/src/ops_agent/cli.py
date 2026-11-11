@@ -312,7 +312,7 @@ def run_record(target_id: str, recording_id: str) -> int:
         print(f"提示：{result['warning']}")
     print(
         f"录制完成，共 {len(result.get('steps') or [])} 步；"
-        "请回到有迹查看并保存交互流程草稿。"
+        "请回到YOUJI查看并保存交互流程草稿。"
     )
     return 0
 

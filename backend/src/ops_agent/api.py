@@ -216,7 +216,7 @@ def create_app(
         finally:
             configure_agent_gateway(None)
 
-    app = FastAPI(title="有迹 API", lifespan=_lifespan)
+    app = FastAPI(title="YOUJI API", lifespan=_lifespan)
     deps = ApiDeps(repo=repo, embedder=embedder, secret_box=secret_box)
 
     def _on_auth_denied(scope: Any) -> None:

@@ -5,10 +5,14 @@
  */
 
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
+import http from 'node:http';
+import os from 'node:os';
 import path from 'node:path';
 
 import { waitFor } from '../lib/util.mjs';
+import { cleanupStaleE2EListeners } from '../lib/port-cleanup.mjs';
 import { openSessionByTitle } from '../lib/ui.mjs';
 import {
   DESKTOP_PORT,
@@ -21,6 +25,55 @@ import {
   waitDesktopReady,
   waitPortFree,
 } from '../lib/electron.mjs';
+
+
+async function startUpdateFeed() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ops-update-feed-'))
+  const payload = Buffer.from('fake-update-package')
+  const sha = crypto.createHash('sha512').update(payload).digest('base64')
+  fs.writeFileSync(path.join(dir, 'OpsAgent-0.1.1-mac-arm64.zip'), payload)
+  fs.writeFileSync(
+    path.join(dir, 'latest-mac.yml'),
+    [
+      'version: 0.1.1',
+      'files:',
+      '  - url: OpsAgent-0.1.1-mac-arm64.zip',
+      `    sha512: ${sha}`,
+      `    size: ${payload.length}`,
+      'path: OpsAgent-0.1.1-mac-arm64.zip',
+      `sha512: ${sha}`,
+      "releaseDate: '2026-11-11T00:00:00.000Z'",
+      '',
+    ].join('\n'),
+  )
+  const sockets = new Set()
+  const server = http.createServer((request, response) => {
+    const name = path.basename(String(request.url || '').split('?')[0])
+    const file = path.join(dir, name)
+    if (!name || !fs.existsSync(file)) {
+      response.writeHead(404)
+      response.end('not found')
+      return
+    }
+    response.writeHead(200)
+    fs.createReadStream(file).pipe(response)
+  })
+  server.on('connection', (socket) => {
+    sockets.add(socket)
+    socket.on('close', () => sockets.delete(socket))
+  })
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const { port } = server.address()
+  return {
+    url: `http://127.0.0.1:${port}`,
+    close: async () => {
+      for (const socket of sockets) socket.destroy()
+      sockets.clear()
+      await new Promise((resolve) => server.close(resolve))
+      fs.rmSync(dir, { recursive: true, force: true })
+    },
+  }
+}
 
 function uniqueTitle(prefix) {
   return `${prefix}-${Date.now().toString(36)}`;
@@ -44,7 +97,13 @@ async function launchDesktop(ctx, options) {
 
 async function closeDesktop(desktop) {
   await desktop.close();
-  await waitPortFree(15000);
+  try {
+    await waitPortFree(15000);
+  } catch {
+    // 只清理 E2E 自己留下的进程；用户实例仍会让用例在开始前跳过。
+    await cleanupStaleE2EListeners(DESKTOP_PORT);
+    await waitPortFree(5000);
+  }
 }
 
 async function waitRun(request, runId, timeout = 60000) {
@@ -253,10 +312,83 @@ export const cases = [
     run: async () => {},
   },
   {
-    id: 'F5',
-    name: '自动更新',
+    id: 'F6',
+    name: '本地静态更新源：检查到新版本（不下载）',
     priority: 'P2',
-    skip: () => '自动更新尚未实现',
-    run: async () => {},
+    timeout: 120000,
+    async run(ctx) {
+      const feed = await startUpdateFeed()
+      const previous = process.env.OPS_AGENT_UPDATE_URL
+      process.env.OPS_AGENT_UPDATE_URL = feed.url
+      try {
+        const desktop = await launchDesktop(ctx)
+        try {
+          const status = await desktop.page.evaluate(() =>
+            window.opsDesktop.updater.check(),
+          )
+          assert.equal(status.state, 'available')
+          assert.equal(status.version, '0.1.1')
+        } finally {
+          await closeDesktop(desktop)
+        }
+      } finally {
+        if (previous === undefined) delete process.env.OPS_AGENT_UPDATE_URL
+        else process.env.OPS_AGENT_UPDATE_URL = previous
+        await feed.close()
+      }
+    },
+  },
+  {
+    id: 'F5',
+    name: '软件更新桥接：开发态禁用、状态读取与关于页展示',
+    priority: 'P2',
+    timeout: 120000,
+    async run(ctx) {
+      const previousFeed = process.env.OPS_AGENT_UPDATE_URL;
+      delete process.env.OPS_AGENT_UPDATE_URL;
+      let desktop;
+      try {
+        desktop = await launchDesktop(ctx);
+        const { page } = desktop;
+        const status = await page.evaluate(
+          () => window.opsDesktop?.updater?.getStatus(),
+        );
+        assert.ok(status, 'preload 未暴露 updater');
+        assert.equal(status.state, 'disabled');
+        assert.ok(
+          String(status.message).includes('开发模式'),
+          `开发态应禁用更新：${status.message}`,
+        );
+        const checked = await page.evaluate(() =>
+          window.opsDesktop.updater.check(),
+        );
+        assert.equal(checked.state, 'disabled');
+
+        await page.click('[aria-label="设置"]')
+        await page.getByRole('menuitem', { name: '设置中心' }).click()
+        await page.waitForTimeout(800)
+        const openedAbout = await page.evaluate(() => {
+          const item = [...document.querySelectorAll('*')].find(
+            (element) => element.textContent?.trim() === '关于与诊断',
+          )
+          if (!item) return false
+          item.click()
+          return true
+        })
+        assert.ok(openedAbout, '未进入设置导航')
+        await page.waitForFunction(
+          () => document.body.innerText.includes('开发模式不检查更新'),
+          null,
+          { timeout: 20000 },
+        )
+      } finally {
+        if (desktop) await closeDesktop(desktop);
+        if (previousFeed === undefined) {
+          delete process.env.OPS_AGENT_UPDATE_URL;
+        } else {
+          process.env.OPS_AGENT_UPDATE_URL = previousFeed;
+        }
+      }
+    },
   },
 ];

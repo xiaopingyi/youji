@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>功能全景｜执行过程、审批、服务器与知识库 — Ops Agent Studio</title>
-  <meta name="description" content="逐个了解 Ops Agent Studio：对话执行过程与并行工具调用、写操作审批、工作区服务器清单、项目 Wiki、多模型服务与 MCP 工具目录。">
+  <title>功能全景｜执行过程、审批、服务器与知识库 — YOUJI</title>
+  <meta name="description" content="逐个了解 YOUJI：对话执行过程与并行工具调用、写操作审批、工作区服务器清单、项目 Wiki、多模型服务与 MCP 工具目录。">
   <meta name="keywords" content="AI 运维功能,运维 Agent 审批,服务器清单,运维 Wiki,MCP 工具,模型服务">
   <meta name="author" content="yixiaoping">
   <meta name="robots" content="index,follow,max-image-preview:large">
@@ -13,16 +13,16 @@
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
   <link rel="stylesheet" href="assets/styles.css">
   <meta property="og:type" content="article">
-  <meta property="og:site_name" content="Ops Agent Studio">
+  <meta property="og:site_name" content="YOUJI">
   <meta property="og:locale" content="zh_CN">
-  <meta property="og:title" content="功能全景 — Ops Agent Studio">
+  <meta property="og:title" content="功能全景 — YOUJI">
   <meta property="og:description" content="执行过程、审批、服务器、Wiki、模型与 MCP：逐项了解这个本地优先的运维智能体。">
   <meta property="og:url" content="https://xiaopingyi.github.io/remote-ops-agent/product.html">
   <meta property="og:image" content="https://xiaopingyi.github.io/remote-ops-agent/assets/og-cover.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="功能全景 — Ops Agent Studio">
+  <meta name="twitter:title" content="功能全景 — YOUJI">
   <meta name="twitter:description" content="执行过程、审批、服务器、Wiki、模型与 MCP：逐项了解这个本地优先的运维智能体。">
   <meta name="twitter:image" content="https://xiaopingyi.github.io/remote-ops-agent/assets/og-cover.png">
   <script>document.documentElement.classList.add('js')</script>
@@ -39,7 +39,7 @@
       },
       {
         "@type": "TechArticle",
-        "headline": "Ops Agent Studio 功能全景：执行过程、审批、服务器与知识库",
+        "headline": "YOUJI 功能全景：执行过程、审批、服务器与知识库",
         "description": "从对话执行过程到审批、服务器清单、项目 Wiki、模型服务与 MCP 工具目录，逐项介绍产品能力。",
         "inLanguage": "zh-CN",
         "datePublished": "2026-11-07",
@@ -57,7 +57,7 @@
 
   <header class="site-head">
     <div class="shell head-inner">
-      <a class="brand" href="index.html" aria-label="Ops Agent Studio 首页">
+      <a class="brand" href="index.html" aria-label="YOUJI 首页">
         <span class="brand-mark" aria-hidden="true">&gt;<i>_</i></span>
         OPS AGENT STUDIO
         <span class="brand-cn">运维智能体</span>
@@ -138,7 +138,7 @@
 
         <section id="models">
           <h2><span class="no">05</span>模型服务与多模型</h2>
-          <p>模型服务遵循 OpenAI Chat Completions 协议：填写 Base URL、API Key 与模型名即可接入。一个服务可以挂多个模型，每个模型可配置上下文、能力与推理强度。</p>
+          <p>模型服务支持 OpenAI Chat Completions 与 Anthropic Messages 协议：填写 Base URL、API Key 与模型名即可接入。一个服务可以挂多个模型，每个模型可配置上下文、工具能力、思考强度/预算与额外请求参数。</p>
           <p>密钥加密保存，界面只显示掩码。切换默认模型对新的运行生效，不需要重启应用。</p>
           <figure class="shot reveal">
             <div class="shot-head"><span><b>05</b> / 设置 · 模型服务</span><span>settings-models.png</span></div>
@@ -169,7 +169,7 @@
               <tr><td>部署</td><td>单机、单进程</td><td>SQLite 存储，适合个人或小团队单机使用。</td></tr>
               <tr><td>多端同步</td><td>未实现</td><td>数据与事件模型为后续同步预留，但当前不做多设备合并。</td></tr>
               <tr><td>沙箱隔离</td><td>不提供</td><td>命令在目标主机上以登录用户权限执行，仍需主机侧权限治理。</td></tr>
-              <tr><td>自动更新</td><td>未实现</td><td>桌面端由用户手动安装新版本。</td></tr>
+              <tr><td>自动更新</td><td>手动触发</td><td>检查、下载、重启安装由用户确认；macOS 需签名/公证。</td></tr>
               <tr><td>Windows 打包</td><td>脚本就绪</td><td>提供 NSIS 打包脚本，未在 CI 中持续验证。</td></tr>
             </tbody>
           </table>
@@ -223,7 +223,7 @@
         </div>
       </div>
       <div class="foot-bottom">
-        <span>© 2026 Ops Agent Studio</span>
+        <span>© 2026 YOUJI</span>
         <span>LOCAL-FIRST · APPROVAL-GATED · REPLAYABLE</span>
       </div>
     </div>

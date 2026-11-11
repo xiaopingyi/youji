@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>下载与安装｜有迹</title>
-  <meta name="description" content="有迹桌面客户端的平台支持、系统要求与安装说明。当前 macOS 内测构建，Windows 与 Linux 状态如实标注。">
+  <title>下载与安装｜YOUJI</title>
+  <meta name="description" content="YOUJI桌面客户端的平台支持、系统要求与安装说明。当前 macOS 内测构建，Windows 与 Linux 状态如实标注。">
   <meta name="theme-color" content="#ffffff">
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
   <link rel="stylesheet" href="assets/site.css">
@@ -31,9 +31,9 @@
 
   <header class="site-head">
     <div class="shell head-inner">
-      <a class="brand" href="index.html" aria-label="有迹首页">
+      <a class="brand" href="index.html" aria-label="YOUJI首页">
         <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 64 64" aria-hidden="true"><line x1="17" y1="45" x2="47" y2="19" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" opacity=".5"/><circle cx="17" cy="45" r="4" fill="currentColor"/><circle cx="32" cy="32" r="4" fill="currentColor"/><rect x="41.5" y="13.5" width="11" height="11" rx="2.5" fill="currentColor"/></svg></span>
-        <span class="brand-text"><span class="brand-name">有迹</span><span class="brand-en">YOUJI</span></span>
+        <span class="brand-text"><span class="brand-name">YOUJI</span><span class="brand-en">YOUJI</span></span>
         <span class="brand-cn">运维智能体</span>
       </a>
       <nav class="site-nav" aria-label="主导航">
@@ -61,7 +61,7 @@
   </header>
 
   <main id="main">
-    <h1 class="sr-only">下载有迹</h1>
+    <h1 class="sr-only">下载YOUJI</h1>
 
     <div class="shell">
       <div class="dl-grid">
@@ -89,7 +89,7 @@
             <h3>其他平台</h3>
             <div class="txt"><span>Windows</span><span>打包验证未完成</span></div>
             <div class="txt"><span>Linux</span><span>暂未提供</span></div>
-            <div class="txt"><span>自动更新</span><span>不提供</span></div>
+            <div class="txt"><span>自动更新</span><span>手动触发</span></div>
             <p>Windows 构建脚本已存在，但持续集成打包验证尚未纳入当前版本；在完成验证前不提供安装包。</p>
           </div>
           <div class="dl-mini">
@@ -116,7 +116,7 @@
               <tr><td>数据存储</td><td>本地磁盘</td><td>SQLite 单文件；不依赖外部数据库服务。</td></tr>
               <tr><td>模型服务</td><td>OpenAI 兼容端点</td><td>填写 Base URL 与 API Key，拉取模型目录后可测试连接。</td></tr>
               <tr><td>网络</td><td>可访问模型服务</td><td>运维目标主机需按你的网络环境可达；不内置中转。</td></tr>
-              <tr><td>自动更新</td><td>不支持</td><td>升级需要手动安装新版本。</td></tr>
+              <tr><td>自动更新</td><td>可用</td><td>检查、下载和重启安装都由用户触发；macOS 需要签名/公证。</td></tr>
             </tbody>
           </table>
         </div>
@@ -153,7 +153,7 @@
               <tr><td>macOS 构建</td><td><span class="pill ok">内测</span></td><td>Apple Silicon（arm64）内测；安装包未公开发布。</td></tr>
               <tr><td>Windows 构建</td><td><span class="pill ask">待验证</span></td><td>构建脚本存在，持续集成打包验证未完成。</td></tr>
               <tr><td>Linux 构建</td><td><span class="pill">未提供</span></td><td>当前版本不承诺 Linux 客户端。</td></tr>
-              <tr><td>自动更新</td><td><span class="pill">未提供</span></td><td>手动安装新版本。</td></tr>
+              <tr><td>自动更新</td><td><span class="pill">手动触发</span></td><td>在设置中检查并下载，重启安装；未签名包只能手动安装。</td></tr>
               <tr><td>多设备同步</td><td><span class="pill">未提供</span></td><td>单机本地优先，不含团队协作与 RBAC。</td></tr>
             </tbody>
           </table>
@@ -174,7 +174,7 @@
           </details>
           <details class="faq-item">
             <summary><h3>升级会保留数据吗？</h3><span aria-hidden="true"></span></summary>
-            <div class="faq-answer">数据保存在本机 SQLite 文件。手动升级前建议先备份该文件；当前版本不提供自动更新与自动迁移回滚。</div>
+            <div class="faq-answer">数据保存在本机 SQLite 文件。升级前建议先备份该文件；在线更新只替换应用，不做数据迁移回滚。</div>
           </details>
           <details class="faq-item">
             <summary><h3>可以在服务器上部署成多人服务吗？</h3><span aria-hidden="true"></span></summary>
@@ -202,8 +202,8 @@
     <div class="shell">
       <div class="foot-grid">
         <div>
-          <a class="foot-brand" href="index.html"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 64 64" aria-hidden="true"><line x1="17" y1="45" x2="47" y2="19" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" opacity=".5"/><circle cx="17" cy="45" r="4" fill="currentColor"/><circle cx="32" cy="32" r="4" fill="currentColor"/><rect x="41.5" y="13.5" width="11" height="11" rx="2.5" fill="currentColor"/></svg></span><span class="brand-text"><span class="brand-name">有迹</span><span class="brand-en">YOUJI</span></span></a>
-          <p class="foot-note">有迹：让每一次运维都留下可回看的痕迹。本地优先的运维智能体；截图使用虚构主机 10.20.0.x 与示例模型，不含真实基础设施信息。</p>
+          <a class="foot-brand" href="index.html"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 64 64" aria-hidden="true"><line x1="17" y1="45" x2="47" y2="19" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" opacity=".5"/><circle cx="17" cy="45" r="4" fill="currentColor"/><circle cx="32" cy="32" r="4" fill="currentColor"/><rect x="41.5" y="13.5" width="11" height="11" rx="2.5" fill="currentColor"/></svg></span><span class="brand-text"><span class="brand-name">YOUJI</span><span class="brand-en">YOUJI</span></span></a>
+          <p class="foot-note">YOUJI：让每一次运维都留下可回看的痕迹。本地优先的运维智能体；截图使用虚构主机 10.20.0.x 与示例模型，不含真实基础设施信息。</p>
         </div>
         <div class="foot-col">
           <h3>产品</h3>
@@ -229,7 +229,7 @@
         </div>
       </div>
       <div class="foot-bottom">
-        <span>© 2026 有迹 YOUJI</span>
+        <span>© 2026 YOUJI</span>
         <span>LOCAL-FIRST · APPROVAL-GATED · REPLAYABLE</span>
       </div>
     </div>

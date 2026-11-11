@@ -1,15 +1,19 @@
-import { Button, Space } from 'antd'
+import { useEffect, useState } from 'react'
+import { Button, Progress, Space, message } from 'antd'
 import {
   ApiOutlined,
   BookOutlined,
+  CloudDownloadOutlined,
   CloudServerOutlined,
   CopyOutlined,
   DatabaseOutlined,
   DeploymentUnitOutlined,
   FolderOpenOutlined,
+  PoweroffOutlined,
   ReloadOutlined,
   SafetyCertificateOutlined,
   SettingOutlined,
+  SyncOutlined,
 } from '@ant-design/icons'
 
 import {
@@ -20,6 +24,24 @@ import {
   copyText,
 } from './shared'
 import type { SettingsController } from './useSettingsController'
+
+const UPDATE_STATE_LABELS: Record<string, string> = {
+  idle: '尚未检查',
+  checking: '正在检查',
+  current: '已是最新版本',
+  available: '发现新版本',
+  downloading: '正在下载',
+  ready: '已下载，等待重启',
+  installing: '正在安装',
+  error: '检查或下载失败',
+  disabled: '未启用',
+}
+
+function updateStateOk(state: string): boolean {
+  return ['current', 'available', 'downloading', 'ready', 'installing'].includes(
+    state,
+  )
+}
 
 function formatBytes(value: number | null | undefined): string {
   const size = Number(value ?? 0)
@@ -32,6 +54,43 @@ function formatBytes(value: number | null | undefined): string {
 
 export function AboutSection({ c }: { c: SettingsController }) {
   const { providers, servers, status, load } = c
+  const updateBridge =
+    typeof window === 'undefined' ? undefined : window.opsDesktop?.updater
+  const [update, setUpdate] = useState<DesktopUpdateStatus | null>(null)
+  const [updateBusy, setUpdateBusy] = useState(false)
+
+  useEffect(() => {
+    if (!updateBridge) return
+    let alive = true
+    updateBridge
+      .getStatus()
+      .then((next) => {
+        if (alive) setUpdate(next)
+      })
+      .catch(() => {})
+    const unsubscribe = updateBridge.onStatus((next) => {
+      if (alive) setUpdate(next)
+    })
+    return () => {
+      alive = false
+      unsubscribe?.()
+    }
+  }, [updateBridge])
+
+  const runUpdate = async (action: 'check' | 'download' | 'install') => {
+    if (!updateBridge) return
+    setUpdateBusy(true)
+    try {
+      const next = await updateBridge[action]()
+      if (next) setUpdate(next)
+    } catch (error) {
+      message.error(
+        error instanceof Error ? error.message : '更新操作失败，请稍后重试',
+      )
+    } finally {
+      setUpdateBusy(false)
+    }
+  }
   const defaultProvider =
     providers.find((item) => item.is_default && item.enabled) ??
     providers.find((item) => item.enabled) ??
@@ -147,6 +206,119 @@ export function AboutSection({ c }: { c: SettingsController }) {
               </span>
             }
           />
+        </SettingsList>
+      </SettingsPanel>
+
+      <SettingsPanel
+        icon={<CloudDownloadOutlined />}
+        title="软件更新"
+        description="检查、下载和安装都由你手动触发；更新源与签名由发布配置提供。"
+        extra={
+          updateBridge ? (
+            <Space size={6}>
+              <Button
+                size="small"
+                icon={<SyncOutlined />}
+                loading={updateBusy && update?.state === 'checking'}
+                disabled={
+                  updateBusy ||
+                  ['checking', 'downloading', 'installing'].includes(
+                    update?.state || '',
+                  )
+                }
+                onClick={() => void runUpdate('check')}
+              >
+                检查更新
+              </Button>
+              {update?.state === 'available' && (
+                <Button
+                  size="small"
+                  type="primary"
+                  icon={<CloudDownloadOutlined />}
+                  disabled={updateBusy}
+                  onClick={() => void runUpdate('download')}
+                >
+                  下载更新
+                </Button>
+              )}
+              {update?.state === 'ready' && (
+                <Button
+                  size="small"
+                  type="primary"
+                  icon={<PoweroffOutlined />}
+                  disabled={updateBusy}
+                  onClick={() => void runUpdate('install')}
+                >
+                  重启并安装
+                </Button>
+              )}
+            </Space>
+          ) : null
+        }
+      >
+        <SettingsList>
+          <SettingsRow
+            icon={<DeploymentUnitOutlined />}
+            title="客户端版本"
+            control={
+              <span className="settings-row-value">
+                {update?.currentVersion ? `v${update.currentVersion}` : '—'}
+              </span>
+            }
+          />
+          <SettingsRow
+            icon={<CloudDownloadOutlined />}
+            title="更新状态"
+            control={
+              updateBridge ? (
+                <SettingsStatusBadge
+                  ok={updateStateOk(update?.state || 'idle')}
+                  label={
+                    update?.state === 'available' && update.version
+                      ? `可升级到 v${update.version}`
+                      : UPDATE_STATE_LABELS[update?.state || 'idle'] ||
+                        update?.state ||
+                        '尚未检查'
+                  }
+                />
+              ) : (
+                <span className="settings-row-value">网页版不支持在线更新</span>
+              )
+            }
+          />
+          <SettingsRow
+            icon={<SyncOutlined />}
+            title="说明"
+            control={
+              <span className="settings-row-value">
+                {update?.message ||
+                  (updateBridge
+                    ? '尚未检查更新'
+                    : '请使用桌面客户端检查更新')}
+              </span>
+            }
+          />
+          {update?.state === 'downloading' && (
+            <SettingsRow
+              icon={<CloudDownloadOutlined />}
+              title="下载进度"
+              control={
+                <div style={{ minWidth: 260 }}>
+                  <Progress
+                    percent={update.percent}
+                    size="small"
+                    status="active"
+                  />
+                  <span className="settings-row-value">
+                    {formatBytes(update.transferred)} / {formatBytes(update.total)}
+                    {update.bytesPerSecond
+                      ? ` · ${formatBytes(update.bytesPerSecond)}/s`
+                      : ''}
+                  </span>
+                </div>
+              }
+            />
+          )}
         </SettingsList>
       </SettingsPanel>
 

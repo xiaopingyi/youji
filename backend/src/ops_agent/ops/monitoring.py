@@ -545,7 +545,7 @@ def _notify_transition(
         return False
     state = "触发" if event == "firing" else "恢复"
     dimensions = json.dumps(alert.dimensions or {}, ensure_ascii=False)
-    title = f"[有迹] 告警{state} · {alert.server_id}"
+    title = f"[YOUJI] 告警{state} · {alert.server_id}"
     content = (
         f"项目：{workspace_id}\n"
         f"服务器：{alert.server_id}\n"
@@ -735,7 +735,7 @@ def escalate_alerts(
         if elapsed_minutes < float(rule.after_minutes or 0):
             continue
         dimensions = json.dumps(alert.dimensions or {}, ensure_ascii=False)
-        title = f"[有迹] 告警升级（第 {level + 1} 级） · {alert.server_id}"
+        title = f"[YOUJI] 告警升级（第 {level + 1} 级） · {alert.server_id}"
         content = (
             f"项目：{alert.workspace_id}\n"
             f"服务器：{alert.server_id}\n"

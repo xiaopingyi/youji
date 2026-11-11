@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>架构设计｜FastAPI + LangGraph 的运维智能体 — Ops Agent Studio</title>
-  <meta name="description" content="Ops Agent Studio 的分层架构、单次运行时序、事件回放模型与 SQLite 本地存储取舍：FastAPI 接入层、LangGraph 运行时、工具层与事件溯源。">
+  <title>架构设计｜FastAPI + LangGraph 的运维智能体 — YOUJI</title>
+  <meta name="description" content="YOUJI 的分层架构、单次运行时序、事件回放模型与 SQLite 本地存储取舍：FastAPI 接入层、LangGraph 运行时、工具层与事件溯源。">
   <meta name="keywords" content="LangGraph 架构,运维 Agent 架构,FastAPI Agent,事件溯源,SSE 回放,SQLite Agent">
   <meta name="author" content="yixiaoping">
   <meta name="robots" content="index,follow,max-image-preview:large">
@@ -13,16 +13,16 @@
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
   <link rel="stylesheet" href="assets/styles.css">
   <meta property="og:type" content="article">
-  <meta property="og:site_name" content="Ops Agent Studio">
+  <meta property="og:site_name" content="YOUJI">
   <meta property="og:locale" content="zh_CN">
-  <meta property="og:title" content="架构设计 — Ops Agent Studio">
+  <meta property="og:title" content="架构设计 — YOUJI">
   <meta property="og:description" content="分层架构、运行时序、事件回放与本地存储的取舍。">
   <meta property="og:url" content="https://xiaopingyi.github.io/remote-ops-agent/architecture.html">
   <meta property="og:image" content="https://xiaopingyi.github.io/remote-ops-agent/assets/og-cover.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="架构设计 — Ops Agent Studio">
+  <meta name="twitter:title" content="架构设计 — YOUJI">
   <meta name="twitter:description" content="分层架构、运行时序、事件回放与本地存储的取舍。">
   <meta name="twitter:image" content="https://xiaopingyi.github.io/remote-ops-agent/assets/og-cover.png">
   <script>document.documentElement.classList.add('js')</script>
@@ -39,7 +39,7 @@
       },
       {
         "@type": "TechArticle",
-        "headline": "Ops Agent Studio 架构设计：分层、运行时序与事件回放",
+        "headline": "YOUJI 架构设计：分层、运行时序与事件回放",
         "description": "FastAPI 接入层、LangGraph 运行时、工具层、SQLite 存储与 SSE 事件回放的实现与取舍。",
         "inLanguage": "zh-CN",
         "datePublished": "2026-11-07",
@@ -57,7 +57,7 @@
 
   <header class="site-head">
     <div class="shell head-inner">
-      <a class="brand" href="index.html" aria-label="Ops Agent Studio 首页">
+      <a class="brand" href="index.html" aria-label="YOUJI 首页">
         <span class="brand-mark" aria-hidden="true">&gt;<i>_</i></span>
         OPS AGENT STUDIO
         <span class="brand-cn">运维智能体</span>
@@ -221,7 +221,7 @@
           <h3>本地单机优先于多端同步</h3>
           <p>单文件数据库让部署与备份足够简单，也让数据边界清晰。代价是暂时没有多设备与多人协作。</p>
           <h3>模型可换优先于绑定供应商</h3>
-          <p>只依赖 OpenAI 兼容协议，内网网关与本地模型都能接入。模型是变量，审批与事件才是常量。</p>
+          <p>支持 OpenAI 兼容与 Anthropic Messages 两种协议，内网网关与本地模型都能接入。模型是变量，审批与事件才是常量。</p>
         </section>
 
         <nav class="doc-next" aria-label="继续阅读">
@@ -270,7 +270,7 @@
         </div>
       </div>
       <div class="foot-bottom">
-        <span>© 2026 Ops Agent Studio</span>
+        <span>© 2026 YOUJI</span>
         <span>LOCAL-FIRST · APPROVAL-GATED · REPLAYABLE</span>
       </div>
     </div>

@@ -3,7 +3,7 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-APP_NAME="Ops Agent Studio"
+APP_NAME="YOUJI"
 VERSION=$(node -p "require('./package.json').version")
 APP="release/mac-arm64/${APP_NAME}.app"
 DMG="release/${APP_NAME}-${VERSION}-arm64.dmg"
