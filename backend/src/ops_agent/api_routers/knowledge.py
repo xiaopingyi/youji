@@ -294,8 +294,15 @@ def build_knowledge_router(deps: ApiDeps) -> APIRouter:
         return [_agent_version_dict(v) for v in repo.list_agent_versions(agent_id)]
 
     @router.get("/api/usage/summary")
-    def usage_summary(days: int = 7, repo: Any = Depends(deps.get_repo)) -> dict[str, Any]:
-        return repo.usage_summary(days=max(1, min(days, 90)))
+    def usage_summary(
+        days: int = 7,
+        tz_offset: int = 0,
+        repo: Any = Depends(deps.get_repo),
+    ) -> dict[str, Any]:
+        return repo.usage_summary(
+            days=max(1, min(days, 90)),
+            tz_offset_minutes=max(-720, min(tz_offset, 840)),
+        )
 
     @router.get("/api/usage/alerts")
     def usage_alerts(repo: Any = Depends(deps.get_repo)) -> dict[str, Any]:
