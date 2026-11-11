@@ -79,6 +79,7 @@ class DecisionRequest(BaseModel):
     lease_minutes: int = Field(default=0, ge=0, le=60)
     remember_roots: bool = False
     grant_directory: bool = False
+    always_allow: bool = False
 
 
 class ClientToolResultRequest(BaseModel):
@@ -1081,6 +1082,10 @@ class OpsAgentJobClaimRequest(BaseModel):
 
 class OpsAgentJobOutputRequest(BaseModel):
     chunk: str = Field(default="", max_length=20000)
+
+
+class OpsAgentUploadProgressRequest(BaseModel):
+    uploaded: int = Field(ge=0)
 
 
 class OpsAgentJobResultRequest(BaseModel):

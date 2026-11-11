@@ -47,6 +47,7 @@ interface InlineRunProcessProps {  run: RunInfo
     leaseMinutes?: number,
     rememberRoots?: boolean,
     grantDirectory?: boolean,
+    alwaysAllow?: boolean,
   ) => Promise<'ok' | 'stale' | 'error'> | void
   onContinue: (compact: boolean) => void
   onOpenBudgetSettings: () => void
@@ -208,6 +209,9 @@ export function InlineRunProcess({ run, events, deciding, continuing, canContinu
   const [answeredQuestions, setAnsweredQuestions] = useState<Set<string>>(
     new Set(),
   )
+  const [batchDeciding, setBatchDeciding] = useState<
+    'approved' | 'rejected' | null
+  >(null)
   const userToggledRef = useRef(false)
   // 工具开始的本地时刻：事件不带时间戳，按到达时间估算运行时长
   const callStartedRef = useRef(new Map<number, number>())
@@ -771,6 +775,58 @@ export function InlineRunProcess({ run, events, deciding, continuing, canContinu
           {summary.elapsed > 0 && <small>{summary.elapsed}s</small>}
         </div>
       )}
+      {running && summary.pending.length > 1 ? (
+        <div className="inline-approval-batch">
+          <span>{summary.pending.length} 项待审批</span>
+          <div className="inline-approval-batch-actions">
+            <Button
+              size="small"
+              type="primary"
+              loading={batchDeciding === 'approved'}
+              disabled={batchDeciding !== null}
+              onClick={() => {
+                setBatchDeciding('approved')
+                void (async () => {
+                  try {
+                    for (const event of summary.pending) {
+                      const approvalId = String(event.payload.approval_id ?? '')
+                      if (!approvalId) continue
+                      await Promise.resolve(
+                        onDecide(approvalId, 'approved', 0),
+                      )
+                    }
+                  } finally {
+                    setBatchDeciding(null)
+                  }
+                })()
+              }}
+            >
+              全部批准
+            </Button>
+            <Button
+              size="small"
+              loading={batchDeciding === 'rejected'}
+              disabled={batchDeciding !== null}
+              onClick={() => {
+                setBatchDeciding('rejected')
+                void (async () => {
+                  try {
+                    for (const event of summary.pending) {
+                      const approvalId = String(event.payload.approval_id ?? '')
+                      if (!approvalId) continue
+                      await Promise.resolve(onDecide(approvalId, 'rejected'))
+                    }
+                  } finally {
+                    setBatchDeciding(null)
+                  }
+                })()
+              }}
+            >
+              全部拒绝
+            </Button>
+          </div>
+        </div>
+      ) : null}
       {running &&
         summary.pending.map((event) => (
           <div className="inline-approval" key={event.seq}>

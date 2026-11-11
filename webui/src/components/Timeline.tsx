@@ -93,6 +93,7 @@ type DecideHandler = (
   leaseMinutes?: number,
   rememberRoots?: boolean,
   grantDirectory?: boolean,
+  alwaysAllow?: boolean,
 ) => Promise<DecideOutcome> | void
 
 interface TimelineProps {
@@ -432,9 +433,10 @@ export function ApprovalCard({
     minutes = 0,
     remember = false,
     grantDirectory = false,
+    alwaysAllow = false,
   ) => {
     const outcome = await Promise.resolve(
-      onDecide(approvalId, decision, minutes, remember, grantDirectory),
+      onDecide(approvalId, decision, minutes, remember, grantDirectory, alwaysAllow),
     )
     if (outcome === 'stale') setStale(true)
   }
@@ -461,7 +463,7 @@ export function ApprovalCard({
     'local_read',
     'local_write',
     'upload_to_server',
-  ].includes(String(payload.tool_name ?? ''))
+  ].includes(String(payload.tool_name ?? payload.tool ?? ''))
   const approvalRiskLevel = String(payload.risk_level ?? '')
   const approvalRiskLabel = String(payload.risk_label ?? '')
   const approvalRiskSource = String(payload.risk_source ?? '')
@@ -677,16 +679,16 @@ export function ApprovalCard({
               disabled={othersDeciding}
               onClick={() => void submit('approved', 0, rememberRoots)}
             >
-              仅本次批准
+              {localGrantTool ? '允许并授权本任务目录' : '仅本次批准'}
             </Button>
             {localGrantTool ? (
               <Button
                 size="small"
                 loading={isDeciding}
                 disabled={othersDeciding}
-                onClick={() => void submit('approved', 0, false, true)}
+                onClick={() => void submit('approved', 0, rememberRoots, false, true)}
               >
-                本任务允许该目录
+                始终允许此目录
               </Button>
             ) : null}
             {leaseEligible ? (

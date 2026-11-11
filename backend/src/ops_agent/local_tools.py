@@ -29,6 +29,37 @@ LOCAL_WRITE_TOOL = "local_write"
 UPLOAD_TO_SERVER_TOOL = "upload_to_server"
 
 
+def _local_boundary(capability: str):
+    """越界路径交给策略层询问；敏感目录、只读等硬拒绝仍由工具自己报错。"""
+
+    def check(arguments: dict[str, Any], settings: Any):
+        if settings is None:
+            return None
+        raw = arguments.get("local_path") or arguments.get("path")
+        if not raw:
+            return None
+        try:
+            decision = _access(settings).resolve(str(raw), capability)
+        except LocalAccessError as exc:
+            text = str(exc)
+            if "不在已授权的本地目录内" in text:
+                return (
+                    "local_scope_required",
+                    f"目录未授权，允许后本任务可访问：{raw}",
+                )
+            if "未授权 " in text and " 操作" in text:
+                return (
+                    "local_capability_required",
+                    f"目录未授权 {capability}，允许后本任务可用：{raw}",
+                )
+            return None
+        if decision.ask:
+            return ("local_rule_ask", f"路径规则要求确认：{decision.path}")
+        return None
+
+    return check
+
+
 def _access(settings: Any) -> LocalAccess:
     return LocalAccess(
         settings,
@@ -421,6 +452,148 @@ def _local_write(arguments: dict[str, Any], settings: Any, repo: Any) -> str:
     return f"已写入 {target}（{len(data)} 字节，{mode}）"
 
 
+def _upload_via_agent(
+    *,
+    repo: Any,
+    host: str,
+    local_path: Path,
+    remote_path: str,
+    temporary: str,
+    size: int,
+    digest: str,
+    mtime_ns: int,
+    job_id: str,
+    resume: bool,
+    timeout: int,
+) -> str:
+    """Agent-only 主机：文件内容走受令牌保护的数据接口，由被控端落盘。"""
+    from core.loop import AgentCancelled
+
+    from ops_agent.ops.agent_transport import try_upload_to_agent
+
+    if repo is not None and hasattr(repo, "upsert_upload_job"):
+        try:
+            repo.upsert_upload_job(
+                id=job_id,
+                host=host,
+                local_path=str(local_path),
+                remote_path=remote_path,
+                temp_path=temporary,
+                total_bytes=size,
+                mtime_ns=mtime_ns,
+                sha256=digest,
+                offset_bytes=0,
+                status="uploading",
+                error=None,
+            )
+        except Exception:
+            pass
+    started_at = time.monotonic()
+    resumed = {"from": 0}
+    upload_timeout = max(
+        int(timeout), min(3600, 120 + size // (1024 * 1024))
+    )
+
+    def progress(uploaded: int, total: int) -> None:
+        if uploaded > 0 and not resumed["from"]:
+            resumed["from"] = uploaded
+        _upload_progress(
+            host,
+            local_path,
+            remote_path,
+            max(0, int(uploaded)),
+            int(total or size),
+            started_at,
+            "uploading",
+            resumed_from=resumed["from"],
+            job_id=job_id,
+        )
+
+    _upload_progress(
+        host,
+        local_path,
+        remote_path,
+        0,
+        size,
+        started_at,
+        "uploading",
+        resumed_from=0,
+        job_id=job_id,
+    )
+    try:
+        handled = try_upload_to_agent(
+            host,
+            local_path,
+            remote_path,
+            temporary,
+            total_bytes=size,
+            sha256=digest,
+            resume=resume,
+            timeout=upload_timeout,
+            on_progress=progress,
+        )
+    except AgentCancelled:
+        if repo is not None and hasattr(repo, "update_upload_job"):
+            try:
+                repo.update_upload_job(
+                    job_id, status="failed", error="上传已取消"
+                )
+            except Exception:
+                pass
+        raise
+    except Exception as exc:  # noqa: BLE001 - 统一转为可读错误
+        if isinstance(exc, LocalAccessError):
+            raise
+        if repo is not None and hasattr(repo, "update_upload_job"):
+            try:
+                repo.update_upload_job(
+                    job_id, status="failed", error=str(exc)[:500]
+                )
+            except Exception:
+                pass
+        _audit(
+            repo,
+            "local.upload",
+            path=str(local_path),
+            ok=False,
+            detail=str(exc),
+            capability="upload",
+        )
+        raise LocalAccessError(f"上传失败：{friendly_error(exc)}") from exc
+
+    if not handled:
+        return ""
+
+    if repo is not None and hasattr(repo, "delete_upload_job"):
+        try:
+            repo.delete_upload_job(job_id)
+        except Exception:
+            pass
+    _upload_progress(
+        host,
+        local_path,
+        remote_path,
+        size,
+        size,
+        time.monotonic(),
+        "done",
+        resumed_from=resumed["from"],
+        job_id=job_id,
+    )
+    _audit(
+        repo,
+        "local.upload",
+        path=str(local_path),
+        ok=True,
+        capability="upload",
+        detail=f"{host}:{remote_path} {size} bytes via agent",
+    )
+    return (
+        f"已通过 Agent 通道上传到 {host}:{remote_path}"
+        f"（{size} 字节，sha256 {digest[:12]}…）"
+    )
+
+
 def _upload_to_server(arguments: dict[str, Any], settings: Any, repo: Any) -> str:
     host = str(arguments.get("host") or "").strip()
     if host not in (getattr(settings, "target_hosts", ()) or ()):
@@ -468,6 +641,31 @@ def _upload_to_server(arguments: dict[str, Any], settings: Any, repo: Any) -> st
         else f"{remote_path}.upload-{job_id[:8]}"
     )
     timeout = max(5, min(int(arguments.get("timeout_seconds") or 30), 300))
+    matched = bool(
+        existing is not None
+        and existing.sha256 == digest
+        and existing.total_bytes == size
+        and int(existing.mtime_ns) == mtime_ns
+        and existing.remote_path == remote_path
+    )
+    from ops_agent.ops.agent_transport import agent_owns_alias
+
+    if agent_owns_alias(host):
+        agent_upload = _upload_via_agent(
+            repo=repo,
+            host=host,
+            local_path=local_path,
+            remote_path=remote_path,
+            temporary=temporary,
+            size=size,
+            digest=digest,
+            mtime_ns=mtime_ns,
+            job_id=job_id,
+            resume=matched,
+            timeout=timeout,
+        )
+        if agent_upload:
+            return agent_upload
     run_id = CURRENT_RUN_ID.get()
     sftp = None
     transports: list[Any] = []
@@ -476,13 +674,6 @@ def _upload_to_server(arguments: dict[str, Any], settings: Any, repo: Any) -> st
     try:
         sftp, transports = open_sftp_chain(target, timeout=timeout)
         capabilities = _probe_capabilities(repo, host, sftp, temporary)
-        matched = bool(
-            existing is not None
-            and existing.sha256 == digest
-            and existing.total_bytes == size
-            and int(existing.mtime_ns) == mtime_ns
-            and existing.remote_path == remote_path
-        )
         if matched:
             temporary = existing.temp_path
             try:
@@ -703,6 +894,7 @@ def build_local_tools(repo: Any = None) -> dict[str, Tool]:
                 "required": ["path"],
             },
             runner=run_list,
+            boundary_check=_local_boundary("read"),
             domain="local",
             tags=("local", "files", "readonly"),
             content_trust="untrusted",
@@ -726,6 +918,7 @@ def build_local_tools(repo: Any = None) -> dict[str, Tool]:
                 "required": ["path"],
             },
             runner=run_read,
+            boundary_check=_local_boundary("read"),
             domain="local",
             tags=("local", "files", "readonly"),
             content_trust="untrusted",
@@ -755,6 +948,7 @@ def build_local_tools(repo: Any = None) -> dict[str, Tool]:
             },
             runner=run_write,
             requires_approval=True,
+            boundary_check=_local_boundary("write"),
             approval_summary=_write_summary,
             domain="local",
             tags=("local", "files", "write"),
@@ -784,6 +978,7 @@ def build_local_tools(repo: Any = None) -> dict[str, Tool]:
             },
             runner=run_upload,
             requires_approval=True,
+            boundary_check=_local_boundary("upload"),
             approval_summary=_upload_summary,
             destructive=True,
             domain="local",

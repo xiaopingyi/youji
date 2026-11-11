@@ -27,6 +27,26 @@
   cursor: pointer;
 }
 
+/* 同一轮多条待审批：先给一个汇总条，允许一次全部处理 */
+.inline-approval-batch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 6px 0 4px;
+  padding: 6px 10px;
+  border-radius: var(--radius-md);
+  background: var(--warning-soft);
+  color: var(--warning-text);
+  font-size: var(--text-sm);
+}
+
+.inline-approval-batch-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .inline-run-summary:hover {
   background: var(--surface-soft);
 }

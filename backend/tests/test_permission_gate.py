@@ -183,3 +183,28 @@ def test_readonly_shell_command_sudo_scope() -> None:
     assert not readonly_shell_command(
         "cd /opt/embykeeper && sudo -n docker ps", allow_sudo=True
     )
+
+
+def test_file_write_lease_is_directory_scoped_and_bypasses_always_ask() -> None:
+    from core.leases import build_lease_scope
+
+    tool = make_tool(
+        "remote_file_write",
+        read_only=False,
+        requires_approval=True,
+        always_ask=True,
+    )
+    arguments = {"host": "nas", "path": "/tmp/a.py"}
+    scope = build_lease_scope(tool, arguments, permission_mode="full")
+    assert scope is not None
+    assert scope["resource"] == "/tmp"
+    assert scope["kind"] == "dir"
+
+    allowed = evaluate_tool_call(
+        tool,
+        {"host": "nas", "path": "/tmp/b.py"},
+        permission_mode="full",
+        lease_id="lease-1",
+    )
+    assert allowed.effect == "allow"
+    assert allowed.code == "lease_active"

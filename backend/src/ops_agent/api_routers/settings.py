@@ -8,7 +8,9 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 
+from agent_ext_workspace.workspaces import WorkspaceError, select_workspace_folders
 from ops_agent.api_deps import ApiDeps
+from ops_agent.external_tools import _local_request
 from ops_agent.api_models import (
     AccessNodeCreateRequest,
     AccessNodeUpdateRequest,
@@ -693,6 +695,20 @@ def build_settings_router(deps: ApiDeps) -> APIRouter:
         service: SettingsService = Depends(deps.get_settings_service),
     ) -> dict[str, Any]:
         return service.get_local_settings()
+
+    @router.post("/api/settings/local/pick-folder")
+    def pick_local_folder(http_request: Request) -> dict[str, Any]:
+        if not _local_request(http_request):
+            raise HTTPException(
+                status_code=403,
+                detail="系统文件夹选择仅允许本地回环客户端及本地 Origin",
+            )
+        try:
+            return {
+                "paths": select_workspace_folders("选择授权目录", multiple=False)
+            }
+        except WorkspaceError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     @router.put("/api/settings/local")
     def update_local_settings(

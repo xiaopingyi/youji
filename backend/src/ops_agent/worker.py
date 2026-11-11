@@ -596,14 +596,24 @@ def _execute_claimed_run(runtime: WorkerRuntime, run: object) -> None:
                     raise ConfigurationError("会话绑定的工作区已归档")
                 if not workspace.enabled:
                     raise ConfigurationError("会话绑定的工作区已停用")
+                workspace_paths = []
                 if getattr(workspace, "folders", None):
                     try:
-                        workspace_folders(workspace)
+                        workspace_paths = workspace_folders(workspace)
                     except WorkspaceError as exc:
                         raise ConfigurationError(str(exc)) from exc
                 runtime_settings = dataclasses.replace(
                     runtime_settings,
                     knowledge_workspace_id=workspace_id,
+                    local_workspace_roots=tuple(
+                        {
+                            "path": str(path),
+                            "read": True,
+                            "write": True,
+                            "upload": False,
+                        }
+                        for path in workspace_paths
+                    ),
                 )
             aliases = list(getattr(session, "project_aliases", None) or [])
             if not aliases and getattr(session, "project_alias", None):
@@ -1001,13 +1011,23 @@ def run_worker(
                             or stats["deliveries"]
                             or any(stats["events"].values())
                             or stats["run_events"]["events"]
+                            or stats.get("agent_jobs")
+                            or stats.get("attachments", {}).get("records")
                         ):
+                            attachments = stats.get(
+                                "attachments",
+                                {"records": 0, "files": 0, "failed": 0},
+                            )
                             print(
                                 "[retention] 清理："
                                 f"Wiki 版本 {stats['wiki_versions']}，"
                                 f"证据 {stats['evidence']['expired']}+{stats['evidence']['capacity']}，"
                                 f"事件 {stats['events']}，"
                                 f"运行事件 {stats['run_events']}，"
+                                f"Agent 任务 {stats.get('agent_jobs', 0)}，"
+                                f"附件 {attachments.get('records', 0)}"
+                                f"（文件 {attachments.get('files', 0)}，"
+                                f"失败 {attachments.get('failed', 0)}），"
                                 f"投递记录 {stats['deliveries']}",
                                 flush=True,
                             )

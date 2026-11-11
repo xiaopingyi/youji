@@ -186,12 +186,20 @@ export const coreApi = {
     leaseMinutes = 0,
     rememberRoots = false,
     grantDirectory = false,
+    alwaysAllow = false,
   ) =>
-    request<{ outcome: string; approval: ApprovalInfo; lease: LeaseInfo | null; granted_directories?: string[] }>(
+    request<{
+      outcome: string;
+      approval: ApprovalInfo;
+      lease: LeaseInfo | null;
+      granted_directories?: string[];
+      always_allowed?: string | null;
+      always_allow_error?: string | null;
+    }>(
       `/api/approvals/${approvalId}/decision`,
       {
         method: 'POST',
-        body: JSON.stringify({ decision, lease_minutes: leaseMinutes, remember_roots: rememberRoots, grant_directory: grantDirectory }),
+        body: JSON.stringify({ decision, lease_minutes: leaseMinutes, remember_roots: rememberRoots, grant_directory: grantDirectory, always_allow: alwaysAllow }),
       },
     ),
     listClientTools: (runId: string) =>
@@ -610,6 +618,10 @@ export const coreApi = {
       body: JSON.stringify(payload),
     }),
     getLocalSettings: () => request<LocalSettingsInfo>('/api/settings/local'),
+    pickLocalFolder: () =>
+      request<{ paths: string[] }>('/api/settings/local/pick-folder', {
+        method: 'POST',
+      }),
     updateLocalSettings: (payload: LocalSettingsInfo) =>
     request<LocalSettingsInfo>('/api/settings/local', {
       method: 'PUT',

@@ -159,6 +159,8 @@ class Settings(CoreSettings):
     local_read_max_bytes: int = 1024 * 1024
     local_write_max_bytes: int = 256 * 1024
     local_upload_max_bytes: int = 2 * 1024 * 1024 * 1024
+    # 会话绑定工作区时自动注入的本机根目录（读+写，上传单独授权）
+    local_workspace_roots: tuple[dict[str, Any], ...] = ()
     evidence_retention_days: int = 30
     evidence_max_bytes: int = 512 * 1024 * 1024
     ops_event_retention_days: int = 90
@@ -166,6 +168,10 @@ class Settings(CoreSettings):
     run_event_retention_days: int = 180
     # 失败/中断上传任务的保留天数，到期后清理远端临时文件与任务记录
     upload_job_retention_days: int = 7
+    # 已结束 Agent 任务的保留天数；0 表示不清理
+    agent_job_retention_days: int = 30
+    # 会话附件的保留天数；0 表示不清理
+    attachment_retention_days: int = 90
 
     @classmethod
     def from_env(cls, environ: Mapping[str, str] | None = None) -> "Settings":
@@ -234,6 +240,12 @@ class Settings(CoreSettings):
             ),
             upload_job_retention_days=int_value(
                 source, "OPS_AGENT_UPLOAD_JOB_RETENTION_DAYS", 7
+            ),
+            agent_job_retention_days=int_value(
+                source, "OPS_AGENT_AGENT_JOB_RETENTION_DAYS", 30
+            ),
+            attachment_retention_days=int_value(
+                source, "OPS_AGENT_ATTACHMENT_RETENTION_DAYS", 90
             ),
         )
 

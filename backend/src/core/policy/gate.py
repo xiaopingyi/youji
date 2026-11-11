@@ -181,6 +181,12 @@ def evaluate_tool_call(
             "deny", tool.required_mode_code, tool.required_mode_reason
         )
 
+    if tool.boundary_check is not None:
+        boundary = tool.boundary_check(parsed, settings)
+        if boundary is not None:
+            code, reason = boundary
+            return decide("ask", code, reason)
+
     ctx = PolicyContext(
         settings=settings,
         permission_mode=permission_mode,
@@ -251,6 +257,16 @@ def evaluate_tool_call(
             )
 
     if tool.always_ask:
+        # 用户显式授予的租约优先于 always_ask：文件写入等工具按目录授权后，
+        # 同一目录内的后续操作不再逐条打断。
+        if lease_id:
+            return decide(
+                "allow",
+                "lease_active",
+                "命中有效授权租约",
+                lease_id=lease_id,
+                **metadata,
+            )
         return decide(
             "ask",
             tool.always_ask_code,

@@ -42,16 +42,49 @@ class LocalAccess:
     ) -> None:
         self.enabled = bool(getattr(settings, "local_enabled", True))
         self.mode = str(getattr(settings, "local_mode", "ask") or "ask")
-        self.roots: list[tuple[Path, dict[str, Any]]] = []
-        for raw in tuple(getattr(settings, "local_roots", ()) or ()) + tuple(
-            extra_roots or ()
-        ):
+        explicit_raw = tuple(getattr(settings, "local_roots", ()) or ())
+        explicit_paths: list[Path] = []
+        for raw in explicit_raw:
             if not isinstance(raw, dict):
                 continue
             try:
-                self.roots.append((_normalize_root(str(raw.get("path") or "")), raw))
+                explicit_paths.append(_normalize_root(str(raw.get("path") or "")))
             except LocalAccessError:
                 continue
+        raw_roots = list(explicit_raw) + list(extra_roots or ())
+        for raw in tuple(getattr(settings, "local_workspace_roots", ()) or ()):
+            if not isinstance(raw, dict):
+                continue
+            try:
+                path = _normalize_root(str(raw.get("path") or ""))
+            except LocalAccessError:
+                continue
+            if any(_inside(path, root) for root in explicit_paths):
+                continue
+            raw_roots.append(raw)
+        merged_roots: dict[Path, dict[str, Any]] = {}
+        for raw in raw_roots:
+            if not isinstance(raw, dict):
+                continue
+            try:
+                root = _normalize_root(str(raw.get("path") or ""))
+            except LocalAccessError:
+                continue
+            existing = merged_roots.get(root)
+            if existing is None:
+                merged_roots[root] = {
+                    "path": str(root),
+                    "read": bool(raw.get("read", False)),
+                    "write": bool(raw.get("write", False)),
+                    "upload": bool(raw.get("upload", False)),
+                }
+                continue
+            # 同一路径的会话授权与长期配置合并能力，避免原只读配置覆盖本次批准。
+            for capability in ("read", "write", "upload"):
+                existing[capability] = bool(existing.get(capability)) or bool(
+                    raw.get(capability, False)
+                )
+        self.roots = list(merged_roots.items())
         self.roots.sort(key=lambda item: len(item[0].parts), reverse=True)
         self.sensitive = [
             Path(str(item)).expanduser().resolve(strict=False)

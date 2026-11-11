@@ -1168,10 +1168,23 @@ export function useAppController() {
       leaseMinutes = 0,
       rememberRoots = false,
       grantDirectory = false,
+      alwaysAllow = false,
     ): Promise<'ok' | 'stale' | 'error'> => {
       setDeciding(approvalId)
       try {
-        await api.decideApproval(approvalId, decision, leaseMinutes, rememberRoots, grantDirectory)
+        const decided = await api.decideApproval(
+          approvalId,
+          decision,
+          leaseMinutes,
+          rememberRoots,
+          grantDirectory,
+          alwaysAllow,
+        )
+        if (decided?.always_allow_error) {
+          message.warning(
+            `本次访问已允许，但保存“始终允许”失败：${decided.always_allow_error}`,
+          )
+        }
         if (activeSessionId) void loadLeases(activeSessionId)
         return 'ok'
       } catch (error) {

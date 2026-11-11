@@ -86,17 +86,17 @@ _LOCAL_GRANT_TOOLS = {
 }
 
 
-def _grant_local_directory(repo: Any, record: Any) -> list[str]:
+def _local_grant_details(record: Any) -> tuple[Path, str] | None:
     tool_name = str(getattr(record, "tool_name", ""))
     if tool_name not in _LOCAL_GRANT_TOOLS:
-        return []
+        return None
     arguments = getattr(record, "arguments", None) or {}
     raw = arguments.get("path") or arguments.get("local_path")
     if not raw:
-        return []
+        return None
     path = Path(str(raw)).expanduser()
     if not path.is_absolute():
-        return []
+        return None
     directory = path if path.is_dir() else path.parent
     capability = (
         "upload"
@@ -105,6 +105,14 @@ def _grant_local_directory(repo: Any, record: Any) -> list[str]:
         if tool_name == "local_write"
         else "read"
     )
+    return directory, capability
+
+
+def _grant_local_directory(repo: Any, record: Any) -> list[str]:
+    details = _local_grant_details(record)
+    if details is None:
+        return []
+    directory, capability = details
     from ops_agent.local_grants import grant_directory
 
     granted = grant_directory(record.run_id, directory, capability)
@@ -128,6 +136,63 @@ def _grant_local_directory(repo: Any, record: Any) -> list[str]:
     except Exception:
         pass
     return [str(granted)]
+
+
+def _always_allow_directory(
+    deps: Any, repo: Any, record: Any
+) -> tuple[str | None, str | None]:
+    details = _local_grant_details(record)
+    if details is None:
+        return None, None
+    directory, capability = details
+    resolved = directory.expanduser().resolve(strict=False)
+    try:
+        service = deps.get_settings_service()
+        current = service.get_local_settings()
+        roots = [dict(item) for item in (current.get("roots") or [])]
+        merged = None
+        for item in roots:
+            try:
+                existing = Path(str(item.get("path") or "")).expanduser().resolve(
+                    strict=False
+                )
+            except OSError:
+                continue
+            if existing == resolved:
+                merged = item
+                break
+        if merged is None:
+            merged = {
+                "path": str(resolved),
+                "read": True,
+                "write": False,
+                "upload": False,
+            }
+            roots.append(merged)
+        merged["read"] = True
+        if capability == "write":
+            merged["write"] = True
+        elif capability == "upload":
+            merged["upload"] = True
+        service.update_local_settings({**current, "roots": roots})
+        deps.invalidate_runtime()
+        repo.record_audit(
+            category="local_access",
+            action="local.grant_persistent",
+            outcome="succeeded",
+            summary=f"始终允许访问本地目录：{resolved}",
+            resource_type="local_path",
+            resource_id=str(resolved),
+            source="api",
+            metadata={
+                "run_id": getattr(record, "run_id", None),
+                "tool_name": getattr(record, "tool_name", ""),
+                "capability": capability,
+            },
+        )
+        return str(resolved), None
+    except Exception as exc:  # noqa: BLE001 - 持久化失败不撤销本次批准
+        return None, str(exc)[:300]
 
 
 def _remember_outside_roots(repo: Any, record: Any) -> list[str]:
@@ -510,12 +575,15 @@ def build_runs_router(deps: ApiDeps) -> APIRouter:
         ):
             remembered = _remember_outside_roots(repo, record)
         granted: list[str] = []
-        if (
-            request.decision == "approved"
-            and request.grant_directory
-            and record is not None
-        ):
+        always_allowed = None
+        always_allow_error = None
+        if request.decision == "approved" and record is not None:
+            # 本地工具一旦获准执行，就把该目录授权给本次任务；授权随运行结束回收。
             granted = _grant_local_directory(repo, record)
+            if request.always_allow:
+                always_allowed, always_allow_error = _always_allow_directory(
+                    deps, repo, record
+                )
         lease = (
             repo.get_lease_by_approval(approval_id)
             if request.decision == "approved" and request.lease_minutes > 0
@@ -527,6 +595,8 @@ def build_runs_router(deps: ApiDeps) -> APIRouter:
             "lease": _lease_dict(lease) if lease is not None else None,
             "remembered_roots": remembered,
             "granted_directories": granted,
+            "always_allowed": always_allowed,
+            "always_allow_error": always_allow_error,
         }
 
     @router.get("/api/runs/{run_id}/client-tools")

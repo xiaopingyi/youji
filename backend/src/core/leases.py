@@ -120,6 +120,20 @@ def build_lease_scope(
         # 不能用主机级租约覆盖（尤其是敏感路径读取）。
         return None
 
+    if tool.name in {"remote_file_write", "remote_file_delete", "file_backup_create"}:
+        path = _normalized(parsed.get("path"))
+        if not path.startswith("/"):
+            return None
+        directory = path.rsplit("/", 1)[0] or "/"
+        return _scope(
+            tool,
+            source=source,
+            host=host,
+            resource=directory,
+            kind="dir",
+            label=f"{host or '目标主机'} · 目录 {directory} 内的文件操作",
+        )
+
     if tool.name == "restart_service":
         service = _normalized(parsed.get("service"))
         if not service:

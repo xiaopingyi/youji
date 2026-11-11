@@ -1,10 +1,12 @@
 /* A. 用户旅程（P0 子集）：单轮问答、审批同意、停止打断、重启恢复。 */
 
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 
 import { api } from '../lib/api.mjs';
 import {
   approveOnce,
+  waitApprovalCard,
   clickStop,
   composerDraft,
   openApp,
@@ -92,6 +94,107 @@ export const cases = [
       assert.ok(
         (await import('node:fs')).existsSync(markerPath),
         `审批通过的命令没有真正执行（缺少 ${markerPath}）`,
+      );
+    },
+  },
+
+  {
+    id: 'A11',
+    name: '本机目录越界读取：弹审批，始终允许并落盘',
+    priority: 'P1',
+    timeout: 90000,
+    async run(ctx) {
+      const outsideDir = `${ctx.baseDir}/outside-local`;
+      fs.mkdirSync(outsideDir, { recursive: true });
+      const target = `${outsideDir}/secret.txt`;
+      fs.writeFileSync(target, 'LOCAL-SECRET-OK');
+      const current = await ctx.request('/api/settings/local');
+      await ctx.request('/api/settings/local', {
+        method: 'PUT',
+        body: JSON.stringify({
+          ...current,
+          enabled: true,
+          mode: 'ask',
+          roots: [
+            { path: ctx.workspaceDir, read: true, write: false, upload: false },
+          ],
+          rules: [],
+        }),
+      });
+
+      const title = uniqueTitle('E2E-A11');
+      const session = await prepareSession(ctx, title, { mode: 'full' });
+      ctx.stub.reset([
+        { type: 'tool_call', name: 'local_read', arguments: { path: target } },
+        { type: 'text', content: 'E2E-A11-完成' },
+      ]);
+      await sendMessage(ctx, '读取一个未授权目录中的文件');
+      await waitApprovalCard(ctx);
+      const actions = await ctx.page.locator('.approval-actions').innerText();
+      assert.ok(
+        actions.includes('允许并授权本任务目录'),
+        `审批卡没有任务目录授权入口：${actions.slice(0, 200)}`,
+      );
+      assert.ok(
+        actions.includes('始终允许此目录'),
+        `审批卡没有始终允许入口：${actions.slice(0, 200)}`,
+      );
+      await ctx.page.getByText('始终允许此目录', { exact: true }).click();
+      await waitText(ctx, 'E2E-A11-完成', 60000);
+      const run = await latestRun(ctx, session.id);
+      await api.waitRun(ctx, run.id, ['succeeded'], 30000);
+      const history = await api.history(ctx, run.id);
+      const outputs = history
+        .filter((item) => item.kind === 'tool_result')
+        .map((item) => String(item.payload?.content || ''))
+        .join('\n');
+      assert.ok(
+        outputs.includes('LOCAL-SECRET-OK'),
+        `授权后仍未读到文件：${outputs.slice(0, 200)}`,
+      );
+      const local = await ctx.request('/api/settings/local');
+      const outsideReal = fs.realpathSync(outsideDir);
+      const root = (local.roots || []).find(
+        (item) => item.path === outsideReal,
+      );
+      assert.ok(root && root.read, '始终允许没有写入授权目录');
+    },
+  },
+
+  {
+    id: 'A12',
+    name: '工作区文件夹自动授权：完全访问直接读取',
+    priority: 'P1',
+    timeout: 90000,
+    async run(ctx) {
+      const target = `${ctx.workspaceDir}/workspace-note.txt`;
+      fs.writeFileSync(target, 'WORKSPACE-OK');
+      const title = uniqueTitle('E2E-A12');
+      const session = await prepareSession(ctx, title, {
+        workspace: true,
+        mode: 'full',
+      });
+      ctx.stub.reset([
+        { type: 'tool_call', name: 'local_read', arguments: { path: target } },
+        { type: 'text', content: 'E2E-A12-完成' },
+      ]);
+      await sendMessage(ctx, '读取当前工作区里的文件');
+      await waitText(ctx, 'E2E-A12-完成', 60000);
+      assert.equal(
+        await ctx.page.locator('.approval-approve').count(),
+        0,
+        '工作区内读取不应触发审批',
+      );
+      const run = await latestRun(ctx, session.id);
+      await api.waitRun(ctx, run.id, ['succeeded'], 30000);
+      const history = await api.history(ctx, run.id);
+      const outputs = history
+        .filter((item) => item.kind === 'tool_result')
+        .map((item) => String(item.payload?.content || ''))
+        .join('\n');
+      assert.ok(
+        outputs.includes('WORKSPACE-OK'),
+        `工作区文件没有直接读取：${outputs.slice(0, 200)}`,
       );
     },
   },

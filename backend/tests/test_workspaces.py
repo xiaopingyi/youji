@@ -338,3 +338,69 @@ def test_workspace_native_folder_picker_is_local_only(tmp_path, monkeypatch) -> 
     monkeypatch.setattr(workspaces_router, "_local_request", lambda request: False)
     blocked = client.post("/api/workspaces/browse-native")
     assert blocked.status_code == 403
+
+def test_local_settings_folder_picker_is_local_and_single(tmp_path, monkeypatch) -> None:
+    from fastapi.testclient import TestClient
+    from ops_agent.api import create_app
+    from ops_agent.api_routers import settings as settings_router
+
+    folder = tmp_path / "downloads"
+    folder.mkdir()
+    client = TestClient(create_app(repo=FakeRepo()))
+    calls: list[tuple[str, bool]] = []
+
+    def fake_picker(prompt: str, *, multiple: bool = True) -> list[str]:
+        calls.append((prompt, multiple))
+        return [str(folder.resolve())]
+
+    monkeypatch.setattr(settings_router, "_local_request", lambda request: True)
+    monkeypatch.setattr(settings_router, "select_workspace_folders", fake_picker)
+    response = client.post("/api/settings/local/pick-folder")
+    assert response.status_code == 200
+    assert response.json()["paths"] == [str(folder.resolve())]
+    assert calls == [("选择授权目录", False)]
+
+    monkeypatch.setattr(settings_router, "_local_request", lambda request: False)
+    blocked = client.post("/api/settings/local/pick-folder")
+    assert blocked.status_code == 403
+
+
+def test_native_folder_picker_prompt_and_single_selection(monkeypatch) -> None:
+    import sys
+    from pathlib import Path
+
+    import pytest
+
+    if sys.platform != "darwin":
+        pytest.skip("osascript 选择器脚本仅在 macOS 上生成")
+
+    from agent_ext_workspace import workspaces
+
+    captured: dict[str, list[str]] = {}
+
+    def fake_run(argv: list[str]) -> str:
+        captured["argv"] = argv
+        return "/tmp\n"
+
+    monkeypatch.setattr(workspaces, "_run_folder_picker", fake_run)
+    paths = workspaces.select_workspace_folders("选择授权目录", multiple=False)
+    script = captured["argv"][-1]
+    assert "选择授权目录" in script
+    assert "multiple selections allowed" not in script
+    assert paths == [str(Path("/tmp").resolve())]
+
+def test_folder_picker_treats_localized_cancel_as_noop(monkeypatch) -> None:
+    import subprocess
+
+    from agent_ext_workspace import workspaces
+
+    def fake_run(argv, **kwargs):
+        return subprocess.CompletedProcess(
+            argv,
+            returncode=1,
+            stdout="",
+            stderr="14:48: execution error: 用户已取消。 (-128)",
+        )
+
+    monkeypatch.setattr(workspaces.subprocess, "run", fake_run)
+    assert workspaces.select_workspace_folders("选择授权目录", multiple=False) == []

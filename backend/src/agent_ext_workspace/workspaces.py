@@ -118,18 +118,26 @@ def _run_folder_picker(argv: list[str]) -> str | None:
         raise WorkspaceError("文件夹选择等待超时，请重试") from exc
     if result.returncode != 0:
         message = (result.stderr or result.stdout or "").strip()
-        if "cancel" in message.lower() or not message:
+        # macOS 本地化后会返回「用户已取消。(-128)」，不能只认英文 cancel
+        if (
+            "cancel" in message.lower()
+            or "(-128)" in message
+            or "用户已取消" in message
+            or not message
+        ):
             return None
         raise WorkspaceError(message or "系统文件夹选择器异常退出")
     return result.stdout
 
 
-def select_workspace_folders() -> list[str]:
+def select_workspace_folders(
+    prompt: str = "选择工作区文件夹", *, multiple: bool = True
+) -> list[str]:
     """直接打开系统文件夹选择器（Finder / 资源管理器），返回绝对路径。"""
     if sys.platform == "darwin":
+        multiple_clause = " with multiple selections allowed" if multiple else ""
         script = (
-            'set chosen to choose folder with prompt "选择工作区文件夹" '
-            "with multiple selections allowed\n"
+            f'set chosen to choose folder with prompt "{prompt}"{multiple_clause}\n'
             "set collected to {}\n"
             "if class of chosen is list then\n"
             "  repeat with itemPath in chosen\n"
@@ -150,7 +158,7 @@ def select_workspace_folders() -> list[str]:
         script = (
             "Add-Type -AssemblyName System.Windows.Forms; "
             "$d = New-Object System.Windows.Forms.FolderBrowserDialog; "
-            "$d.Description = '选择工作区文件夹'; "
+            f"$d.Description = '{prompt}'; "
             "if ($d.ShowDialog() -eq 'OK') { $d.SelectedPath }"
         )
         raw = _run_folder_picker(
@@ -160,16 +168,10 @@ def select_workspace_folders() -> list[str]:
     else:
         zenity = shutil.which("zenity")
         if zenity:
-            raw = _run_folder_picker(
-                [
-                    zenity,
-                    "--file-selection",
-                    "--directory",
-                    "--multiple",
-                    "--separator=|",
-                    "--title=选择工作区文件夹",
-                ]
-            )
+            argv = [zenity, "--file-selection", "--directory", f"--title={prompt}"]
+            if multiple:
+                argv += ["--multiple", "--separator=|"]
+            raw = _run_folder_picker(argv)
             lines = (raw or "").split("|")
         else:
             kdialog = shutil.which("kdialog")
@@ -183,7 +185,7 @@ def select_workspace_folders() -> list[str]:
                     "--getexistingdirectory",
                     str(Path.home()),
                     "--title",
-                    "选择工作区文件夹",
+                    prompt,
                 ]
             )
             lines = [raw] if raw else []
