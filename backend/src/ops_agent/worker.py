@@ -438,10 +438,9 @@ def _build_wiki_embedder(settings_service: Any, settings: Settings) -> Any:
     info = settings_service.get_embedding_settings()
     if not info.get("configured"):
         return None
-    record = settings_service.repo.get_app_settings()
-    key = settings_service.secret_box.decrypt(
-        getattr(record, "embedding_api_key_ciphertext", None)
-    )
+    key = settings_service._secret_value("secret://embedding/default/apiKey")
+    if not key:
+        _, _, key = settings_service._legacy_embedding()
     embed_settings = dataclasses.replace(
         settings,
         embedding_base_url=info.get("base_url"),
@@ -846,7 +845,7 @@ def run_worker(
             daemon=True,
         ).start()
     custom_tool_service = CustomToolService(repo, SecretBox())
-    mcp_manager = McpManager(repo.list_mcp_servers(), SecretBox())
+    mcp_manager = McpManager(repo.list_mcp_servers(), SecretBox(), repo)
     mcp_manager.start()
     atexit.register(mcp_manager.close)
     for server_id, error in mcp_manager.errors.items():
@@ -863,6 +862,7 @@ def run_worker(
     except Exception:
         print("[wiki] 启动回填失败，将在首次检索时重试", flush=True)
     last_maintenance = 0.0
+    upload_cleanup_lock = threading.Lock()
     last_scheduler_tick = 0.0
     last_notify_retry = 0.0
     last_approval_sweep = 0.0
@@ -1016,6 +1016,44 @@ def run_worker(
                             f"[retention] 保留清理失败，稍后重试：\n{traceback.format_exc()}",
                             flush=True,
                         )
+                    # 清理要连远端主机，放到后台线程，避免拖慢运行调度。
+                    if upload_cleanup_lock.acquire(blocking=False):
+
+                        def _cleanup_uploads() -> None:
+                            try:
+                                from ops_agent.ops.upload_cleanup import (
+                                    cleanup_stale_upload_jobs,
+                                )
+
+                                operational = (
+                                    settings_service.resolve_operational_settings(
+                                        settings
+                                    )
+                                )
+                                upload_stats = cleanup_stale_upload_jobs(
+                                    repo, operational
+                                )
+                                if upload_stats["removed"] or upload_stats["kept"]:
+                                    print(
+                                        "[upload] 清理过期上传任务："
+                                        f"临时文件 {upload_stats['removed']}，"
+                                        f"待重试 {upload_stats['kept']}",
+                                        flush=True,
+                                    )
+                            except Exception:
+                                print(
+                                    "[upload] 上传任务清理失败，稍后重试：\n"
+                                    f"{traceback.format_exc()}",
+                                    flush=True,
+                                )
+                            finally:
+                                upload_cleanup_lock.release()
+
+                        threading.Thread(
+                            target=_cleanup_uploads,
+                            name="upload-cleanup",
+                            daemon=True,
+                        ).start()
                     last_maintenance = time.monotonic()
                 with active_lock:
                     at_capacity = len(active_runners) >= max_parallel
