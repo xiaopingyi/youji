@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>架构设计｜FastAPI + LangGraph 的运维智能体 — Ops Agent Studio</title>
+  <meta name="description" content="Ops Agent Studio 的分层架构、单次运行时序、事件回放模型与 SQLite 本地存储取舍：FastAPI 接入层、LangGraph 运行时、工具层与事件溯源。">
+  <meta name="keywords" content="LangGraph 架构,运维 Agent 架构,FastAPI Agent,事件溯源,SSE 回放,SQLite Agent">
+  <meta name="author" content="yixiaoping">
+  <meta name="robots" content="index,follow,max-image-preview:large">
+  <meta name="theme-color" content="#f3f0e9">
+  <link rel="canonical" href="https://xiaopingyi.github.io/remote-ops-agent/architecture.html">
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+  <link rel="stylesheet" href="assets/styles.css">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="Ops Agent Studio">
+  <meta property="og:locale" content="zh_CN">
+  <meta property="og:title" content="架构设计 — Ops Agent Studio">
+  <meta property="og:description" content="分层架构、运行时序、事件回放与本地存储的取舍。">
+  <meta property="og:url" content="https://xiaopingyi.github.io/remote-ops-agent/architecture.html">
+  <meta property="og:image" content="https://xiaopingyi.github.io/remote-ops-agent/assets/og-cover.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="架构设计 — Ops Agent Studio">
+  <meta name="twitter:description" content="分层架构、运行时序、事件回放与本地存储的取舍。">
+  <meta name="twitter:image" content="https://xiaopingyi.github.io/remote-ops-agent/assets/og-cover.png">
+  <script>document.documentElement.classList.add('js')</script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          {"@type": "ListItem", "position": 1, "name": "首页", "item": "https://xiaopingyi.github.io/remote-ops-agent/"},
+          {"@type": "ListItem", "position": 2, "name": "架构设计", "item": "https://xiaopingyi.github.io/remote-ops-agent/architecture.html"}
+        ]
+      },
+      {
+        "@type": "TechArticle",
+        "headline": "Ops Agent Studio 架构设计：分层、运行时序与事件回放",
+        "description": "FastAPI 接入层、LangGraph 运行时、工具层、SQLite 存储与 SSE 事件回放的实现与取舍。",
+        "inLanguage": "zh-CN",
+        "datePublished": "2026-11-07",
+        "dateModified": "2026-11-07",
+        "author": {"@type": "Person", "name": "yixiaoping", "url": "https://github.com/xiaopingyi"},
+        "mainEntityOfPage": "https://xiaopingyi.github.io/remote-ops-agent/architecture.html",
+        "image": "https://xiaopingyi.github.io/remote-ops-agent/assets/og-cover.png"
+      }
+    ]
+  }
+  </script>
+</head>
+<body>
+  <a class="skip" href="#main">跳到正文</a>
+
+  <header class="site-head">
+    <div class="shell head-inner">
+      <a class="brand" href="index.html" aria-label="Ops Agent Studio 首页">
+        <span class="brand-mark" aria-hidden="true">&gt;<i>_</i></span>
+        OPS AGENT STUDIO
+        <span class="brand-cn">运维智能体</span>
+      </a>
+      <nav class="site-nav" aria-label="主导航">
+        <a href="index.html">产品</a>
+        <a href="product.html">功能</a>
+        <a href="architecture.html" aria-current="page">架构</a>
+        <a href="security.html">安全</a>
+        <a href="quickstart.html">快速开始</a>
+        <a class="nav-github" href="https://github.com/xiaopingyi/remote-ops-agent" rel="noopener noreferrer">GitHub&nbsp;↗</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="page-hero">
+      <div class="shell">
+        <nav class="crumb" aria-label="面包屑">
+          <a href="index.html">首页</a><span class="sep">/</span><span>架构设计</span>
+        </nav>
+        <h1>一条运行链路，从模型到主机</h1>
+        <p class="lede">前端只负责呈现，后端负责策略与执行，事件序列负责还原真相。下面按层拆开这套系统。</p>
+      </div>
+    </section>
+
+    <div class="shell doc-layout">
+      <article class="prose">
+        <section id="layers">
+          <h2><span class="no">01</span>分层架构</h2>
+          <p>系统分为五层。越往下越接近主机，越往上越接近用户；审批与策略位于运行时与工具之间，是整条链路唯一能拦住写操作的位置。</p>
+          <div class="layers" role="img" aria-label="五层架构：界面层、接入层、运行时、工具层、存储层">
+            <div class="layer">
+              <div class="layer-name">L5 · <b>界面层</b></div>
+              <div class="layer-body">
+                <span class="chip">React 18</span>
+                <span class="chip">Vite</span>
+                <span class="chip">Electron</span>
+                <span class="chip">SSE client</span>
+                <span class="chip">会话保活</span>
+                <p class="layer-note">桌面端与网页端共享同一套界面；SSE 负责流式增量，会话快照负责首帧完整渲染。</p>
+              </div>
+            </div>
+            <div class="layer">
+              <div class="layer-name">L4 · <b>接入层</b></div>
+              <div class="layer-body">
+                <span class="chip">FastAPI</span>
+                <span class="chip">API token</span>
+                <span class="chip">session snapshot</span>
+                <span class="chip">SSE stream</span>
+                <p class="layer-note">REST 负责命令式操作，快照接口一次返回消息、运行与历史事件，减少串行等待。</p>
+              </div>
+            </div>
+            <div class="layer">
+              <div class="layer-name">L3 · <b>运行时</b></div>
+              <div class="layer-body">
+                <span class="chip hot">LangGraph loop</span>
+                <span class="chip hot">command policy</span>
+                <span class="chip hot">approval gate</span>
+                <span class="chip">budget &amp; compaction</span>
+                <span class="chip">tool registry</span>
+                <p class="layer-note">主循环保持线性可解释：模型 → 工具 → 结果 → 下一轮。子任务以显式子运行记录。</p>
+              </div>
+            </div>
+            <div class="layer">
+              <div class="layer-name">L2 · <b>工具层</b></div>
+              <div class="layer-body">
+                <span class="chip">SSH / paramiko</span>
+                <span class="chip">persistent shell</span>
+                <span class="chip">jump / tssh</span>
+                <span class="chip">MCP</span>
+                <span class="chip">workspace files</span>
+                <span class="chip">remote file ops</span>
+                <p class="layer-note">同一主机复用一条通道，保持 cwd 与环境；工具自带权限元数据，供策略层判定。</p>
+              </div>
+            </div>
+            <div class="layer">
+              <div class="layer-name">L1 · <b>存储层</b></div>
+              <div class="layer-body">
+                <span class="chip">SQLite · WAL</span>
+                <span class="chip">runs / messages</span>
+                <span class="chip">run_events</span>
+                <span class="chip">SecretBox</span>
+                <span class="chip">Wiki</span>
+                <p class="layer-note">单文件数据库，WAL 模式支持读写并发；凭据以本地密钥加密后落库。</p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section id="runtime">
+          <h2><span class="no">02</span>一次运行的时序</h2>
+          <p>从提交问题到得到终态，运行经历固定的阶段。每个阶段都会写入事件，因此界面回放与真实执行顺序一致。</p>
+          <ol class="timeline">
+            <li><b>01 · 提交</b><span>创建 run 与用户消息，写入初始 <code>status: queued</code> 事件；事件与运行在同一事务提交，避免序号竞争。</span></li>
+            <li><b>02 · 认领</b><span>执行器认领运行，状态转为 running；模型开始流式返回，增量以 <code>assistant_delta</code> 推送。</span></li>
+            <li><b>03 · 决策</b><span>模型输出工具调用时写入 <code>agent_step</code>，记录本轮旁白、推理长度与计划调用的工具。</span></li>
+            <li><b>04 · 策略</b><span><code>tool_call</code> 进入命令策略：允许则执行，需审批则挂起为审批卡片，拒绝则直接返回策略原因。</span></li>
+            <li><b>05 · 执行</b><span>工具结果写入 <code>tool_result</code>，截断与错误分类一并记录，再回到模型进入下一轮。</span></li>
+            <li><b>06 · 终态</b><span>写入最终回答与 <code>status: succeeded / failed / cancelled</code>，会话未读状态同步更新。</span></li>
+          </ol>
+          <div class="callout">
+            <strong>并发边界</strong>
+            同一个运行内的工具调用可以并行，但事件序号由单写者分配；不同运行使用独立连接与独立事件流，互不干扰。
+          </div>
+        </section>
+
+        <section id="events">
+          <h2><span class="no">03</span>事件模型与回放</h2>
+          <p>运行事件是这套系统的核心数据结构。它不是日志的附属品，而是界面恢复、审计与调试的事实来源。</p>
+          <table>
+            <thead><tr><th>事件</th><th>用途</th><th>是否长存</th></tr></thead>
+            <tbody>
+              <tr><td>status</td><td>queued / running / waiting_approval / succeeded / failed / cancelled</td><td>是</td></tr>
+              <tr><td>assistant_thinking</td><td>思考快照，连续快照只保留最新一条</td><td>是</td></tr>
+              <tr><td>agent_step</td><td>本轮旁白、推理长度、耗时与计划工具</td><td>是</td></tr>
+              <tr><td>tool_call</td><td>工具名与参数原文</td><td>是</td></tr>
+              <tr><td>tool_result</td><td>输出、错误分类、截断标记</td><td>是</td></tr>
+              <tr><td>assistant_delta</td><td>流式文本增量</td><td>瞬态，不进入历史快照</td></tr>
+              <tr><td>tool_output_delta</td><td>运行中的输出预览</td><td>瞬态，只保留最新</td></tr>
+            </tbody>
+          </table>
+          <p>会话快照会过滤瞬态增量并折叠连续思考，历史接口因此保持轻量；实时流则从序号 0 回放全部事件，客户端按 <code>seq</code> 去重。断线重连时可以携带 <code>after=seq</code> 只取增量。</p>
+          <p>回放还有一个容易忽略的价值：当界面状态与后台不一致时，事件序列是唯一可对照的真相。模型说了什么、工具传了什么参数、审批发生在哪一步，都不依赖界面缓存。</p>
+        </section>
+
+        <section id="storage">
+          <h2><span class="no">04</span>本地优先与存储取舍</h2>
+          <p>应用自身只使用 SQLite：一个数据目录，一个数据库文件，WAL 模式下读写并发。备份就是把文件复制走，迁移就是换一台机器打开。</p>
+          <p>这是一个刻意的限制。多租户与服务端同步需要连接池、迁移编排、权限域与冲突合并；在当前阶段，这些复杂度会稀释真正重要的东西——审批链路是否可信、事件是否完整、失败是否可恢复。</p>
+          <div class="callout">
+            <strong>为什么不支持 PostgreSQL</strong>
+            早期版本探索过 PostgreSQL 存储，后来冻结并移除。当前代码与部署文档只保证 SQLite 单进程形态，避免出现「名义支持、实际未验证」的第二条路径。
+          </div>
+          <p>当需要多端同步时，正确方向是服务端权威加客户端 outbox、游标与版本号，而不是把本地库直接共享。这一层尚未实现，产品页的「能力边界」中已明确标注。</p>
+        </section>
+
+        <section id="stack">
+          <h2><span class="no">05</span>技术栈</h2>
+          <table>
+            <thead><tr><th>层</th><th>选型</th><th>原因</th></tr></thead>
+            <tbody>
+              <tr><td>后端</td><td>FastAPI · Uvicorn</td><td>异步 I/O 与 SSE 支持直接，路由边界清晰。</td></tr>
+              <tr><td>运行时</td><td>LangGraph</td><td>显式状态机，工具循环与中断点可读。</td></tr>
+              <tr><td>持久化</td><td>SQLAlchemy · SQLite</td><td>单文件、可备份；WAL 支持并发读。</td></tr>
+              <tr><td>远程执行</td><td>paramiko · 持久 Shell</td><td>同一主机复用通道，保持 cwd 与环境。</td></tr>
+              <tr><td>策略解析</td><td>tree-sitter-bash</td><td>按语法树识别管道、重定向与危险模式。</td></tr>
+              <tr><td>前端</td><td>React · Vite · Ant Design</td><td>组件成熟，构建快，虚拟列表处理长会话。</td></tr>
+              <tr><td>桌面</td><td>Electron</td><td>内嵌后端进程，提供本地文件与终端能力。</td></tr>
+              <tr><td>测试</td><td>pytest · Playwright</td><td>后端用例与真实浏览器 E2E 分离。</td></tr>
+            </tbody>
+          </table>
+        </section>
+
+        <section id="tradeoffs">
+          <h2><span class="no">06</span>设计取舍</h2>
+          <h3>显式审批优先于全自动</h3>
+          <p>审批会增加一次等待，但把「不可逆操作」从概率问题变成流程问题。只读探查仍然高效，写操作才需要人。</p>
+          <h3>事件序列优先于对话文本</h3>
+          <p>对话文本适合阅读，不适合审计。事件序列多占一些存储，换来可回放、可对照、可恢复。</p>
+          <h3>本地单机优先于多端同步</h3>
+          <p>单文件数据库让部署与备份足够简单，也让数据边界清晰。代价是暂时没有多设备与多人协作。</p>
+          <h3>模型可换优先于绑定供应商</h3>
+          <p>只依赖 OpenAI 兼容协议，内网网关与本地模型都能接入。模型是变量，审批与事件才是常量。</p>
+        </section>
+
+        <nav class="doc-next" aria-label="继续阅读">
+          <a href="security.html"><span>下一节</span><b>安全与权限 →</b></a>
+          <a href="quickstart.html"><span>动手</span><b>快速开始 →</b></a>
+        </nav>
+      </article>
+
+      <aside class="toc" aria-label="本页目录">
+        <h2>本页目录</h2>
+        <ol>
+          <li><a href="#layers">分层架构</a></li>
+          <li><a href="#runtime">运行时序</a></li>
+          <li><a href="#events">事件与回放</a></li>
+          <li><a href="#storage">存储取舍</a></li>
+          <li><a href="#stack">技术栈</a></li>
+          <li><a href="#tradeoffs">设计取舍</a></li>
+        </ol>
+      </aside>
+    </div>
+  </main>
+
+  <footer class="site-foot">
+    <div class="shell">
+      <div class="foot-grid">
+        <div>
+          <a class="foot-brand" href="index.html"><span class="brand-mark" aria-hidden="true">&gt;<i>_</i></span>OPS AGENT STUDIO</a>
+          <p class="foot-note">本地优先的运维智能体。截图使用虚构主机 10.20.0.x 与示例模型，不含真实基础设施信息。</p>
+        </div>
+        <div class="foot-col">
+          <h3>产品</h3>
+          <a href="product.html">功能全景</a>
+          <a href="architecture.html">架构设计</a>
+          <a href="security.html">安全与权限</a>
+        </div>
+        <div class="foot-col">
+          <h3>开始</h3>
+          <a href="quickstart.html">快速开始</a>
+          <a href="architecture.html#events">事件与回放</a>
+          <a href="security.html#policy">命令策略</a>
+        </div>
+        <div class="foot-col">
+          <h3>代码</h3>
+          <a href="https://github.com/xiaopingyi/remote-ops-agent" rel="noopener noreferrer">GitHub 仓库</a>
+          <a href="https://github.com/xiaopingyi/remote-ops-agent/issues" rel="noopener noreferrer">问题反馈</a>
+        </div>
+      </div>
+      <div class="foot-bottom">
+        <span>© 2026 Ops Agent Studio</span>
+        <span>LOCAL-FIRST · APPROVAL-GATED · REPLAYABLE</span>
+      </div>
+    </div>
+  </footer>
+
+  <script src="assets/site.js" defer></script>
+</body>
+</html>

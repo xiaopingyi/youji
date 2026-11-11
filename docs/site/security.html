@@ -1,0 +1,330 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>安全与治理｜有迹</title>
+  <meta name="description" content="权限三档、命令策略、写操作审批、凭据边界、序号事件与可回放审计：有迹如何让自动化停得下来。">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+  <link rel="stylesheet" href="assets/site.css">
+  <script>
+    (function () {
+      document.documentElement.classList.add('js');
+      try {
+        var key = 'youji.site.theme';
+        var theme = localStorage.getItem(key);
+        if (theme !== 'light' && theme !== 'dark') {
+          theme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        }
+        document.documentElement.dataset.theme = theme;
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute('content', theme === 'dark' ? '#0f1412' : '#ffffff');
+      } catch (error) {
+        document.documentElement.dataset.theme = 'light';
+      }
+    })();
+  </script>
+</head>
+<body>
+  <a class="skip" href="#main">跳到正文</a>
+
+  <header class="site-head">
+    <div class="shell head-inner">
+      <a class="brand" href="index.html" aria-label="有迹首页">
+        <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 64 64" aria-hidden="true"><line x1="17" y1="45" x2="47" y2="19" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" opacity=".5"/><circle cx="17" cy="45" r="4" fill="currentColor"/><circle cx="32" cy="32" r="4" fill="currentColor"/><rect x="41.5" y="13.5" width="11" height="11" rx="2.5" fill="currentColor"/></svg></span>
+        <span class="brand-text"><span class="brand-name">有迹</span><span class="brand-en">YOUJI</span></span>
+        <span class="brand-cn">运维智能体</span>
+      </a>
+      <nav class="site-nav" aria-label="主导航">
+        <a href="features.html">产品功能</a>
+        <a href="security.html" aria-current="page">安全与治理</a>
+        <a href="docs.html">文档</a>
+        <a href="changelog.html">更新日志</a>
+        <a class="btn btn-primary btn-sm head-cta" href="download.html">下载客户端</a>
+      </nav>
+      <button class="theme-toggle" type="button" data-theme-toggle aria-label="切换到深色模式" title="切换到深色模式">
+        <svg class="theme-icon theme-icon-moon" viewBox="0 0 20 20" aria-hidden="true"><path d="M16.4 12.1A6.8 6.8 0 0 1 7.9 3.6 5.4 5.4 0 1 0 16.4 12.1Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+        <svg class="theme-icon theme-icon-sun" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="3.2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M10 2.2v1.7M10 16.1v1.7M2.2 10h1.7M16.1 10h1.7M4.5 4.5l1.2 1.2M14.3 14.3l1.2 1.2M15.5 4.5l-1.2 1.2M5.7 14.3l-1.2 1.2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+      </button>
+      <button class="nav-toggle" type="button" aria-expanded="false" aria-label="打开菜单"><span></span></button>
+    </div>
+    <div class="mobile-menu">
+      <nav aria-label="移动端导航">
+        <a href="features.html">产品功能</a>
+        <a href="security.html" aria-current="page">安全与治理</a>
+        <a href="docs.html">文档</a>
+        <a href="changelog.html">更新日志</a>
+        <a class="btn btn-primary" href="download.html">下载客户端</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="page-hero">
+      <div class="shell">
+        <p class="eyebrow reveal">SECURITY / 安全与治理</p>
+        <h1 class="reveal">敢让它动生产，<br>是因为每一步<br class="br-mobile">都停得住。</h1>
+        <p class="lede reveal">权限模式、命令策略与人工审批叠加生效；所有工具调用按序号落库；停止会终止在途进程，重启不会留下脏状态。</p>
+        <div class="page-meta reveal">
+          <span class="tag green">只读 / 自动 / 完全</span>
+          <span class="tag">命令策略</span>
+          <span class="tag">写操作审批</span>
+          <span class="tag">可回放</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="shell">
+        <div class="trio reveal">
+          <article class="trio-card">
+            <span class="trio-no">BEFORE / 事前授权</span>
+            <h3>先限定范围</h3>
+            <p>模型能看到什么、能碰什么，由权限模式与工作区决定，而不是由提示词决定。</p>
+            <ul>
+              <li>权限三档，逐步放开</li>
+              <li>交互式 Shell 只在完全模式注册</li>
+              <li>服务器先加入工作区，才参与采集与变更</li>
+            </ul>
+          </article>
+          <article class="trio-card">
+            <span class="trio-no">DURING / 事中监察</span>
+            <h3>执行前先拦一道</h3>
+            <p>命令策略解析 Bash 语法树；写、删除、重启等动作进入审批，批准前能看到原文与风险。</p>
+            <ul>
+              <li>allow / ask / deny 三态</li>
+              <li>审批范围：本次或限时重复</li>
+              <li>停止请求终止在途进程</li>
+            </ul>
+          </article>
+          <article class="trio-card">
+            <span class="trio-no">AFTER / 事后审计</span>
+            <h3>每一步都有序号</h3>
+            <p>思考、调用、参数、输出、审批与状态按序落库，断线可续传，交接可导出。</p>
+            <ul>
+              <li>SSE 从任意序号恢复</li>
+              <li>拒绝也会作为工具结果回传</li>
+              <li>未完成运行标记为中断</li>
+            </ul>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <div class="shell">
+      <section class="security-block" id="permissions">
+        <h2>三层约束，叠加生效</h2>
+        <p class="lede">任何一道都不单独承担安全责任。权限模式缩小暴露面，命令策略判断命令本身，审批把最终决定交还给人。</p>
+
+        <div class="perms mt-24">
+          <article class="perm">
+            <span class="perm-no">LEVEL 01</span>
+            <h3>只读</h3>
+            <p>只暴露白名单读命令；适合巡检、排障与事实采集。交互式 Shell 不注册。</p>
+            <div class="tags"><span class="tag">读白名单</span><span class="tag">无写入</span></div>
+          </article>
+          <article class="perm is-active">
+            <span class="perm-no">LEVEL 02</span>
+            <h3>自动</h3>
+            <p>读操作放行；写、删除、重启等动作进入审批。日常运维的默认选择。</p>
+            <div class="tags"><span class="tag green">默认推荐</span><span class="tag">写操作审批</span></div>
+          </article>
+          <article class="perm">
+            <span class="perm-no">LEVEL 03</span>
+            <h3>完全</h3>
+            <p>开放交互式 Shell，但仍受命令策略、审批与审计约束，不是无限制终端。</p>
+            <div class="tags"><span class="tag">交互式 Shell</span><span class="tag">仍可审计</span></div>
+          </article>
+        </div>
+
+        <div class="note mt-24">权限模式决定工具是否注册，而不是只在界面上隐藏按钮。切到只读后，写工具不会以“被禁用”的形式留在调用链里。</div>
+      </section>
+
+      <section class="security-block" id="policy">
+        <h2>命令策略：执行前解析</h2>
+        <p class="lede">策略在执行前解析 Bash 语法树，管道、重定向与组合命令不会被表面字符绕过。高风险模式要求审批或直接拒绝。</p>
+
+        <div class="split mt-24">
+          <div class="code-card">
+            <div class="code-bar"><span>command-policy</span><span>allow / ask / deny</span></div>
+            <pre><code><span class="c-dim"># 只读命令放行</span>
+<span class="c-cmd">$ df -h</span>
+  <span class="c-allow">allow</span>  只读白名单
+
+<span class="c-dim"># 写操作等待人工批准</span>
+<span class="c-cmd">$ systemctl restart nginx</span>
+  <span class="c-ask">ask</span>    写操作 · 需审批
+
+<span class="c-dim"># 破坏性路径直接拒绝</span>
+<span class="c-cmd">$ rm -rf /var/log/old</span>
+  <span class="c-deny">deny</span>   命中破坏性规则
+
+<span class="c-dim"># 组合命令逐段判断</span>
+<span class="c-cmd">$ cat /etc/os-release &amp;&amp; rm -rf /tmp/x</span>
+  <span class="c-deny">deny</span>   第二段命中拒绝规则</code></pre>
+          </div>
+
+          <div class="stack">
+            <ul class="checks">
+              <li><b>逐段判断</b><p>不只看命令开头；管道、&&、; 与子 shell 中的每一段都参与判断。</p></li>
+              <li><b>风险标签</b><p>审批卡片显示风险等级与命中原因，批准前知道自己在同意什么。</p></li>
+              <li><b>拒绝可见</b><p>拒绝结果回传给模型，模型不会把“没执行”当成“已执行”。</p></li>
+              <li><b>工作区 Shell 更严</b><p>项目内的运维命令可以走只读白名单；写操作始终审批，没有“记住这次”的租约。</p></li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <section class="security-block" id="approval">
+        <h2>审批：把决定留给人</h2>
+        <p class="lede">批准范围、命令原文与结果一起落库。批准一次不等于永久放行。</p>
+
+        <div class="split wide-right">
+          <div class="stack">
+            <ul class="checks">
+              <li><b>命令原文</b><p>审批卡片展示完整命令，不截断关键参数。</p></li>
+              <li><b>风险等级</b><p>需要审批、中风险等标签由策略给出，不靠模型自评。</p></li>
+              <li><b>三种选择</b><p>仅本次批准、重复此命令 30 分钟、拒绝；限时重复到期自动失效。</p></li>
+              <li><b>审批落库</b><p>谁、何时、批准了哪条命令与什么范围，都能在运行记录里查到。</p></li>
+            </ul>
+            <div class="note">写工具带 always_ask 元数据，即使模型认为“这次很安全”，也不会跳过审批。</div>
+          </div>
+
+          <figure class="shot">
+            <div class="shot-bar">
+              <span><span class="dots"><i></i><i></i><i></i></span><b>有迹</b></span>
+              <span><span class="shot-context">等待审批 · 3s</span> <a class="shot-open" href="../assets/approval.png" data-light-href="../assets/approval.png" data-dark-href="../assets/approval-dark.png" target="_blank" rel="noopener">原图 ↗</a></span>
+            </div>
+            <a class="shot-link" href="../assets/approval.png" data-light-href="../assets/approval.png" data-dark-href="../assets/approval-dark.png" target="_blank" rel="noopener"><img class="shot-img-light" src="../assets/approval.png" width="1440" height="1120" loading="lazy" alt="审批卡片：需要审批与中风险标签，命令 touch release-check.txt，三个操作按钮"><img class="shot-img-dark" src="../assets/approval-dark.png" width="1440" height="1120" loading="lazy" alt="审批卡片：需要审批与中风险标签，命令 touch release-check.txt，三个操作按钮"></a>
+            <figcaption>等待审批是运行中的真实状态；批准后命令才继续执行。</figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <section class="security-block" id="credentials">
+        <h2>凭据与连接安全</h2>
+        <p class="lede">凭据只在需要的那一跳使用。堡垒机密码、目标机密钥与模型 API Key 分开存放，各自有边界。</p>
+
+        <div class="detail-grid">
+          <div class="detail"><b>加密存储</b><p>凭据使用本地密钥加密，不写入普通配置文件。</p></div>
+          <div class="detail"><b>界面掩码</b><p>设置页只显示是否已配置，不在列表与详情中回显明文。</p></div>
+          <div class="detail"><b>不写日志</b><p>命令、工具输出与运行事件中不记录凭据明文。</p></div>
+          <div class="detail"><b>主机密钥变化拒绝</b><p>目标主机密钥发生变化时明确拒绝连接，而不是“继续并信任”。</p></div>
+          <div class="detail"><b>认证失败不自动重试</b><p>避免连续尝试触发账号锁定；失败一次就交给人处理。</p></div>
+          <div class="detail"><b>各归其位</b><p>堡垒机密码只用于堡垒机登录，目标机凭据挂在服务器记录上。</p></div>
+        </div>
+      </section>
+
+      <section class="security-block" id="audit">
+        <h2>审计与回放</h2>
+        <p class="lede">出了问题，先回到具体那条事件，而不是从聊天记录里猜。</p>
+
+        <div class="events mt-24">
+          <div class="event-row">
+            <span class="event-seq">SEQ 18</span>
+            <span class="event-time">11:42:09</span>
+            <span class="event-body"><b>运行结束</b><span>status = completed · 2 次工具调用</span></span>
+            <span class="pill ok">完成</span>
+          </div>
+          <div class="event-row is-ask">
+            <span class="event-seq">SEQ 17</span>
+            <span class="event-time">11:42:06</span>
+            <span class="event-body"><b>审批通过 · 仅本次</b><span>touch release-check.txt &amp;&amp; echo ok</span></span>
+            <span class="pill ask">已批准</span>
+          </div>
+          <div class="event-row">
+            <span class="event-seq">SEQ 16</span>
+            <span class="event-time">11:42:03</span>
+            <span class="event-body"><b>等待审批</b><span>写操作 · 中风险 · 等待人工确认</span></span>
+            <span class="pill ask">等待中</span>
+          </div>
+          <div class="event-row">
+            <span class="event-seq">SEQ 15</span>
+            <span class="event-time">11:42:01</span>
+            <span class="event-body"><b>终端命令开始执行</b><span>release-check.txt</span></span>
+            <span class="pill">运行</span>
+          </div>
+        </div>
+
+        <div class="detail-grid mt-24">
+          <div class="detail"><b>事件有序号</b><p>顺序不会因网络断开或页面刷新而丢失。</p></div>
+          <div class="detail"><b>续传不重跑</b><p>SSE 从最后收到的序号继续，不重复执行工具。</p></div>
+          <div class="detail"><b>停止有终态</b><p>cancelled 写入事件，在途进程被终止。</p></div>
+          <div class="detail"><b>重启标记中断</b><p>未完成的运行有明确终态，不会永远停在“运行中”。</p></div>
+          <div class="detail"><b>可查询导出</b><p>会话、运行与审批记录支持查询与导出。</p></div>
+          <div class="detail"><b>成本可追溯</b><p>Token、时长、工具调用与费用按运行统计。</p></div>
+        </div>
+      </section>
+
+      <section class="security-block" id="boundary">
+        <h2>边界：它不做什么</h2>
+        <p class="lede">把限制写清楚，比把能力说满更有用。</p>
+
+        <div class="note warn mt-24">它不是堡垒机，也不是沙箱。生产使用仍需主机侧最小权限、审计日志与变更流程。</div>
+
+        <div class="detail-grid mt-24">
+          <div class="detail"><b>单机本地优先</b><p>只支持 SQLite 单进程；不提供多设备同步与多人协作。</p></div>
+          <div class="detail"><b>没有多用户 RBAC</b><p>当前版本没有多用户身份与角色权限，审计粒度到会话与运行。</p></div>
+          <div class="detail"><b>不是沙箱</b><p>命令在目标主机上真实执行，隔离与最小权限需要主机侧配合。</p></div>
+          <div class="detail"><b>不自动更新</b><p>客户端不提供自动更新；版本升级需要手动安装。</p></div>
+          <div class="detail"><b>测试不伪造</b><p>缺少真实 SSH 环境或 Chrome 时，相关用例显式跳过，不伪造通过。</p></div>
+          <div class="detail"><b>Windows 打包待验证</b><p>Windows 持续集成打包验证尚未纳入当前版本。</p></div>
+        </div>
+      </section>
+    </div>
+
+    <section class="cta-band">
+      <div class="shell cta-inner">
+        <div class="reveal">
+          <h2>先只读跑一遍，<br>再决定让它动什么。</h2>
+          <p>从巡检与事实采集开始，确认边界后再逐档放开。</p>
+        </div>
+        <div class="cta-actions reveal">
+          <a class="btn btn-primary" href="download.html">下载客户端 <span aria-hidden="true">→</span></a>
+          <a class="btn btn-ghost" href="docs.html#permissions">阅读权限文档</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-foot">
+    <div class="shell">
+      <div class="foot-grid">
+        <div>
+          <a class="foot-brand" href="index.html"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 64 64" aria-hidden="true"><line x1="17" y1="45" x2="47" y2="19" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" opacity=".5"/><circle cx="17" cy="45" r="4" fill="currentColor"/><circle cx="32" cy="32" r="4" fill="currentColor"/><rect x="41.5" y="13.5" width="11" height="11" rx="2.5" fill="currentColor"/></svg></span><span class="brand-text"><span class="brand-name">有迹</span><span class="brand-en">YOUJI</span></span></a>
+          <p class="foot-note">有迹：让每一次运维都留下可回看的痕迹。本地优先的运维智能体；截图使用虚构主机 10.20.0.x 与示例模型，不含真实基础设施信息。</p>
+        </div>
+        <div class="foot-col">
+          <h3>产品</h3>
+          <a href="features.html">功能全景</a>
+          <a href="security.html">安全与治理</a>
+          <a href="changelog.html">更新日志</a>
+          <a href="logo.html">品牌标识</a>
+          <a href="download.html">下载与安装</a>
+          <a href="docs.html">文档</a>
+        </div>
+        <div class="foot-col">
+          <h3>开始</h3>
+          <a href="docs.html#quickstart">快速开始</a>
+          <a href="docs.html#import-ssh">接入与连接</a>
+          <a href="docs.html#plan">计划与审批</a>
+          <a href="docs.html#audit">审计与回放</a>
+        </div>
+        <div class="foot-col">
+          <h3>边界</h3>
+          <a href="security.html#boundary">安全边界</a>
+          <a href="download.html#requirements">系统要求</a>
+          <a href="docs.html#limits">已知限制</a>
+        </div>
+      </div>
+      <div class="foot-bottom">
+        <span>© 2026 有迹 YOUJI</span>
+        <span>LOCAL-FIRST · APPROVAL-GATED · REPLAYABLE</span>
+      </div>
+    </div>
+  </footer>
+
+  <script src="assets/site.js" defer></script>
+</body>
+</html>

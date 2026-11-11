@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://xiaopingyi.github.io/remote-ops-agent/sitemap.xml

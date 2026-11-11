@@ -1012,12 +1012,13 @@ P0 已完成；Windows 安装包需在 CI Windows runner 上产出。P1 主要�
 
 - **定位**：面向只能反向出网、无法被 SSH 直连的被控机。被控端主动轮询后端领取任务，不需要开放入站端口；原有 SSH/堡垒机/tssh 链路保持不变。端点启用后，`run_remote` 优先走 Agent 通道；没有端点时继续走原链路，端点停用时显式报错而不是静默回退。
 - **令牌模型**：新增 `agent_endpoints` 表。创建端点时签发一次性注册令牌（默认 24 小时、最长 168 小时），被控端用 `POST /api/agent/enroll` 换取 24 小时会话令牌。数据库只保存 SHA-256 摘要与 8 位公开前缀，明文只在创建/轮换响应中出现一次；注册令牌使用后立即清除，轮换会同时作废旧会话令牌。停用端点会立即拒绝认证（403），无效/缺失令牌返回 401。
-- **任务队列**：新增 `agent_jobs` 表。`run_remote` 为启用的端点创建 `queued` 任务，被控端通过 `POST /api/agent/jobs/claim` 原子领取（`UPDATE ... WHERE status='queued'`，可长轮询最多 25 秒），再通过 `POST /api/agent/jobs/{id}/result` 上报。任务状态为 `queued|claimed|succeeded|failed|timeout`；重复上报幂等，不覆盖首次结果；过期任务由后端标记为 `timeout`。
+- **任务队列**：新增 `agent_jobs` 表。`run_remote` 为启用的端点创建 `queued` 任务，被控端通过 `POST /api/agent/jobs/claim` 原子领取（`UPDATE ... WHERE status='queued'`，可长轮询最多 25 秒），再通过 `POST /api/agent/jobs/{id}/result` 上报。任务状态为 `queued|claimed|succeeded|failed|timeout|cancelled`；重复上报幂等，不覆盖首次结果；过期任务由后端标记为 `timeout`。
 - **确定性边界**：任务带超时（默认 15 秒、最大 300 秒）与输出上限（默认 20000 字符、最大 200000），后端和被控端双重截断并标记 `truncated`。被控端在执行前应用本地拒绝/允许正则（默认拒绝 `rm -rf /`、`mkfs`、关机/重启与 fork bomb），超时会杀掉整个进程组。后端只保存任务元数据与截断输出，不额外保存查询结果副本。
+- **取消传播**：等待任务期间服务端每 0.3 秒检查运行取消信号，命中后把任务标记为 `cancelled` 并立即结束等待；被控端执行期间每 0.5 秒通过 `GET /api/agent/jobs/{id}` 查询状态，看到 `cancelled` 后杀掉命令进程组（持久会话直接丢弃），再幂等上报。取消持久会话命令时服务端同时关闭会话记录，下一次执行重新打开；取消 `session_open` 会补一条 `session_close`，避免被控端残留 shell。
 - **客户端**：新增 `ops_agent/agent_client.py`，提供注册、心跳、长轮询领取、执行与上报的完整守护循环；会话文件默认 `~/.ops-agent/agent/session.json`（目录 0700、文件 0600），支持 `--once`、`--allow`、`--deny`、`--state-dir`。随包提供 `packaging/ops-agent-client.service` systemd 模板，建议使用专用低权限账号。
-- **接口与前端**：新增管理接口 `GET/POST /api/ops/agent-endpoints`、`GET/PATCH/DELETE /api/ops/agent-endpoints/{id}`、`POST .../rotate`、`GET .../jobs`；被控端接口 `/api/agent/enroll`、`/api/agent/heartbeat`、`/api/agent/me`、`/api/agent/jobs/claim`、`/api/agent/jobs/{id}/result`。运维抽屉新增「Agent 接入」页签：端点列表、注册/重签令牌、启停、删除、任务记录与一次性令牌展示。
+- **接口与前端**：新增管理接口 `GET/POST /api/ops/agent-endpoints`、`GET/PATCH/DELETE /api/ops/agent-endpoints/{id}`、`POST .../rotate`、`GET .../jobs`；被控端接口 `/api/agent/enroll`、`/api/agent/heartbeat`、`/api/agent/me`、`/api/agent/jobs/claim`、`/api/agent/jobs/{id}`、`/api/agent/jobs/{id}/output`、`/api/agent/jobs/{id}/result`。运维抽屉新增「Agent 接入」页签：端点列表、注册/重签令牌、启停、删除、任务记录与一次性令牌展示。
 - **验证**：新增 `tests/test_ops_agent_transport.py` 8 条，覆盖端点作用域与别名唯一性、注册令牌单次/过期/停用、心跳、原子领取、结果截断/幂等/归属、状态归一化、网关执行与回退/停用报错/超时、API 401/403 语义、客户端允许/拒绝/截断/超时/状态文件权限。后端全量 **751 passed / 37 skipped**。
-- **边界**：Agent 通道解决的是传输可达性，不替代工具策略、审批与变更中心；被控端仍需按最小权限运行。暂不提供自动升级、证书双向认证、任务取消、断点续传、多后端高可用与流量压缩；任务输出保留跟随 `agent_jobs`，当前未接入统一保留清理。
+- **边界**：Agent 通道解决的是传输可达性，不替代工具策略、审批与变更中心；被控端仍需按最小权限运行。暂不提供自动升级、证书双向认证、断点续传、多后端高可用与流量压缩；任务输出保留跟随 `agent_jobs`，当前未接入统一保留清理。
 
 ### 24.32 内置规则并发写入修复（2026-10-28）
 

@@ -1,0 +1,467 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>品牌标识｜有迹</title>
+  <meta name="description" content="有迹 YOUJI 的品牌标识：一条带检查点的路径，代表每一次运维都留下可回看的痕迹。">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+  <link rel="stylesheet" href="assets/site.css">
+  <style>
+    .brand-stage {
+      padding: 76px 40px 64px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: var(--paper);
+      text-align: center;
+    }
+
+    .brand-primary {
+      display: inline-flex;
+      align-items: center;
+      gap: 18px;
+    }
+
+    .brand-primary-mark {
+      display: grid;
+      place-items: center;
+      width: 64px;
+      height: 64px;
+      border-radius: 16px;
+      background: #0d6b4f;
+      color: #fff;
+      flex: none;
+    }
+
+    .brand-primary-mark svg {
+      width: 100%;
+      height: 100%;
+    }
+
+    .brand-primary-text {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      text-align: left;
+      line-height: 1;
+    }
+
+    .brand-primary-cn {
+      font-size: 44px;
+      font-weight: 600;
+      letter-spacing: -0.04em;
+    }
+
+    .brand-primary-en {
+      font-family: var(--mono);
+      font-size: 11px;
+      letter-spacing: 0.24em;
+      color: var(--accent);
+    }
+
+    .brand-primary-div {
+      width: 1px;
+      height: 44px;
+      background: var(--line);
+      margin: 0 4px;
+    }
+
+    .brand-primary-desc {
+      font-size: 14px;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+
+    .brand-tagline {
+      margin-top: 26px;
+      font-size: 15px;
+      color: var(--muted);
+    }
+
+    .brand-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 1px;
+      margin-top: 40px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: var(--line);
+      overflow: hidden;
+    }
+
+    .brand-card {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      min-height: 210px;
+      padding: 28px 20px;
+      background: var(--paper);
+      text-align: center;
+    }
+
+    .brand-card-label {
+      font-family: var(--mono);
+      font-size: 10px;
+      letter-spacing: 0.12em;
+      color: var(--faint);
+    }
+
+    .brand-icon-lg {
+      display: grid;
+      place-items: center;
+      width: 96px;
+      height: 96px;
+      border-radius: 24px;
+      background: #0d6b4f;
+      color: #fff;
+    }
+
+    .brand-icon-md {
+      display: grid;
+      place-items: center;
+      width: 48px;
+      height: 48px;
+      border-radius: 12px;
+      background: #0d6b4f;
+      color: #fff;
+    }
+
+    .brand-icon-sm {
+      display: grid;
+      place-items: center;
+      width: 24px;
+      height: 24px;
+      border-radius: 6px;
+      background: #0d6b4f;
+      color: #fff;
+    }
+
+    .brand-icon-lg svg,
+    .brand-icon-md svg,
+    .brand-icon-sm svg {
+      width: 100%;
+      height: 100%;
+    }
+
+    .brand-symbol-row {
+      display: flex;
+      align-items: flex-end;
+      gap: 18px;
+    }
+
+    .brand-mono {
+      display: grid;
+      place-items: center;
+      width: 64px;
+      height: 64px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      color: var(--ink);
+      background: var(--paper);
+    }
+
+    .brand-mono svg {
+      width: 100%;
+      height: 100%;
+    }
+
+    .brand-card p {
+      margin: 0;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .brand-meaning {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 40px;
+      margin-top: 64px;
+      padding-top: 32px;
+      border-top: 1px solid var(--line);
+    }
+
+    .brand-meaning span {
+      font-family: var(--mono);
+      font-size: 10.5px;
+      letter-spacing: 0.1em;
+      color: var(--accent);
+    }
+
+    .brand-meaning h3 {
+      margin: 8px 0 8px;
+      font-size: 18px;
+    }
+
+    .brand-meaning p {
+      font-size: 13.5px;
+      line-height: 1.75;
+      color: var(--muted);
+    }
+
+    .brand-usage {
+      margin-top: 56px;
+      padding-top: 32px;
+      border-top: 1px solid var(--line);
+    }
+
+    .brand-usage h2 {
+      font-size: 24px;
+    }
+
+    .brand-usage ul {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px 40px;
+      margin-top: 18px;
+      font-size: 13.5px;
+      line-height: 1.75;
+      color: var(--ink-2);
+    }
+
+    .brand-usage li {
+      position: relative;
+      padding-left: 18px;
+    }
+
+    .brand-usage li::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 10px;
+      width: 6px;
+      height: 6px;
+      background: var(--accent);
+      border-radius: 1px;
+    }
+
+    .brand-downloads {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-top: 28px;
+    }
+
+    @media (max-width: 900px) {
+      .brand-stage {
+        padding: 56px 20px 48px;
+      }
+
+      .brand-primary {
+        gap: 12px;
+        flex-wrap: wrap;
+        justify-content: center;
+      }
+
+      .brand-primary-mark {
+        width: 52px;
+        height: 52px;
+        border-radius: 13px;
+      }
+
+      .brand-primary-cn {
+        font-size: 34px;
+      }
+
+      .brand-primary-div,
+      .brand-primary-desc {
+        display: none;
+      }
+
+      .brand-grid {
+        grid-template-columns: minmax(0, 1fr);
+      }
+
+      .brand-card {
+        min-height: 170px;
+      }
+
+      .brand-meaning {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 24px;
+      }
+
+      .brand-usage ul {
+        grid-template-columns: minmax(0, 1fr);
+      }
+    }
+  </style>
+  <script>
+    (function () {
+      document.documentElement.classList.add('js');
+      try {
+        var key = 'youji.site.theme';
+        var theme = localStorage.getItem(key);
+        if (theme !== 'light' && theme !== 'dark') {
+          theme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        }
+        document.documentElement.dataset.theme = theme;
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute('content', theme === 'dark' ? '#0f1412' : '#ffffff');
+      } catch (error) {
+        document.documentElement.dataset.theme = 'light';
+      }
+    })();
+  </script>
+</head>
+<body>
+  <a class="skip" href="#main">跳到正文</a>
+
+  <header class="site-head">
+    <div class="shell head-inner">
+      <a class="brand" href="index.html" aria-label="有迹首页">
+        <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 64 64" aria-hidden="true"><line x1="17" y1="45" x2="47" y2="19" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" opacity=".5"/><circle cx="17" cy="45" r="4" fill="currentColor"/><circle cx="32" cy="32" r="4" fill="currentColor"/><rect x="41.5" y="13.5" width="11" height="11" rx="2.5" fill="currentColor"/></svg></span>
+        <span class="brand-text"><span class="brand-name">有迹</span><span class="brand-en">YOUJI</span></span>
+        <span class="brand-cn">运维智能体</span>
+      </a>
+      <nav class="site-nav" aria-label="主导航">
+        <a href="features.html">产品功能</a>
+        <a href="security.html">安全与治理</a>
+        <a href="docs.html">文档</a>
+        <a href="changelog.html">更新日志</a>
+        <a class="btn btn-primary btn-sm head-cta" href="download.html">下载客户端</a>
+      </nav>
+      <button class="theme-toggle" type="button" data-theme-toggle aria-label="切换到深色模式" title="切换到深色模式">
+        <svg class="theme-icon theme-icon-moon" viewBox="0 0 20 20" aria-hidden="true"><path d="M16.4 12.1A6.8 6.8 0 0 1 7.9 3.6 5.4 5.4 0 1 0 16.4 12.1Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+        <svg class="theme-icon theme-icon-sun" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="3.2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M10 2.2v1.7M10 16.1v1.7M2.2 10h1.7M16.1 10h1.7M4.5 4.5l1.2 1.2M14.3 14.3l1.2 1.2M15.5 4.5l-1.2 1.2M5.7 14.3l-1.2 1.2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+      </button>
+      <button class="nav-toggle" type="button" aria-expanded="false" aria-label="打开菜单"><span></span></button>
+    </div>
+    <div class="mobile-menu">
+      <nav aria-label="移动端导航">
+        <a href="features.html">产品功能</a>
+        <a href="security.html">安全与治理</a>
+        <a href="docs.html">文档</a>
+        <a href="changelog.html">更新日志</a>
+        <a class="btn btn-primary" href="download.html">下载客户端</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="page-hero">
+      <div class="shell">
+        <p class="eyebrow reveal">BRAND / 品牌标识</p>
+        <h1 class="reveal">有迹 <span class="accent">YOUJI</span></h1>
+        <p class="lede reveal">一条路径，三个节点：起点、事件、留痕。</p>
+        <div class="page-meta reveal">
+          <span class="tag">主标识</span>
+          <span class="tag">符号</span>
+          <span class="tag">应用图标</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="shell">
+        <div class="brand-stage reveal">
+          <div class="brand-primary">
+            <span class="brand-primary-mark" aria-hidden="true"><svg viewBox="0 0 64 64"><line x1="17" y1="45" x2="47" y2="19" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" opacity=".5"/><circle cx="17" cy="45" r="4" fill="currentColor"/><circle cx="32" cy="32" r="4" fill="currentColor"/><rect x="41.5" y="13.5" width="11" height="11" rx="2.5" fill="currentColor"/></svg></span>
+            <span class="brand-primary-text"><span class="brand-primary-cn">有迹</span><span class="brand-primary-en">YOUJI</span></span>
+            <span class="brand-primary-div" aria-hidden="true"></span>
+            <span class="brand-primary-desc">运维智能体</span>
+          </div>
+          <p class="brand-tagline">让运维，像代码一样可审查。</p>
+        </div>
+
+        <div class="brand-grid reveal">
+          <article class="brand-card">
+            <span class="brand-card-label">APP ICON</span>
+            <span class="brand-icon-lg" aria-hidden="true"><svg viewBox="0 0 64 64"><line x1="17" y1="45" x2="47" y2="19" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" opacity=".5"/><circle cx="17" cy="45" r="4" fill="currentColor"/><circle cx="32" cy="32" r="4" fill="currentColor"/><rect x="41.5" y="13.5" width="11" height="11" rx="2.5" fill="currentColor"/></svg></span>
+            <p>应用图标 · 96px</p>
+          </article>
+          <article class="brand-card">
+            <span class="brand-card-label">SYMBOL</span>
+            <span class="brand-symbol-row">
+              <span class="brand-icon-md" aria-hidden="true"><svg viewBox="0 0 64 64"><line x1="17" y1="45" x2="47" y2="19" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" opacity=".5"/><circle cx="17" cy="45" r="4" fill="currentColor"/><circle cx="32" cy="32" r="4" fill="currentColor"/><rect x="41.5" y="13.5" width="11" height="11" rx="2.5" fill="currentColor"/></svg></span>
+              <span class="brand-icon-sm" aria-hidden="true"><svg viewBox="0 0 64 64"><line x1="17" y1="45" x2="47" y2="19" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" opacity=".5"/><circle cx="17" cy="45" r="4" fill="currentColor"/><circle cx="32" cy="32" r="4" fill="currentColor"/><rect x="41.5" y="13.5" width="11" height="11" rx="2.5" fill="currentColor"/></svg></span>
+            </span>
+            <p>符号 · 48 / 24px</p>
+          </article>
+          <article class="brand-card">
+            <span class="brand-card-label">MONO</span>
+            <span class="brand-mono" aria-hidden="true"><svg viewBox="0 0 64 64"><line x1="17" y1="45" x2="47" y2="19" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" opacity=".5"/><circle cx="17" cy="45" r="4" fill="currentColor"/><circle cx="32" cy="32" r="4" fill="currentColor"/><rect x="41.5" y="13.5" width="11" height="11" rx="2.5" fill="currentColor"/></svg></span>
+            <p>单色版本 · 透明底</p>
+          </article>
+        </div>
+
+        <div class="brand-meaning reveal">
+          <div>
+            <span>01 / PATH</span>
+            <h3>一条路径</h3>
+            <p>从接入、看清、计划到变更与审计，标识里的斜线把分散的步骤连成一条可追踪的路径。</p>
+          </div>
+          <div>
+            <span>02 / NODES</span>
+            <h3>三个节点</h3>
+            <p>圆点是运行中的事件，方点是可核对的检查点。每次经过都会留下记录，而不是消失在终端里。</p>
+          </div>
+          <div>
+            <span>03 / TRACE</span>
+            <h3>留下痕迹</h3>
+            <p>「有迹」取自“有迹可循”。标识与名字指向同一件事：事后能回到具体一条事件。</p>
+          </div>
+        </div>
+
+        <div class="brand-usage reveal">
+          <h2>使用规则</h2>
+          <ul>
+            <li>主标识优先使用绿色底、白色符号；浅色背景上使用单色符号。</li>
+            <li>符号最小 20px，完整字标最小宽度 96px；小于该尺寸时只用符号。</li>
+            <li>四周留白不小于符号宽度的四分之一，不要紧贴文字或边框。</li>
+            <li>不要拉伸、倾斜、改色或给符号加发光、渐变与阴影。</li>
+            <li>中文名固定为「有迹」，英文固定为「YOUJI」，不拆写、不改大小写。</li>
+            <li>字标使用 PingFang SC 600；非 Apple 设备回退到 Noto Sans SC 或思源黑体。</li>
+          </ul>
+          <div class="brand-downloads">
+            <a class="btn btn-ghost" href="assets/logo-mark.svg" download>下载符号 SVG</a>
+            <a class="btn btn-ghost" href="assets/logo-mark-mono.svg" download>下载单色 SVG</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-foot">
+    <div class="shell">
+      <div class="foot-grid">
+        <div>
+          <a class="foot-brand" href="index.html"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 64 64" aria-hidden="true"><line x1="17" y1="45" x2="47" y2="19" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" opacity=".5"/><circle cx="17" cy="45" r="4" fill="currentColor"/><circle cx="32" cy="32" r="4" fill="currentColor"/><rect x="41.5" y="13.5" width="11" height="11" rx="2.5" fill="currentColor"/></svg></span><span class="brand-text"><span class="brand-name">有迹</span><span class="brand-en">YOUJI</span></span></a>
+          <p class="foot-note">有迹：让每一次运维都留下可回看的痕迹。本地优先的运维智能体；截图使用虚构主机 10.20.0.x 与示例模型，不含真实基础设施信息。</p>
+        </div>
+        <div class="foot-col">
+          <h3>产品</h3>
+          <a href="features.html">功能全景</a>
+          <a href="security.html">安全与治理</a>
+          <a href="changelog.html">更新日志</a>
+          <a href="logo.html">品牌标识</a>
+          <a href="download.html">下载与安装</a>
+          <a href="docs.html">文档</a>
+        </div>
+        <div class="foot-col">
+          <h3>开始</h3>
+          <a href="docs.html#quickstart">快速开始</a>
+          <a href="docs.html#import-ssh">接入与连接</a>
+          <a href="docs.html#plan">计划与审批</a>
+          <a href="docs.html#audit">审计与回放</a>
+        </div>
+        <div class="foot-col">
+          <h3>边界</h3>
+          <a href="security.html#boundary">安全边界</a>
+          <a href="download.html#requirements">系统要求</a>
+          <a href="docs.html#limits">已知限制</a>
+        </div>
+      </div>
+      <div class="foot-bottom">
+        <span>© 2026 有迹 YOUJI</span>
+        <span>LOCAL-FIRST · APPROVAL-GATED · REPLAYABLE</span>
+      </div>
+    </div>
+  </footer>
+
+  <script src="assets/site.js" defer></script>
+</body>
+</html>

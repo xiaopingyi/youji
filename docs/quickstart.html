@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>快速开始｜本地部署 AI 运维 Agent — Ops Agent Studio</title>
+  <meta name="description" content="十分钟跑通 Ops Agent Studio：安装后端与前端、配置 OpenAI 兼容模型服务、接入 SSH 服务器、完成第一次可审批的运维对话。">
+  <meta name="keywords" content="运维 Agent 部署,AI 运维安装,SSH Agent 配置,本地部署 LangGraph,OpenAI 兼容模型">
+  <meta name="author" content="yixiaoping">
+  <meta name="robots" content="index,follow,max-image-preview:large">
+  <meta name="theme-color" content="#f3f0e9">
+  <link rel="canonical" href="https://xiaopingyi.github.io/remote-ops-agent/quickstart.html">
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+  <link rel="stylesheet" href="assets/styles.css">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="Ops Agent Studio">
+  <meta property="og:locale" content="zh_CN">
+  <meta property="og:title" content="快速开始 — Ops Agent Studio">
+  <meta property="og:description" content="安装、配置模型与服务器，完成第一次可审批的运维对话。">
+  <meta property="og:url" content="https://xiaopingyi.github.io/remote-ops-agent/quickstart.html">
+  <meta property="og:image" content="https://xiaopingyi.github.io/remote-ops-agent/assets/og-cover.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="快速开始 — Ops Agent Studio">
+  <meta name="twitter:description" content="安装、配置模型与服务器，完成第一次可审批的运维对话。">
+  <meta name="twitter:image" content="https://xiaopingyi.github.io/remote-ops-agent/assets/og-cover.png">
+  <script>document.documentElement.classList.add('js')</script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          {"@type": "ListItem", "position": 1, "name": "首页", "item": "https://xiaopingyi.github.io/remote-ops-agent/"},
+          {"@type": "ListItem", "position": 2, "name": "快速开始", "item": "https://xiaopingyi.github.io/remote-ops-agent/quickstart.html"}
+        ]
+      },
+      {
+        "@type": "HowTo",
+        "name": "本地部署 Ops Agent Studio",
+        "description": "安装后端与前端、配置模型服务与 SSH 服务器，并完成第一次运维对话。",
+        "inLanguage": "zh-CN",
+        "totalTime": "PT10M",
+        "tool": [{"@type": "HowToTool", "name": "Python 3.11+"}, {"@type": "HowToTool", "name": "Node.js 20+"}, {"@type": "HowToTool", "name": "OpenAI 兼容模型服务"}],
+        "step": [
+          {"@type": "HowToStep", "name": "安装依赖", "text": "使用 uv 安装后端依赖，使用 npm 安装前端依赖。"},
+          {"@type": "HowToStep", "name": "配置环境", "text": "复制 .env.example 为 .env，填写模型 Base URL、API Key 与模型名。"},
+          {"@type": "HowToStep", "name": "启动开发环境", "text": "运行 npm run dev:web，同时启动后端与 Vite。"},
+          {"@type": "HowToStep", "name": "接入服务器", "text": "在设置中心添加服务器连接，选择密钥、密码或 Agent 认证。"},
+          {"@type": "HowToStep", "name": "发起第一次运行", "text": "创建会话并提问，观察只读探查与写操作审批。"}
+        ]
+      }
+    ]
+  }
+  </script>
+</head>
+<body>
+  <a class="skip" href="#main">跳到正文</a>
+
+  <header class="site-head">
+    <div class="shell head-inner">
+      <a class="brand" href="index.html" aria-label="Ops Agent Studio 首页">
+        <span class="brand-mark" aria-hidden="true">&gt;<i>_</i></span>
+        OPS AGENT STUDIO
+        <span class="brand-cn">运维智能体</span>
+      </a>
+      <nav class="site-nav" aria-label="主导航">
+        <a href="index.html">产品</a>
+        <a href="product.html">功能</a>
+        <a href="architecture.html">架构</a>
+        <a href="security.html">安全</a>
+        <a href="quickstart.html" aria-current="page">快速开始</a>
+        <a class="nav-github" href="https://github.com/xiaopingyi/remote-ops-agent" rel="noopener noreferrer">GitHub&nbsp;↗</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="page-hero">
+      <div class="shell">
+        <nav class="crumb" aria-label="面包屑">
+          <a href="index.html">首页</a><span class="sep">/</span><span>快速开始</span>
+        </nav>
+        <h1>十分钟，跑通第一次可审批的运维对话</h1>
+        <p class="lede">需要一台开发机、一个 OpenAI 兼容模型服务，以及一台可以 SSH 的测试主机。生产环境请先阅读安全与权限页。</p>
+      </div>
+    </section>
+
+    <div class="shell doc-layout">
+      <article class="prose">
+        <section id="prepare">
+          <h2><span class="no">01</span>前置条件</h2>
+          <ul>
+            <li><strong>Python 3.11+</strong> 与 <a href="https://docs.astral.sh/uv/" rel="noopener noreferrer">uv</a>，用于安装后端依赖。</li>
+            <li><strong>Node.js 20+</strong>，用于前端与 Electron 桌面端。</li>
+            <li><strong>OpenAI 兼容模型服务</strong>的 Base URL、API Key 与模型名；内网网关与本地模型同样适用。</li>
+            <li><strong>一台测试主机</strong>的 SSH 连接信息。第一次请使用非生产环境。</li>
+          </ul>
+        </section>
+
+        <section id="install">
+          <h2><span class="no">02</span>安装依赖</h2>
+          <pre><code>git clone https://github.com/xiaopingyi/remote-ops-agent.git
+cd remote-ops-agent
+
+cd backend
+uv sync
+
+cd ../webui
+npm install</code></pre>
+          <p>后端依赖包括 FastAPI、LangGraph、SQLAlchemy、paramiko 与 tree-sitter；前端使用 React、Vite 与 Ant Design。</p>
+        </section>
+
+        <section id="config">
+          <h2><span class="no">03</span>配置模型</h2>
+          <p>把仓库根目录的 <code>.env.example</code> 复制为 <code>.env</code>，最少填写以下三项：</p>
+          <pre><code><span class="c"># .env</span>
+OPS_AGENT_STORAGE=auto
+OPS_AGENT_BASE_URL=https://your-gateway.example.com/v1
+OPS_AGENT_API_KEY=your-api-key
+OPS_AGENT_MODEL=your-model-id
+
+<span class="c"># 部分兼容网关只接受 low / medium / xhigh；留空则不发送</span>
+OPS_AGENT_REASONING_EFFORT=</code></pre>
+          <p>启动后也可以在「设置 → 模型服务」中添加更多服务与模型，逐项配置上下文窗口、输出上限与推理强度。密钥在界面中只显示掩码。</p>
+          <div class="callout">
+            <strong>不要在 .env 里写真实生产凭据</strong>
+            .env 适合本地开发。正式使用时优先在应用内添加模型服务与服务器，让凭据进入加密存储。
+          </div>
+        </section>
+
+        <section id="run">
+          <h2><span class="no">04</span>启动开发环境</h2>
+          <p>推荐使用项目自带的联调脚本：它会启动一个隔离的 dev 后端（端口 8899），再启动 Vite（端口 5174），并且不会读写正式桌面端的数据目录。</p>
+          <pre><code>cd webui
+npm run dev:web</code></pre>
+          <p>终端会输出网页地址。打开 <code>http://127.0.0.1:5174/</code> 即可。dev 数据默认位于 <code>~/.ops-agent-dev</code>，与桌面端的 <code>~/.ops-agent</code> 分离。</p>
+          <p>如果你只想单独启动后端：</p>
+          <pre><code>cd backend
+OPS_AGENT_ENV_FILE=../.env uv run python -m ops_agent desktop --port 8899</code></pre>
+          <p>后端健康检查：<code>curl http://127.0.0.1:8899/api/health</code>。所有 API 默认启用本地 token 鉴权，token 自动生成在数据目录并设置 0600 权限。</p>
+        </section>
+
+        <section id="server">
+          <h2><span class="no">05</span>接入服务器</h2>
+          <p>打开左侧「设置 → 连接管理」，添加服务器：别名、地址、SSH 用户与认证方式。支持密钥、密码、ssh-agent、跳板机与兼容 tssh 的堡垒机。</p>
+          <ul>
+            <li>密钥认证需要填写私钥路径；</li>
+            <li>密码认证的密码会加密保存，界面只显示掩码；</li>
+            <li>跳板机使用 ProxyJump 链路；</li>
+            <li>常驻 Agent 端点由主机侧 Agent 接管执行。</li>
+          </ul>
+          <p>保存后可以先用「测试连接」确认主机可达。认证失败时应用会停止并提示，不做自动重试，避免账户被锁。</p>
+        </section>
+
+        <section id="first-run">
+          <h2><span class="no">06</span>第一次运行</h2>
+          <p>新建一个会话，选好工作区与服务器范围，然后从只读问题开始：</p>
+          <pre><code>检查 web-01 的磁盘使用率，告诉我是否需要清理。</code></pre>
+          <p>你会看到模型先发起只读探查，再给出结论。如果它提出写操作，运行会停在审批卡片上：确认命令原文与风险标签后，再选择批准范围。</p>
+          <p>建议的第一次验收顺序：</p>
+          <ol>
+            <li>只读巡检跑通，确认输出进入上下文。</li>
+            <li>触发一次写操作，练习批准与拒绝。</li>
+            <li>发起一条长命令，验证停止能终止在途进程。</li>
+            <li>重启后端，确认未完成运行被标记为中断。</li>
+          </ol>
+        </section>
+
+        <section id="desktop">
+          <h2><span class="no">07</span>桌面端打包</h2>
+          <p>项目提供 Electron 桌面壳与打包脚本。以下命令在 macOS 上执行：</p>
+          <pre><code>cd webui
+
+<span class="c"># 构建 .app（arm64，目录形态）</span>
+npm run dist:app
+
+<span class="c"># 构建 dmg</span>
+npm run dist:dmg
+
+<span class="c"># Windows NSIS 安装包（在 Windows 环境执行）</span>
+npm run dist:win</code></pre>
+          <p>打包会先用 PyInstaller 构建后端二进制，再由 electron-builder 组装应用。桌面端内嵌后端进程，启动时会在本机拉起 API 服务。</p>
+          <div class="callout">
+            <strong>打包未在 CI 中持续验证</strong>
+            当前发布流程以本地构建为准；首次打包请按脚本输出检查后端二进制、签名与启动日志。
+          </div>
+        </section>
+
+        <section id="troubleshooting">
+          <h2><span class="no">08</span>常见问题</h2>
+          <h3>所有 API 返回 401</h3>
+          <p>Vite 需要从与后端相同的数据目录读取 api-token。使用 <code>npm run dev:web</code> 而不是单独启动 Vite；或者手动设置 <code>OPS_AGENT_DATA_DIR</code>，保证两端一致。</p>
+          <h3>本地请求出现 Invalid port / 代理错误</h3>
+          <p>如果你的 shell 里 <code>NO_PROXY</code> 包含 <code>[::1]</code>，httpx 0.28 可能解析失败。启动时显式清理：</p>
+          <pre><code>NO_PROXY=localhost,127.0.0.1 no_proxy=localhost,127.0.0.1 npm run dev:web</code></pre>
+          <h3>模型返回 401 或 404</h3>
+          <p>确认 Base URL 以 <code>/v1</code> 结尾（或服务要求的正确前缀），模型名与服务端目录一致；部分网关只接受特定推理强度，留空 <code>OPS_AGENT_REASONING_EFFORT</code> 即可。</p>
+          <h3>SSH 连接失败</h3>
+          <p>先用系统 ssh 验证主机、端口、用户与私钥可用，再回到应用测试。主机密钥变化会被明确拒绝，需要先确认变化来源。</p>
+          <h3>端口冲突</h3>
+          <p>默认后端 8899、前端 5174。可以通过 <code>OPS_AGENT_DEV_PORT</code> 修改后端端口，Vite 会跟随。</p>
+        </section>
+
+        <nav class="doc-next" aria-label="继续阅读">
+          <a href="security.html"><span>必读</span><b>安全与权限 →</b></a>
+          <a href="product.html"><span>了解</span><b>功能全景 →</b></a>
+        </nav>
+      </article>
+
+      <aside class="toc" aria-label="本页目录">
+        <h2>本页目录</h2>
+        <ol>
+          <li><a href="#prepare">前置条件</a></li>
+          <li><a href="#install">安装依赖</a></li>
+          <li><a href="#config">配置模型</a></li>
+          <li><a href="#run">启动环境</a></li>
+          <li><a href="#server">接入服务器</a></li>
+          <li><a href="#first-run">第一次运行</a></li>
+          <li><a href="#desktop">桌面端打包</a></li>
+          <li><a href="#troubleshooting">常见问题</a></li>
+        </ol>
+      </aside>
+    </div>
+  </main>
+
+  <footer class="site-foot">
+    <div class="shell">
+      <div class="foot-grid">
+        <div>
+          <a class="foot-brand" href="index.html"><span class="brand-mark" aria-hidden="true">&gt;<i>_</i></span>OPS AGENT STUDIO</a>
+          <p class="foot-note">本地优先的运维智能体。截图使用虚构主机 10.20.0.x 与示例模型，不含真实基础设施信息。</p>
+        </div>
+        <div class="foot-col">
+          <h3>产品</h3>
+          <a href="product.html">功能全景</a>
+          <a href="architecture.html">架构设计</a>
+          <a href="security.html">安全与权限</a>
+        </div>
+        <div class="foot-col">
+          <h3>开始</h3>
+          <a href="quickstart.html">快速开始</a>
+          <a href="architecture.html#events">事件与回放</a>
+          <a href="security.html#policy">命令策略</a>
+        </div>
+        <div class="foot-col">
+          <h3>代码</h3>
+          <a href="https://github.com/xiaopingyi/remote-ops-agent" rel="noopener noreferrer">GitHub 仓库</a>
+          <a href="https://github.com/xiaopingyi/remote-ops-agent/issues" rel="noopener noreferrer">问题反馈</a>
+        </div>
+      </div>
+      <div class="foot-bottom">
+        <span>© 2026 Ops Agent Studio</span>
+        <span>LOCAL-FIRST · APPROVAL-GATED · REPLAYABLE</span>
+      </div>
+    </div>
+  </footer>
+
+  <script src="assets/site.js" defer></script>
+</body>
+</html>

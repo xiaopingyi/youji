@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-label="Ops Agent Studio 产品封面">
+  <defs>
+    <pattern id="grid" width="60" height="60" patternUnits="userSpaceOnUse">
+      <path d="M60 0H0V60" fill="none" stroke="#d9d3c5" stroke-width="1"/>
+    </pattern>
+  </defs>
+
+  <rect width="1200" height="630" fill="#f3f0e9"/>
+  <rect width="820" height="630" fill="url(#grid)" opacity="0.45"/>
+
+  <!-- right spec panel -->
+  <rect x="820" y="0" width="380" height="630" fill="#13120e"/>
+  <rect x="820" y="0" width="3" height="630" fill="#b23a20"/>
+
+  <text x="856" y="86" font-family="SF Mono, Menlo, monospace" font-size="12" letter-spacing="3" fill="#a8a394">RUNTIME.SPEC</text>
+  <circle cx="1106" cy="82" r="4" fill="#6fae8e"/>
+  <text x="1118" y="86" font-family="SF Mono, Menlo, monospace" font-size="10" letter-spacing="2" fill="#6fae8e">LOCAL</text>
+
+  <text x="856" y="160" font-family="SF Mono, Menlo, monospace" font-size="12" letter-spacing="1" fill="#a8a394">runtime</text>
+  <text x="856" y="184" font-family="SF Mono, Menlo, monospace" font-size="15" fill="#f0ece1">fastapi + langgraph</text>
+
+  <text x="856" y="236" font-family="SF Mono, Menlo, monospace" font-size="12" letter-spacing="1" fill="#a8a394">storage</text>
+  <text x="856" y="260" font-family="SF Mono, Menlo, monospace" font-size="15" fill="#f0ece1">sqlite · wal · single file</text>
+
+  <text x="856" y="312" font-family="SF Mono, Menlo, monospace" font-size="12" letter-spacing="1" fill="#a8a394">stream</text>
+  <text x="856" y="336" font-family="SF Mono, Menlo, monospace" font-size="15" fill="#f0ece1">sse · replay from seq</text>
+
+  <text x="856" y="388" font-family="SF Mono, Menlo, monospace" font-size="12" letter-spacing="1" fill="#a8a394">approval</text>
+  <text x="856" y="412" font-family="SF Mono, Menlo, monospace" font-size="15" fill="#f0ece1">per-cmd · 30 min · deny</text>
+
+  <text x="856" y="464" font-family="SF Mono, Menlo, monospace" font-size="12" letter-spacing="1" fill="#a8a394">tests</text>
+  <text x="856" y="488" font-family="SF Mono, Menlo, monospace" font-size="15" fill="#f0ece1">927 backend · 34 e2e</text>
+
+  <line x1="856" y1="530" x2="1164" y2="530" stroke="#2d2a21"/>
+  <text x="856" y="560" font-family="SF Mono, Menlo, monospace" font-size="11" letter-spacing="2" fill="#6f6b5d">APPROVAL-GATED · REPLAYABLE</text>
+
+  <!-- left content -->
+  <text x="80" y="98" font-family="SF Mono, Menlo, monospace" font-size="13" letter-spacing="3" fill="#6d695c">OPS AGENT STUDIO / 运维智能体</text>
+
+  <rect x="80" y="138" width="34" height="34" fill="#15140f"/>
+  <text x="88" y="164" font-family="SF Mono, Menlo, monospace" font-size="18" fill="#f3f0e9">&gt;</text>
+  <text x="100" y="164" font-family="SF Mono, Menlo, monospace" font-size="18" fill="#b23a20">_</text>
+
+  <text x="80" y="278" font-family="Songti SC, Noto Serif SC, serif" font-size="56" font-weight="600" fill="#15140f">让每一次服务器操作，</text>
+  <text x="80" y="356" font-family="Songti SC, Noto Serif SC, serif" font-size="56" font-weight="600" fill="#15140f">都有据可查<tspan fill="#b23a20">。</tspan></text>
+
+  <text x="80" y="414" font-family="PingFang SC, Hiragino Sans GB, sans-serif" font-size="19" fill="#5f5b4f">读写分级 · 变更审批 · 过程可回放 · 数据留在本机</text>
+
+  <line x1="80" y1="474" x2="760" y2="474" stroke="#b9b1a0"/>
+  <text x="80" y="512" font-family="SF Mono, Menlo, monospace" font-size="12" letter-spacing="2" fill="#6d695c">FASTAPI + LANGGRAPH · REACT + ELECTRON · SQLITE WAL</text>
+  <text x="80" y="542" font-family="SF Mono, Menlo, monospace" font-size="12" letter-spacing="2" fill="#b23a20">GITHUB.COM/XIAOPINGYI/REMOTE-OPS-AGENT</text>
+</svg>

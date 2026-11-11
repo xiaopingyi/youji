@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>更新日志｜有迹</title>
+  <meta name="description" content="有迹更新日志：0.1.0 内测构建的接入、服务器 Wiki、批量变更、审批、审计、模型与验收记录。">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+  <link rel="stylesheet" href="assets/site.css">
+  <script>
+    (function () {
+      document.documentElement.classList.add('js');
+      try {
+        var key = 'youji.site.theme';
+        var theme = localStorage.getItem(key);
+        if (theme !== 'light' && theme !== 'dark') {
+          theme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        }
+        document.documentElement.dataset.theme = theme;
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute('content', theme === 'dark' ? '#0f1412' : '#ffffff');
+      } catch (error) {
+        document.documentElement.dataset.theme = 'light';
+      }
+    })();
+  </script>
+</head>
+<body>
+  <a class="skip" href="#main">跳到正文</a>
+
+  <header class="site-head">
+    <div class="shell head-inner">
+      <a class="brand" href="index.html" aria-label="有迹首页">
+        <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 64 64" aria-hidden="true"><line x1="17" y1="45" x2="47" y2="19" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" opacity=".5"/><circle cx="17" cy="45" r="4" fill="currentColor"/><circle cx="32" cy="32" r="4" fill="currentColor"/><rect x="41.5" y="13.5" width="11" height="11" rx="2.5" fill="currentColor"/></svg></span>
+        <span class="brand-text"><span class="brand-name">有迹</span><span class="brand-en">YOUJI</span></span>
+        <span class="brand-cn">运维智能体</span>
+      </a>
+      <nav class="site-nav" aria-label="主导航">
+        <a href="features.html">产品功能</a>
+        <a href="security.html">安全与治理</a>
+        <a href="docs.html">文档</a>
+        <a href="changelog.html" aria-current="page">更新日志</a>
+        <a class="btn btn-primary btn-sm head-cta" href="download.html">下载客户端</a>
+      </nav>
+      <button class="theme-toggle" type="button" data-theme-toggle aria-label="切换到深色模式" title="切换到深色模式">
+        <svg class="theme-icon theme-icon-moon" viewBox="0 0 20 20" aria-hidden="true"><path d="M16.4 12.1A6.8 6.8 0 0 1 7.9 3.6 5.4 5.4 0 1 0 16.4 12.1Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+        <svg class="theme-icon theme-icon-sun" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="3.2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M10 2.2v1.7M10 16.1v1.7M2.2 10h1.7M16.1 10h1.7M4.5 4.5l1.2 1.2M14.3 14.3l1.2 1.2M15.5 4.5l-1.2 1.2M5.7 14.3l-1.2 1.2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+      </button>
+      <button class="nav-toggle" type="button" aria-expanded="false" aria-label="打开菜单"><span></span></button>
+    </div>
+    <div class="mobile-menu">
+      <nav aria-label="移动端导航">
+        <a href="features.html">产品功能</a>
+        <a href="security.html">安全与治理</a>
+        <a href="docs.html">文档</a>
+        <a href="changelog.html" aria-current="page">更新日志</a>
+        <a class="btn btn-primary" href="download.html">下载客户端</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <h1 class="sr-only">更新日志</h1>
+
+    <section class="section section--tight">
+      <div class="shell">
+        <div class="log">
+          <article class="log-entry">
+            <div class="log-side">
+              <span class="log-version">0.1.0</span>
+              <span class="log-date">2026-11-07</span>
+              <span class="pill ok log-status">当前内测</span>
+            </div>
+
+            <div class="log-body">
+              <h2>工作区重构与 A–F 系统验收</h2>
+              <p>首个内测基线。工作区围绕任务、运行与服务器组织；接入、Wiki、批量变更、审批与审计进入同一条事件流。</p>
+
+              <div class="log-group">
+                <h3>品牌</h3>
+                <ul>
+                  <li>产品名更新为「有迹 YOUJI」；站点与客户端品牌、标题、文档称呼同步切换。</li>
+                  <li>客户端新增「松绿」配色；官网支持浅色/深色切换，截图与「原图」链接会随站点主题自动切换。</li>
+                  <li>标识确定为一条带检查点的路径：起点、事件、可核对的记录；品牌标识页见页脚。</li>
+                </ul>
+              </div>
+
+              <div class="log-group">
+                <h3>接入与运行</h3>
+                <ul>
+                  <li>服务器、堡垒机、链路与交互流程分层管理；支持从 ~/.ssh/config 导入。</li>
+                  <li>拉取式 Agent 接入通道，支持常驻端点。</li>
+                  <li>config_plan 只读生成计划；config_apply 写入前再次审批。</li>
+                </ul>
+              </div>
+
+              <div class="log-group">
+                <h3>运维与事实</h3>
+                <ul>
+                  <li>服务器 Wiki 采集端口归属、证书、cron、防火墙、补丁、容器、compose 与依赖；事实带采集时间和证据哈希。</li>
+                  <li>检查规则库与发现生命周期；Prometheus 与 Zabbix 指标接入。</li>
+                  <li>确定性报表、MTTR 与容量趋势；容量预测只在拟合度足够时输出结论。</li>
+                </ul>
+              </div>
+
+              <div class="log-group">
+                <h3>变更与处置</h3>
+                <ul>
+                  <li>统一变更中心：分阶段审批与回滚。</li>
+                  <li>多主机批量变更：逐台执行、核验与回滚，结果按主机记录。</li>
+                  <li>受控自动处置：白名单动作自动执行，其余进入审批。</li>
+                  <li>版本化备份：保留版本与天数可配置，例如 10 个版本、30 天。</li>
+                </ul>
+              </div>
+
+              <div class="log-group">
+                <h3>安全与记录</h3>
+                <ul>
+                  <li>权限三档（只读 / 自动 / 完全）与命令策略（allow / ask / deny）。</li>
+                  <li>工具级审批策略与风险标注；审批范围、命令原文与结果落库。</li>
+                  <li>序号事件、SSE 续传、停止与重启终态、审计查询导出。</li>
+                  <li>凭据加密存储、界面掩码、不写日志；主机密钥变化拒绝，认证失败不自动重试。</li>
+                </ul>
+              </div>
+
+              <div class="log-group">
+                <h3>模型与扩展</h3>
+                <ul>
+                  <li>OpenAI 兼容模型服务：URL + Key 拉取模型目录、测试连接、默认模型、Token 用量与费用。</li>
+                  <li>专家、技能与 MCP 目录；外部工具默认只读，破坏性工具单独开启。</li>
+                </ul>
+              </div>
+
+              <div class="log-group">
+                <h3>验收</h3>
+                <ul>
+                  <li>927 个后端用例；A–F 六套件 34 项通过、12 项因环境缺失显式跳过；真实模型 4/4。</li>
+                  <li>停止请求 3 秒内进入 cancelled；会话、事件、配置与 Wiki 保存在一个 SQLite 文件。</li>
+                </ul>
+              </div>
+            </div>
+          </article>
+        </div>
+
+        <p class="log-foot">0.1.0 基线建立于 2026-10-26；当前内测构建更新于 2026-11-07。更早的内部提交不单独列出；公开发布后，每个版本会同时提供安装包、校验值与更新说明。</p>
+      </div>
+    </section>
+
+    <section class="cta-band">
+      <div class="shell cta-inner">
+        <div class="reveal">
+          <h2>先只读跑一遍，<br>再决定让它动什么。</h2>
+          <p>当前为内测构建；下载页会如实标注平台与安装包状态。</p>
+        </div>
+        <div class="cta-actions reveal">
+          <a class="btn btn-primary" href="download.html">下载客户端 <span aria-hidden="true">→</span></a>
+          <a class="btn btn-ghost" href="docs.html#quickstart">阅读文档</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-foot">
+    <div class="shell">
+      <div class="foot-grid">
+        <div>
+          <a class="foot-brand" href="index.html"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 64 64" aria-hidden="true"><line x1="17" y1="45" x2="47" y2="19" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" opacity=".5"/><circle cx="17" cy="45" r="4" fill="currentColor"/><circle cx="32" cy="32" r="4" fill="currentColor"/><rect x="41.5" y="13.5" width="11" height="11" rx="2.5" fill="currentColor"/></svg></span><span class="brand-text"><span class="brand-name">有迹</span><span class="brand-en">YOUJI</span></span></a>
+          <p class="foot-note">有迹：让每一次运维都留下可回看的痕迹。本地优先的运维智能体；截图使用虚构主机 10.20.0.x 与示例模型，不含真实基础设施信息。</p>
+        </div>
+        <div class="foot-col">
+          <h3>产品</h3>
+          <a href="features.html">功能全景</a>
+          <a href="security.html">安全与治理</a>
+          <a href="changelog.html">更新日志</a>
+          <a href="logo.html">品牌标识</a>
+          <a href="download.html">下载与安装</a>
+          <a href="docs.html">文档</a>
+        </div>
+        <div class="foot-col">
+          <h3>开始</h3>
+          <a href="docs.html#quickstart">快速开始</a>
+          <a href="docs.html#import-ssh">接入与连接</a>
+          <a href="docs.html#plan">计划与审批</a>
+          <a href="docs.html#audit">审计与回放</a>
+        </div>
+        <div class="foot-col">
+          <h3>边界</h3>
+          <a href="security.html#boundary">安全边界</a>
+          <a href="download.html#requirements">系统要求</a>
+          <a href="docs.html#limits">已知限制</a>
+        </div>
+      </div>
+      <div class="foot-bottom">
+        <span>© 2026 有迹 YOUJI</span>
+        <span>LOCAL-FIRST · APPROVAL-GATED · REPLAYABLE</span>
+      </div>
+    </div>
+  </footer>
+
+  <script src="assets/site.js" defer></script>
+</body>
+</html>

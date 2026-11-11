@@ -1,0 +1,470 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ops Agent Studio｜可审批、可回放的 AI 运维 Agent</title>
+  <meta name="description" content="Ops Agent Studio 是本地优先的 AI 运维 Agent：用自然语言完成服务器巡检、排障与变更，读写分级、操作审批、执行过程可回放，数据留在本机。">
+  <meta name="keywords" content="AI 运维,运维 Agent,服务器巡检,SSH 运维助手,LangGraph,可审批 AI,MCP 运维,运维知识库">
+  <meta name="author" content="yixiaoping">
+  <meta name="robots" content="index,follow,max-image-preview:large">
+  <meta name="theme-color" content="#f3f0e9">
+  <link rel="canonical" href="https://xiaopingyi.github.io/remote-ops-agent/">
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+  <link rel="stylesheet" href="assets/styles.css">
+  <link rel="alternate" hreflang="zh-CN" href="https://xiaopingyi.github.io/remote-ops-agent/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Ops Agent Studio">
+  <meta property="og:locale" content="zh_CN">
+  <meta property="og:title" content="Ops Agent Studio｜可审批、可回放的 AI 运维 Agent">
+  <meta property="og:description" content="用自然语言完成服务器巡检、排障与变更。读写分级、变更审批、过程可回放，数据留在本机。">
+  <meta property="og:url" content="https://xiaopingyi.github.io/remote-ops-agent/">
+  <meta property="og:image" content="https://xiaopingyi.github.io/remote-ops-agent/assets/og-cover.png">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Ops Agent Studio 产品封面">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Ops Agent Studio｜可审批、可回放的 AI 运维 Agent">
+  <meta name="twitter:description" content="用自然语言完成服务器巡检、排障与变更。读写分级、变更审批、过程可回放，数据留在本机。">
+  <meta name="twitter:image" content="https://xiaopingyi.github.io/remote-ops-agent/assets/og-cover.png">
+  <script>document.documentElement.classList.add('js')</script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebSite",
+        "@id": "https://xiaopingyi.github.io/remote-ops-agent/#website",
+        "url": "https://xiaopingyi.github.io/remote-ops-agent/",
+        "name": "Ops Agent Studio",
+        "alternateName": "remote-ops-agent",
+        "description": "本地优先、可审批、可回放的 AI 运维 Agent。",
+        "inLanguage": "zh-CN",
+        "publisher": {
+          "@type": "Person",
+          "name": "yixiaoping",
+          "url": "https://github.com/xiaopingyi"
+        }
+      },
+      {
+        "@type": "SoftwareApplication",
+        "name": "Ops Agent Studio",
+        "url": "https://xiaopingyi.github.io/remote-ops-agent/",
+        "applicationCategory": "DeveloperApplication",
+        "applicationSubCategory": "IT Operations",
+        "operatingSystem": "macOS, Windows, Linux",
+        "softwareVersion": "0.1.0",
+        "inLanguage": "zh-CN",
+        "description": "用自然语言完成服务器巡检、排障与变更的运维智能体。读写分级、命令策略、人工审批、事件回放，数据保存在本机 SQLite。",
+        "image": "https://xiaopingyi.github.io/remote-ops-agent/assets/og-cover.png",
+        "screenshot": "https://xiaopingyi.github.io/remote-ops-agent/assets/chat-inspection.png",
+        "codeRepository": "https://github.com/xiaopingyi/remote-ops-agent",
+        "author": {
+          "@type": "Person",
+          "name": "yixiaoping",
+          "url": "https://github.com/xiaopingyi"
+        },
+        "featureList": [
+          "自然语言运维对话与同轮并行工具调用",
+          "只读与完全模式分级，写操作人工审批",
+          "基于 tree-sitter 的命令策略与风险标注",
+          "SSE 流式输出与运行事件回放",
+          "SSH 密钥、密码、跳板与堡垒机兼容接入",
+          "项目 Wiki、服务器资源与 MCP 工具目录",
+          "停止打断与后端重启恢复",
+          "SQLite 本地存储与密钥加密"
+        ]
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "Ops Agent Studio 和直接给 AI 一个 SSH 终端有什么区别？",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "普通终端把模型输出直接交给 shell，缺少分级与审计。这里把每次工具调用写入运行事件：只读命令走白名单，写操作默认需要人工审批，执行过程和结果都能回放。"
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "如何避免 AI 误删或执行危险命令？",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "三层约束：权限模式（只读、自动、完全）、命令策略（允许、需审批、拒绝）和运行时审批。策略基于 tree-sitter 解析 Bash，对高风险模式标注并要求确认；拒绝会作为工具结果回传给模型。"
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "支持哪些服务器接入方式？",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "支持 SSH 密钥、密码与 ssh-agent，支持 ProxyJump 跳板、兼容 tssh 的堡垒机菜单交互，以及常驻 Agent 端点。服务器按工作区分组，可采集、巡检与查看 Wiki。"
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "我的数据会上传到哪里？",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "会话、运行事件、服务器配置与 Wiki 默认保存在本机 SQLite 文件，凭据使用本地密钥加密。只有推理请求会发送到你配置的模型服务，不内置遥测上传。"
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "支持哪些模型服务？",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "任何兼容 OpenAI Chat Completions 的服务都可以接入：填写 Base URL、API Key 与模型名即可，支持多服务、多模型与默认模型切换。"
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "运行中可以停止吗？后端重启会怎样？",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "可以。停止会请求取消并把运行标记为 cancelled，同时终止在途工具进程，实测 3 秒内生效。后端重启时，未完成的运行会被标记为中断并给出可读错误，之后可以继续发起新运行。"
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "是否支持团队协作或多设备同步？",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "当前版本定位单机本地优先，不提供多设备同步与多人协作。事件模型为后续同步预留了空间，但现阶段以本地单进程运行与可审计性为先。"
+            }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+</head>
+<body>
+  <a class="skip" href="#main">跳到正文</a>
+
+  <header class="site-head">
+    <div class="shell head-inner">
+      <a class="brand" href="index.html" aria-label="Ops Agent Studio 首页">
+        <span class="brand-mark" aria-hidden="true">&gt;<i>_</i></span>
+        OPS AGENT STUDIO
+        <span class="brand-cn">运维智能体</span>
+      </a>
+      <nav class="site-nav" aria-label="主导航">
+        <a href="index.html" aria-current="page">产品</a>
+        <a href="product.html">功能</a>
+        <a href="architecture.html">架构</a>
+        <a href="security.html">安全</a>
+        <a href="quickstart.html">快速开始</a>
+        <a class="nav-github" href="https://github.com/xiaopingyi/remote-ops-agent" rel="noopener noreferrer">GitHub&nbsp;↗</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero">
+      <div class="shell hero-grid">
+        <div class="hero-copy">
+          <p class="eyebrow reveal"><span class="dot"></span>Local-first ops agent · v0.1</p>
+          <h1 class="hero-title reveal">让每一次<br>服务器操作，<br>都有据可查<span class="accent">。</span></h1>
+          <p class="lede reveal">用自然语言完成巡检、排障与变更。读写分级、变更审批、执行过程可回放；数据留在本机，模型随时可换。</p>
+          <div class="hero-actions reveal">
+            <a class="btn btn-primary" href="quickstart.html">开始部署 <span aria-hidden="true">→</span></a>
+            <a class="btn btn-ghost" href="architecture.html">阅读架构</a>
+          </div>
+          <dl class="hero-meta reveal">
+            <div>
+              <dt>运行时</dt>
+              <dd>FastAPI · LangGraph</dd>
+            </div>
+            <div>
+              <dt>界面</dt>
+              <dd>React · Electron</dd>
+            </div>
+            <div>
+              <dt>存储</dt>
+              <dd>SQLite 单文件</dd>
+            </div>
+          </dl>
+        </div>
+
+        <aside class="spec-card reveal" aria-label="运行时规格">
+          <div class="spec-head">
+            <span>runtime.spec</span>
+            <span class="live">local only</span>
+          </div>
+          <dl class="spec-body">
+            <div class="spec-row"><dt>runtime</dt><dd>fastapi + langgraph</dd></div>
+            <div class="spec-row"><dt>storage</dt><dd>sqlite · wal · single file</dd></div>
+            <div class="spec-row"><dt>stream</dt><dd>sse · replay from seq</dd></div>
+            <div class="spec-row"><dt>hosts</dt><dd>ssh · jump · tssh · agent</dd></div>
+            <div class="spec-row"><dt>policy</dt><dd>read-only / auto / full</dd></div>
+            <div class="spec-row"><dt>approval</dt><dd>per-cmd · 30 min · deny</dd></div>
+            <div class="spec-row"><dt>desktop</dt><dd>electron · mac / win</dd></div>
+            <div class="spec-row"><dt>tests</dt><dd>927 backend · 34 e2e</dd></div>
+          </dl>
+          <div class="spec-foot"><span class="caret">▊</span>所有运行事件落库，可回放</div>
+        </aside>
+      </div>
+    </section>
+
+    <section class="section" id="why">
+      <div class="shell">
+        <div class="section-head reveal">
+          <span class="section-no">01 / WHY</span>
+          <h2>缺的不是命令，是可追溯性</h2>
+          <p>终端里的经验真实存在，却散落在 shell 历史、聊天记录与个人记忆里。一次变更之后，很难回答「谁、在什么上下文下、改了什么」。</p>
+        </div>
+        <div class="problem-grid">
+          <div class="problem reveal">
+            <span>P-01</span>
+            <h3>终端历史不是审计记录</h3>
+            <p>命令、参数与输出分散在不同终端窗口，事后复盘只能靠回忆。换一台机器，上下文就断掉了。</p>
+          </div>
+          <div class="problem reveal">
+            <span>P-02</span>
+            <h3>变更缺少强制闸门</h3>
+            <p>AI 一旦拿到写权限，误删与越权只差一次回车。没有审批与风险标注，自动化就等于放大风险。</p>
+          </div>
+          <div class="problem reveal">
+            <span>P-03</span>
+            <h3>排障经验无法复用</h3>
+            <p>老手知道先看哪个指标、哪段日志，新人只能从头试。知识留在人身上，而不是项目里。</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="capabilities">
+      <div class="shell">
+        <div class="section-head reveal">
+          <span class="section-no">02 / CAPABILITIES</span>
+          <h2>把对话、权限与回放放进同一条运行链路</h2>
+          <p>不是给终端套一个聊天框，而是让每一次工具调用都经过策略、审批与事件记录。</p>
+        </div>
+        <div class="cap-grid">
+          <article class="cap reveal">
+            <span class="cap-no">C-01</span>
+            <h3>自然语言排障</h3>
+            <p>描述现象即可开始：模型先只读探查，再决定是否提出变更。互不依赖的命令在同一轮并行发出。</p>
+            <div class="cap-tags"><span class="tag">run_command</span><span class="tag">parallel calls</span></div>
+          </article>
+          <article class="cap reveal">
+            <span class="cap-no">C-02</span>
+            <h3>读写分级</h3>
+            <p>只读模式只暴露白名单命令；自动模式对写操作强制审批；完全模式才开放交互式 Shell。</p>
+            <div class="cap-tags"><span class="tag">read-only</span><span class="tag">auto</span><span class="tag">full</span></div>
+          </article>
+          <article class="cap reveal">
+            <span class="cap-no">C-03</span>
+            <h3>变更审批</h3>
+            <p>审批卡片展示命令、风险标签与影响范围。可以选择仅本次批准、30 分钟内重复此命令，或直接拒绝。</p>
+            <div class="cap-tags"><span class="tag">always_ask</span><span class="tag">risk tag</span></div>
+          </article>
+          <article class="cap reveal">
+            <span class="cap-no">C-04</span>
+            <h3>过程可回放</h3>
+            <p>思考、工具调用、参数、输出与状态都按序号写入运行事件。SSE 断线后可从任意序号续传。</p>
+            <div class="cap-tags"><span class="tag">run_events</span><span class="tag">sse replay</span></div>
+          </article>
+          <article class="cap reveal">
+            <span class="cap-no">C-05</span>
+            <h3>中断与恢复</h3>
+            <p>停止请求会终止在途进程并写入 cancelled；后端重启时未完成的运行被标记为中断，不留下脏状态。</p>
+            <div class="cap-tags"><span class="tag">cancelled</span><span class="tag">recovery</span></div>
+          </article>
+          <article class="cap reveal">
+            <span class="cap-no">C-06</span>
+            <h3>项目知识</h3>
+            <p>工作区绑定服务器清单，Wiki 记录巡检手册与处置流程；MCP 目录把外部系统接入同一套工具协议。</p>
+            <div class="cap-tags"><span class="tag">wiki</span><span class="tag">mcp</span><span class="tag">workspace</span></div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="band-dark section" id="workflow">
+      <div class="shell">
+        <div class="section-head reveal">
+          <span class="section-no">03 / WORKFLOW</span>
+          <h2>从一句话，到一次可审计操作</h2>
+          <p>每一步都有明确边界：先探查、再提议、后审批、全程记录。</p>
+        </div>
+        <div class="flow">
+          <div class="flow-step reveal">
+            <div class="flow-no">01</div>
+            <h3>描述目标</h3>
+            <p>“检查 web-01 的磁盘使用率，判断是否需要清理。” 会话绑定工作区与服务器范围。</p>
+          </div>
+          <div class="flow-step reveal">
+            <div class="flow-no">02</div>
+            <h3>只读探查</h3>
+            <p>模型在只读白名单内并行执行 <span class="mono">df -h</span> 与 <span class="mono">du -sh</span>，先建立事实。</p>
+          </div>
+          <div class="flow-step reveal">
+            <div class="flow-no">03</div>
+            <h3>变更审批</h3>
+            <p>提出清理方案时，写操作被拦截为审批卡片；批准范围与命令原文一并落库。</p>
+          </div>
+          <div class="flow-step reveal">
+            <div class="flow-no">04</div>
+            <h3>回放与复盘</h3>
+            <p>思考、调用、输出与状态按序可查；停止与重启也有明确终态，方便交接。</p>
+          </div>
+        </div>
+
+        <div class="section-head reveal" style="margin-top:64px">
+          <span class="section-no">04 / EVIDENCE</span>
+          <h2>被验证过，而不是被演示过</h2>
+          <p>以下数据来自 2026-11 的本地测试与真实模型验收；环境受限的用例单独标注为跳过。</p>
+        </div>
+        <div class="metrics">
+          <div class="metric reveal">
+            <strong>927</strong>
+            <span>backend tests</span>
+            <p>pytest 收集的后端用例，覆盖策略、存储、工具与 API。</p>
+          </div>
+          <div class="metric reveal">
+            <strong>34<small>/34</small></strong>
+            <span>e2e passed</span>
+            <p>A–F 六套件全部通过；12 项因外部环境缺失被显式跳过。</p>
+          </div>
+          <div class="metric reveal">
+            <strong>4<small>/4</small></strong>
+            <span>real-model runs</span>
+            <p>流式输出、审批写入、停止打断、重启恢复四项真实模型验收。</p>
+          </div>
+          <div class="metric reveal">
+            <strong>&lt;3<small>s</small></strong>
+            <span>stop to cancelled</span>
+            <p>停止请求进入 cancelled，并终止在途命令进程。</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="interface">
+      <div class="shell">
+        <div class="section-head reveal">
+          <span class="section-no">05 / INTERFACE</span>
+          <h2>执行过程是界面的一等公民</h2>
+          <p>不是一段最终回答，而是一条可以展开、核对与复盘的运行轨迹。</p>
+        </div>
+        <div class="gallery gallery-2">
+          <figure class="shot reveal span-all">
+            <div class="shot-head"><span><b>01</b> / 对话 · 执行过程</span><span>chat-inspection.png</span></div>
+            <img src="assets/chat-inspection.png" width="1440" height="1120" loading="eager" alt="Ops Agent Studio 会话界面：磁盘巡检的思考、并行工具调用与结论表格">
+            <figcaption>同一轮内并行发出两条只读命令，思考与工具结果按序展开，结论以表格呈现。</figcaption>
+          </figure>
+          <figure class="shot reveal">
+            <div class="shot-head"><span><b>02</b> / 审批 · 写操作</span><span>approval.png</span></div>
+            <img src="assets/approval.png" width="1440" height="1120" loading="lazy" alt="写操作审批卡片：命令原文、风险标签与仅本次批准、重复 30 分钟、拒绝三个选项">
+            <figcaption>写操作先进入审批；命令原文、风险标签与批准范围同时可见。</figcaption>
+          </figure>
+          <figure class="shot reveal">
+            <div class="shot-head"><span><b>03</b> / 运维 · 服务器</span><span>ops-servers.png</span></div>
+            <img src="assets/ops-servers.png" width="1440" height="1120" loading="lazy" alt="运维控制台服务器列表：工作区资源、角色、环境、采集与 Wiki 入口">
+            <figcaption>工作区维护服务器清单，连接凭据统一在设置中管理。</figcaption>
+          </figure>
+        </div>
+        <p class="reveal" style="margin-top:24px"><a href="product.html" style="color:var(--accent);border-bottom:1px solid rgba(178,58,32,.35)">查看全部功能与界面 →</a></p>
+      </div>
+    </section>
+
+    <section class="section" id="faq">
+      <div class="shell">
+        <div class="section-head reveal">
+          <span class="section-no">06 / FAQ</span>
+          <h2>关于安全与边界的常见问题</h2>
+          <p>如果你关心的是「能不能放心让它动生产」，从这里开始。</p>
+        </div>
+        <div class="faq reveal">
+          <article class="faq-item">
+            <span class="faq-no">01</span>
+            <h3>Ops Agent Studio 和直接给 AI 一个 SSH 终端有什么区别？</h3>
+            <div class="answer"><p>普通终端把模型输出直接交给 shell，缺少分级与审计。这里把每次工具调用写入运行事件：只读命令走白名单，写操作默认需要人工审批，执行过程和结果都能回放。</p></div>
+          </article>
+          <article class="faq-item">
+            <span class="faq-no">02</span>
+            <h3>如何避免 AI 误删或执行危险命令？</h3>
+            <div class="answer"><p>三层约束：权限模式（只读、自动、完全）、命令策略（允许、需审批、拒绝）和运行时审批。策略基于 tree-sitter 解析 Bash，对高风险模式标注并要求确认；拒绝会作为工具结果回传给模型。</p></div>
+          </article>
+          <article class="faq-item">
+            <span class="faq-no">03</span>
+            <h3>支持哪些服务器接入方式？</h3>
+            <div class="answer"><p>支持 SSH 密钥、密码与 ssh-agent，支持 ProxyJump 跳板、兼容 tssh 的堡垒机菜单交互，以及常驻 Agent 端点。服务器按工作区分组，可采集、巡检与查看 Wiki。</p></div>
+          </article>
+          <article class="faq-item">
+            <span class="faq-no">04</span>
+            <h3>我的数据会上传到哪里？</h3>
+            <div class="answer"><p>会话、运行事件、服务器配置与 Wiki 默认保存在本机 SQLite 文件，凭据使用本地密钥加密。只有推理请求会发送到你配置的模型服务，不内置遥测上传。</p></div>
+          </article>
+          <article class="faq-item">
+            <span class="faq-no">05</span>
+            <h3>支持哪些模型服务？</h3>
+            <div class="answer"><p>任何兼容 OpenAI Chat Completions 的服务都可以接入：填写 Base URL、API Key 与模型名即可，支持多服务、多模型与默认模型切换。</p></div>
+          </article>
+          <article class="faq-item">
+            <span class="faq-no">06</span>
+            <h3>运行中可以停止吗？后端重启会怎样？</h3>
+            <div class="answer"><p>可以。停止会请求取消并把运行标记为 cancelled，同时终止在途工具进程，实测 3 秒内生效。后端重启时，未完成的运行会被标记为中断并给出可读错误，之后可以继续发起新运行。</p></div>
+          </article>
+          <article class="faq-item">
+            <span class="faq-no">07</span>
+            <h3>是否支持团队协作或多设备同步？</h3>
+            <div class="answer"><p>当前版本定位单机本地优先，不提供多设备同步与多人协作。事件模型为后续同步预留了空间，但现阶段以本地单进程运行与可审计性为先。</p></div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="cta">
+      <div class="shell cta-inner">
+        <div class="reveal">
+          <h2>把终端里的经验，<br>变成可审计的资产。</h2>
+          <p>本地运行，自带模型通道，从只读巡检开始。你可以在十分钟内完成第一次可回放的运维对话。</p>
+        </div>
+        <div class="cta-actions reveal">
+          <a class="btn btn-primary" href="quickstart.html">快速开始 <span aria-hidden="true">→</span></a>
+          <a class="btn btn-ghost" href="https://github.com/xiaopingyi/remote-ops-agent" rel="noopener noreferrer">查看源码</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-foot">
+    <div class="shell">
+      <div class="foot-grid">
+        <div>
+          <a class="foot-brand" href="index.html"><span class="brand-mark" aria-hidden="true">&gt;<i>_</i></span>OPS AGENT STUDIO</a>
+          <p class="foot-note">本地优先的运维智能体。截图使用虚构主机 10.20.0.x 与示例模型，不含真实基础设施信息。</p>
+        </div>
+        <div class="foot-col">
+          <h3>产品</h3>
+          <a href="product.html">功能全景</a>
+          <a href="architecture.html">架构设计</a>
+          <a href="security.html">安全与权限</a>
+        </div>
+        <div class="foot-col">
+          <h3>开始</h3>
+          <a href="quickstart.html">快速开始</a>
+          <a href="architecture.html#events">事件与回放</a>
+          <a href="security.html#policy">命令策略</a>
+        </div>
+        <div class="foot-col">
+          <h3>代码</h3>
+          <a href="https://github.com/xiaopingyi/remote-ops-agent" rel="noopener noreferrer">GitHub 仓库</a>
+          <a href="https://github.com/xiaopingyi/remote-ops-agent/issues" rel="noopener noreferrer">问题反馈</a>
+        </div>
+      </div>
+      <div class="foot-bottom">
+        <span>© 2026 Ops Agent Studio</span>
+        <span>LOCAL-FIRST · APPROVAL-GATED · REPLAYABLE</span>
+      </div>
+    </div>
+  </footer>
+
+  <script src="assets/site.js" defer></script>
+</body>
+</html>

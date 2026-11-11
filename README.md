@@ -1,0 +1,138 @@
+# Ops Agent Studio
+
+本地优先的 AI 运维 Agent：用自然语言完成服务器巡检、排障与变更。读写分级、命令策略、人工审批、执行过程可回放，数据保存在本机。
+
+[产品站](https://xiaopingyi.github.io/remote-ops-agent/) · [功能全景](https://xiaopingyi.github.io/remote-ops-agent/product.html) · [架构设计](https://xiaopingyi.github.io/remote-ops-agent/architecture.html) · [安全与权限](https://xiaopingyi.github.io/remote-ops-agent/security.html) · [快速开始](https://xiaopingyi.github.io/remote-ops-agent/quickstart.html)
+
+![Ops Agent Studio 会话界面：磁盘巡检、并行工具调用与结论表格](docs/assets/chat-inspection.png)
+
+> 截图使用虚构主机（10.20.0.x）与示例模型服务，不含真实基础设施信息。
+
+## 这是什么
+
+普通终端把模型输出直接交给 shell，缺少分级与审计。Ops Agent Studio 把每次工具调用写入运行事件：只读命令走白名单，写操作默认需要人工审批，执行过程和结果都能在会话中回放。
+
+- **本地优先**：会话、事件、服务器配置与 Wiki 保存在本机 SQLite 单文件，凭据加密存储。
+- **可审批**：权限三档、tree-sitter 命令策略、运行时审批三层约束，拒绝会回传给模型。
+- **可回放**：思考、工具调用、参数、输出与状态按序号落库，SSE 可从任意序号续传。
+- **可替换模型**：任意兼容 OpenAI Chat Completions 的服务，支持多服务、多模型与内网网关。
+
+## 核心能力
+
+| 能力 | 说明 |
+|---|---|
+| 自然语言排障 | 先只读探查，再决定是否提出变更；互不依赖的命令同轮并行调用 |
+| 读写分级 | 只读 / 自动 / 完全三种模式；交互式 Shell 仅在完全模式暴露 |
+| 命令策略 | 基于 tree-sitter 解析 Bash，支持 allow / ask / deny 与强制、观察模式 |
+| 变更审批 | 仅本次批准、重复此命令 30 分钟、拒绝；命令原文与风险标签进入事件 |
+| 过程回放 | 运行事件按序号持久化，历史快照过滤瞬态增量，断线可续传 |
+| 中断与恢复 | 停止会终止在途进程并写入 cancelled；重启时未完成运行标记为中断 |
+| 主机接入 | SSH 密钥、密码、ssh-agent、ProxyJump 跳板、兼容 tssh 的堡垒机、Agent 端点 |
+| 项目知识 | 工作区服务器清单、项目 Wiki、MCP 工具目录、专家与技能 |
+| 桌面端 | Electron 桌面壳，内嵌后端进程；提供 macOS 与 Windows 打包脚本 |
+
+## 架构
+
+五层结构：界面层（React / Electron）→ 接入层（FastAPI / SSE）→ 运行时（LangGraph / 策略 / 审批）→ 工具层（SSH / Shell / MCP）→ 存储层（SQLite WAL / SecretBox）。
+
+一次运行的时序、事件类型与回放细节见 [架构设计](https://xiaopingyi.github.io/remote-ops-agent/architecture.html)；权限模型与威胁边界见 [安全与权限](https://xiaopingyi.github.io/remote-ops-agent/security.html)。
+
+```text
+webui/    React + Vite + Electron 界面与桌面壳
+backend/  FastAPI 接入、LangGraph 运行时、工具与 SQLite 仓储
+e2e/      Playwright 端到端、真实模型验收、官网 SEO 检查
+docs/     静态产品站（GitHub Pages 源目录）
+deploy/   部署说明（仅 SQLite 单进程）
+design/   设计稿与 OG 封面生成脚本
+```
+
+## 快速开始
+
+前置：Python 3.11+、uv、Node.js 20+、一个 OpenAI 兼容模型服务。
+
+```bash
+git clone https://github.com/xiaopingyi/remote-ops-agent.git
+cd remote-ops-agent
+
+cd backend && uv sync
+cd ../webui && npm install
+
+# 复制根目录 .env.example 为 .env，填写模型 Base URL / API Key / 模型名
+cd .. && cp .env.example .env
+
+# 启动隔离的 dev 后端 + Vite（默认 8899 / 5174，数据目录 ~/.ops-agent-dev）
+cd webui && npm run dev:web
+```
+
+打开 `http://127.0.0.1:5174/`，在「设置 → 模型服务」与「设置 → 连接管理」中完成配置，然后新建会话发起第一次只读巡检。完整步骤、桌面端打包与常见问题见 [快速开始](https://xiaopingyi.github.io/remote-ops-agent/quickstart.html)。
+
+## 测试与验收
+
+```bash
+# 后端用例（当前 pytest 收集 927 项）
+cd backend && .venv/bin/python -m pytest -q
+
+# 浏览器端到端：A 用户旅程 / B 主机 / C 失败注入 / D 容量 / E 功能 / F 打包
+node e2e/run.mjs --suite a
+node e2e/run.mjs --suite b   # 需要 e2e/config/hosts.env 中的测试主机
+
+# 真实模型验收（密钥只放在环境变量，不要提交）
+E2E_BASE_URL=... E2E_API_KEY=... E2E_MODEL=... node e2e/real-acceptance.mjs
+
+# 官网渲染与 SEO 检查（先启动静态服务）
+python3 -m http.server 5180 --directory docs
+node e2e/site-check.mjs
+```
+
+2026-11 的基线：A–F 六套件 34 项通过、12 项因外部环境缺失显式跳过；真实模型验收 4/4（流式、审批写入、停止打断、重启恢复）。
+
+## 文档站与收录
+
+`docs/` 是可直接静态托管的站点，包含 5 个可索引页面与 404：
+
+- 语义化 HTML，正文不依赖 JavaScript 渲染；禁用 JS 仍可完整阅读。
+- 每页独立 `title` / `description` / 绝对 canonical，Open Graph 与 Twitter 卡片。
+- 结构化数据：WebSite、SoftwareApplication、FAQPage、TechArticle、BreadcrumbList、HowTo。
+- `sitemap.xml`、`robots.txt`、`llms.txt`、`.nojekyll`、1200×630 OG 封面。
+- 图片带 `alt` 与固有尺寸，首屏纯文本，无外部字体与 CDN 依赖。
+
+发布到 GitHub Pages：仓库 **Settings → Pages → Build and deployment → Deploy from a branch**，选择 `main` 分支的 `/docs` 目录。
+
+站点默认 canonical 为 `https://xiaopingyi.github.io/remote-ops-agent/`。如果更换域名，需要同步替换：
+
+- `docs/*.html` 中的 canonical、`og:url`、`og:image`、Twitter 图片地址与 JSON-LD URL
+- `docs/sitemap.xml`、`docs/robots.txt`、`docs/llms.txt`、`docs/index.html` 的 `hreflang`
+
+上线后建议在 Google Search Console、Bing Webmaster Tools 与百度搜索资源平台提交 sitemap，并按各平台给出的验证方式补充站点验证 meta。
+
+## 配置与数据存放
+
+- **`settings.json`（数据目录下，0600）**：模型服务与模型目录、MCP、命令/工具策略、审批与运行时默认值。可手工编辑，改动在启动时或下次设置操作时校验并同步；密钥只写 `secret://` 引用。
+- **`ops-agent.db`（SQLite WAL）**：会话、运行、审批、Wiki/知识、服务器资产、监控、审计与用量等运营数据，同时保存 `settings.json` 的投影，供运行时查询。
+- **`settings.key`**：密文主密钥，必须与数据库一起备份；丢失后已保存的密钥无法恢复。
+- **本机 UI 状态**：Electron 的 `window-state.json` 与渲染层 localStorage（主题、侧栏宽度、显示偏好），不参与配置同步。
+
+备份时同时复制 `settings.json`、数据库文件和 `settings.key`。配置文件损坏时保留上一次可用投影继续运行，并在设置页提示错误。
+
+## 安全模型
+
+- 权限模式决定工具暴露，交互式 Shell 只在完全模式注册。
+- 命令策略在执行前解析 Bash 语法树，高风险模式要求审批或直接拒绝。
+- 写工具带 `always_ask` 元数据，批准范围与命令原文一同落库。
+- 本机文件访问默认无授权目录；读写/上传能力按目录授予，敏感目录始终拒绝，写与上传需审批，上传校验大小并返回 sha256。
+- 失败或中断的上传任务默认保留 7 天用于续传，到期后清理远端临时文件与任务记录（`OPS_AGENT_UPLOAD_JOB_RETENTION_DAYS`）；主机不可达时保留记录，下一轮维护重试。
+- 凭据加密存储、界面掩码、不写日志；主机密钥变化明确拒绝；认证失败不自动重试。
+- 单机版本没有多用户身份与 RBAC，审计粒度到会话与运行。
+
+它不是堡垒机，也不是沙箱。生产使用仍需主机侧最小权限、审计日志与变更流程。
+
+## 边界
+
+- 应用自身只支持 **SQLite 单进程**；PostgreSQL 模式已冻结并移除，部署时不要同时启动 API 与 worker 两个容器。
+- 不提供多设备同步与多人协作；事件模型为后续同步预留空间。
+- 不提供自动更新、Windows 持续集成打包验证与沙箱隔离。
+- 桌面端与端到端测试需要本机 Chrome；部分主机场景需要真实 SSH 环境，缺失时会显式跳过而不是伪造通过。
+
+## 演示
+
+5 分钟演示动线与每步对应的架构卖点见 [docs/DEMO.md](docs/DEMO.md)。

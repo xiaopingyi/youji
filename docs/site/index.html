@@ -1,0 +1,710 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>有迹｜让运维，像代码一样可审查</title>
+  <meta name="description" content="本地优先的运维 Agent：堡垒机与跳板机接入、自然语言生成连接、一键生成服务器 Wiki、多台主机批量变更。每一步先计划、再审批、可回放。">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+  <link rel="stylesheet" href="assets/site.css">
+  <script>
+    (function () {
+      document.documentElement.classList.add('js');
+      try {
+        var key = 'youji.site.theme';
+        var theme = localStorage.getItem(key);
+        if (theme !== 'light' && theme !== 'dark') {
+          theme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        }
+        document.documentElement.dataset.theme = theme;
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute('content', theme === 'dark' ? '#0f1412' : '#ffffff');
+      } catch (error) {
+        document.documentElement.dataset.theme = 'light';
+      }
+    })();
+  </script>
+</head>
+<body>
+  <a class="skip" href="#main">跳到正文</a>
+
+  <header class="site-head">
+    <div class="shell head-inner">
+      <a class="brand" href="index.html" aria-label="有迹首页">
+        <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 64 64" aria-hidden="true"><line x1="17" y1="45" x2="47" y2="19" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" opacity=".5"/><circle cx="17" cy="45" r="4" fill="currentColor"/><circle cx="32" cy="32" r="4" fill="currentColor"/><rect x="41.5" y="13.5" width="11" height="11" rx="2.5" fill="currentColor"/></svg></span>
+        <span class="brand-text"><span class="brand-name">有迹</span><span class="brand-en">YOUJI</span></span>
+        <span class="brand-cn">运维智能体</span>
+      </a>
+      <nav class="site-nav" aria-label="主导航">
+        <a href="features.html">产品功能</a>
+        <a href="security.html">安全与治理</a>
+        <a href="docs.html">文档</a>
+        <a href="changelog.html">更新日志</a>
+        <a class="btn btn-primary btn-sm head-cta" href="download.html">下载客户端</a>
+      </nav>
+      <button class="theme-toggle" type="button" data-theme-toggle aria-label="切换到深色模式" title="切换到深色模式">
+        <svg class="theme-icon theme-icon-moon" viewBox="0 0 20 20" aria-hidden="true"><path d="M16.4 12.1A6.8 6.8 0 0 1 7.9 3.6 5.4 5.4 0 1 0 16.4 12.1Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+        <svg class="theme-icon theme-icon-sun" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="3.2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M10 2.2v1.7M10 16.1v1.7M2.2 10h1.7M16.1 10h1.7M4.5 4.5l1.2 1.2M14.3 14.3l1.2 1.2M15.5 4.5l-1.2 1.2M5.7 14.3l-1.2 1.2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+      </button>
+      <button class="nav-toggle" type="button" aria-expanded="false" aria-label="打开菜单"><span></span></button>
+    </div>
+    <div class="mobile-menu">
+      <nav aria-label="移动端导航">
+        <a href="features.html">产品功能</a>
+        <a href="security.html">安全与治理</a>
+        <a href="docs.html">文档</a>
+        <a href="changelog.html">更新日志</a>
+        <a class="btn btn-primary" href="download.html">下载客户端</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero">
+      <div class="shell hero-grid">
+        <div class="hero-copy">
+          <p class="eyebrow reveal">LOCAL-FIRST OPS AGENT · v0.1</p>
+          <h1 class="reveal">让运维，<br>像代码一样可审查<span class="dot-accent">。</span></h1>
+          <p class="lede reveal">堡垒机与跳板机接入、自然语言生成连接、一键生成服务器 Wiki、多台主机批量变更。每一步先计划、再审批、可回放。</p>
+          <div class="hero-actions reveal">
+            <a class="btn btn-primary" href="download.html">下载客户端 <span aria-hidden="true">→</span></a>
+            <a class="btn btn-ghost" href="features.html">查看功能</a>
+          </div>
+          <div class="hero-meta reveal">
+            <span><svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 8.5l3 3 7-7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>本地优先</span>
+            <span><svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 8.5l3 3 7-7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>三层约束</span>
+            <span><svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 8.5l3 3 7-7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>可回放</span>
+          </div>
+        </div>
+
+        <div class="hero-visual reveal">
+          <figure class="shot">
+            <div class="shot-bar">
+              <span><span class="dots"><i></i><i></i><i></i></span><b>有迹</b></span>
+              <span><span class="shot-context">会话 · web-01 磁盘巡检</span> <a class="shot-open" href="../assets/chat-inspection.png" data-light-href="../assets/chat-inspection.png" data-dark-href="../assets/chat-inspection-dark.png" target="_blank" rel="noopener">原图 ↗</a></span>
+            </div>
+            <a class="shot-link" href="../assets/chat-inspection.png" data-light-href="../assets/chat-inspection.png" data-dark-href="../assets/chat-inspection-dark.png" target="_blank" rel="noopener"><img class="shot-img-light" src="../assets/chat-inspection.png" width="1440" height="1120" alt="有迹 会话界面：web-01 磁盘巡检，两条只读命令并行执行，结果以表格列出挂载点与使用率" fetchpriority="high"><img class="shot-img-dark" src="../assets/chat-inspection-dark.png" width="1440" height="1120" alt="有迹 会话界面：web-01 磁盘巡检，两条只读命令并行执行，结果以表格列出挂载点与使用率" loading="lazy"></a>
+            <figcaption>同一轮并行执行两条只读命令，结论以表格呈现；需要清理时，先提出变更单再等待审批。</figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <div class="loop" aria-label="运维闭环">
+      <div class="shell loop-inner">
+        <a class="loop-step" href="#connect"><span class="loop-no">01</span><span><b>接入</b><small>服务器、堡垒机、链路分层管理</small></span></a>
+        <a class="loop-step" href="#facts"><span class="loop-no">02</span><span><b>看清</b><small>采集事实，生成服务器 Wiki</small></span></a>
+        <a class="loop-step" href="#plan"><span class="loop-no">03</span><span><b>计划</b><small>先生成计划，再执行</small></span></a>
+        <a class="loop-step" href="#fleet"><span class="loop-no">04</span><span><b>变更</b><small>逐台审批，逐台留痕</small></span></a>
+        <a class="loop-step" href="#audit"><span class="loop-no">05</span><span><b>审计</b><small>事件按序号可回放</small></span></a>
+      </div>
+    </div>
+
+    <section class="section" id="connect">
+      <div class="shell">
+        <div class="section-head reveal">
+          <span class="section-no">01 / 接入</span>
+          <div>
+            <h2>先接进现有环境，再谈自动化。</h2>
+            <p class="lede">不要求你迁移堡垒机，也不假设所有主机都能直连。服务器、堡垒机、链路与交互流程分开管理，现成的 SSH 配置直接导入。</p>
+          </div>
+        </div>
+
+        <div class="split wide-left">
+          <ul class="checks reveal">
+            <li>
+              <b>四类对象分开管</b>
+              <p>服务器记地址与目标凭据，堡垒机记入口与 MFA，链路记怎么走，交互流程记登录后要点哪些菜单。</p>
+            </li>
+            <li>
+              <b>链路可以复用</b>
+              <p>一条经堡垒机的链路可被多台主机共用。改一次入口，不用逐台重配。</p>
+            </li>
+            <li>
+              <b>从 ~/.ssh/config 导入</b>
+              <p>识别别名、ProxyJump 与密钥路径；tssh 的 Expect 交互单独配置，不会混进 SSH 配置里。</p>
+            </li>
+            <li>
+              <b>凭据各归其位</b>
+              <p>堡垒机密码只用于堡垒机登录，目标机凭据挂在服务器上；界面掩码，日志不落明文。</p>
+            </li>
+          </ul>
+
+          <div class="chain reveal" aria-label="连接对象分层">
+            <div class="chain-node">
+              <span class="chain-key">FLOW</span>
+              <b>交互流程</b>
+              <p>MFA、动态口令、资源菜单与 Expect 步骤；同一套流程可复用到多台主机。</p>
+            </div>
+            <div class="chain-node">
+              <span class="chain-key">GATEWAY</span>
+              <b>堡垒机</b>
+              <p>入口地址、端口与账号；堡垒机密码只用于这一跳。</p>
+            </div>
+            <div class="chain-node">
+              <span class="chain-key">ROUTE</span>
+              <b>链路</b>
+              <p>直连、ProxyJump 或经堡垒机。链路独立于服务器，可以复用与替换。</p>
+            </div>
+            <div class="chain-node">
+              <span class="chain-key">TARGET</span>
+              <b>服务器</b>
+              <p>地址、端口与目标凭据；只有加入工作区的服务器才参与采集、巡检与监控。</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="facts">
+      <div class="shell">
+        <div class="section-head reveal">
+          <span class="section-no">02 / 事实</span>
+          <div>
+            <h2>一键生成服务器 Wiki，先看清再动手。</h2>
+            <p class="lede">巡检之前先采集：端口归属、证书、cron、防火墙、补丁、容器、compose 与依赖。采集结果成为带时间和证据的事实，而不是模型的猜测。</p>
+          </div>
+        </div>
+
+        <div class="split wide-left">
+          <figure class="shot reveal">
+            <div class="shot-bar">
+              <span><span class="dots"><i></i><i></i><i></i></span><b>有迹</b></span>
+              <span><span class="shot-context">最近更新 · 11:29</span> <a class="shot-open" href="../assets/ops-wiki.png" data-light-href="../assets/ops-wiki.png" data-dark-href="../assets/ops-wiki-dark.png" target="_blank" rel="noopener">原图 ↗</a></span>
+            </div>
+            <a class="shot-link" href="../assets/ops-wiki.png" data-light-href="../assets/ops-wiki.png" data-dark-href="../assets/ops-wiki-dark.png" target="_blank" rel="noopener"><img class="shot-img-light" src="../assets/ops-wiki.png" width="1440" height="1120" loading="lazy" alt="服务器 Wiki 界面：磁盘巡检手册，左侧目录，正文包含巡检频率、标准处置与常用命令表格"><img class="shot-img-dark" src="../assets/ops-wiki-dark.png" width="1440" height="1120" loading="lazy" alt="服务器 Wiki 界面：磁盘巡检手册，左侧目录，正文包含巡检频率、标准处置与常用命令表格"></a>
+            <figcaption>手册不是模型写的一段说明，而是从采集结果整理出的可维护文档。</figcaption>
+          </figure>
+
+          <div class="stack reveal">
+            <ul class="checks">
+              <li>
+                <b>事实带出处</b>
+                <p>每条记录保留采集时间与证据哈希，能回到当时的输出。</p>
+              </li>
+              <li>
+                <b>三种状态</b>
+                <p>手册区分「已确认事实 / 推断 / 待验证」，不把推测写成结论。</p>
+              </li>
+              <li>
+                <b>手册有版本</b>
+                <p>Wiki 改动有版本与回滚；服务器换人维护，上下文不丢。</p>
+              </li>
+              <li>
+                <b>从事实到处置</b>
+                <p>巡检频率、标准处置与常用命令写在同一篇手册里，<br>排查时不用另找文档。</p>
+              </li>
+            </ul>
+            <div class="tags" aria-label="采集面">
+              <span class="tag">端口归属</span>
+              <span class="tag">证书</span>
+              <span class="tag">cron</span>
+              <span class="tag">防火墙</span>
+              <span class="tag">补丁</span>
+              <span class="tag">容器</span>
+              <span class="tag">compose</span>
+              <span class="tag">依赖</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="plan">
+      <div class="shell">
+        <div class="section-head reveal">
+          <span class="section-no">03 / 计划</span>
+          <div>
+            <h2>说清楚连哪台、改什么，<br>先生成计划。</h2>
+            <p class="lede">模型可以把自然语言变成连接配置，但不会直接改。计划只读生成，列出缺失字段、冲突与密钥需求；你确认后，执行再走一次审批。</p>
+          </div>
+        </div>
+
+        <div class="split wide-right">
+          <div class="stack reveal">
+            <ul class="checks">
+              <li>
+                <b>计划与执行分离</b>
+                <p><span class="code-inline">config_plan</span> 不写库；确认后才调用 <span class="code-inline">config_apply</span>，<br>且该工具始终需要审批。</p>
+              </li>
+              <li>
+                <b>敏感信息不进聊天</b>
+                <p>密钥与密码通过安全填写弹窗提交，会话里只留下字段是否就绪。</p>
+              </li>
+              <li>
+                <b>第一版只做新建</b>
+                <p>不静默修改既有连接，避免“帮你优化”变成意外变更。</p>
+              </li>
+              <li>
+                <b>计划可读</b>
+                <p>步骤、目标与影响范围以只读预览呈现，批准前可以逐项核对。</p>
+              </li>
+            </ul>
+            <div class="tags">
+              <span class="tag">config_plan</span>
+              <span class="tag green">你确认</span>
+              <span class="tag">config_apply</span>
+              <span class="tag">审批</span>
+            </div>
+            <div class="note">写操作不会因为模型“觉得安全”而放行。<br>批准范围、命令原文与结果一起落库。</div>
+          </div>
+
+          <figure class="shot reveal">
+            <div class="shot-bar">
+              <span><span class="dots"><i></i><i></i><i></i></span><b>有迹</b></span>
+              <span><span class="shot-context">等待审批 · 3s</span> <a class="shot-open" href="../assets/approval.png" data-light-href="../assets/approval.png" data-dark-href="../assets/approval-dark.png" target="_blank" rel="noopener">原图 ↗</a></span>
+            </div>
+            <a class="shot-link" href="../assets/approval.png" data-light-href="../assets/approval.png" data-dark-href="../assets/approval-dark.png" target="_blank" rel="noopener"><img class="shot-img-light" src="../assets/approval.png" width="1440" height="1120" loading="lazy" alt="写操作审批卡片：touch release-check.txt，标记为需要审批与中风险，提供仅本次批准、重复此命令 30 分钟与拒绝三个选项"><img class="shot-img-dark" src="../assets/approval-dark.png" width="1440" height="1120" loading="lazy" alt="写操作审批卡片：touch release-check.txt，标记为需要审批与中风险，提供仅本次批准、重复此命令 30 分钟与拒绝三个选项"></a>
+            <figcaption>写操作进入审批：命令原文、风险标签与批准范围同时可见。</figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="fleet">
+      <div class="shell">
+        <div class="section-head reveal">
+          <span class="section-no">04 / 多机</span>
+          <div>
+            <h2>多台一起管，每一台都单独留痕。</h2>
+            <p class="lede">工作区就是服务器台账：哪些机器属于哪个环境、由谁负责、最近一次采集和巡检是什么时候。批量变更时，每台主机有独立的执行、核验与回滚步骤。</p>
+          </div>
+        </div>
+
+        <figure class="shot reveal">
+          <div class="shot-bar">
+            <span><span class="dots"><i></i><i></i><i></i></span><b>有迹</b></span>
+            <span><span class="shot-context">工作区 · 生产集群 · 4 台</span> <a class="shot-open" href="../assets/ops-servers.png" data-light-href="../assets/ops-servers.png" data-dark-href="../assets/ops-servers-dark.png" target="_blank" rel="noopener">原图 ↗</a></span>
+          </div>
+          <a class="shot-link" href="../assets/ops-servers.png" data-light-href="../assets/ops-servers.png" data-dark-href="../assets/ops-servers-dark.png" target="_blank" rel="noopener"><img class="shot-img-light" src="../assets/ops-servers.png" width="1440" height="1120" loading="lazy" alt="运维控制台服务器列表：web-01、web-02、db-01、cache-01 四台服务器，带采集与查看 Wiki 入口"><img class="shot-img-dark" src="../assets/ops-servers-dark.png" width="1440" height="1120" loading="lazy" alt="运维控制台服务器列表：web-01、web-02、db-01、cache-01 四台服务器，带采集与查看 Wiki 入口"></a>
+          <figcaption>服务器加入工作区后才有采集、巡检、监控与备份；连接地址与凭据仍在设置中统一维护。</figcaption>
+        </figure>
+
+        <div class="split mt-40">
+          <ul class="checks reveal">
+            <li>
+              <b>批量下发，逐台确认</b>
+              <p>选择多台服务器发起同一变更，执行与回滚分别审批。</p>
+            </li>
+            <li>
+              <b>每台都有结果</b>
+              <p>成功、失败、跳过分别记录，不把一批混成一个“已完成”。</p>
+            </li>
+          </ul>
+          <ul class="checks reveal">
+            <li>
+              <b>先核验再收尾</b>
+              <p>每台主机的核验命令与判定条件写在计划里，不靠人肉检查。</p>
+            </li>
+            <li>
+              <b>范围可控</b>
+              <p>只有加入工作区的服务器才会参与采集、巡检、监控与备份。</p>
+            </li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="daily">
+      <div class="shell">
+        <div class="section-head reveal">
+          <span class="section-no">05 / 日常</span>
+          <div>
+            <h2>日常运维，不用另开一套系统。</h2>
+            <p class="lede">巡检、监控、告警、自动处置、备份与报表在同一个工作区里，数据来自同一批服务器和同一条事件流。</p>
+          </div>
+        </div>
+
+        <div class="modules reveal">
+          <article class="module">
+            <span class="module-no">01</span>
+            <h3>巡检规则</h3>
+            <p>按计划执行命令，产出通过、异常与差异；每次结果都能回到运行事件。</p>
+          </article>
+          <article class="module">
+            <span class="module-no">02</span>
+            <h3>指标与连接器</h3>
+            <p>接 Prometheus 与 Zabbix，保留原始指标与采集状态，缺失数据不猜测。</p>
+          </article>
+          <article class="module">
+            <span class="module-no">03</span>
+            <h3>告警与升级</h3>
+            <p>阈值、持续时间与升级路径可配置，避免一条指标反复打扰所有人。</p>
+          </article>
+          <article class="module">
+            <span class="module-no">04</span>
+            <h3>自动处置</h3>
+            <p>只对白名单动作自动执行；其余动作仍进入审批，不会借“自动化”绕过闸门。</p>
+          </article>
+          <article class="module">
+            <span class="module-no">05</span>
+            <h3>版本化备份</h3>
+            <p>备份目标、保留版本与天数可设，例如保留 10 个版本、30 天；恢复前可先预览。</p>
+          </article>
+          <article class="module">
+            <span class="module-no">06</span>
+            <h3>周期报表</h3>
+            <p>覆盖率、异常项、MTTR 与容量趋势按周期汇总，容量预测只做线性回归并标注置信度。</p>
+          </article>
+        </div>
+
+        <div class="subsection">
+          <h3 class="reveal">模型与扩展，也在同一层配置。</h3>
+          <p class="lede reveal">兼容 OpenAI 的模型服务可以随时替换；专家、技能与 MCP 工具按需安装，工具能做什么由目录决定。</p>
+          <div class="shots two">
+            <figure class="shot reveal">
+              <div class="shot-bar">
+                <span><span class="dots"><i></i><i></i><i></i></span><b>有迹</b></span>
+                <span><span class="shot-context">模型服务</span> <a class="shot-open" href="../assets/settings-models.png" data-light-href="../assets/settings-models.png" data-dark-href="../assets/settings-models-dark.png" target="_blank" rel="noopener">原图 ↗</a></span>
+              </div>
+              <a class="shot-link" href="../assets/settings-models.png" data-light-href="../assets/settings-models.png" data-dark-href="../assets/settings-models-dark.png" target="_blank" rel="noopener"><img class="shot-img-light" src="../assets/settings-models.png" width="1440" height="1120" loading="lazy" alt="模型服务设置：OpenAI 兼容服务，Base URL、已加密保存的 API Key、模型目录与默认模型"><img class="shot-img-dark" src="../assets/settings-models-dark.png" width="1440" height="1120" loading="lazy" alt="模型服务设置：OpenAI 兼容服务，Base URL、已加密保存的 API Key、模型目录与默认模型"></a>
+              <figcaption>填 URL 与 Key 后拉取模型目录；测试连接、默认模型、Token 用量与费用都在同一页。</figcaption>
+            </figure>
+            <figure class="shot reveal">
+              <div class="shot-bar">
+                <span><span class="dots"><i></i><i></i><i></i></span><b>有迹</b></span>
+                <span><span class="shot-context">MCP · 22 项</span> <a class="shot-open" href="../assets/capability-mcp.png" data-light-href="../assets/capability-mcp.png" data-dark-href="../assets/capability-mcp-dark.png" target="_blank" rel="noopener">原图 ↗</a></span>
+              </div>
+              <a class="shot-link" href="../assets/capability-mcp.png" data-light-href="../assets/capability-mcp.png" data-dark-href="../assets/capability-mcp-dark.png" target="_blank" rel="noopener"><img class="shot-img-light" src="../assets/capability-mcp.png" width="1440" height="1120" loading="lazy" alt="专家、技能与 MCP 目录：云服务、容器与编排、监控与告警、数据库等分类，可安装 MCP 服务"><img class="shot-img-dark" src="../assets/capability-mcp-dark.png" width="1440" height="1120" loading="lazy" alt="专家、技能与 MCP 目录：云服务、容器与编排、监控与告警、数据库等分类，可安装 MCP 服务"></a>
+              <figcaption>MCP 服务按目录安装；默认只读，破坏性工具单独开启，权限不会因为接入外部系统而失效。</figcaption>
+            </figure>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="control">
+      <div class="shell">
+        <div class="section-head reveal">
+          <span class="section-no">06 / 治理</span>
+          <div>
+            <h2>能干活，也停得下来。</h2>
+            <p class="lede">三层约束叠加：权限模式决定能碰到什么，命令策略在执行前解析 Bash，写操作默认需要人工批准。拒绝会作为工具结果回传给模型，而不是静默失败。</p>
+          </div>
+        </div>
+
+        <div class="perms reveal">
+          <article class="perm">
+            <span class="perm-no">LEVEL 01</span>
+            <h3>只读</h3>
+            <p>只暴露白名单读命令。适合先跑一轮巡检、排障与事实采集。</p>
+            <div class="tags"><span class="tag">读白名单</span><span class="tag">无写入</span></div>
+          </article>
+          <article class="perm is-active">
+            <span class="perm-no">LEVEL 02</span>
+            <h3>自动</h3>
+            <p>读操作放行；写、删除、重启等动作进入审批，批准范围可选本次或限时重复。</p>
+            <div class="tags"><span class="tag green">默认推荐</span><span class="tag">写操作审批</span></div>
+          </article>
+          <article class="perm">
+            <span class="perm-no">LEVEL 03</span>
+            <h3>完全</h3>
+            <p>开放交互式 Shell。仍受命令策略、审批与审计约束，不是无限制终端。</p>
+            <div class="tags"><span class="tag">交互式 Shell</span><span class="tag">仍可审计</span></div>
+          </article>
+        </div>
+
+        <div class="split mt-40">
+          <div class="code-card reveal">
+            <div class="code-bar"><span>command-policy</span><span>执行前解析</span></div>
+            <pre><code><span class="c-dim"># 只读命令放行</span>
+<span class="c-cmd">$ df -h</span>
+  <span class="c-allow">allow</span>  只读白名单
+
+<span class="c-dim"># 写操作等待人工批准</span>
+<span class="c-cmd">$ systemctl restart nginx</span>
+  <span class="c-ask">ask</span>    写操作 · 需审批
+
+<span class="c-dim"># 破坏性路径直接拒绝</span>
+<span class="c-cmd">$ rm -rf /var/log/old</span>
+  <span class="c-deny">deny</span>   命中破坏性规则</code></pre>
+          </div>
+
+          <div class="stack reveal">
+            <ul class="checks">
+              <li>
+                <b>执行前解析，而不是执行后补救</b>
+                <p>命令策略解析 Bash 语法树，管道、重定向与组合命令不会被表面字符绕过。</p>
+              </li>
+              <li>
+                <b>工作区 Shell 写入始终审批</b>
+                <p>项目内的运维命令可以走只读白名单；写操作没有“记住这次”的租约。</p>
+              </li>
+              <li>
+                <b>凭据边界</b>
+                <p>凭据加密存储、界面掩码、不写日志；主机密钥变化明确拒绝；认证失败不自动重试。</p>
+              </li>
+              <li>
+                <b>MCP 默认只读</b>
+                <p>外部工具默认以只读方式接入，破坏性工具需要显式开启。</p>
+              </li>
+            </ul>
+            <div class="note warn">它不是堡垒机，也不是沙箱。生产使用仍需主机侧最小权限、审计日志与变更流程。</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="audit">
+      <div class="shell">
+        <div class="section-head reveal">
+          <span class="section-no">07 / 审计</span>
+          <div>
+            <h2>出了事，能回到第 18 条事件。</h2>
+            <p class="lede">思考、工具调用、参数、输出与审批都按序号写入运行事件。SSE 断线后可从任意序号续传；停止会终止在途进程并写入 cancelled。</p>
+          </div>
+        </div>
+
+        <div class="split wide-left split-top">
+          <div class="events reveal" aria-label="运行事件示例">
+            <div class="event-row">
+              <span class="event-seq">SEQ 18</span>
+              <span class="event-time">11:42:09</span>
+              <span class="event-body"><b>运行结束</b><span>status = completed · 2 次工具调用</span></span>
+              <span class="pill ok">完成</span>
+            </div>
+            <div class="event-row is-ask">
+              <span class="event-seq">SEQ 17</span>
+              <span class="event-time">11:42:06</span>
+              <span class="event-body"><b>审批通过 · 仅本次</b><span>touch release-check.txt &amp;&amp; echo ok</span></span>
+              <span class="pill ask">已批准</span>
+            </div>
+            <div class="event-row">
+              <span class="event-seq">SEQ 16</span>
+              <span class="event-time">11:42:03</span>
+              <span class="event-body"><b>等待审批</b><span>写操作 · 中风险 · 等待人工确认</span></span>
+              <span class="pill ask">等待中</span>
+            </div>
+            <div class="event-row">
+              <span class="event-seq">SEQ 15</span>
+              <span class="event-time">11:42:01</span>
+              <span class="event-body"><b>终端命令开始执行</b><span>release-check.txt</span></span>
+              <span class="pill">运行</span>
+            </div>
+            <div class="event-row">
+              <span class="event-seq">SEQ 14</span>
+              <span class="event-time">11:41:58</span>
+              <span class="event-body"><b>已思考</b><span>先创建标记文件，再执行发布前检查</span></span>
+              <span class="pill">推理</span>
+            </div>
+            <div class="event-row">
+              <span class="event-seq">SEQ 13</span>
+              <span class="event-time">11:41:55</span>
+              <span class="event-body"><b>用户消息</b><span>执行发布前检查：创建工作区标记文件</span></span>
+              <span class="pill">输入</span>
+            </div>
+          </div>
+
+          <div class="stack reveal">
+            <ul class="checks">
+              <li>
+                <b>停止小于 3 秒</b>
+                <p>停止请求会终止在途工具进程，不是只把界面停住。</p>
+              </li>
+              <li>
+                <b>重启可恢复</b>
+                <p>后端重启时未完成的运行被标记为中断，不留脏状态；之后可以继续发起新运行。</p>
+              </li>
+              <li>
+                <b>审计可导出</b>
+                <p>会话、运行与审批记录可查询导出，交接时不靠口头复述。</p>
+              </li>
+              <li>
+                <b>预算与用量</b>
+                <p>Token、时长、工具调用与费用按运行统计；超出预算先停下，而不是继续烧。</p>
+              </li>
+            </ul>
+            <p class="small">事件列表按真实字段组织，编号与时间用于说明回放方式。</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="matrix">
+      <div class="shell">
+        <div class="section-head reveal">
+          <span class="section-no">08 / 功能矩阵</span>
+          <div>
+            <h2>功能不靠猜，都在界面上。</h2>
+            <p class="lede">从接入到审计，下面是产品当前实际提供的能力。没有列进来的，就是不承诺。</p>
+          </div>
+        </div>
+
+        <div class="matrix-wrap reveal">
+          <table class="matrix">
+            <thead>
+              <tr><th>能力</th><th>包含</th><th>怎么用</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>接入与连接</td>
+                <td class="tags"><span class="tag">服务器</span><span class="tag">堡垒机</span><span class="tag">链路</span><span class="tag">交互流程</span><span class="tag">ssh config 导入</span></td>
+                <td>分层维护入口与凭据；自然语言生成配置时先出计划，确认后再执行。</td>
+              </tr>
+              <tr>
+                <td>运维与台账</td>
+                <td class="tags"><span class="tag">工作区台账</span><span class="tag">Wiki 采集</span><span class="tag">版本与回滚</span><span class="tag">巡检</span></td>
+                <td>服务器入工作区后统一采集事实、生成手册、按规则巡检。</td>
+              </tr>
+              <tr>
+                <td>多机与变更</td>
+                <td class="tags"><span class="tag">批量选择</span><span class="tag">逐台步骤</span><span class="tag">执行审批</span><span class="tag">回滚审批</span></td>
+                <td>一次发起、逐台确认；执行、核验与回滚分别留痕。</td>
+              </tr>
+              <tr>
+                <td>监控与备份</td>
+                <td class="tags"><span class="tag">Prometheus</span><span class="tag">Zabbix</span><span class="tag">告警升级</span><span class="tag">自动处置</span><span class="tag">版本化备份</span><span class="tag">报表</span></td>
+                <td>指标与巡检进入同一事件流；备份按版本与天数保留。</td>
+              </tr>
+              <tr>
+                <td>模型与扩展</td>
+                <td class="tags"><span class="tag">OpenAI 兼容</span><span class="tag">模型目录</span><span class="tag">专家</span><span class="tag">技能</span><span class="tag">MCP</span></td>
+                <td>URL + Key 拉取模型；MCP 目录按需安装，默认只读。</td>
+              </tr>
+              <tr>
+                <td>记录与审计</td>
+                <td class="tags"><span class="tag">序号事件</span><span class="tag">SSE 续传</span><span class="tag">停止/重启终态</span><span class="tag">审批原文</span><span class="tag">用量与费用</span></td>
+                <td>任何一次运行都能展开到单条事件，支持查询与导出。</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="evidence">
+      <div class="shell">
+        <div class="section-head reveal">
+          <span class="section-no">09 / 证据</span>
+          <div>
+            <h2>被验证过，而不是被演示过。</h2>
+            <p class="lede">以下数字来自 2026 年 11 月的本地测试与真实模型验收；因外部环境缺失而跳过的用例会单独标注。</p>
+          </div>
+        </div>
+
+        <div class="metrics reveal">
+          <div class="metric">
+            <strong>927</strong>
+            <span class="metric-label">backend tests</span>
+            <p>pytest 后端用例，覆盖策略、存储、工具与 API。</p>
+          </div>
+          <div class="metric">
+            <strong>34<small> 项通过</small></strong>
+            <span class="metric-label">e2e suites</span>
+            <p>A–F 六套件通过；12 项因外部环境缺失显式跳过。</p>
+          </div>
+          <div class="metric">
+            <strong>4<small>/4</small></strong>
+            <span class="metric-label">real model</span>
+            <p>流式输出、审批写入、停止打断、重启恢复。</p>
+          </div>
+          <div class="metric">
+            <strong>&lt;3<small>s</small></strong>
+            <span class="metric-label">stop</span>
+            <p>停止请求进入 cancelled，并终止在途命令进程。</p>
+          </div>
+          <div class="metric">
+            <strong>1</strong>
+            <span class="metric-label">sqlite file</span>
+            <p>会话、事件、配置与 Wiki 保存在一个本地文件。</p>
+          </div>
+        </div>
+
+        <div class="note warn mt-24 reveal">当前版本以单机本地优先：只支持 SQLite 单进程，不提供多设备同步、多人协作、自动更新与沙箱隔离。桌面端与端到端测试需要本机 Chrome；部分主机场景需要真实 SSH 环境，缺失时会显式跳过而不是伪造通过。</div>
+      </div>
+    </section>
+
+    <section class="section" id="faq">
+      <div class="shell">
+        <div class="section-head reveal">
+          <span class="section-no">10 / FAQ</span>
+          <div>
+            <h2>关于安全与边界的常见问题。</h2>
+            <p class="lede">如果你关心的是「能不能放心让它动生产」，从这里开始。</p>
+          </div>
+        </div>
+
+        <div class="faq reveal">
+          <details class="faq-item" open>
+            <summary><h3>它和直接给 AI 一个 SSH 终端有什么区别？</h3><span aria-hidden="true"></span></summary>
+            <div class="faq-answer">普通终端把模型输出直接交给 shell，缺少分级与审计。这里把每次工具调用写入运行事件：只读命令走白名单，写操作默认需要人工审批，执行过程和结果都能回放。</div>
+          </details>
+          <details class="faq-item">
+            <summary><h3>如何避免 AI 误删或执行危险命令？</h3><span aria-hidden="true"></span></summary>
+            <div class="faq-answer">三层约束：权限模式（只读、自动、完全）、命令策略（允许、需审批、拒绝）和运行时审批。策略基于 Bash 语法树解析，对高风险模式标注并要求确认；拒绝会作为工具结果回传给模型。</div>
+          </details>
+          <details class="faq-item">
+            <summary><h3>支持哪些服务器接入方式？</h3><span aria-hidden="true"></span></summary>
+            <div class="faq-answer">支持 SSH 密钥、密码与 ssh-agent，支持 ProxyJump 跳板、兼容 tssh 的堡垒机菜单交互，以及常驻 Agent 端点。服务器按工作区分组，可采集、巡检与查看 Wiki。</div>
+          </details>
+          <details class="faq-item">
+            <summary><h3>我的数据会上传到哪里？</h3><span aria-hidden="true"></span></summary>
+            <div class="faq-answer">会话、运行事件、服务器配置与 Wiki 默认保存在本机 SQLite 文件，凭据使用本地密钥加密。只有推理请求会发送到你配置的模型服务，不内置遥测上传。</div>
+          </details>
+          <details class="faq-item">
+            <summary><h3>支持多用户、多设备或团队协作吗？</h3><span aria-hidden="true"></span></summary>
+            <div class="faq-answer">当前版本定位单机本地优先，不提供多设备同步与多人协作，也没有多用户身份与 RBAC。审计粒度到会话与运行；事件模型为后续同步预留了空间。</div>
+          </details>
+          <details class="faq-item">
+            <summary><h3>运行中可以停止吗？后端重启会怎样？</h3><span aria-hidden="true"></span></summary>
+            <div class="faq-answer">可以。停止会请求取消并把运行标记为 cancelled，同时终止在途工具进程，实测 3 秒内生效。后端重启时，未完成的运行会被标记为中断并给出可读错误，之后可以继续发起新运行。</div>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <section class="cta-band">
+      <div class="shell cta-inner">
+        <div class="reveal">
+          <h2>先只读跑一遍，<br>再决定让它动什么。</h2>
+          <p>本地运行，自带模型通道，从一次可回放的巡检开始。</p>
+        </div>
+        <div class="cta-actions reveal">
+          <a class="btn btn-primary" href="download.html">下载客户端 <span aria-hidden="true">→</span></a>
+          <a class="btn btn-ghost" href="docs.html">阅读文档</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-foot">
+    <div class="shell">
+      <div class="foot-grid">
+        <div>
+          <a class="foot-brand" href="index.html"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 64 64" aria-hidden="true"><line x1="17" y1="45" x2="47" y2="19" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" opacity=".5"/><circle cx="17" cy="45" r="4" fill="currentColor"/><circle cx="32" cy="32" r="4" fill="currentColor"/><rect x="41.5" y="13.5" width="11" height="11" rx="2.5" fill="currentColor"/></svg></span><span class="brand-text"><span class="brand-name">有迹</span><span class="brand-en">YOUJI</span></span></a>
+          <p class="foot-note">有迹：让每一次运维都留下可回看的痕迹。本地优先的运维智能体；截图使用虚构主机 10.20.0.x 与示例模型，不含真实基础设施信息。</p>
+        </div>
+        <div class="foot-col">
+          <h3>产品</h3>
+          <a href="features.html">功能全景</a>
+          <a href="security.html">安全与治理</a>
+          <a href="changelog.html">更新日志</a>
+          <a href="logo.html">品牌标识</a>
+          <a href="download.html">下载与安装</a>
+          <a href="docs.html">文档</a>
+        </div>
+        <div class="foot-col">
+          <h3>开始</h3>
+          <a href="docs.html#quickstart">快速开始</a>
+          <a href="docs.html#import-ssh">接入与连接</a>
+          <a href="docs.html#plan">计划与审批</a>
+          <a href="docs.html#audit">审计与回放</a>
+        </div>
+        <div class="foot-col">
+          <h3>边界</h3>
+          <a href="security.html#boundary">安全边界</a>
+          <a href="download.html#requirements">系统要求</a>
+          <a href="docs.html#limits">已知限制</a>
+        </div>
+      </div>
+      <div class="foot-bottom">
+        <span>© 2026 有迹 YOUJI</span>
+        <span>LOCAL-FIRST · APPROVAL-GATED · REPLAYABLE</span>
+      </div>
+    </div>
+  </footer>
+
+  <script src="assets/site.js" defer></script>
+</body>
+</html>

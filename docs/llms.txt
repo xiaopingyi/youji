@@ -1,0 +1,28 @@
+# Ops Agent Studio
+
+> 本地优先、可审批、可回放的 AI 运维 Agent。用自然语言完成服务器巡检、排障与变更；读写分级、命令策略、人工审批、事件回放。后端 FastAPI + LangGraph，前端 React + Electron，数据保存在本机 SQLite。
+
+## 页面
+
+- [产品首页](https://xiaopingyi.github.io/remote-ops-agent/): 产品定位、核心能力、工作流、实测数据与常见问题。
+- [功能全景](https://xiaopingyi.github.io/remote-ops-agent/product.html): 对话执行过程、写操作审批、服务器清单、项目 Wiki、模型服务、MCP 工具目录与能力边界。
+- [架构设计](https://xiaopingyi.github.io/remote-ops-agent/architecture.html): 五层架构、单次运行时序、事件与回放模型、SQLite 本地存储与设计取舍。
+- [安全与权限](https://xiaopingyi.github.io/remote-ops-agent/security.html): 权限三档、tree-sitter 命令策略、审批生命周期、凭据保护、审计与威胁模型。
+- [快速开始](https://xiaopingyi.github.io/remote-ops-agent/quickstart.html): 安装、模型配置、服务器接入、第一次运行、桌面端打包与故障排查。
+
+## 关键事实
+
+- 产品名：Ops Agent Studio（仓库 remote-ops-agent），版本 0.1.0。
+- 定位：单机本地优先；不做多设备同步、不提供沙箱隔离。
+- 权限模式：只读、自动、完全；交互式 Shell 仅在完全模式暴露。
+- 审批动作：仅本次批准、重复此命令 30 分钟、拒绝。
+- 命令策略：基于 tree-sitter 解析 Bash，支持 allow / ask / deny 与强制/观察模式。
+- 事件模型：status、assistant_thinking、agent_step、tool_call、tool_result 等按序号落库，SSE 可从任意序号回放。
+- 存储：SQLite WAL 单文件；凭据加密保存；不内置遥测上传。
+- 模型：任意 OpenAI Chat Completions 兼容服务，支持多服务与多模型。
+- 接入：SSH 密钥、密码、ssh-agent、ProxyJump 跳板、兼容 tssh 的堡垒机、常驻 Agent 端点。
+- 测试：927 项后端 pytest 用例；A–F 六套 E2E 34 项通过、12 项因环境受限跳过；真实模型验收 4/4。
+
+## 源码
+
+- GitHub: https://github.com/xiaopingyi/remote-ops-agent

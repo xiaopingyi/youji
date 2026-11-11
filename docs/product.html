@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>功能全景｜执行过程、审批、服务器与知识库 — Ops Agent Studio</title>
+  <meta name="description" content="逐个了解 Ops Agent Studio：对话执行过程与并行工具调用、写操作审批、工作区服务器清单、项目 Wiki、多模型服务与 MCP 工具目录。">
+  <meta name="keywords" content="AI 运维功能,运维 Agent 审批,服务器清单,运维 Wiki,MCP 工具,模型服务">
+  <meta name="author" content="yixiaoping">
+  <meta name="robots" content="index,follow,max-image-preview:large">
+  <meta name="theme-color" content="#f3f0e9">
+  <link rel="canonical" href="https://xiaopingyi.github.io/remote-ops-agent/product.html">
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+  <link rel="stylesheet" href="assets/styles.css">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="Ops Agent Studio">
+  <meta property="og:locale" content="zh_CN">
+  <meta property="og:title" content="功能全景 — Ops Agent Studio">
+  <meta property="og:description" content="执行过程、审批、服务器、Wiki、模型与 MCP：逐项了解这个本地优先的运维智能体。">
+  <meta property="og:url" content="https://xiaopingyi.github.io/remote-ops-agent/product.html">
+  <meta property="og:image" content="https://xiaopingyi.github.io/remote-ops-agent/assets/og-cover.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="功能全景 — Ops Agent Studio">
+  <meta name="twitter:description" content="执行过程、审批、服务器、Wiki、模型与 MCP：逐项了解这个本地优先的运维智能体。">
+  <meta name="twitter:image" content="https://xiaopingyi.github.io/remote-ops-agent/assets/og-cover.png">
+  <script>document.documentElement.classList.add('js')</script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          {"@type": "ListItem", "position": 1, "name": "首页", "item": "https://xiaopingyi.github.io/remote-ops-agent/"},
+          {"@type": "ListItem", "position": 2, "name": "功能全景", "item": "https://xiaopingyi.github.io/remote-ops-agent/product.html"}
+        ]
+      },
+      {
+        "@type": "TechArticle",
+        "headline": "Ops Agent Studio 功能全景：执行过程、审批、服务器与知识库",
+        "description": "从对话执行过程到审批、服务器清单、项目 Wiki、模型服务与 MCP 工具目录，逐项介绍产品能力。",
+        "inLanguage": "zh-CN",
+        "datePublished": "2026-11-07",
+        "dateModified": "2026-11-07",
+        "author": {"@type": "Person", "name": "yixiaoping", "url": "https://github.com/xiaopingyi"},
+        "mainEntityOfPage": "https://xiaopingyi.github.io/remote-ops-agent/product.html",
+        "image": "https://xiaopingyi.github.io/remote-ops-agent/assets/og-cover.png"
+      }
+    ]
+  }
+  </script>
+</head>
+<body>
+  <a class="skip" href="#main">跳到正文</a>
+
+  <header class="site-head">
+    <div class="shell head-inner">
+      <a class="brand" href="index.html" aria-label="Ops Agent Studio 首页">
+        <span class="brand-mark" aria-hidden="true">&gt;<i>_</i></span>
+        OPS AGENT STUDIO
+        <span class="brand-cn">运维智能体</span>
+      </a>
+      <nav class="site-nav" aria-label="主导航">
+        <a href="index.html">产品</a>
+        <a href="product.html" aria-current="page">功能</a>
+        <a href="architecture.html">架构</a>
+        <a href="security.html">安全</a>
+        <a href="quickstart.html">快速开始</a>
+        <a class="nav-github" href="https://github.com/xiaopingyi/remote-ops-agent" rel="noopener noreferrer">GitHub&nbsp;↗</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="page-hero">
+      <div class="shell">
+        <nav class="crumb" aria-label="面包屑">
+          <a href="index.html">首页</a><span class="sep">/</span><span>功能全景</span>
+        </nav>
+        <h1>六个界面，一条可审计的运行链路</h1>
+        <p class="lede">下面每一项都对应真实界面与运行行为。截图中的主机、模型与命令均为演示数据。</p>
+      </div>
+    </section>
+
+    <div class="shell doc-layout">
+      <article class="prose">
+        <section id="chat">
+          <h2><span class="no">01</span>对话与执行过程</h2>
+          <p>提问之后，模型先给出简短的推理摘要，再发起工具调用。互不依赖的命令在同一轮并行发出，执行过程按「思考 → 调用 → 结果」展开，而不是只给一段最终回答。</p>
+          <p>每个运行都有独立的事件序列：思考快照、工具调用、参数、输出、状态。历史会话重新打开时，界面先用预取的事件渲染，再通过 SSE 从序号 0 回放补齐，避免空白闪烁。</p>
+          <figure class="shot reveal">
+            <div class="shot-head"><span><b>01</b> / 对话 · 执行过程</span><span>chat-inspection.png</span></div>
+            <img src="assets/chat-inspection.png" width="1440" height="1120" loading="lazy" alt="磁盘巡检会话：模型思考、两条并行只读命令与磁盘使用率结论表格">
+            <figcaption>两条只读命令在同一轮并行执行，结果进入上下文后生成表格结论。</figcaption>
+          </figure>
+          <h3>为什么并行调用重要</h3>
+          <p>一次排障往往需要同时确认多个事实：进程状态、端口监听、日志尾部、磁盘与内存。串行调用会让每轮都等待一次模型往返；并行调用把互不依赖的探查压到同一轮，减少空转与 token 消耗。</p>
+          <h3>停止不是「断开界面」</h3>
+          <p>点击停止会向运行写入取消请求，终止在途的工具进程，并把运行置为 <code>cancelled</code>。实测停止请求在 3 秒内生效，后台不会继续执行无人等待的命令。</p>
+        </section>
+
+        <section id="approval">
+          <h2><span class="no">02</span>写操作审批</h2>
+          <p>只读探查可以直接执行；一旦涉及写入、删除、重启服务或修改配置，工具会带上 <code>always_ask</code> 标记，运行进入等待审批状态。</p>
+          <p>审批卡片展示命令原文、风险标签与可选动作。批准范围有三种：仅本次、30 分钟内重复此命令、拒绝。拒绝不是终点——拒绝结果会作为工具结果回传给模型，模型需要据此给出替代方案。</p>
+          <figure class="shot reveal">
+            <div class="shot-head"><span><b>02</b> / 审批 · 写操作</span><span>approval.png</span></div>
+            <img src="assets/approval.png" width="1440" height="1120" loading="lazy" alt="审批卡片：touch 命令、需要审批与中风险标签、三种批准动作">
+            <figcaption>命令原文与风险等级同时展示；批准范围明确写入运行记录。</figcaption>
+          </figure>
+          <h3>审批之外的兜底</h3>
+          <p>即使审批通过，命令策略仍会在执行前做一次判定：高风险模式可以被直接拒绝，观察模式只记录不拦截。策略与审批是两层独立防线，而不是互斥选项。</p>
+        </section>
+
+        <section id="servers">
+          <h2><span class="no">03</span>工作区与服务器清单</h2>
+          <p>会话属于工作区，工作区维护自己的服务器清单。服务器本身在「设置 → 连接管理」中统一维护，工作区只负责范围：哪些主机参与采集、巡检、监控与备份。</p>
+          <p>连接支持密钥、密码、ssh-agent、跳板机与兼容 tssh 的堡垒机菜单交互，也支持常驻 Agent 端点。凭据加密保存，主机密钥变化会被明确拒绝，而不是静默接受。</p>
+          <figure class="shot reveal">
+            <div class="shot-head"><span><b>03</b> / 运维 · 服务器</span><span>ops-servers.png</span></div>
+            <img src="assets/ops-servers.png" width="1440" height="1120" loading="lazy" alt="运维控制台：四台演示服务器，含角色、环境、分组与采集入口">
+            <figcaption>工作区层面的服务器台账；地址、用户与分组来自连接配置。</figcaption>
+          </figure>
+        </section>
+
+        <section id="wiki">
+          <h2><span class="no">04</span>项目 Wiki 与巡检手册</h2>
+          <p>排障经验需要沉淀在项目里，而不是留在个人记忆中。Wiki 支持项目文档、目录与页内锚点，适合记录巡检频率、标准处置与常用命令。</p>
+          <p>服务器采集结果、变更记录与 Wiki 页面共享同一工作区上下文，模型在回答时可以引用这些项目知识，减少重复解释。</p>
+          <figure class="shot reveal">
+            <div class="shot-head"><span><b>04</b> / 运维 · Wiki</span><span>ops-wiki.png</span></div>
+            <img src="assets/ops-wiki.png" width="1440" height="1120" loading="lazy" alt="项目 Wiki：磁盘巡检手册，包含巡检频率、标准处置与常用命令表格">
+            <figcaption>手册式页面：巡检频率、处置步骤与命令表在同一文档内。</figcaption>
+          </figure>
+        </section>
+
+        <section id="models">
+          <h2><span class="no">05</span>模型服务与多模型</h2>
+          <p>模型服务遵循 OpenAI Chat Completions 协议：填写 Base URL、API Key 与模型名即可接入。一个服务可以挂多个模型，每个模型可配置上下文、能力与推理强度。</p>
+          <p>密钥加密保存，界面只显示掩码。切换默认模型对新的运行生效，不需要重启应用。</p>
+          <figure class="shot reveal">
+            <div class="shot-head"><span><b>05</b> / 设置 · 模型服务</span><span>settings-models.png</span></div>
+            <img src="assets/settings-models.png" width="1440" height="1120" loading="lazy" alt="模型服务设置：示例服务、Base URL、加密 API Key 与两个模型的目录">
+            <figcaption>示例模型服务使用占位地址与占位密钥，仅用于演示界面结构。</figcaption>
+          </figure>
+        </section>
+
+        <section id="mcp">
+          <h2><span class="no">06</span>MCP 工具目录</h2>
+          <p>除了内置的 SSH、文件与工作区工具，还可以通过 MCP 接入外部系统：云资源、容器编排、监控告警、文档检索等。服务目录提供预置配置，也支持自定义 MCP。</p>
+          <p>每个 MCP 服务可以单独配置审批模式与启用状态，工具权限不随安装自动放大。</p>
+          <figure class="shot reveal">
+            <div class="shot-head"><span><b>06</b> / 专家·技能·MCP</span><span>capability-mcp.png</span></div>
+            <img src="assets/capability-mcp.png" width="1440" height="1120" loading="lazy" alt="MCP 服务目录：云服务、容器与编排、监控告警等分类">
+            <figcaption>按场景分组的 MCP 目录，可安装、配置与启用。</figcaption>
+          </figure>
+        </section>
+
+        <section id="limits">
+          <h2><span class="no">07</span>明确的能力边界</h2>
+          <p>把边界写清楚，比把功能说满更重要：</p>
+          <table>
+            <thead>
+              <tr><th>维度</th><th>当前形态</th><th>说明</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>部署</td><td>单机、单进程</td><td>SQLite 存储，适合个人或小团队单机使用。</td></tr>
+              <tr><td>多端同步</td><td>未实现</td><td>数据与事件模型为后续同步预留，但当前不做多设备合并。</td></tr>
+              <tr><td>沙箱隔离</td><td>不提供</td><td>命令在目标主机上以登录用户权限执行，仍需主机侧权限治理。</td></tr>
+              <tr><td>自动更新</td><td>未实现</td><td>桌面端由用户手动安装新版本。</td></tr>
+              <tr><td>Windows 打包</td><td>脚本就绪</td><td>提供 NSIS 打包脚本，未在 CI 中持续验证。</td></tr>
+            </tbody>
+          </table>
+          <p>这些限制不是缺陷清单，而是当前版本的边界。它们决定了这个产品适合谁：需要可审计、可回放、能接受单机部署的运维场景。</p>
+        </section>
+
+        <nav class="doc-next" aria-label="继续阅读">
+          <a href="architecture.html"><span>下一节</span><b>架构设计 →</b></a>
+          <a href="security.html"><span>相关</span><b>安全与权限 →</b></a>
+        </nav>
+      </article>
+
+      <aside class="toc" aria-label="本页目录">
+        <h2>本页目录</h2>
+        <ol>
+          <li><a href="#chat">对话与执行过程</a></li>
+          <li><a href="#approval">写操作审批</a></li>
+          <li><a href="#servers">工作区与服务器</a></li>
+          <li><a href="#wiki">项目 Wiki</a></li>
+          <li><a href="#models">模型服务</a></li>
+          <li><a href="#mcp">MCP 工具目录</a></li>
+          <li><a href="#limits">能力边界</a></li>
+        </ol>
+      </aside>
+    </div>
+  </main>
+
+  <footer class="site-foot">
+    <div class="shell">
+      <div class="foot-grid">
+        <div>
+          <a class="foot-brand" href="index.html"><span class="brand-mark" aria-hidden="true">&gt;<i>_</i></span>OPS AGENT STUDIO</a>
+          <p class="foot-note">本地优先的运维智能体。截图使用虚构主机 10.20.0.x 与示例模型，不含真实基础设施信息。</p>
+        </div>
+        <div class="foot-col">
+          <h3>产品</h3>
+          <a href="product.html">功能全景</a>
+          <a href="architecture.html">架构设计</a>
+          <a href="security.html">安全与权限</a>
+        </div>
+        <div class="foot-col">
+          <h3>开始</h3>
+          <a href="quickstart.html">快速开始</a>
+          <a href="architecture.html#events">事件与回放</a>
+          <a href="security.html#policy">命令策略</a>
+        </div>
+        <div class="foot-col">
+          <h3>代码</h3>
+          <a href="https://github.com/xiaopingyi/remote-ops-agent" rel="noopener noreferrer">GitHub 仓库</a>
+          <a href="https://github.com/xiaopingyi/remote-ops-agent/issues" rel="noopener noreferrer">问题反馈</a>
+        </div>
+      </div>
+      <div class="foot-bottom">
+        <span>© 2026 Ops Agent Studio</span>
+        <span>LOCAL-FIRST · APPROVAL-GATED · REPLAYABLE</span>
+      </div>
+    </div>
+  </footer>
+
+  <script src="assets/site.js" defer></script>
+</body>
+</html>
