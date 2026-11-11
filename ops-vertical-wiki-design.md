@@ -1015,13 +1015,38 @@ P0 已完成；Windows 安装包需在 CI Windows runner 上产出。P1 主要�
 - **任务队列**：新增 `agent_jobs` 表。`run_remote` 为启用的端点创建 `queued` 任务，被控端通过 `POST /api/agent/jobs/claim` 原子领取（`UPDATE ... WHERE status='queued'`，可长轮询最多 25 秒），再通过 `POST /api/agent/jobs/{id}/result` 上报。任务状态为 `queued|claimed|succeeded|failed|timeout|cancelled`；重复上报幂等，不覆盖首次结果；过期任务由后端标记为 `timeout`。
 - **确定性边界**：任务带超时（默认 15 秒、最大 300 秒）与输出上限（默认 20000 字符、最大 200000），后端和被控端双重截断并标记 `truncated`。被控端在执行前应用本地拒绝/允许正则（默认拒绝 `rm -rf /`、`mkfs`、关机/重启与 fork bomb），超时会杀掉整个进程组。后端只保存任务元数据与截断输出，不额外保存查询结果副本。
 - **取消传播**：等待任务期间服务端每 0.3 秒检查运行取消信号，命中后把任务标记为 `cancelled` 并立即结束等待；被控端执行期间每 0.5 秒通过 `GET /api/agent/jobs/{id}` 查询状态，看到 `cancelled` 后杀掉命令进程组（持久会话直接丢弃），再幂等上报。取消持久会话命令时服务端同时关闭会话记录，下一次执行重新打开；取消 `session_open` 会补一条 `session_close`，避免被控端残留 shell。
+- **文件上传**：Agent-only 主机新增 `file_upload` 任务。服务端通过 `GET /api/agent/jobs/{id}/upload` 下发远端目标与摘要，被控端按 `offset` 从受会话令牌保护的 `/data` 接口流式读取本地文件，写入 `<remote>.upload-*` 临时文件，校验大小与 sha256 后原子替换；每 4MB 上报进度，支持断点续传与运行取消。文件内容不进入任务队列或事件，`upload_jobs` 继续负责临时文件清理。
 - **客户端**：新增 `ops_agent/agent_client.py`，提供注册、心跳、长轮询领取、执行与上报的完整守护循环；会话文件默认 `~/.ops-agent/agent/session.json`（目录 0700、文件 0600），支持 `--once`、`--allow`、`--deny`、`--state-dir`。随包提供 `packaging/ops-agent-client.service` systemd 模板，建议使用专用低权限账号。
 - **接口与前端**：新增管理接口 `GET/POST /api/ops/agent-endpoints`、`GET/PATCH/DELETE /api/ops/agent-endpoints/{id}`、`POST .../rotate`、`GET .../jobs`；被控端接口 `/api/agent/enroll`、`/api/agent/heartbeat`、`/api/agent/me`、`/api/agent/jobs/claim`、`/api/agent/jobs/{id}`、`/api/agent/jobs/{id}/output`、`/api/agent/jobs/{id}/result`。运维抽屉新增「Agent 接入」页签：端点列表、注册/重签令牌、启停、删除、任务记录与一次性令牌展示。
 - **验证**：新增 `tests/test_ops_agent_transport.py` 8 条，覆盖端点作用域与别名唯一性、注册令牌单次/过期/停用、心跳、原子领取、结果截断/幂等/归属、状态归一化、网关执行与回退/停用报错/超时、API 401/403 语义、客户端允许/拒绝/截断/超时/状态文件权限。后端全量 **751 passed / 37 skipped**。
-- **边界**：Agent 通道解决的是传输可达性，不替代工具策略、审批与变更中心；被控端仍需按最小权限运行。暂不提供自动升级、证书双向认证、断点续传、多后端高可用与流量压缩；任务输出保留跟随 `agent_jobs`，当前未接入统一保留清理。
+- **边界**：Agent 通道解决的是传输可达性，不替代工具策略、审批与变更中心；被控端仍需按最小权限运行。暂不提供自动升级、证书双向认证、命令任务断点续传、多后端高可用与流量压缩；任务输出保留跟随 `agent_jobs`，由统一维护任务按 30 天清理已结束任务（`OPS_AGENT_AGENT_JOB_RETENTION_DAYS`，0 关闭），排队/执行中的任务不受影响。
 
 ### 24.32 内置规则并发写入修复（2026-10-28）
 
 - **问题**：巡检页签首次打开时并行请求「隐患列表 / 规则列表 / 覆盖率」，三处都会补写内置规则；两个请求同时插入同一 `builtin:*` 主键时，后到者触发 UNIQUE 约束，规则接口返回 500，页面显示「加载巡检数据失败」。
 - **修复**：`ensure_default_check_rules` 与 `ensure_default_alert_rules` 增加进程内互斥锁，并把「唯一约束冲突」视为已由其他请求写入而跳过；跨进程部署时同样不会因为竞争失败。
 - **验证**：新增 `test_default_rules_survive_concurrent_seed` 回归用例，模拟并发插入后仍能补齐全部内置规则；后端全量 **752 passed / 37 skipped**。
+
+### 24.33 模型协议适配与推理参数（2026-11-11）
+
+- **协议适配**：新增 `core/anthropic_adapter.py`，对外保持 `chat.completions.create` 调用面，内部把 OpenAI 风格消息转换为 Anthropic Messages：system 合并、assistant `tool_calls` → `tool_use`、tool 结果 → `tool_result`（连续结果合并为一条 user 消息）、tools → `input_schema`。流式 SSE 事件翻译回 OpenAI 兼容 chunk（text/thinking/tool_use/usage），复用同一套流看门狗与取消逻辑；`build_chat_client` 按 `model_protocol` 选择客户端。
+- **推理参数**：`reasoning_effort`、`reasoning_budget_tokens`、`extra_body`、`supports_tools` 统一由 `apply_model_options` 注入。Anthropic 把预算映射为 `thinking.budget_tokens`（最高 `max_tokens` 自动放宽、temperature 固定 1），强度档位在未显式预算时映射为 1024/4096/8192/16384；OpenAI 协议把预算放进 `extra_body`，避免 SDK 未知关键字报错。`extra_body` 直接合并请求体，可覆盖自动生成字段。
+- **工具能力**：`supports_tools=false` 时不再发送工具清单，适用于纯文本模型；`supports_tools` 为空按支持处理。
+- **供应商测试与模型列表**：连接/模型测试、模型目录拉取都按协议选择认证方式（`x-api-key` + `anthropic-version` 或 Bearer），不再拒绝 Anthropic。
+- **边界**：未实现 OpenAI Responses API、Anthropic prompt caching / batch；`extra_body` 是用户显式配置的透传口，字段是否被上游接受由服务端决定；Anthropic 只做消息与工具调用，不接管 embedding。
+
+### 24.34 本地目录授权简化与按需审批（2026-11-11）
+
+- **工作区隐式根**：会话绑定工作区时，`workspace_folders` 自动注入 `local_workspace_roots`（读+写、上传 false）；若工作区已被显式根目录覆盖，则尊重显式配置，不自动提权。
+- **简化设置页**：只保留「授权目录」清单。新增目录默认读+写，上传单独勾选；路径规则、权限模式、敏感目录、大小上限不再暴露为表单，敏感目录与上限保持代码内置。
+- **越界访问转审批**：`local_*` 工具新增 `boundary_check`。访问授权目录之外的路径时，策略层不直接报错，而是生成审批卡（工具名 + 路径 + 动作）；审批通过后自动把该目录授权给本次任务（内存、8 小时），工具继续执行。审批卡还提供“始终允许此目录”：把目录与本次动作能力合并进 settings.json 的授权目录（写/上传同时补读），设置页可撤销；持久化失败不撤销本次批准，但会明确提示。无人值守运行直接拒绝，不等待审批。
+- **硬边界不变**：敏感目录、规则 deny、只读模式、大小上限仍由 `LocalAccess` 拒绝，审批不能绕过；同一路径的长期配置与任务授权按能力合并，避免只读根目录覆盖本次批准。
+- **验证**：A11 覆盖「越界读取→审批卡→允许并授权→读取成功」；后端新增边界检查、自动授权与只读根合并测试；全量 **1014 passed / 37 skipped**。
+
+
+### 24.35 MCP 工具自动可用（2026-11-11）
+
+- **自动进入工具列表**：MCP 工具不再 `defer_loading`，Server 启用并发现工具后直接随请求下发，不再要求模型先调用 `search_tools`。
+- **只读自动放行**：`trust_readonly_annotations` 语义调整为「已注册且自称只读的工具免审批」，不再要求同时出现在 `allowed_tools`；`allowed_tools` 仍用于过滤工具范围。写工具、未声明只读的工具、`approval_mode=always` 以及 `always_ask` 会话模式仍然逐条审批。
+- **安全边界**：MCP annotations 由 Server 自报，该开关只建议对可信 Server 开启；工具 schema 全部下发会增加上下文与工具选择成本，Server 数量多时应按需启用。
+- **验证**：新增 MCP 管理器测试（空 allowed_tools + trust=true 时只读免审批、写工具仍需审批、工具非延迟加载）；E4 MCP 调用通过；后端全量 **1017 passed / 37 skipped**。

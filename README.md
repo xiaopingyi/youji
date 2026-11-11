@@ -1,21 +1,21 @@
-# Ops Agent Studio
+# YOUJI
 
 本地优先的 AI 运维 Agent：用自然语言完成服务器巡检、排障与变更。读写分级、命令策略、人工审批、执行过程可回放，数据保存在本机。
 
 [产品站](https://xiaopingyi.github.io/remote-ops-agent/) · [功能全景](https://xiaopingyi.github.io/remote-ops-agent/product.html) · [架构设计](https://xiaopingyi.github.io/remote-ops-agent/architecture.html) · [安全与权限](https://xiaopingyi.github.io/remote-ops-agent/security.html) · [快速开始](https://xiaopingyi.github.io/remote-ops-agent/quickstart.html)
 
-![Ops Agent Studio 会话界面：磁盘巡检、并行工具调用与结论表格](docs/assets/chat-inspection.png)
+![YOUJI 会话界面：磁盘巡检、并行工具调用与结论表格](docs/assets/chat-inspection.png)
 
 > 截图使用虚构主机（10.20.0.x）与示例模型服务，不含真实基础设施信息。
 
 ## 这是什么
 
-普通终端把模型输出直接交给 shell，缺少分级与审计。Ops Agent Studio 把每次工具调用写入运行事件：只读命令走白名单，写操作默认需要人工审批，执行过程和结果都能在会话中回放。
+普通终端把模型输出直接交给 shell，缺少分级与审计。YOUJI 把每次工具调用写入运行事件：只读命令走白名单，写操作默认需要人工审批，执行过程和结果都能在会话中回放。
 
 - **本地优先**：会话、事件、服务器配置与 Wiki 保存在本机 SQLite 单文件，凭据加密存储。
 - **可审批**：权限三档、tree-sitter 命令策略、运行时审批三层约束，拒绝会回传给模型。
 - **可回放**：思考、工具调用、参数、输出与状态按序号落库，SSE 可从任意序号续传。
-- **可替换模型**：任意兼容 OpenAI Chat Completions 的服务，支持多服务、多模型与内网网关。
+- **可替换模型**：支持 OpenAI Chat Completions 与 Anthropic Messages 两条协议，多服务、多模型与内网网关；思考强度/预算、额外请求参数与工具能力可按模型配置。
 
 ## 核心能力
 
@@ -48,7 +48,7 @@ design/   设计稿与 OG 封面生成脚本
 
 ## 快速开始
 
-前置：Python 3.11+、uv、Node.js 20+、一个 OpenAI 兼容模型服务。
+前置：Python 3.11+、uv、Node.js 20+、一个 OpenAI 兼容或 Anthropic Messages 模型服务。
 
 ```bash
 git clone https://github.com/xiaopingyi/remote-ops-agent.git
@@ -84,7 +84,7 @@ python3 -m http.server 5180 --directory docs
 node e2e/site-check.mjs
 ```
 
-2026-11 的基线：A–F 六套件 34 项通过、12 项因外部环境缺失显式跳过；真实模型验收 4/4（流式、审批写入、停止打断、重启恢复）。
+2026-11 的基线：A–F 六套件 41 项通过、12 项因外部环境缺失显式跳过；真实模型验收 4/4（流式、审批写入、停止打断、重启恢复）。
 
 ## 文档站与收录
 
@@ -114,12 +114,32 @@ node e2e/site-check.mjs
 
 备份时同时复制 `settings.json`、数据库文件和 `settings.key`。配置文件损坏时保留上一次可用投影继续运行，并在设置页提示错误。
 
+会话附件默认保留 90 天（`OPS_AGENT_ATTACHMENT_RETENTION_DAYS`，0 关闭），已结束的 Agent 任务保留 30 天（`OPS_AGENT_AGENT_JOB_RETENTION_DAYS`，0 关闭）；到期由后台维护任务删除记录与附件文件，不影响消息正文。
+
+## 桌面更新
+
+桌面端使用 `electron-updater` + generic 静态更新源，下载与安装都由用户触发：
+
+- **检查时机**：启动 15 秒后检查一次，之后每 6 小时一次；也可以在「设置 → 关于与诊断 → 软件更新」或菜单「配置 → 检查更新…」手动检查。`OPS_AGENT_DISABLE_UPDATE_CHECK=1` 可关闭自动检查。
+- **更新源**：打包时由 electron-builder 的 `publish` 配置生成 `app-update.yml`；本地联调可用 `OPS_AGENT_UPDATE_URL=https://…` 覆盖（只允许 HTTPS，localhost 例外）。`OPS_AGENT_UPDATE_CHANNEL=beta` 可切换预发布渠道。
+- **发布产物**：macOS 需要 zip + `.blockmap` + `latest-mac.yml`；Windows 为 NSIS 安装器 + `latest.yml`。先上传版本产物，最后原子替换清单文件。
+- **签名要求**：macOS 的 Squirrel 更新会校验签名，正式发布必须完成 Developer ID 签名与公证；未签名包只能手动安装新版本。
+
+生成 macOS 更新产物（把 URL 换成语义版本目录）：
+
+```bash
+OPS_AGENT_UPDATE_URL=https://updates.example.com/remote-ops-agent \
+npx electron-builder --mac zip --arm64 \
+  -c.publish.provider=generic -c.publish.url=$OPS_AGENT_UPDATE_URL
+```
+
 ## 安全模型
 
 - 权限模式决定工具暴露，交互式 Shell 只在完全模式注册。
 - 命令策略在执行前解析 Bash 语法树，高风险模式要求审批或直接拒绝。
 - 写工具带 `always_ask` 元数据，批准范围与命令原文一同落库。
-- 本机文件访问默认无授权目录；读写/上传能力按目录授予，敏感目录始终拒绝，写与上传需审批，上传校验大小并返回 sha256。
+- MCP 工具启用后直接进入模型工具列表；开启「信任只读注解」后，自称只读的工具免审批，写工具仍需审批。注解由 Server 自报，只对可信 Server 开启。
+- 本机文件访问默认无授权目录；访问未授权目录会先弹审批：可选“本次任务”或“始终允许”；始终允许会把目录写回设置页授权列表，可随时撤销。会话绑定工作区时，工作区文件夹自动作为读+写根目录；上传仍需单独授权。授权目录可细分读/写/上传，敏感目录始终拒绝，写与上传需审批，上传校验大小并返回 sha256。
 - 失败或中断的上传任务默认保留 7 天用于续传，到期后清理远端临时文件与任务记录（`OPS_AGENT_UPLOAD_JOB_RETENTION_DAYS`）；主机不可达时保留记录，下一轮维护重试。
 - 凭据加密存储、界面掩码、不写日志；主机密钥变化明确拒绝；认证失败不自动重试。
 - 单机版本没有多用户身份与 RBAC，审计粒度到会话与运行。
@@ -130,7 +150,7 @@ node e2e/site-check.mjs
 
 - 应用自身只支持 **SQLite 单进程**；PostgreSQL 模式已冻结并移除，部署时不要同时启动 API 与 worker 两个容器。
 - 不提供多设备同步与多人协作；事件模型为后续同步预留空间。
-- 不提供自动更新、Windows 持续集成打包验证与沙箱隔离。
+- 桌面端提供手动触发的在线更新（检查→下载→重启安装）；macOS 自动替换要求 Developer ID 签名与公证，未签名包仍需手动安装。Windows 产物尚无持续集成运行验证，也不提供沙箱隔离。
 - 桌面端与端到端测试需要本机 Chrome；部分主机场景需要真实 SSH 环境，缺失时会显式跳过而不是伪造通过。
 
 ## 演示

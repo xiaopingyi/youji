@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { startHarness, ROOT } from './lib/harness.mjs';
+import { cleanupStaleE2EListeners } from './lib/port-cleanup.mjs';
 import { runCases } from './lib/report.mjs';
 
 const SUITES = {
@@ -70,6 +71,9 @@ try {
       args.caseId ? ` case=${args.caseId}` : ''
     }）`,
   );
+  if (args.suite === 'f') {
+    await cleanupStaleE2EListeners(8787);
+  }
   ctx = await startHarness({ realModel: args.realModel });
   console.log(`[e2e] 后端 ${ctx.api.base}，前端 ${ctx.uiUrl}，数据目录 ${ctx.dataDir}`);
   const { cases } = await loader();
