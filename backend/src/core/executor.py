@@ -45,7 +45,7 @@ from core.model_errors import friendly_model_error
 from core.metering import usage_from_usage
 from core.project_memory import build_project_tools, recall_project_context
 from core.task_state import plan_gate_required
-from core.llm import run_model_turn
+from core.llm import apply_model_options, run_model_turn
 from core.task_context import build_task_context
 from core.task_state import apply_run_result, get_or_build_task_state
 from core.tool_catalog import TOOL_SEARCH_NAME, TOOL_SEARCH_PROMPT, ToolCatalog
@@ -670,8 +670,7 @@ def _retry_final_answer(
         "temperature": 0,
         "max_tokens": max(output_reserve(settings), 8192),
     }
-    if getattr(settings, "reasoning_effort", None):
-        request_options["reasoning_effort"] = settings.reasoning_effort
+    apply_model_options(settings, request_options)
     started = time.perf_counter()
     try:
         turn = run_model_turn(client, request_options, settings=settings)
@@ -975,3 +974,130 @@ def _handle_suspension(
                 },
             },
         )
+
+    # 同一条 assistant 消息里后续还需要审批的调用也提前建好审批记录，
+    # 前端可以一次“全部批准”，不必等每一条执行时再逐条打断。
+    target_call_id = call["id"]
+    for extra in (last_message or {}).get("tool_calls") or []:
+        extra_id = extra.get("id")
+        if not extra_id or extra_id == target_call_id:
+            continue
+        extra_tool = tools.get(extra["function"]["name"])
+        if extra_tool is None or extra_tool.executor == "client":
+            continue
+        if extra_tool.name == UPDATE_PLAN_TOOL and plan_gate_required(
+            repo, run.session_id
+        ):
+            continue
+        try:
+            extra_args = json.loads(extra["function"].get("arguments") or "{}")
+        except json.JSONDecodeError:
+            extra_args = {}
+        if not requires_approval_for(
+            extra_tool,
+            permission_mode,
+            extra_args,
+            settings=settings,
+            unattended=unattended,
+            tainted=trust.run_tainted(repo, run.id),
+        ):
+            continue
+        if repo.find_approval(run.id, extra_id) is not None:
+            continue
+        _create_pending_approval(
+            run,
+            extra,
+            extra_tool,
+            extra_args,
+            repo=repo,
+            settings=settings,
+            permission_mode=permission_mode,
+            unattended=unattended,
+        )
+
+
+def _create_pending_approval(
+    run: Any,
+    call: dict[str, Any],
+    tool: Tool,
+    arguments: dict[str, Any],
+    *,
+    repo: Any,
+    settings: Any,
+    permission_mode: str,
+    unattended: bool,
+) -> None:
+    """为同一轮里的后续调用补建审批；不做 AI 风险复核，避免一次跑多次模型。"""
+    verdict = policy_decide(
+        tool,
+        arguments,
+        PolicyContext(
+            settings=settings,
+            permission_mode=permission_mode,
+            unattended=unattended,
+        ),
+    )
+    policy_fields = (
+        dict(verdict.details.get("approval_fields") or {})
+        if verdict is not None
+        else None
+    )
+    parser_status = (
+        str(verdict.details.get("parser_status") or "")
+        if verdict is not None
+        else ""
+    )
+    command = arguments.get("command")
+    dangerous = bool(
+        tool.destructive
+        and isinstance(command, str)
+        and dangerous_command_reason(command) is not None
+    )
+    if policy_fields is not None:
+        policy_fields["dangerous"] = dangerous
+    lease_scope = build_lease_scope(
+        tool, arguments, permission_mode=permission_mode
+    )
+    summary = _summarize(tool, arguments)
+    if verdict is not None and verdict.effect != "allow":
+        summary = f"{summary}（{verdict.reason}）"
+    risk_fields = approval_risk_fields(
+        effect=verdict.effect if verdict is not None else "ask",
+        code=verdict.code if verdict is not None else "",
+        dangerous=dangerous,
+        parser_status=parser_status,
+        risk_review=None,
+    )
+    approval = repo.ensure_approval(
+        run_id=run.id,
+        call_id=call["id"],
+        tool_name=tool.name,
+        arguments=arguments,
+        summary=summary,
+        ttl_minutes=settings.approval_ttl_minutes,
+        lease_scope=lease_scope,
+        policy=policy_fields,
+        risk_review=None,
+    )
+    repo.append_event(
+        run.id,
+        "approval_required",
+        {
+            "approval_id": approval.id,
+            "call_id": call["id"],
+            "tool": tool.name,
+            "arguments": arguments,
+            "summary": approval.summary,
+            "dangerous": dangerous,
+            "policy": verdict.metadata.get("policy") if verdict is not None else None,
+            "risk_review": None,
+            **risk_fields,
+            "expires_at": approval.expires_at.isoformat(),
+            "lease": {
+                "eligible": lease_scope is not None,
+                "minutes": LEASE_DEFAULT_MINUTES,
+                "label": lease_scope.get("label") if lease_scope else "",
+                "kind": lease_scope.get("kind") if lease_scope else None,
+            },
+        },
+    )

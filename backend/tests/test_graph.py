@@ -292,6 +292,29 @@ def test_gated_tool_suspends_for_approval() -> None:
     assert client.chat.completions.create.call_count == 1
 
 
+def test_suspension_precreates_approvals_for_all_calls_in_turn() -> None:
+    repo = FakeRepo()
+    _, run = prepare_run(repo)
+    tools, calls = make_registry()
+    client = make_client(
+        tool_call_response(
+            tool_call("c1", "restart_service", DEMO_ARGS),
+            tool_call("c2", "restart_service", DEMO_ARGS),
+        ),
+        text_response("已处理"),
+    )
+
+    run_executor(run, repo, client, tools, MemorySaver())
+
+    assert repo.get_run(run.id).status == "waiting_approval"
+    approvals = repo.list_approvals(run.id)
+    assert len(approvals) == 2
+    assert {item.status for item in approvals} == {"pending"}
+    events = [e for e in repo.list_events(run.id) if e.kind == "approval_required"]
+    assert len(events) == 2
+    assert calls == []
+
+
 def test_approved_resumes_and_executes_once() -> None:
     repo = FakeRepo()
     session, run = prepare_run(repo)
@@ -864,6 +887,32 @@ def test_stagnation_forces_summary_without_more_tools() -> None:
     assert "已确认的信息" in (repo.get_run(run.id).answer or "")
     assert client.chat.completions.create.call_count == 4
     assert client.chat.completions.create.call_args_list[3].kwargs["tools"] == []
+
+
+def test_previous_run_empty_results_do_not_force_summary() -> None:
+    from core.graph import _stagnating
+
+    history = [
+        {"role": "user", "content": "上一轮问题"},
+        {"role": "assistant", "content": "", "tool_calls": []},
+        {"role": "tool", "content": "无输出"},
+        {"role": "tool", "content": "permission denied"},
+        {"role": "tool", "content": ""},
+        {"role": "assistant", "content": "上一轮总结"},
+        {"role": "user", "content": "我已经给权限了，继续上传"},
+    ]
+    assert _stagnating(history) is False
+
+    current = [
+        {"role": "user", "content": "继续"},
+        {"role": "assistant", "content": "", "tool_calls": [{"id": "c1"}]},
+        {"role": "tool", "content": "无输出"},
+        {"role": "assistant", "content": "", "tool_calls": [{"id": "c2"}]},
+        {"role": "tool", "content": "permission denied"},
+        {"role": "assistant", "content": "", "tool_calls": [{"id": "c3"}]},
+        {"role": "tool", "content": ""},
+    ]
+    assert _stagnating(current) is True
 
 
 def test_xml_tool_call_answer_falls_back_to_evidence_summary() -> None:

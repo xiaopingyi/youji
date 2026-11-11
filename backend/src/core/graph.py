@@ -34,7 +34,7 @@ from core.loop import (
     budget_exhausted_answer,
     dispatch_tool_call,
 )
-from core.llm import run_model_turn
+from core.llm import apply_model_options, model_tools_enabled, run_model_turn
 from core.metering import usage_from_usage
 from core.policy.gate import evaluate_tool_call
 from core.security import trust
@@ -108,7 +108,20 @@ def _stagnating(messages: list[dict[str, Any]]) -> bool:
     远端返回的散文（permission denied / 无输出）只作为补充：
     散文会随系统语言、日志格式变化，标记不会。
     """
-    tool_messages = [message for message in messages if message.get("role") == "tool"][-4:]
+    # 只统计"本轮"的工具结果：遇到新的用户问题、最终回答或系统消息就停。
+    # 否则上一轮遗留的空结果会让新的一轮一上来就被强制总结，模型从此不再调用工具。
+    tool_messages: list[dict[str, Any]] = []
+    for message in reversed(messages):
+        role = message.get("role")
+        if role == "tool":
+            tool_messages.append(message)
+        elif role == "assistant" and message.get("tool_calls"):
+            # 同一轮里 assistant(tool_calls) 与 tool 交替出现，属于同一次尝试
+            continue
+        else:
+            break
+        if len(tool_messages) >= 4:
+            break
     if len(tool_messages) < 3:
         return False
     uninformative = 0
@@ -218,12 +231,13 @@ def _call_model_node(
     request_options: dict[str, Any] = {
         "model": settings.model,
         "messages": fit.messages,
-        "tools": tool_schemas(request_tools),
+        "tools": (
+            tool_schemas(request_tools) if model_tools_enabled(settings) else []
+        ),
         "temperature": 0,
         "max_tokens": reserve,
     }
-    if settings.reasoning_effort:
-        request_options["reasoning_effort"] = settings.reasoning_effort
+    apply_model_options(settings, request_options)
     if supports_parallel_tool_calls(settings.model):
         # 允许同一轮返回多个工具调用；不支持的网关会被 _request_stream 自动回退
         request_options["parallel_tool_calls"] = True
