@@ -358,11 +358,9 @@ export function useSettingsController(props: SettingsPageProps) {
           }`
         : ''
       message.success(
-        payload.protocol === 'anthropic'
-          ? '连接已保存；Anthropic 协议适配将在下一阶段接入'
-          : isNew
-            ? `连接已创建${addedNote || '，请在模型目录中获取并添加模型'}`
-            : `模型连接已更新${addedNote}`,
+        isNew
+          ? `连接已创建${addedNote || '，请在模型目录中获取并添加模型'}`
+          : `模型连接已更新${addedNote}`,
       )
       await reloadAfterChange()
       if (pendingModels === undefined && (isNew || saved.model_count === 0)) {

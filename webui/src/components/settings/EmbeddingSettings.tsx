@@ -172,14 +172,6 @@ export function EmbeddingSettings() {
           </>
         )}
       </SettingsList>
-      {info?.legacy && (
-        <Alert
-          className="settings-inline-alert settings-inline-alert-spaced"
-          type="info"
-          showIcon
-          message="检测到旧的按连接嵌入配置，已自动沿用；保存后会转为全局配置。"
-        />
-      )}
       {enabled && testResult?.ok && (
         <Alert
           className="settings-inline-alert settings-inline-alert-spaced"
@@ -197,15 +189,6 @@ export function EmbeddingSettings() {
           type="error"
           showIcon
           message={testResult.error || '连接失败'}
-        />
-      )}
-      {!enabled && (
-        <Alert
-          className="settings-inline-alert settings-inline-alert-spaced"
-          type="info"
-          showIcon
-          message="当前为关键词检索，知识库上传、问答和工具检索都能正常使用。"
-          description="需要更强的语义召回时再开启，并填写一个兼容 OpenAI /embeddings 的服务。嵌入模型一旦用于建库就不要随意更换，否则旧向量需要重建。"
         />
       )}
       <div className="settings-row-actions">

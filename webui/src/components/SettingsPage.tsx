@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import {
-  Alert,
   Button,
   Checkbox,
   Dropdown,
@@ -14,7 +13,6 @@ import {
   Select,
   Space,
   Spin,
-  Steps,
   Switch,
   Tabs,
   Tag,
@@ -30,6 +28,7 @@ import {
   BgColorsOutlined,
   BookOutlined,
   BugOutlined,
+  CheckOutlined,
   CloudServerOutlined,
   CopyOutlined,
   DatabaseOutlined,
@@ -406,43 +405,74 @@ export function SettingsPage(props: SettingsPageProps) {
       <Content className="settings-content">
         <div className="settings-content-inner">
           {status?.needs_setup && (
-            <Alert
-              className="settings-setup-alert"
-              type={firstRun ? 'warning' : 'info'}
-              showIcon
-              message={firstRun ? '欢迎使用，先完成两步配置' : '配置未完整'}
-              description={
-                <div>
-                  <Steps
-                    size="small"
-                    current={setupStep}
-                    items={[
-                      {
-                        title: '模型服务',
-                        description: providers.length ? '已配置' : '待配置',
-                        status: providers.length ? 'finish' : 'process',
-                      },
-                      {
-                        title: '服务器',
-                        description: servers.length ? '已配置' : '待配置',
-                        status: servers.length
-                          ? 'finish'
-                          : setupStep === 1
-                            ? 'process'
-                            : 'wait',
-                      },
-                      {
-                        title: '返回应用',
-                        status: setupStep === 2 ? 'process' : 'wait',
-                      },
-                    ]}
-                  />
-                  <Text type="secondary">
-                    配置保存后对新对话自动生效，不需要重启应用；密钥会加密存储。
-                  </Text>
-                </div>
-              }
-            />
+            <div className="settings-setup-banner">
+              <span className="settings-setup-banner-label">
+                {firstRun ? '欢迎使用，先完成配置' : '配置待完成'}
+              </span>
+              <div className="settings-setup-banner-steps">
+                <button
+                  type="button"
+                  className={`settings-setup-step ${
+                    providers.length
+                      ? 'is-done'
+                      : setupStep === 0
+                        ? 'is-current'
+                        : ''
+                  }`}
+                  onClick={() => setSection('model')}
+                >
+                  <span className="settings-setup-step-dot">
+                    {providers.length ? <CheckOutlined /> : '1'}
+                  </span>
+                  模型服务
+                  <span className="settings-setup-step-state">
+                    {providers.length ? '已配置' : '待配置'}
+                  </span>
+                </button>
+                <span className="settings-setup-banner-sep" aria-hidden="true">
+                  →
+                </span>
+                <button
+                  type="button"
+                  className={`settings-setup-step ${
+                    servers.length
+                      ? 'is-done'
+                      : setupStep === 1
+                        ? 'is-current'
+                        : ''
+                  }`}
+                  onClick={() => {
+                    setSection('connections')
+                    setConnectionTab('servers')
+                  }}
+                >
+                  <span className="settings-setup-step-dot">
+                    {servers.length ? <CheckOutlined /> : '2'}
+                  </span>
+                  服务器
+                  <span className="settings-setup-step-state">
+                    {servers.length ? '已配置' : '待配置'}
+                  </span>
+                </button>
+                <span className="settings-setup-banner-sep" aria-hidden="true">
+                  →
+                </span>
+                <button
+                  type="button"
+                  className={`settings-setup-step ${
+                    setupStep === 2 ? 'is-current' : ''
+                  }`}
+                  disabled={setupStep !== 2}
+                  onClick={onClose}
+                >
+                  <span className="settings-setup-step-dot">3</span>
+                  返回应用
+                </button>
+              </div>
+              <span className="settings-setup-banner-note">
+                配置保存后对新对话自动生效，不需要重启应用；密钥会加密存储。
+              </span>
+            </div>
           )}
           <div className="settings-page-head">
             <div className="settings-page-heading">

@@ -1006,13 +1006,11 @@ export function CommandPolicySection() {
               </div>
             </div>
             {observability.observed_hits > 0 && (
-              <Alert
-                className="policy-observe-note"
-                type="warning"
-                showIcon
-                message={`观察模式记录到 ${observability.observed_hits} 次用户规则命中`}
-                description={`其中若强制会拒绝 ${observability.observed_deny} 次、需审批 ${observability.observed_ask} 次。确认误杀率后可切换为强制拦截。`}
-              />
+              <p className="policy-obs-note-line">
+                观察命中 {observability.observed_hits} 次，其中若强制会拒绝{' '}
+                {observability.observed_deny} 次、需审批{' '}
+                {observability.observed_ask} 次；确认误杀率后可切换为强制拦截。
+              </p>
             )}
             {observability.truncated && (
               <Text type="secondary">统计已截断到最近 5000 条决策。</Text>
@@ -1222,14 +1220,6 @@ export function CommandPolicySection() {
             </div>
           ))}
         </div>
-        <Alert
-          className="policy-boundary"
-          type="info"
-          showIcon
-          icon={<InfoCircleOutlined />}
-          message="规则覆盖范围 vs 系统权限保证"
-          description="规则只能覆盖被解析并命中的命令，无法理解任意脚本、解释器或容器内行为。若要绝对保证某目录不可删除，应使用只读 SSH 账号或远端目录权限。"
-        />
       </SettingsPanel>
 
       <Modal
@@ -1447,12 +1437,9 @@ export function CommandPolicySection() {
               placeholder="例如：禁止在生产主机批量删除业务目录。"
             />
           </Form.Item>
-          <Alert
-            type="info"
-            showIcon
-            icon={<InfoCircleOutlined />}
-            message="匹配语义：字段之间 AND，同一字段内 OR；至少填写一个条件。"
-          />
+          <p className="policy-form-hint">
+            字段之间 AND，同一字段内 OR；至少填写一个条件。
+          </p>
         </Form>
       </Modal>
     </div>

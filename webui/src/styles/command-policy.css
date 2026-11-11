@@ -243,11 +243,6 @@
   white-space: nowrap;
 }
 
-.policy-observe-note {
-  margin-top: 12px;
-  border-radius: var(--radius-lg);
-}
-
 .policy-test-controls {
   display: flex;
   flex-wrap: wrap;
@@ -405,13 +400,15 @@
   font-size: 12px;
 }
 
-.policy-boundary {
-  margin-top: 12px;
-  border-radius: var(--radius-lg);
-}
-
 .policy-rule-form .ant-form-item {
   margin-bottom: 14px;
+}
+
+.policy-form-hint {
+  margin: 0;
+  color: var(--text-tertiary);
+  font-size: 11px;
+  line-height: 17px;
 }
 
 .policy-form-grid {
@@ -489,4 +486,11 @@
   .policy-test-fields {
     grid-template-columns: 1fr;
   }
+}
+
+.policy-obs-note-line {
+  margin: 10px 0 0;
+  color: var(--text-tertiary);
+  font-size: 11px;
+  line-height: 17px;
 }

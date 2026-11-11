@@ -205,9 +205,16 @@
   font-size: 0.92em;
 }
 
-/* 等待审批/等待工具仍是活动任务，用同款转圈加警示色，避免被误认为已结束 */
-.sider .session-tail-spin.is-waiting {
-  color: var(--warning);
+/* 等待审批：直接给出文字状态，不要让用户以为是后台还在跑 */
+.sider .session-tail-badge {
+  flex: none;
+  padding: 0 6px;
+  border-radius: var(--radius-full);
+  background: var(--warning-soft);
+  color: var(--warning-text);
+  font-size: var(--text-2xs);
+  line-height: 16px;
+  white-space: nowrap;
 }
 
 .sider .session-tail-queued {

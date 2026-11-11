@@ -766,7 +766,7 @@ export default function App() {
 
   const welcomeNode = (
                     <div className="welcome">
-                      <div className="welcome-eyebrow">有迹 YOUJI</div>
+                      <div className="welcome-eyebrow">YOUJI</div>
                       <div className="welcome-mark" aria-hidden="true">
                         <svg viewBox="0 0 64 64">
                           <line x1="17" y1="45" x2="47" y2="19" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" opacity=".5" />
@@ -1173,18 +1173,6 @@ export default function App() {
           ) : (
           <>
           <header className="topbar">
-            {/* 侧栏完全收起后没有任何残留，展开入口就落在这里 */}
-            {sidebarCollapsed && (
-              <Button
-                className="topbar-sidebar-reveal"
-                size="small"
-                type="text"
-                icon={<MenuUnfoldOutlined />}
-                title="展开侧栏（⌘B）"
-                aria-label="展开侧栏"
-                onClick={() => setSidebarCollapsed(false)}
-              />
-            )}
             <div className="topbar-left">
               {/* 一枚 chip 承载全部语境：工作区图标 + 会话标题 + 运行状态点 + ··· 菜单。
                   服务器与权限在输入框工具栏，顶栏不再重复。 */}
@@ -1285,6 +1273,16 @@ export default function App() {
               </div>
             </div>
             <div className="topbar-actions">
+              <button
+                type="button"
+                className="topbar-icon-button topbar-sidebar-toggle"
+                title={sidebarCollapsed ? '展开侧栏（⌘B）' : '收起侧栏（⌘B）'}
+                aria-label={sidebarCollapsed ? '展开侧栏' : '收起侧栏'}
+                aria-expanded={!sidebarCollapsed}
+                onClick={() => setSidebarCollapsed((value) => !value)}
+              >
+                {sidebarCollapsed ? <MenuUnfoldOutlined /> : <MenuFoldOutlined />}
+              </button>
               <Dropdown
                 trigger={['click']}
                 placement="bottomRight"
@@ -1561,7 +1559,7 @@ export default function App() {
         title={
           <span className="full-access-title">
             <WarningOutlined />
-            允许有迹使用完全访问？
+            允许YOUJI使用完全访问？
           </span>
         }
       >

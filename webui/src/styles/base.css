@@ -283,17 +283,148 @@ body,
   margin: 0 auto;
 }
 
-.settings-setup-alert {
+/* 配置引导：一条安静的横幅，步骤可点击直达，不再用大色块 + 步骤条 */
+.settings-setup-banner {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 14px;
   margin-bottom: 22px;
+  padding: 11px 16px;
+  border: 1px solid var(--border);
   border-radius: var(--radius-lg);
+  background: var(--surface-soft);
 }
 
-.settings-setup-alert .ant-alert-message {
+.settings-setup-banner-label {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text);
+  font-size: 13px;
   font-weight: 600;
 }
 
-.settings-setup-alert .ant-steps {
-  margin: 8px 0 10px;
+.settings-setup-banner-label::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--warning);
+}
+
+.settings-setup-banner-steps {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+.settings-setup-banner-sep {
+  color: var(--text-faint);
+  font-size: 11px;
+}
+
+.settings-setup-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 10px 4px 5px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.4;
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    background 0.15s ease,
+    color 0.15s ease;
+}
+
+.settings-setup-step:hover:not(:disabled) {
+  border-color: var(--border);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.settings-setup-step:disabled {
+  color: var(--text-faint);
+  cursor: default;
+}
+
+.settings-setup-step.is-current {
+  border-color: var(--accent-line);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.settings-setup-step-dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 19px;
+  height: 19px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--surface-hover);
+  color: var(--text-tertiary);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.settings-setup-step.is-current .settings-setup-step-dot {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+.settings-setup-step.is-done .settings-setup-step-dot {
+  background: var(--success-soft);
+  color: var(--success-text);
+}
+
+.settings-setup-step-state {
+  color: var(--text-faint);
+  font-size: 11px;
+}
+
+.settings-setup-step.is-current .settings-setup-step-state {
+  color: var(--text-tertiary);
+}
+
+.settings-setup-banner-note {
+  flex: 1 1 220px;
+  min-width: 0;
+  margin-left: auto;
+  color: var(--text-faint);
+  font-size: 11px;
+  line-height: 16px;
+  text-align: right;
+}
+
+/* 路径输入框内的系统目录选择入口，默认安静，悬停才显主题色 */
+.local-path-pick.ant-btn {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  color: var(--text-muted);
+}
+
+.local-path-pick.ant-btn:hover {
+  background: transparent;
+  color: var(--accent) !important;
+}
+
+@media (max-width: 900px) {
+  .settings-setup-banner-note {
+    flex-basis: 100%;
+    text-align: left;
+    margin-left: 0;
+  }
 }
 
 .settings-page-head {

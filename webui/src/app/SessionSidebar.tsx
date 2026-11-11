@@ -54,7 +54,6 @@ import {
   LikeFilled,
   LikeOutlined,
   LoadingOutlined,
-  MenuFoldOutlined,
   PaperClipOutlined,
   PlusOutlined,
   PushpinFilled,
@@ -304,11 +303,12 @@ export function SessionSidebar({
                   : '未读'
               }
             >
-              {running || waiting ? (
-                <LoadingOutlined
-                  spin
-                  className={`session-tail-spin${waiting ? ' is-waiting' : ''}`}
-                />
+              {running ? (
+                <LoadingOutlined spin className="session-tail-spin" />
+              ) : waiting ? (
+                <span className="session-tail-badge">
+                  {status === 'waiting_approval' ? '待审批' : '待回答'}
+                </span>
               ) : queued ? (
                 <ClockCircleOutlined className="session-tail-queued" />
               ) : showStatus ? (
@@ -774,29 +774,6 @@ export function SessionSidebar({
           className="sider single-sider"
         >
           <div className="session-pane">
-            <div className="pane-brand">
-              <span className="pane-brand-mark" aria-hidden="true">
-                <svg viewBox="0 0 64 64">
-                  <line x1="17" y1="45" x2="47" y2="19" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" opacity=".5" />
-                  <circle cx="17" cy="45" r="4" fill="currentColor" />
-                  <circle cx="32" cy="32" r="4" fill="currentColor" />
-                  <rect x="41.5" y="13.5" width="11" height="11" rx="2.5" fill="currentColor" />
-                </svg>
-              </span>
-              <span className="pane-brand-copy">
-                <span className="brand-name">有迹</span>
-                <span className="brand-subtitle">YOUJI · 运维智能体</span>
-              </span>
-              <button
-                type="button"
-                className="sidebar-collapse"
-                title="收起侧栏（⌘B）"
-                aria-label="收起侧栏"
-                onClick={() => setSidebarCollapsed(true)}
-              >
-                <MenuFoldOutlined />
-              </button>
-            </div>
             <HoverScrollArea className="session-scroll">
             {/* 任务：未绑定工作区的会话 */}
             <section

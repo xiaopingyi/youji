@@ -104,9 +104,9 @@ export const NAV_ITEMS: NavItem[] = [
   {
     key: 'local',
     label: '本地资源',
-    hint: '磁盘授权与文件上传',
+    hint: '目录授权与按需审批',
     description:
-      '配置智能体可读取、写入和上传的本机目录，以及敏感目录和大小上限。',
+      '配置智能体可直接访问的本机目录；访问其他目录时会先发起审批，敏感目录始终拒绝。',
     group: 'runtime',
     icon: <FolderOpenOutlined />,
   },

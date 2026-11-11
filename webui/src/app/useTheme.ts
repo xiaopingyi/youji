@@ -19,6 +19,8 @@ function readMode(): ThemeMode {
 function readPalette(): PaletteId {
   if (typeof window === 'undefined') return DEFAULT_PALETTE
   const value = window.localStorage.getItem(PALETTE_KEY)
+  // 「石墨」曾是出厂默认；未主动换过配色的本地数据一次性迁到新的默认「松绿」。
+  if (value === 'graphite') return DEFAULT_PALETTE
   return isPaletteId(value) ? value : DEFAULT_PALETTE
 }
 
@@ -44,11 +46,8 @@ export function useTheme() {
     window.localStorage.setItem(STORAGE_KEY, mode)
   }, [mode, resolved])
 
-  /* 默认「石墨」不写属性：palettes.css 里没有它的覆盖块，直接吃基础 token */
   useEffect(() => {
-    const root = document.documentElement
-    if (colorPalette === DEFAULT_PALETTE) delete root.dataset.palette
-    else root.dataset.palette = colorPalette
+    document.documentElement.dataset.palette = colorPalette
     window.localStorage.setItem(PALETTE_KEY, colorPalette)
   }, [colorPalette])
 

@@ -18,7 +18,7 @@ export const PALETTES: PaletteMeta[] = [
   {
     id: 'graphite',
     label: '石墨',
-    hint: '冷灰中性 + 蓝紫主操作，系统默认',
+    hint: '冷灰中性 + 蓝紫主操作',
     preview: {
       light: ['#f2f2f3', '#ffffff', '#4f6bff', '#1f2329'],
       dark: ['#141416', '#1e1e22', '#6b82ff', '#ececef'],
@@ -27,7 +27,7 @@ export const PALETTES: PaletteMeta[] = [
   {
     id: 'pine',
     label: '松绿',
-    hint: '白纸底 + 深绿主操作，与官网一致',
+    hint: '白纸底 + 深绿主操作，系统默认',
     preview: {
       light: ['#f7f8f5', '#ffffff', '#0d6b4f', '#101410'],
       dark: ['#0f1412', '#171d19', '#58b894', '#e8eee9'],
@@ -71,7 +71,7 @@ export const PALETTES: PaletteMeta[] = [
   },
 ]
 
-export const DEFAULT_PALETTE: PaletteId = 'graphite'
+export const DEFAULT_PALETTE: PaletteId = 'pine'
 
 export function isPaletteId(value: unknown): value is PaletteId {
   return PALETTES.some((palette) => palette.id === value)
