@@ -18,6 +18,7 @@ from ops_agent.db.models.ops import (
     OpsOutboxRecord,
     OpsResourceLockRecord,
     ProjectResourceRecord,
+    UploadJobRecord,
 )
 from ops_agent.db.models.wiki import (
     WikiChunkRecord,
@@ -46,7 +47,11 @@ from ops_agent.db.models.checks import (
     FindingInstanceRecord,
 )
 from ops_agent.db.models.changes import ChangeRecord, ChangeStepRecord
-from ops_agent.db.models.agent_transport import AgentEndpointRecord, AgentJobRecord
+from ops_agent.db.models.agent_transport import (
+    AgentEndpointRecord,
+    AgentJobRecord,
+    AgentSessionRecord,
+)
 from ops_agent.db.models.config_plans import (
     ConfigPlanRecord,
     ConfigPlanSecretRecord,
@@ -66,6 +71,7 @@ __all__ = [
     "CommandPolicyRuleRecord",
     "ToolPolicyRecord",
     "ProjectResourceRecord",
+    "UploadJobRecord",
     "OpsJobRecord",
     "OpsObservationBatchRecord",
     "OpsObservationRecord",
@@ -98,6 +104,7 @@ __all__ = [
     "ChangeStepRecord",
     "AutoRemediationPolicyRecord",
     "AgentEndpointRecord",
+    "AgentSessionRecord",
     "AgentJobRecord",
     "ConfigPlanRecord",
     "ConfigPlanSecretRecord",
