@@ -364,11 +364,8 @@ def upgrade_builtin_expert_tools(repo: Any) -> int:
 
 
 def seed_experts(repo: Any) -> int:
-    """首次启动播种内置专家；标记写入 app_settings，用户删除后不会复活。"""
-    settings = repo.get_app_settings()
-    if settings is None:
-        settings = repo.create_app_settings()
-    if getattr(settings, "experts_seeded", False):
+    """首次启动播种内置专家；标记写入 app_state，用户删除后不会复活。"""
+    if repo.get_app_state("experts_seeded", False):
         return 0
     existing_keys = {
         str((agent.draft_config or {}).get("catalog_key") or "")
@@ -385,5 +382,5 @@ def seed_experts(repo: Any) -> int:
         )
         publish_agent(repo, agent.id)
         created += 1
-    repo.update_app_settings(experts_seeded=True)
+    repo.set_app_state("experts_seeded", True)
     return created

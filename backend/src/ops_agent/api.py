@@ -200,6 +200,13 @@ def create_app(
         if require_auth and api_token is None and not api_auth_disabled():
             # 启动即落盘，Electron 在健康检查通过后即可读取
             load_or_create_api_token()
+        try:
+            applied = deps.get_config_service().reload_if_changed()
+            if applied.get("applied"):
+                deps.invalidate_runtime()
+        except Exception:
+            # 配置文件不可用时继续使用数据库里的上一次投影。
+            logger.exception("加载 settings.json 失败，继续使用数据库投影")
         from ops_agent.ops.agent_transport import configure_agent_gateway
 
         configure_agent_gateway(deps.get_repo())
@@ -209,7 +216,7 @@ def create_app(
         finally:
             configure_agent_gateway(None)
 
-    app = FastAPI(title="Ops Agent API", lifespan=_lifespan)
+    app = FastAPI(title="有迹 API", lifespan=_lifespan)
     deps = ApiDeps(repo=repo, embedder=embedder, secret_box=secret_box)
 
     def _on_auth_denied(scope: Any) -> None:

@@ -354,6 +354,41 @@ def test_sqlite_usage_summary_includes_cost(tmp_path: Path) -> None:
     assert summary["by_day"][0]["failed_runs"] == 1
 
 
+def test_sqlite_usage_summary_groups_by_session(tmp_path: Path) -> None:
+    _, repo = make_sqlite_repo(tmp_path)
+    cheap = repo.create_session("便宜的会话")
+    pricey = repo.create_session("昂贵的会话")
+    repo.record_usage(
+        run_id=None,
+        session_id=cheap.id,
+        model="qwen",
+        prompt_tokens=10,
+        completion_tokens=5,
+        total_tokens=15,
+        usage_source="provider",
+        latency_ms=10,
+        cost_usd=0.001,
+    )
+    repo.record_usage(
+        run_id=None,
+        session_id=pricey.id,
+        model="qwen",
+        prompt_tokens=100,
+        completion_tokens=50,
+        total_tokens=150,
+        usage_source="provider",
+        latency_ms=20,
+        cost_usd=0.02,
+    )
+
+    sessions = repo.usage_summary()["by_session"]
+    assert [item["title"] for item in sessions] == ["昂贵的会话", "便宜的会话"]
+    assert sessions[0]["session_id"] == pricey.id
+    assert sessions[0]["total_tokens"] == 150
+    assert sessions[0]["cost_usd"] == 0.02
+    assert sessions[0]["last_used_at"]
+
+
 def test_session_search_skips_search_echo_and_normalizes_long_output(
     tmp_path: Path,
 ) -> None:

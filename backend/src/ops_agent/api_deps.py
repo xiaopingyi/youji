@@ -18,6 +18,7 @@ from core.mcp_service import McpSettingsService
 from core.notifications import NotificationService
 from ops_agent.repo import SqlRepository
 from core.secret_store import SecretBox
+from ops_agent.settings.config_service import ConfigService
 from ops_agent.settings_service import (
     ConfigurationError,
     SettingsError,
@@ -69,6 +70,7 @@ class ApiDeps:
             "embedder": embedder,
             "secret_box": secret_box,
             "settings_service": None,
+            "config_service": None,
             "mcp_service": None,
             "custom_tool_service": None,
             "notification_service": None,
@@ -96,17 +98,30 @@ class ApiDeps:
             self._cached["secret_box"] = SecretBox()
         return self._cached["secret_box"]
 
+    def get_config_service(self) -> ConfigService:
+        if self._cached["config_service"] is None:
+            self._cached["config_service"] = ConfigService(
+                self.get_repo(),
+                self.get_secret_box(),
+                Settings.from_env(),
+            )
+        return self._cached["config_service"]
+
     def get_settings_service(self) -> SettingsService:
         if self._cached["settings_service"] is None:
             self._cached["settings_service"] = SettingsService(
-                self.get_repo(), self.get_secret_box()
+                self.get_repo(),
+                self.get_secret_box(),
+                config_service=self.get_config_service(),
             )
         return self._cached["settings_service"]
 
     def get_mcp_service(self) -> McpSettingsService:
         if self._cached["mcp_service"] is None:
             self._cached["mcp_service"] = McpSettingsService(
-                self.get_repo(), self.get_secret_box()
+                self.get_repo(),
+                self.get_secret_box(),
+                config_service=self.get_config_service(),
             )
         return self._cached["mcp_service"]
 
@@ -277,7 +292,9 @@ class ApiDeps:
 
     def _build_mcp_tools(self) -> tuple[dict[str, Any], list[dict[str, str]]]:
         manager = McpManager(
-            self.get_repo().list_mcp_servers(), self.get_secret_box()
+            self.get_repo().list_mcp_servers(),
+            self.get_secret_box(),
+            self.get_repo(),
         )
         try:
             manager.start()

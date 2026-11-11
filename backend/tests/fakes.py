@@ -67,6 +67,11 @@ class FakeRepo:
         self.mcp_servers: dict[str, SimpleNamespace] = {}
         self.custom_tools: dict[str, SimpleNamespace] = {}
         self.app_settings: SimpleNamespace | None = None
+        self.app_state: dict[str, Any] = {}
+        self.upload_jobs: dict[str, SimpleNamespace] = {}
+        self.secrets: dict[str, str] = {}
+        self.tool_policies: dict[str, SimpleNamespace] = {}
+        self.runtime_overrides: dict[str, Any] = {}
         self.session_events: list[SimpleNamespace] = []
         self.message_feedback: dict[int, SimpleNamespace] = {}
         self.context_refs: dict[str, SimpleNamespace] = {}
@@ -1016,14 +1021,12 @@ class FakeRepo:
         provider_id = str(uuid.uuid4())
         values = {
             "protocol": "openai",
-            "api_key_ciphertext": None,
             "context_window": 128000,
             "max_output_tokens": 4096,
             "input_price_per_million": 0.0,
             "output_price_per_million": 0.0,
             "reasoning_effort": None,
             "embedding_base_url": None,
-            "embedding_api_key_ciphertext": None,
             "embedding_model": None,
             "is_default": False,
             "enabled": True,
@@ -1437,7 +1440,6 @@ class FakeRepo:
     def create_custom_tool(self, **fields: Any) -> SimpleNamespace:
         tool_id = str(uuid.uuid4())
         values = {
-            "headers_ciphertext": None,
             "input_schema": {"type": "object", "properties": {}},
             "allowed_hosts": [],
             "domain": None,
@@ -1485,7 +1487,6 @@ class FakeRepo:
         values = {
             "description": None,
             "args": [],
-            "env_ciphertext": None,
             "enabled": True,
             "approval_mode": "auto",
             "allowed_tools": [],
@@ -1528,7 +1529,6 @@ class FakeRepo:
             "run_max_active_seconds": 900,
             "run_max_tool_calls": 30,
             "run_max_cost_usd": 0.0,
-            "experts_seeded": False,
             "created_at": _now(),
             "updated_at": _now(),
         }
@@ -1545,7 +1545,286 @@ class FakeRepo:
         self.app_settings.updated_at = _now()
         return self.app_settings
 
+    # ---------- settings.json 投影 ----------
+
+    def get_config_state(self) -> SimpleNamespace | None:
+        return getattr(self, "_config_state", None)
+
+    def get_app_state(self, key: str, default: Any = None) -> Any:
+        return self.app_state.get(key, default)
+
+    def set_app_state(self, key: str, value: Any) -> None:
+        self.app_state[key] = value
+
+    def bump_app_state_counter(self, key: str) -> int:
+        self.app_state[key] = int(self.app_state.get(key, 0) or 0) + 1
+        return int(self.app_state[key])
+
+    def record_config_apply(
+        self,
+        *,
+        source_path: str,
+        source_hash: str | None,
+        error: str | None = None,
+    ) -> SimpleNamespace:
+        state = getattr(self, "_config_state", None)
+        if state is None:
+            state = SimpleNamespace(
+                id="default",
+                revision=0,
+                source_path="",
+                source_hash=None,
+                applied_at=None,
+                last_error=None,
+            )
+            self._config_state = state
+        state.source_path = source_path
+        state.source_hash = source_hash
+        state.last_error = error
+        if error is None:
+            state.revision += 1
+            state.applied_at = _now()
+        return state
+
+    def apply_config_projection(
+        self,
+        *,
+        providers: list[dict[str, Any]],
+        mcp_servers: list[dict[str, Any]],
+        command_rules: list[dict[str, Any]] | None = None,
+        tool_policies: list[dict[str, Any]] | None = None,
+        policy_settings: dict[str, Any] | None = None,
+        runtime: dict[str, Any] | None = None,
+        secrets: dict[str, str | None] | None = None,
+    ) -> None:
+        now = _now()
+        old_providers = dict(self.model_providers)
+        old_models = list(self.provider_models.values())
+        new_providers: dict[str, SimpleNamespace] = {}
+        new_models: dict[str, SimpleNamespace] = {}
+        for payload in providers:
+            old = old_providers.get(payload["id"])
+            new_providers[payload["id"]] = SimpleNamespace(
+                id=payload["id"],
+                name=payload["name"],
+                base_url=payload["base_url"],
+                protocol=payload.get("protocol", "openai"),
+                model=payload.get("model", ""),
+                context_window=payload.get("context_window", 128000),
+                max_output_tokens=payload.get("max_output_tokens", 4096),
+                context_budget_tokens=payload.get("context_budget_tokens", 0),
+                context_source=payload.get("context_source", "default"),
+                input_price_per_million=payload.get(
+                    "input_price_per_million", 0.0
+                ),
+                output_price_per_million=payload.get(
+                    "output_price_per_million", 0.0
+                ),
+                reasoning_effort=payload.get("reasoning_effort"),
+                embedding_base_url=payload.get("embedding_base_url"),
+                embedding_model=payload.get("embedding_model"),
+                supports_tool_list_change=payload.get(
+                    "supports_tool_list_change", True
+                ),
+                is_default=payload.get("is_default", False),
+                enabled=payload.get("enabled", True),
+                created_at=getattr(old, "created_at", now),
+                updated_at=now,
+            )
+            for entry in payload.get("models", []):
+                old_entry = next(
+                    (
+                        item
+                        for item in old_models
+                        if item.provider_id == payload["id"]
+                        and item.model_id == entry["model_id"]
+                    ),
+                    None,
+                )
+                entry_id = (
+                    old_entry.id if old_entry is not None else str(uuid.uuid4())
+                )
+                new_models[entry_id] = SimpleNamespace(
+                    id=entry_id,
+                    provider_id=payload["id"],
+                    model_id=entry["model_id"],
+                    display_name=entry.get("display_name"),
+                    protocol=entry.get("protocol", "openai"),
+                    context_window=entry.get("context_window", 32768),
+                    max_output_tokens=entry.get("max_output_tokens", 4096),
+                    context_budget_tokens=entry.get("context_budget_tokens", 0),
+                    context_source=entry.get("context_source", "default"),
+                    input_price_per_million=entry.get(
+                        "input_price_per_million", 0.0
+                    ),
+                    output_price_per_million=entry.get(
+                        "output_price_per_million", 0.0
+                    ),
+                    reasoning_mode=entry.get("reasoning_mode", "none"),
+                    reasoning_effort=entry.get("reasoning_effort"),
+                    reasoning_budget_tokens=entry.get(
+                        "reasoning_budget_tokens", 0
+                    ),
+                    extra_body_json=entry.get("extra_body_json"),
+                    supports_tools=entry.get("supports_tools"),
+                    enabled=entry.get("enabled", True),
+                    is_default=entry.get("is_default", False),
+                    last_tested_at=getattr(old_entry, "last_tested_at", None),
+                    last_test_ok=getattr(old_entry, "last_test_ok", None),
+                    last_test_error=getattr(old_entry, "last_test_error", None),
+                    created_at=getattr(old_entry, "created_at", now),
+                    updated_at=now,
+                )
+        self.model_providers = new_providers
+        self.provider_models = new_models
+
+        old_mcp = dict(self.mcp_servers)
+        new_mcp: dict[str, SimpleNamespace] = {}
+        for payload in mcp_servers:
+            old = old_mcp.get(payload["id"])
+            new_mcp[payload["id"]] = SimpleNamespace(
+                id=payload["id"],
+                name=payload["name"],
+                description=payload.get("description"),
+                command=payload["command"],
+                args=list(payload.get("args") or []),
+                enabled=payload.get("enabled", True),
+                approval_mode=payload.get("approval_mode", "auto"),
+                allowed_tools=list(payload.get("allowed_tools") or []),
+                trust_readonly_annotations=payload.get(
+                    "trust_readonly_annotations", False
+                ),
+                timeout_seconds=payload.get("timeout_seconds", 30),
+                preset_id=payload.get("preset_id"),
+                workspace_id=payload.get("workspace_id"),
+                created_at=getattr(old, "created_at", now),
+                updated_at=now,
+            )
+        self.mcp_servers = new_mcp
+
+        if command_rules is not None:
+            self.command_policy["rules"] = [
+                {**item, "created_at": now} for item in command_rules
+            ]
+        if policy_settings:
+            for key in ("enforcement", "strict", "enabled"):
+                if key in policy_settings:
+                    self.command_policy[key] = policy_settings[key]
+        if tool_policies is not None:
+            self.tool_policies = {
+                item["tool_name"]: SimpleNamespace(
+                    tool_name=item["tool_name"],
+                    effect=item["effect"],
+                    risk_threshold=item.get("risk_threshold"),
+                    enabled=bool(item.get("enabled", True)),
+                    note=item.get("note"),
+                )
+                for item in tool_policies
+            }
+        if runtime is not None:
+            if self.app_settings is None:
+                self.create_app_settings()
+            for key, value in (runtime.get("columns") or {}).items():
+                setattr(self.app_settings, key, value)
+            self.app_settings.updated_at = now
+            self.runtime_overrides = dict(runtime.get("extras") or {})
+        for ref, ciphertext in (secrets or {}).items():
+            if ciphertext is None:
+                self.secrets.pop(ref, None)
+            else:
+                self.secrets[ref] = ciphertext
+
+    def get_upload_job(self, job_id: str) -> SimpleNamespace | None:
+        return self.upload_jobs.get(job_id)
+
+    def upsert_upload_job(self, **fields: Any) -> SimpleNamespace:
+        job_id = str(fields["id"])
+        record = self.upload_jobs.get(job_id)
+        if record is None:
+            record = SimpleNamespace(created_at=_now(), updated_at=_now(), **fields)
+            self.upload_jobs[job_id] = record
+        else:
+            for key, value in fields.items():
+                setattr(record, key, value)
+            record.updated_at = _now()
+        return record
+
+    def update_upload_job(
+        self, job_id: str, *, offset_bytes=None, status=None, error=None
+    ) -> SimpleNamespace | None:
+        record = self.upload_jobs.get(job_id)
+        if record is None:
+            return None
+        if offset_bytes is not None:
+            record.offset_bytes = int(offset_bytes)
+        if status is not None:
+            record.status = status
+        record.error = error
+        record.updated_at = _now()
+        return record
+
+    def delete_upload_job(self, job_id: str) -> bool:
+        return self.upload_jobs.pop(job_id, None) is not None
+
+    def list_upload_jobs(self, status: str | None = None) -> list[SimpleNamespace]:
+        items = list(self.upload_jobs.values())
+        if status:
+            items = [item for item in items if item.status == status]
+        return items
+
+    def get_secret(self, ref: str) -> str | None:
+        return self.secrets.get(ref)
+
+    def list_secrets(self, prefix: str | None = None) -> dict[str, str]:
+        if not prefix:
+            return dict(self.secrets)
+        return {
+            ref: value
+            for ref, value in self.secrets.items()
+            if ref.startswith(prefix)
+        }
+
+    def put_secrets(self, values: dict[str, str | None]) -> None:
+        for ref, ciphertext in values.items():
+            if ciphertext is None:
+                self.secrets.pop(ref, None)
+            else:
+                self.secrets[ref] = ciphertext
+
+    def get_runtime_overrides(self) -> dict[str, Any]:
+        return dict(self.runtime_overrides)
+
+    def get_tool_policy(self, tool_name: str) -> SimpleNamespace | None:
+        return self.tool_policies.get(tool_name)
+
+    def list_tool_policies(self) -> list[SimpleNamespace]:
+        return sorted(
+            self.tool_policies.values(), key=lambda item: item.tool_name
+        )
+
     # ---------- approvals ----------
+
+    def get_command_policy_rule(self, rule_id: str) -> SimpleNamespace | None:
+        for item in self.command_policy.get("rules", []):
+            if item.get("id") != rule_id:
+                continue
+            return SimpleNamespace(
+                id=item["id"],
+                name=item["name"],
+                description=item.get("description"),
+                enabled=bool(item.get("enabled", True)),
+                effect=item["effect"],
+                tools=list(item.get("tools") or []),
+                host_scope=dict(item.get("host_scope") or {}),
+                matcher=dict(item.get("matcher") or {}),
+                matcher_version=int(item.get("matcher_version", 1) or 1),
+                reason=item["reason"],
+                version=int(item.get("version", 1) or 1),
+                created_by=item.get("created_by", "local-user"),
+                created_at=item.get("created_at"),
+                updated_at=item.get("updated_at"),
+            )
+        return None
 
     def get_command_policy_settings(self) -> dict[str, Any]:
         return {
@@ -2204,15 +2483,18 @@ class FakeRepo:
             }
         return result
 
-    def usage_summary(self, *, days=7):
+    def usage_summary(self, *, days=7, tz_offset_minutes=0):
         records = self.usage_records
         calls = len(records)
         estimated = [record for record in records if record.usage_source == "estimated"]
         by_model: dict[str, list[SimpleNamespace]] = {}
         by_day: dict[str, list[SimpleNamespace]] = {}
+        by_session: dict[str, list[SimpleNamespace]] = {}
         for record in records:
             by_model.setdefault(record.model, []).append(record)
             by_day.setdefault(record.created_at.date().isoformat(), []).append(record)
+            if record.session_id:
+                by_session.setdefault(record.session_id, []).append(record)
         return {
             "days": days,
             "totals": {
@@ -2258,6 +2540,27 @@ class FakeRepo:
                     ),
                 }
                 for day, items in sorted(by_day.items())
+            ],
+            "by_session": [
+                {
+                    "session_id": session_id,
+                    "title": None,
+                    "calls": len(items),
+                    "total_tokens": sum(record.total_tokens for record in items),
+                    "cost_usd": round(
+                        sum(getattr(record, "cost_usd", 0.0) for record in items), 6
+                    ),
+                    "last_used_at": max(
+                        record.created_at for record in items
+                    ).isoformat(),
+                }
+                for session_id, items in sorted(
+                    by_session.items(),
+                    key=lambda pair: sum(
+                        getattr(record, "cost_usd", 0.0) for record in pair[1]
+                    ),
+                    reverse=True,
+                )[:6]
             ],
         }
 

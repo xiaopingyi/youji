@@ -8,6 +8,7 @@ import logging
 import os
 import re
 import time
+import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -35,8 +36,7 @@ from core.secret_store import SecretBox, SecretStoreError
 from ops_agent.servers import test_target
 from ops_agent.ssh_config import SshConfigError, list_hosts, resolve_alias
 from core.streaming import create_model_turn
-from ops_agent.settings.common import (
-    _ALIAS_RE,
+from ops_agent.settings.common import (    _ALIAS_RE,
     _USER_RE,
     _ADDRESS_RE,
     _SERVICE_RE,
@@ -59,10 +59,80 @@ from ops_agent.settings.common import (
     _normalize_optional_url,
     _normalize_services,
 )
+from ops_agent.settings.config_documents import (
+    apply_catalog_values,
+    apply_legacy_values,
+    catalog_from_values,
+    default_entry as pick_default_entry,
+    ensure_default,
+    find_provider,
+    provider_config,
+    set_default,
+)
+from ops_agent.settings.file import CatalogModelConfig, EmbeddingConfig
 
 logger = logging.getLogger(__name__)
 
+_LEGACY_MODEL_FIELDS = (
+    "model",
+    "context_window",
+    "max_output_tokens",
+    "context_budget_tokens",
+    "input_price_per_million",
+    "output_price_per_million",
+    "reasoning_effort",
+)
+_SECRET_FIELD_NAMES = {
+    "api_key": "apiKey",
+    "embedding_api_key": "embeddingApiKey",
+}
+
 class ModelSettingsMixin:
+    def _prepare_model_key(
+        self,
+        payload: dict[str, Any],
+        *,
+        provider_id: str,
+        field: str,
+        clear_field: str,
+        existing_ref: str | None,
+        create: bool = False,
+    ) -> tuple[str | None, dict[str, str]]:
+        if bool(payload.get(clear_field)):
+            return None, {}
+        raw = _clean(payload.get(field))
+        ref = (
+            f"secret://model/{provider_id}/"
+            f"{_SECRET_FIELD_NAMES.get(field, field)}"
+        )
+        if raw:
+            return ref, {ref: raw}
+        return (None if create else existing_ref), {}
+
+    def _provider_key(
+        self, provider_id: str, field: str = "apiKey"
+    ) -> str | None:
+        ciphertext = self.repo.get_secret(
+            f"secret://model/{provider_id}/{field}"
+        )
+        if not ciphertext:
+            return None
+        try:
+            return self.secret_box.decrypt(ciphertext)
+        except SecretStoreError as exc:
+            raise SettingsError(str(exc)) from exc
+
+    def _embedding_config(
+        self, values: dict[str, Any], api_key: str | None
+    ) -> EmbeddingConfig | None:
+        if not values.get("embedding_model") and not values.get("embedding_base_url"):
+            return None
+        return EmbeddingConfig(
+            base_url=values.get("embedding_base_url"),
+            model=values.get("embedding_model"),
+            api_key=api_key,
+        )
+
     # ---------- model providers ----------
 
     def list_providers(self) -> list[dict[str, Any]]:
@@ -143,15 +213,23 @@ class ModelSettingsMixin:
             and str(entry.context_source) == "known"
         ):
             return entry
-        updated = self.repo.update_provider_model(
-            entry.id,
-            context_window=context_window,
-            max_output_tokens=max_output_tokens,
-            context_source="known",
-        )
-        if getattr(entry, "is_default", False):
-            self._sync_provider_legacy(entry.id)
-        return updated or entry
+
+        def transform(document):
+            provider = find_provider(document, entry.provider_id)
+            if provider is None:
+                return document
+            target = next(
+                (item for item in provider.models if item.id == entry.model_id),
+                None,
+            )
+            if target is not None:
+                target.context_window = context_window
+                target.max_output_tokens = max_output_tokens
+                target.context_source = "known"
+            return document
+
+        self._config().mutate(transform)
+        return self.repo.get_provider_model(entry.id) or entry
 
     def _ensure_provider_model(self, record: Any) -> list[Any]:
         entries = self.repo.list_provider_models(record.id)
@@ -194,69 +272,11 @@ class ModelSettingsMixin:
         )
         return [self._apply_known_capabilities(entry)]
 
-    def _sync_provider_legacy(self, entry_id: str) -> None:
-        entry = self.repo.get_provider_model(entry_id)
-        if entry is None:
-            return
-        self.repo.update_model_provider(
-            entry.provider_id,
-            model=entry.model_id,
-            context_window=int(entry.context_window),
-            max_output_tokens=int(entry.max_output_tokens),
-            context_budget_tokens=int(entry.context_budget_tokens),
-            context_source=str(entry.context_source),
-            input_price_per_million=float(entry.input_price_per_million),
-            output_price_per_million=float(entry.output_price_per_million),
-            reasoning_effort=(
-                entry.reasoning_effort
-                if getattr(entry, "reasoning_mode", "none") == "effort"
-                else None
-            ),
-        )
-
-    def _apply_provider_values_to_default_entry(
-        self, record: Any, values: dict[str, Any]
-    ) -> None:
-        entries = self._ensure_provider_model(record)
-        default = next((item for item in entries if item.is_default), None)
-        if default is None:
-            return
-        model_id = values.get("model") or default.model_id
-        duplicate = self.repo.find_provider_model(record.id, model_id)
-        if duplicate is not None and duplicate.id != default.id:
-            raise SettingsError(f"模型 {model_id} 已存在于该连接")
-        reasoning_mode = (
-            "effort"
-            if values.get("reasoning_effort")
-            else ("none" if default.reasoning_mode == "effort" else default.reasoning_mode)
-        )
-        self.repo.update_provider_model(
-            default.id,
-            model_id=model_id,
-            display_name=default.display_name or model_id,
-            protocol=values.get("protocol") or default.protocol,
-            context_window=int(values["context_window"]),
-            max_output_tokens=int(values["max_output_tokens"]),
-            context_budget_tokens=int(values["context_budget_tokens"]),
-            context_source=str(values["context_source"]),
-            input_price_per_million=float(values["input_price_per_million"]),
-            output_price_per_million=float(values["output_price_per_million"]),
-            reasoning_mode=reasoning_mode,
-            reasoning_effort=values.get("reasoning_effort"),
-        )
-
     def fetch_provider_models(self, provider_id: str) -> dict[str, Any]:
         provider = self.repo.get_model_provider(provider_id)
         if provider is None:
             raise SettingsNotFound("模型服务不存在")
-        try:
-            api_key = (
-                self.secret_box.decrypt(provider.api_key_ciphertext)
-                if provider.api_key_ciphertext
-                else None
-            )
-        except SecretStoreError as exc:
-            raise SettingsError(str(exc)) from exc
+        api_key = self._provider_key(provider.id)
         try:
             fetched = fetch_models(
                 base_url=provider.base_url,
@@ -266,9 +286,14 @@ class ModelSettingsMixin:
         except ModelMetadataError as exc:
             raise SettingsError(str(exc)) from exc
         if fetched["base_url"] != provider.base_url:
-            self.repo.update_model_provider(
-                provider.id, base_url=str(fetched["base_url"])
-            )
+            def transform(document):
+                config = find_provider(document, provider_id)
+                if config is not None:
+                    config.base_url = str(fetched["base_url"])
+                return document
+
+            self._config().mutate(transform)
+            provider = self.repo.get_model_provider(provider_id) or provider
         entries = {
             item.model_id: item for item in self._ensure_provider_model(provider)
         }
@@ -303,11 +328,8 @@ class ModelSettingsMixin:
         if not base_url:
             raise SettingsError("Base URL 不能为空")
         api_key = _clean(payload.get("api_key")) or None
-        if not api_key and provider is not None and provider.api_key_ciphertext:
-            try:
-                api_key = self.secret_box.decrypt(provider.api_key_ciphertext)
-            except SecretStoreError as exc:
-                raise SettingsError(str(exc)) from exc
+        if not api_key and provider is not None:
+            api_key = self._provider_key(provider.id)
         protocol = (
             _clean(payload.get("protocol"))
             or (_clean(getattr(provider, "protocol", "openai")) if provider else "")
@@ -529,8 +551,9 @@ class ModelSettingsMixin:
             raise SettingsNotFound("模型服务不存在")
         if not models:
             raise SettingsError("请至少选择一个模型")
-        added: list[dict[str, Any]] = []
         skipped: list[dict[str, str]] = []
+        pending: list[tuple[str, CatalogModelConfig]] = []
+        seen: set[str] = set()
         for payload in models:
             if not isinstance(payload, dict):
                 continue
@@ -538,23 +561,49 @@ class ModelSettingsMixin:
             if not model_id:
                 skipped.append({"model_id": "", "reason": "模型 ID 为空"})
                 continue
+            if model_id in seen:
+                skipped.append({"model_id": model_id, "reason": "已存在"})
+                continue
             if self.repo.find_provider_model(provider.id, model_id) is not None:
                 skipped.append({"model_id": model_id, "reason": "已存在"})
                 continue
+            seen.add(model_id)
             values = self._model_values({**payload, "model_id": model_id}, provider)
-            values["provider_id"] = provider.id
-            values["is_default"] = False
-            record = self.repo.create_provider_model(**values)
-            added.append(record)
-        if added:
-            default = self.repo.get_default_provider_model(provider.id)
-            if default is None:
-                self.repo.set_default_provider_model(provider.id, added[0].id)
-                self._sync_provider_legacy(added[0].id)
-            self._ensure_default_provider()
-        current = self.repo.get_model_provider(provider.id) or provider
+            pending.append((model_id, catalog_from_values(values, model_id)))
+        if not pending:
+            return {
+                "added": [],
+                "skipped": skipped,
+                "provider": self.provider_dict(provider),
+            }
+        added_ids: list[str] = []
+
+        def transform(document):
+            config = find_provider(document, provider_id)
+            if config is None:
+                raise SettingsNotFound("模型服务不存在")
+            had_default = any(item.is_default for item in config.models)
+            existing_ids = {item.id for item in config.models}
+            for model_id, entry in pending:
+                if model_id in existing_ids:
+                    continue
+                config.models.append(entry)
+                added_ids.append(model_id)
+            if added_ids and not had_default:
+                set_default(document, provider_id, added_ids[0])
+            ensure_default(document)
+            return document
+
+        self._config().mutate(transform)
+        added = [
+            self._model_entry_dict(
+                self.repo.find_provider_model(provider_id, model_id)
+            )
+            for model_id in added_ids
+        ]
+        current = self.repo.get_model_provider(provider_id) or provider
         return {
-            "added": [self._model_entry_dict(item) for item in added],
+            "added": added,
             "skipped": skipped,
             "provider": self.provider_dict(current),
         }
@@ -569,31 +618,52 @@ class ModelSettingsMixin:
         if provider is None:
             raise SettingsNotFound("模型服务不存在")
         values = self._model_values(payload, provider, entry)
-        if values["model_id"] != entry.model_id:
-            duplicate = self.repo.find_provider_model(
-                entry.provider_id, values["model_id"]
-            )
-            if duplicate is not None and duplicate.id != entry.id:
-                raise SettingsError(f"模型 {values['model_id']} 已存在于该连接")
+        new_model_id = values["model_id"]
         make_default = bool(values.pop("is_default", False))
-        record = self.repo.update_provider_model(entry_id, **values)
+
+        def transform(document):
+            config = find_provider(document, entry.provider_id)
+            if config is None:
+                raise SettingsNotFound("模型服务不存在")
+            current = next(
+                (item for item in config.models if item.id == entry.model_id),
+                None,
+            )
+            if current is None:
+                raise SettingsNotFound("模型不存在")
+            if new_model_id != current.id and any(
+                item.id == new_model_id for item in config.models
+            ):
+                raise SettingsError(f"模型 {new_model_id} 已存在于该连接")
+            was_default = current.is_default or (
+                document.models.default is not None
+                and document.models.default.provider_id == entry.provider_id
+                and document.models.default.model_id == current.id
+            )
+            apply_catalog_values(current, values)
+            if make_default or was_default:
+                set_default(document, entry.provider_id, new_model_id)
+            if not values["enabled"] and was_default and not make_default:
+                replacement = next(
+                    (
+                        item
+                        for item in config.models
+                        if item.id != new_model_id and item.enabled
+                    ),
+                    None,
+                )
+                if replacement is not None:
+                    set_default(document, entry.provider_id, replacement.id)
+                else:
+                    ensure_default(document)
+            ensure_default(document)
+            return document
+
+        self._config().mutate(transform)
+        record = self.repo.find_provider_model(entry.provider_id, new_model_id)
         if record is None:
             raise SettingsNotFound("模型不存在")
-        if make_default:
-            self.repo.set_default_provider_model(entry.provider_id, entry_id)
-            self._sync_provider_legacy(entry_id)
-        elif entry.is_default and not record.enabled:
-            candidates = [
-                item
-                for item in self.repo.list_provider_models(entry.provider_id)
-                if item.enabled and item.id != entry_id
-            ]
-            if candidates:
-                self.repo.set_default_provider_model(
-                    entry.provider_id, candidates[0].id
-                )
-                self._sync_provider_legacy(candidates[0].id)
-        return self._model_entry_dict(self.repo.get_provider_model(entry_id) or record)
+        return self._model_entry_dict(record)
 
     def delete_provider_model_entry(self, entry_id: str) -> dict[str, Any]:
         entry = self.repo.get_provider_model(entry_id)
@@ -602,28 +672,43 @@ class ModelSettingsMixin:
         entries = self.repo.list_provider_models(entry.provider_id)
         if len(entries) <= 1:
             raise SettingsError("至少保留一个模型；可以先添加其他模型再删除")
-        replacement = None
-        if entry.is_default:
-            replacement = next(
-                (item for item in entries if item.id != entry_id and item.enabled),
-                None,
-            )
-        self.repo.delete_provider_model(entry_id)
-        if replacement is not None:
-            self.repo.set_default_provider_model(
-                entry.provider_id, replacement.id
-            )
-            self._sync_provider_legacy(replacement.id)
+
+        def transform(document):
+            config = find_provider(document, entry.provider_id)
+            if config is None:
+                raise SettingsNotFound("模型服务不存在")
+            config.models = [
+                item for item in config.models if item.id != entry.model_id
+            ]
+            if entry.is_default:
+                replacement = next(
+                    (item for item in config.models if item.enabled), None
+                )
+                if replacement is not None:
+                    set_default(
+                        document, entry.provider_id, replacement.id
+                    )
+                else:
+                    ensure_default(document)
+            ensure_default(document)
+            return document
+
+        self._config().mutate(transform)
         return {"id": entry_id, "deleted": True}
 
     def set_default_provider_model(self, entry_id: str) -> dict[str, Any]:
         entry = self.repo.get_provider_model(entry_id)
         if entry is None:
             raise SettingsNotFound("模型不存在")
-        record = self.repo.set_default_provider_model(entry.provider_id, entry_id)
+
+        def transform(document):
+            set_default(document, entry.provider_id, entry.model_id)
+            return document
+
+        self._config().mutate(transform)
+        record = self.repo.get_provider_model(entry_id)
         if record is None:
             raise SettingsNotFound("模型不存在")
-        self._sync_provider_legacy(entry_id)
         return self._model_entry_dict(record)
 
     def test_provider_model_entry(self, entry_id: str) -> dict[str, Any]:
@@ -635,14 +720,7 @@ class ModelSettingsMixin:
             raise SettingsNotFound("模型服务不存在")
         if str(getattr(entry, "protocol", "openai") or "openai") != "openai":
             raise SettingsError("Anthropic 协议适配将在下一阶段接入")
-        try:
-            api_key = (
-                self.secret_box.decrypt(provider.api_key_ciphertext)
-                if provider.api_key_ciphertext
-                else None
-            )
-        except SecretStoreError as exc:
-            raise SettingsError(str(exc)) from exc
+        api_key = self._provider_key(provider.id)
         client = OpenAI(
             base_url=provider.base_url,
             api_key=api_key or "not-needed",
@@ -760,8 +838,16 @@ class ModelSettingsMixin:
             "supports_tool_list_change": bool(
                 getattr(record, "supports_tool_list_change", True)
             ),
-            "has_api_key": bool(record.api_key_ciphertext),
-            "has_embedding_api_key": bool(record.embedding_api_key_ciphertext),
+            "has_api_key": bool(
+                self.repo.get_secret(
+                    f"secret://model/{record.id}/apiKey"
+                )
+            ),
+            "has_embedding_api_key": bool(
+                self.repo.get_secret(
+                    f"secret://model/{record.id}/embeddingApiKey"
+                )
+            ),
             "is_default": bool(record.is_default),
             "enabled": bool(record.enabled),
             "model_count": len(entries),
@@ -961,39 +1047,47 @@ class ModelSettingsMixin:
             "is_default": is_default,
         }
 
-    def _encrypted_key(
-        self,
-        payload: dict[str, Any],
-        *,
-        field: str,
-        clear_field: str,
-        existing_ciphertext: str | None,
-    ) -> str | None:
-        if bool(payload.get(clear_field)):
-            return None
-        if field not in payload or payload.get(field) is None:
-            return existing_ciphertext
-        raw = _clean(payload.get(field))
-        if not raw:
-            return existing_ciphertext
-        return self.secret_box.encrypt(raw)
-
     def create_provider(self, payload: dict[str, Any]) -> dict[str, Any]:
         values = self._provider_values(payload)
         providers = self.repo.list_model_providers()
         if not providers:
             values["is_default"] = values["enabled"]
-        values["api_key_ciphertext"] = self._encrypted_key(
-            payload, field="api_key", clear_field="clear_api_key", existing_ciphertext=None
-        )
-        values["embedding_api_key_ciphertext"] = self._encrypted_key(
+        provider_id = str(uuid.uuid4())
+        api_key, secrets = self._prepare_model_key(
             payload,
+            provider_id=provider_id,
+            field="api_key",
+            clear_field="clear_api_key",
+            existing_ref=None,
+            create=True,
+        )
+        embedding_key, embedding_secrets = self._prepare_model_key(
+            payload,
+            provider_id=provider_id,
             field="embedding_api_key",
             clear_field="clear_embedding_api_key",
-            existing_ciphertext=None,
+            existing_ref=None,
+            create=True,
         )
-        record = self.repo.create_model_provider(**values)
-        return self.provider_dict(record)
+        secrets.update(embedding_secrets)
+        model_id = values.get("model") or None
+        config = provider_config(
+            provider_id,
+            values,
+            api_key=api_key,
+            embedding=self._embedding_config(values, embedding_key),
+            model_id=model_id,
+        )
+
+        def transform(document):
+            document.models.providers.append(config)
+            if values["is_default"]:
+                set_default(document, provider_id, model_id)
+            ensure_default(document)
+            return document
+
+        self._config().mutate(transform, secret_values=secrets)
+        return self.provider_dict(self.repo.get_model_provider(provider_id))
 
     def update_provider(self, provider_id: str, payload: dict[str, Any]) -> dict[str, Any]:
         existing = self.repo.get_model_provider(provider_id)
@@ -1002,52 +1096,66 @@ class ModelSettingsMixin:
         if payload.get("enabled") is False:
             payload = {**payload, "is_default": False}
         values = self._provider_values(payload, existing)
-        values["api_key_ciphertext"] = self._encrypted_key(
-            payload,
-            field="api_key",
-            clear_field="clear_api_key",
-            existing_ciphertext=existing.api_key_ciphertext,
-        )
-        values["embedding_api_key_ciphertext"] = self._encrypted_key(
-            payload,
-            field="embedding_api_key",
-            clear_field="clear_embedding_api_key",
-            existing_ciphertext=existing.embedding_api_key_ciphertext,
-        )
         if not values["enabled"] and existing.is_default:
             values["is_default"] = False
-        record = self.repo.update_model_provider(provider_id, **values)
-        if record is None:
-            raise SettingsNotFound("模型服务不存在")
-        legacy_changed = any(
-            key in payload
-            for key in (
-                "model",
-                "context_window",
-                "max_output_tokens",
-                "context_budget_tokens",
-                "input_price_per_million",
-                "output_price_per_million",
-                "reasoning_effort",
+        legacy_changed = any(key in payload for key in _LEGACY_MODEL_FIELDS)
+        secrets: dict[str, str] = {}
+
+        def transform(document):
+            config = find_provider(document, provider_id)
+            if config is None:
+                raise SettingsNotFound("模型服务不存在")
+            config.name = values["name"]
+            config.base_url = values["base_url"]
+            config.protocol = values["protocol"]
+            config.enabled = values["enabled"]
+            config.supports_tool_list_change = values[
+                "supports_tool_list_change"
+            ]
+            api_key, more = self._prepare_model_key(
+                payload,
+                provider_id=provider_id,
+                field="api_key",
+                clear_field="clear_api_key",
+                existing_ref=config.api_key,
             )
-        )
-        if legacy_changed:
-            self._apply_provider_values_to_default_entry(record, values)
-        self._ensure_default_provider()
-        return self.provider_dict(self.repo.get_model_provider(provider_id) or record)
+            secrets.update(more)
+            config.api_key = api_key
+            embedding_key, more = self._prepare_model_key(
+                payload,
+                provider_id=provider_id,
+                field="embedding_api_key",
+                clear_field="clear_embedding_api_key",
+                existing_ref=(
+                    config.embedding.api_key if config.embedding else None
+                ),
+            )
+            secrets.update(more)
+            config.embedding = self._embedding_config(values, embedding_key)
+            if legacy_changed:
+                apply_legacy_values(config, values)
+            if values["is_default"]:
+                entry = pick_default_entry(config)
+                set_default(
+                    document, provider_id, entry.id if entry is not None else None
+                )
+            elif not values["enabled"] and document.models.default is not None:
+                if document.models.default.provider_id == provider_id:
+                    document.models.default = None
+            ensure_default(document)
+            return document
+
+        try:
+            self._config().mutate(transform, secret_values=secrets)
+        except ValueError as exc:
+            raise SettingsError(str(exc)) from exc
+        return self.provider_dict(self.repo.get_model_provider(provider_id))
 
     def detect_provider_capabilities(self, provider_id: str) -> dict[str, Any]:
         provider = self.repo.get_model_provider(provider_id)
         if provider is None:
             raise SettingsNotFound("模型服务不存在")
-        try:
-            api_key = (
-                self.secret_box.decrypt(provider.api_key_ciphertext)
-                if provider.api_key_ciphertext
-                else None
-            )
-        except SecretStoreError as exc:
-            raise SettingsError(str(exc)) from exc
+        api_key = self._provider_key(provider.id)
         entries = self._ensure_provider_model(provider)
         default_entry = next(
             (item for item in entries if item.is_default),
@@ -1064,36 +1172,46 @@ class ModelSettingsMixin:
             raise SettingsError(str(exc)) from exc
         context_window = int(capabilities["context_window"])
         current_budget = int(getattr(provider, "context_budget_tokens", 0) or 0)
-        record = self.repo.update_model_provider(
-            provider_id,
-            context_window=context_window,
-            max_output_tokens=int(capabilities["max_output_tokens"]),
-            context_source="detected",
-            context_budget_tokens=(
-                min(current_budget, context_window) if current_budget else 0
-            ),
-        )
+        budget = min(current_budget, context_window) if current_budget else 0
+        max_output_tokens = int(capabilities["max_output_tokens"])
+
+        def transform(document):
+            config = find_provider(document, provider_id)
+            entry = pick_default_entry(config) if config is not None else None
+            if entry is not None:
+                entry.context_window = context_window
+                entry.max_output_tokens = max_output_tokens
+                entry.context_source = "detected"
+                entry.context_budget_tokens = budget
+            return document
+
+        self._config().mutate(transform)
+        record = self.repo.get_model_provider(provider_id)
         if record is None:
             raise SettingsNotFound("模型服务不存在")
-        if default_entry is not None:
-            self.repo.update_provider_model(
-                default_entry.id,
-                context_window=context_window,
-                max_output_tokens=int(capabilities["max_output_tokens"]),
-                context_source="detected",
-                context_budget_tokens=(
-                    min(current_budget, context_window) if current_budget else 0
-                ),
-            )
         return self.provider_dict(record)
 
     def delete_provider(self, provider_id: str) -> bool:
         existing = self.repo.get_model_provider(provider_id)
         if existing is None:
             raise SettingsNotFound("模型服务不存在")
-        deleted = self.repo.delete_model_provider(provider_id)
-        self._ensure_default_provider()
-        return deleted
+
+        def transform(document):
+            document.models.providers = [
+                item
+                for item in document.models.providers
+                if item.id != provider_id
+            ]
+            if (
+                document.models.default is not None
+                and document.models.default.provider_id == provider_id
+            ):
+                document.models.default = None
+            ensure_default(document)
+            return document
+
+        self._config().mutate(transform)
+        return True
 
     def set_default_provider(self, provider_id: str) -> dict[str, Any]:
         existing = self.repo.get_model_provider(provider_id)
@@ -1101,28 +1219,36 @@ class ModelSettingsMixin:
             raise SettingsNotFound("模型服务不存在")
         if not existing.enabled:
             raise SettingsError("不能把已停用的模型服务设为默认")
-        record = self.repo.update_model_provider(provider_id, is_default=True)
-        if record is None:
-            raise SettingsNotFound("模型服务不存在")
-        return self.provider_dict(record)
+
+        def transform(document):
+            config = find_provider(document, provider_id)
+            if config is None:
+                raise SettingsNotFound("模型服务不存在")
+            entry = pick_default_entry(config)
+            set_default(
+                document, provider_id, entry.id if entry is not None else None
+            )
+            return document
+
+        self._config().mutate(transform)
+        return self.provider_dict(self.repo.get_model_provider(provider_id))
 
     def _ensure_default_provider(self) -> None:
         providers = self.repo.list_model_providers()
         if any(provider.is_default and provider.enabled for provider in providers):
             return
-        for provider in providers:
-            if provider.enabled:
-                self.repo.update_model_provider(provider.id, is_default=True)
-                return
+
+        def transform(document):
+            ensure_default(document)
+            return document
+
+        self._config().mutate(transform)
 
     def test_provider(self, provider_id: str) -> dict[str, Any]:
         provider = self.repo.get_model_provider(provider_id)
         if provider is None:
             raise SettingsNotFound("模型服务不存在")
-        try:
-            api_key = self.secret_box.decrypt(provider.api_key_ciphertext) or "not-needed"
-        except SecretStoreError as exc:
-            raise SettingsError(str(exc)) from exc
+        api_key = self._provider_key(provider.id) or "not-needed"
 
         result: dict[str, Any] = {"provider": provider.id, "chat": {}, "embedding": {}}
         entries = self._ensure_provider_model(provider)

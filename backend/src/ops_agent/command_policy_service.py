@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import dataclasses
+import uuid
 from typing import Any
 
 from ops_agent.command_policy import (
@@ -14,6 +15,7 @@ from ops_agent.command_policy import (
     validate_rule_fields,
 )
 from ops_agent.config import Settings
+from core.errors import SettingsError
 from ops_agent.tool_policy import (
     DEFAULT_RISK_THRESHOLD,
     RISK_THRESHOLD_LEVELS,
@@ -23,6 +25,7 @@ from ops_agent.tool_policy import (
     normalize_effect,
     normalize_threshold,
 )
+from ops_agent.settings.file import CommandRuleConfig, ToolPolicyConfig
 
 _SYSTEM_RULES = (
     {
@@ -102,8 +105,14 @@ def _serialize_rule(record: Any) -> dict[str, Any]:
 
 
 class CommandPolicyService:
-    def __init__(self, repo: Any) -> None:
+    def __init__(self, repo: Any, config_service: Any = None) -> None:
         self.repo = repo
+        if config_service is None:
+            from core.secret_store import SecretBox
+            from ops_agent.settings.config_service import ConfigService
+
+            config_service = ConfigService(repo, SecretBox())
+        self.config_service = config_service
 
     def _audit(self, action: str, summary: str, **metadata: Any) -> None:
         self.repo.record_audit(
@@ -138,9 +147,27 @@ class CommandPolicyService:
             host_scope=payload.get("host_scope"),
             tools=payload.get("tools"),
         )
-        record = self.repo.create_command_policy_rule(
-            **fields, description=payload.get("description")
+        rule_id = str(uuid.uuid4())
+        config = CommandRuleConfig(
+            id=rule_id,
+            name=fields["name"],
+            description=payload.get("description"),
+            enabled=True,
+            effect=fields["effect"],
+            tools=list(fields.get("tools") or []),
+            host_scope=dict(fields.get("host_scope") or {}),
+            matcher=dict(fields.get("matcher") or {}),
+            matcher_version=1,
+            reason=fields["reason"],
+            version=1,
         )
+
+        def transform(document):
+            document.policies.command_rules.append(config)
+            return document
+
+        self.config_service.mutate(transform)
+        record = self.repo.get_command_policy_rule(rule_id)
         self._audit(
             "command_policy.rule_created",
             f"创建命令策略规则「{record.name}」",
@@ -165,11 +192,32 @@ class CommandPolicyService:
             ),
         }
         fields = validate_rule_fields(**merged)
-        record = self.repo.update_command_policy_rule(
-            rule_id,
-            **fields,
-            description=payload.get("description", existing.description),
-        )
+
+        def transform(document):
+            target = next(
+                (
+                    item
+                    for item in document.policies.command_rules
+                    if item.id == rule_id
+                ),
+                None,
+            )
+            if target is None:
+                raise SettingsError("命令策略规则不存在")
+            target.name = fields["name"]
+            target.description = payload.get(
+                "description", existing.description
+            )
+            target.effect = fields["effect"]
+            target.matcher = dict(fields.get("matcher") or {})
+            target.host_scope = dict(fields.get("host_scope") or {})
+            target.tools = list(fields.get("tools") or [])
+            target.reason = fields["reason"]
+            target.version = int(target.version or 1) + 1
+            return document
+
+        self.config_service.mutate(transform)
+        record = self.repo.get_command_policy_rule(rule_id)
         self._audit(
             "command_policy.rule_updated",
             f"修改命令策略规则「{record.name}」",
@@ -180,9 +228,27 @@ class CommandPolicyService:
         return _serialize_rule(record)
 
     def toggle_rule(self, rule_id: str, *, enabled: bool) -> dict[str, Any] | None:
-        record = self.repo.toggle_command_policy_rule(rule_id, enabled=enabled)
-        if record is None:
+        existing = self.repo.get_command_policy_rule(rule_id)
+        if existing is None:
             return None
+
+        def transform(document):
+            target = next(
+                (
+                    item
+                    for item in document.policies.command_rules
+                    if item.id == rule_id
+                ),
+                None,
+            )
+            if target is None:
+                raise SettingsError("命令策略规则不存在")
+            target.enabled = enabled
+            target.version = int(target.version or 1) + 1
+            return document
+
+        self.config_service.mutate(transform)
+        record = self.repo.get_command_policy_rule(rule_id)
         self._audit(
             "command_policy.rule_toggled",
             f"{'启用' if enabled else '停用'}命令策略规则「{record.name}」",
@@ -196,14 +262,22 @@ class CommandPolicyService:
         if existing is None:
             return False
         name = existing.name
-        deleted = self.repo.delete_command_policy_rule(rule_id)
-        if deleted:
-            self._audit(
-                "command_policy.rule_deleted",
-                f"删除命令策略规则「{name}」",
-                rule_id=rule_id,
-            )
-        return deleted
+
+        def transform(document):
+            document.policies.command_rules = [
+                item
+                for item in document.policies.command_rules
+                if item.id != rule_id
+            ]
+            return document
+
+        self.config_service.mutate(transform)
+        self._audit(
+            "command_policy.rule_deleted",
+            f"删除命令策略规则「{name}」",
+            rule_id=rule_id,
+        )
+        return True
 
     def tool_policy_payload(self) -> dict[str, Any]:
         snapshot = self.repo.get_tool_policy_snapshot()
@@ -248,13 +322,25 @@ class CommandPolicyService:
         if effect == "direct" and risk_threshold is None:
             risk_threshold = DEFAULT_RISK_THRESHOLD
         note = payload.get("note")
-        record = self.repo.upsert_tool_policy(
+        config = ToolPolicyConfig(
             tool_name=tool_name,
             effect=effect,
             risk_threshold=risk_threshold,
             enabled=bool(payload.get("enabled", True)),
             note=str(note)[:300] if note else None,
         )
+
+        def transform(document):
+            document.policies.tools = [
+                item
+                for item in document.policies.tools
+                if item.tool_name != tool_name
+            ]
+            document.policies.tools.append(config)
+            return document
+
+        self.config_service.mutate(transform)
+        record = self.repo.get_tool_policy(tool_name)
         self._audit(
             "tool_policy.updated",
             f"更新工具「{tool_name}」审批策略为 {effect}",
@@ -274,23 +360,44 @@ class CommandPolicyService:
     def delete_tool_policy(self, tool_name: str) -> bool:
         if tool_name not in POLICY_TOOLS:
             raise ValueError(f"不支持的工具：{tool_name}")
-        deleted = self.repo.delete_tool_policy(tool_name)
-        if deleted:
-            self._audit(
-                "tool_policy.deleted",
-                f"恢复工具「{tool_name}」为跟随命令策略",
-                tool_name=tool_name,
-            )
-        return deleted
+        current = self.config_service.current_document()
+        if not any(
+            item.tool_name == tool_name for item in current.policies.tools
+        ):
+            return False
+
+        def transform(document):
+            document.policies.tools = [
+                item
+                for item in document.policies.tools
+                if item.tool_name != tool_name
+            ]
+            return document
+
+        self.config_service.mutate(transform)
+        self._audit(
+            "tool_policy.deleted",
+            f"恢复工具「{tool_name}」为跟随命令策略",
+            tool_name=tool_name,
+        )
+        return True
 
     def reset_tool_policies(self) -> int:
-        count = self.repo.reset_tool_policies()
-        if count:
-            self._audit(
-                "tool_policy.reset",
-                f"重置 {count} 条按工具审批策略",
-                count=count,
-            )
+        current = self.config_service.current_document()
+        count = len(current.policies.tools)
+        if count == 0:
+            return 0
+
+        def transform(document):
+            document.policies.tools = []
+            return document
+
+        self.config_service.mutate(transform)
+        self._audit(
+            "tool_policy.reset",
+            f"重置 {count} 条按工具审批策略",
+            count=count,
+        )
         return count
 
     def update_enforcement(
@@ -302,9 +409,19 @@ class CommandPolicyService:
     ) -> dict[str, Any]:
         if enforcement is not None and enforcement not in {"enforce", "observe"}:
             raise ValueError("enforcement 只能是 enforce 或 observe")
-        result = self.repo.update_command_policy_settings(
-            enforcement=enforcement, strict=strict, enabled=enabled
-        )
+
+        def transform(document):
+            policies = document.policies
+            if enforcement is not None:
+                policies.enforcement = enforcement
+            if strict is not None:
+                policies.strict = strict
+            if enabled is not None:
+                policies.enabled = enabled
+            return document
+
+        self.config_service.mutate(transform)
+        result = self.repo.get_command_policy_settings()
         self._audit(
             "command_policy.enforcement_changed",
             "更新命令策略生效方式",

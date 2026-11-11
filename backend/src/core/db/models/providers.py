@@ -29,14 +29,12 @@ from core.db.base import (
     EmbeddingVector,
     UTCDateTime,
 )
-
 class ModelProviderRecord(Base):
     __tablename__ = "model_providers"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
     name: Mapped[str] = mapped_column(String(100))
     base_url: Mapped[str] = mapped_column(String(500))
-    api_key_ciphertext: Mapped[str | None] = mapped_column(Text)
     protocol: Mapped[str] = mapped_column(
         String(16), default="openai", nullable=False
     )
@@ -57,7 +55,6 @@ class ModelProviderRecord(Base):
     )
     reasoning_effort: Mapped[str | None] = mapped_column(String(16))
     embedding_base_url: Mapped[str | None] = mapped_column(String(500))
-    embedding_api_key_ciphertext: Mapped[str | None] = mapped_column(Text)
     embedding_model: Mapped[str | None] = mapped_column(String(200))
     supports_tool_list_change: Mapped[bool] = mapped_column(
         Boolean, default=True, nullable=False
@@ -129,9 +126,46 @@ class ProviderModelRecord(Base):
     )
 
 
+class SecretRecord(Base):
+    """配置密钥密文；settings.json 只保存 ``secret://`` 引用。"""
+
+    __tablename__ = "secrets"
+
+    ref: Mapped[str] = mapped_column(String(200), primary_key=True)
+    ciphertext: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        UTCDateTime(), server_default=func.now(), nullable=False
+    )
+    rotated_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+
+
+class AppStateRecord(Base):
+    """内部运行状态与计数，不与用户配置混放。"""
+
+    __tablename__ = "app_state"
+
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    value_json: Mapped[Any] = mapped_column(JSON_TYPE, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        UTCDateTime(), server_default=func.now(), onupdate=func.now(), nullable=False
+    )
+
+
+class ConfigStateRecord(Base):
+    """settings.json 投影版本：文件是配置源，数据库只记录已应用的版本。"""
+
+    __tablename__ = "config_state"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default="default")
+    revision: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    source_path: Mapped[str] = mapped_column(String(1000), default="", nullable=False)
+    source_hash: Mapped[str | None] = mapped_column(String(64))
+    applied_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    last_error: Mapped[str | None] = mapped_column(Text)
+
+
 class AppSettingsRecord(Base):
     __tablename__ = "app_settings"
-
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default="default")
     default_max_iterations: Mapped[int] = mapped_column(Integer, default=12, nullable=False)
     default_knowledge_scope: Mapped[str] = mapped_column(
@@ -155,18 +189,11 @@ class AppSettingsRecord(Base):
     run_max_cost_usd: Mapped[float] = mapped_column(
         Float, default=0.0, nullable=False
     )
-    experts_seeded: Mapped[bool] = mapped_column(
-        Boolean, default=False, nullable=False
-    )
     embedding_enabled: Mapped[bool] = mapped_column(
         Boolean, default=False, nullable=False
     )
     embedding_base_url: Mapped[str | None] = mapped_column(String(500))
     embedding_model: Mapped[str | None] = mapped_column(String(200))
-    embedding_api_key_ciphertext: Mapped[str | None] = mapped_column(Text)
-    global_knowledge_revision: Mapped[int] = mapped_column(
-        Integer, default=0, nullable=False
-    )
     updated_at: Mapped[datetime] = mapped_column(
         UTCDateTime(), server_default=func.now(), onupdate=func.now(), nullable=False
     )

@@ -652,6 +652,22 @@ def test_runtime_resolution_uses_defaults_and_per_host_services(tmp_path: Path) 
     assert service.get_status()["needs_setup"] is True
 
 
+def test_status_reports_local_storage_facts(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setenv("OPS_AGENT_DATA_DIR", str(tmp_path))
+    monkeypatch.delenv("OPS_AGENT_DATABASE_URL", raising=False)
+    service = SettingsService(FakeRepo(), SecretBox(tmp_path / "settings.key"))
+
+    status = service.get_status()
+    assert status["version"]
+    assert status["data_dir"] == str(tmp_path)
+    assert status["database_path"] == str(tmp_path / "ops-agent.db")
+    assert status["database_size_bytes"] is None
+
+    (tmp_path / "ops-agent.db").write_bytes(b"x" * 32)
+    (tmp_path / "ops-agent.db-wal").write_bytes(b"y" * 8)
+    assert service.get_status()["database_size_bytes"] == 40
+
+
 def test_seed_from_env_allows_missing_reasoning_effort(tmp_path: Path) -> None:
     repo = FakeRepo()
     service = SettingsService(repo, SecretBox(tmp_path / "settings.key"))

@@ -31,6 +31,7 @@ from ops_agent.repositories.sessions import SessionRepositoryMixin
 from ops_agent.repositories.settings import SettingsRepositoryMixin
 from ops_agent.repositories.task_states import TaskStateRepositoryMixin
 from ops_agent.repositories.file_checkpoints import FileCheckpointRepositoryMixin
+from ops_agent.repositories.uploads import UploadRepositoryMixin
 from ops_agent.repositories.usage import UsageRepositoryMixin
 from ops_agent.repositories.workspaces import WorkspaceRepositoryMixin
 
@@ -51,6 +52,7 @@ class SqlRepository(
     KnowledgeRepositoryMixin,
     AutomationRepositoryMixin,
     UsageRepositoryMixin,
+    UploadRepositoryMixin,
     WorkspaceRepositoryMixin,
     MemoryRepositoryMixin,
     OtpRepositoryMixin,

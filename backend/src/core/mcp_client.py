@@ -114,22 +114,23 @@ def _stable_digest(payload: Any) -> str:
 
 
 def mcp_server_digest(
-    record: Any, server_info: Mapping[str, Any] | None = None
+    record: Any,
+    server_info: Mapping[str, Any] | None = None,
+    *,
+    env_digest: str = "",
 ) -> str:
-    """MCP Server 配置摘要；env 只哈希密文，不落明文。"""
-    env_ciphertext = str(getattr(record, "env_ciphertext", "") or "")
+    """MCP Server 配置摘要；env 只哈希密文引用，不落明文。"""
     info = server_info or {}
+    env_ciphertext = str(getattr(record, "env_ciphertext", "") or "")
+    if not env_digest and env_ciphertext:
+        env_digest = hashlib.sha256(env_ciphertext.encode("utf-8")).hexdigest()
     return _stable_digest(
         {
             "id": str(getattr(record, "id", "") or ""),
             "name": str(getattr(record, "name", "") or ""),
             "command": str(getattr(record, "command", "") or ""),
             "args": [str(item) for item in (getattr(record, "args", None) or [])],
-            "env_sha256": (
-                hashlib.sha256(env_ciphertext.encode("utf-8")).hexdigest()
-                if env_ciphertext
-                else ""
-            ),
+            "env_sha256": env_digest,
             "approval_mode": str(
                 getattr(record, "approval_mode", "auto") or "auto"
             ),
@@ -441,7 +442,13 @@ class McpManager:
     删除或停用的关闭。重载只应在两次运行之间调用。
     """
 
-    def __init__(self, records: list[Any], secret_box: SecretBox | None = None) -> None:
+    def __init__(
+        self,
+        records: list[Any],
+        secret_box: SecretBox | None = None,
+        repo: Any = None,
+    ) -> None:
+        self.repo = repo
         self.secret_box = secret_box or SecretBox()
         self.tools: dict[str, Tool] = {}
         self.errors: dict[str, str] = {}
@@ -449,6 +456,47 @@ class McpManager:
         self._states: dict[str, dict[str, Any]] = {}
         self._failed: dict[str, tuple[str, float]] = {}
         self._records: list[Any] = list(records)
+
+    def _secret_env(self, record: Any) -> dict[str, str]:
+        if self.repo is None:
+            return {}
+        prefix = f"secret://mcp/{record.id}/"
+        stored = self.repo.list_secrets(prefix)
+        env: dict[str, str] = {}
+        for ref, ciphertext in stored.items():
+            key = ref[len(prefix) :]
+            if not key or key == "env":
+                continue
+            try:
+                env[key] = self.secret_box.decrypt(ciphertext) or ""
+            except Exception:  # noqa: BLE001 - 单个变量损坏不影响其他变量
+                continue
+        if not env and stored.get(f"{prefix}env"):
+            try:
+                payload = json.loads(
+                    self.secret_box.decrypt(stored[f"{prefix}env"]) or "{}"
+                )
+            except Exception:  # noqa: BLE001 - 旧密文不可用时按无环境变量处理
+                payload = {}
+            if isinstance(payload, dict):
+                env = {
+                    str(key): str(value) for key, value in payload.items()
+                }
+        return env
+
+    def _env_digest(self, record: Any) -> str:
+        if self.repo is None:
+            return ""
+        return _stable_digest(
+            self.repo.list_secrets(f"secret://mcp/{record.id}/")
+        )
+
+    def _record_digest(
+        self, record: Any, info: Mapping[str, Any] | None = None
+    ) -> str:
+        return mcp_server_digest(
+            record, info, env_digest=self._env_digest(record)
+        )
 
     def start(self) -> None:
         self._sync(self._records)
@@ -473,7 +521,7 @@ class McpManager:
             if record is None:
                 self._stop(server_id)
                 changes.append(f"已卸载 {state['name']}")
-            elif mcp_server_digest(record) != state["config_digest"]:
+            elif self._record_digest(record) != state["config_digest"]:
                 self._stop(server_id)
                 restarted[server_id] = f"配置变更，重启 {state['name']}"
             elif not state["client"].alive:
@@ -494,7 +542,7 @@ class McpManager:
         for server_id, record in desired.items():
             if server_id in self._states:
                 continue
-            digest = mcp_server_digest(record)
+            digest = self._record_digest(record)
             failed = self._failed.get(server_id)
             if failed and failed[0] == digest and (
                 time.monotonic() - failed[1] < FAILED_RETRY_SECONDS
@@ -513,11 +561,7 @@ class McpManager:
         name = str(getattr(record, "name", server_id))
         client: McpStdioClient | None = None
         try:
-            env: dict[str, str] = {}
-            if getattr(record, "env_ciphertext", None):
-                raw = self.secret_box.decrypt(record.env_ciphertext)
-                parsed = json.loads(raw or "{}")
-                env = {str(key): str(value) for key, value in parsed.items()}
+            env = self._secret_env(record)
             client = McpStdioClient(
                 str(record.command),
                 [str(item) for item in (record.args or [])],
@@ -529,7 +573,7 @@ class McpManager:
                 "name": name,
                 "record": record,
                 "config_digest": config_digest,
-                "server_digest": mcp_server_digest(record, client.server_info),
+                "server_digest": self._record_digest(record, client.server_info),
                 "client": client,
                 "infos": client.list_tools(),
             }

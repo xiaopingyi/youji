@@ -103,7 +103,6 @@ def test_custom_tool_digest_tracks_schema_and_write_mode() -> None:
         name="echo_api",
         method="GET",
         url="http://127.0.0.1/echo",
-        headers_ciphertext=None,
         input_schema={"type": "object", "properties": {}},
         allowed_hosts=["127.0.0.1"],
         read_only=True,
@@ -124,6 +123,45 @@ def test_custom_tool_digest_tracks_schema_and_write_mode() -> None:
     record.input_schema = {"type": "object", "properties": {}}
     record.read_only = False
     assert custom_tool_digest(record) != original
+
+    assert custom_tool_digest(record, "cipher-a") != custom_tool_digest(record)
+    assert custom_tool_digest(record, "cipher-a") == custom_tool_digest(
+        record, "cipher-a"
+    )
+
+
+def test_custom_tool_headers_live_in_secrets(tmp_path: Path) -> None:
+    from core.custom_tools import custom_tool_headers_ref
+
+    service, repo = make_service(tmp_path)
+    payload = {
+        "name": "secret_api",
+        "method": "GET",
+        "url": "http://127.0.0.1:9/echo",
+        "allowed_hosts": ["127.0.0.1"],
+        "headers": {"Authorization": "Bearer token-value"},
+        "input_schema": {"type": "object", "properties": {}},
+    }
+    created = service.create_tool(payload)
+    ref = custom_tool_headers_ref(created["id"])
+    assert ref in repo.secrets
+    assert "Bearer token-value" not in json.dumps(repo.secrets)
+    assert created["has_headers"] is True
+    assert created["header_keys"] == ["Authorization"]
+
+    updated = service.update_tool(created["id"], {"headers": {"X-Token": "v2"}})
+    assert updated["header_keys"] == ["X-Token"]
+    assert service.build_runtime_tools()["custom__secret_api"].config_digest
+
+    cleared = service.update_tool(created["id"], {"clear_headers": True})
+    assert cleared["has_headers"] is False
+    assert ref not in repo.secrets
+
+    again = service.create_tool({**payload, "name": "secret_api2"})
+    again_ref = custom_tool_headers_ref(again["id"])
+    assert again_ref in repo.secrets
+    assert service.delete_tool(again["id"]) is True
+    assert again_ref not in repo.secrets
 
 
 def test_custom_tool_rejects_host_outside_allowlist(tmp_path: Path) -> None:

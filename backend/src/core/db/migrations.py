@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 
 from sqlalchemy import inspect, text
@@ -140,6 +141,164 @@ def _vacuum_if_worthwhile(engine: Engine) -> None:
         logger.warning("数据库收缩失败，稍后可手动 VACUUM", exc_info=True)
 
 
+def _migrate_app_state(engine: Engine) -> None:
+    """把旧 app_settings 里的内部计数搬到通用 app_state。"""
+
+    inspector = inspect(engine)
+    tables = set(inspector.get_table_names())
+    if "app_state" not in tables or "app_settings" not in tables:
+        return
+    columns = {item["name"] for item in inspector.get_columns("app_settings")}
+    if not {"experts_seeded", "global_knowledge_revision"} <= columns:
+        return
+    with engine.begin() as conn:
+        for key, source in (
+            ("experts_seeded", "experts_seeded"),
+            ("global_knowledge_revision", "global_knowledge_revision"),
+        ):
+            exists = conn.execute(
+                text("SELECT 1 FROM app_state WHERE key = :key"), {"key": key}
+            ).first()
+            if exists is not None:
+                continue
+            row = conn.execute(
+                text(
+                    f"SELECT {source} AS value FROM app_settings WHERE id = 'default'"
+                )
+            ).mappings().first()
+            if row is None or row["value"] in (None, 0, False):
+                continue
+            conn.execute(
+                text(
+                    "INSERT INTO app_state(key, value_json, updated_at) "
+                    "VALUES (:key, :value, CURRENT_TIMESTAMP)"
+                ),
+                {"key": key, "value": json.dumps(row["value"])},
+            )
+
+
+def _migrate_secrets(engine: Engine) -> None:
+    """把旧密文列复制到 secrets 表；不改动旧列，删除留给后续清理。"""
+
+    inspector = inspect(engine)
+    tables = set(inspector.get_table_names())
+    if "secrets" not in tables:
+        return
+
+    def columns(table: str) -> set[str]:
+        if table not in tables:
+            return set()
+        return {item["name"] for item in inspector.get_columns(table)}
+
+    def put(conn, ref: str, ciphertext: Any) -> None:
+        if not ciphertext:
+            return
+        exists = conn.execute(
+            text("SELECT 1 FROM secrets WHERE ref = :ref"), {"ref": ref}
+        ).first()
+        if exists is None:
+            conn.execute(
+                text(
+                    "INSERT INTO secrets(ref, ciphertext, created_at) "
+                    "VALUES (:ref, :ciphertext, CURRENT_TIMESTAMP)"
+                ),
+                {"ref": ref, "ciphertext": str(ciphertext)},
+            )
+
+    with engine.begin() as conn:
+        provider_columns = columns("model_providers")
+        if {"id", "api_key_ciphertext"} <= provider_columns:
+            selected = ["id", "api_key_ciphertext"]
+            if "embedding_api_key_ciphertext" in provider_columns:
+                selected.append("embedding_api_key_ciphertext")
+            rows = conn.execute(
+                text(f"SELECT {', '.join(selected)} FROM model_providers")
+            ).mappings()
+            for row in rows:
+                put(
+                    conn,
+                    f"secret://model/{row['id']}/apiKey",
+                    row["api_key_ciphertext"],
+                )
+                if "embedding_api_key_ciphertext" in row:
+                    put(
+                        conn,
+                        f"secret://model/{row['id']}/embeddingApiKey",
+                        row["embedding_api_key_ciphertext"],
+                    )
+
+        settings_columns = columns("app_settings")
+        if "embedding_api_key_ciphertext" in settings_columns:
+            row = conn.execute(
+                text(
+                    "SELECT embedding_api_key_ciphertext FROM app_settings "
+                    "WHERE id = 'default'"
+                )
+            ).first()
+            if row is not None:
+                put(
+                    conn,
+                    "secret://embedding/default/apiKey",
+                    row[0],
+                )
+
+        if {"id", "env_ciphertext"} <= columns("mcp_servers"):
+            rows = conn.execute(
+                text("SELECT id, env_ciphertext FROM mcp_servers")
+            ).mappings()
+            for row in rows:
+                put(
+                    conn,
+                    f"secret://mcp/{row['id']}/env",
+                    row["env_ciphertext"],
+                )
+
+        if {"id", "headers_ciphertext"} <= columns("custom_tools"):
+            rows = conn.execute(
+                text("SELECT id, headers_ciphertext FROM custom_tools")
+            ).mappings()
+            for row in rows:
+                put(
+                    conn,
+                    f"secret://custom_tool/{row['id']}/headers",
+                    row["headers_ciphertext"],
+                )
+
+
+def _drop_legacy_secret_columns(engine: Engine) -> None:
+    """secrets 表接管后删除旧密文列；失败时保留但不再读写。"""
+
+    inspector = inspect(engine)
+    tables = set(inspector.get_table_names())
+    targets = {
+        "model_providers": {
+            "api_key_ciphertext",
+            "embedding_api_key_ciphertext",
+        },
+        "app_settings": {
+            "embedding_api_key_ciphertext",
+            "experts_seeded",
+            "global_knowledge_revision",
+        },
+        "mcp_servers": {"env_ciphertext"},
+        "custom_tools": {"headers_ciphertext"},
+    }
+    for table, candidates in targets.items():
+        if table not in tables:
+            continue
+        existing = {item["name"] for item in inspector.get_columns(table)}
+        for column in sorted(candidates & existing):
+            try:
+                with engine.begin() as conn:
+                    conn.execute(
+                        text(f"ALTER TABLE {table} DROP COLUMN {column}")
+                    )
+            except Exception:
+                logger.warning(
+                    "旧密文列 %s.%s 删除失败，已停止读写", table, column
+                )
+
+
 def init_db(engine: Engine) -> None:
     from importlib import import_module
 
@@ -149,6 +308,9 @@ def init_db(engine: Engine) -> None:
     for module in schema_modules():
         import_module(module)
     Base.metadata.create_all(engine)
+    _migrate_app_state(engine)
+    _migrate_secrets(engine)
+    _drop_legacy_secret_columns(engine)
     _ensure_column(
         engine,
         "app_settings",
@@ -276,12 +438,6 @@ def init_db(engine: Engine) -> None:
         "index_enabled BOOLEAN NOT NULL DEFAULT TRUE",
     )
     _ensure_column(
-        engine,
-        "app_settings",
-        "global_knowledge_revision",
-        "global_knowledge_revision INTEGER NOT NULL DEFAULT 0",
-    )
-    _ensure_column(
         engine, "scheduled_tasks", "workspace_id", "workspace_id VARCHAR(36)"
     )
     _ensure_column(
@@ -357,12 +513,6 @@ def init_db(engine: Engine) -> None:
         "cost_usd FLOAT NOT NULL DEFAULT 0",
     )
     _ensure_column(
-        engine,
-        "app_settings",
-        "experts_seeded",
-        "experts_seeded BOOLEAN NOT NULL DEFAULT FALSE",
-    )
-    _ensure_column(
         engine, "messages", "attachment_ids", "attachment_ids JSON DEFAULT '[]'"
     )
     _ensure_column(
@@ -420,9 +570,6 @@ def init_db(engine: Engine) -> None:
     )
     _ensure_column(engine, "app_settings", "embedding_base_url", "embedding_base_url VARCHAR(500)")
     _ensure_column(engine, "app_settings", "embedding_model", "embedding_model VARCHAR(200)")
-    _ensure_column(
-        engine, "app_settings", "embedding_api_key_ciphertext", "embedding_api_key_ciphertext TEXT"
-    )
     _ensure_column(engine, "approvals", "lease_scope", "lease_scope JSON")
     with engine.begin() as conn:
         conn.execute(

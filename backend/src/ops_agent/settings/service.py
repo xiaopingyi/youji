@@ -29,10 +29,19 @@ class SettingsService(
         repo: Any,
         secret_box: SecretBox | None = None,
         capability_detector: Any = None,
+        config_service: Any = None,
     ) -> None:
         self.repo = repo
         self.secret_box = secret_box or SecretBox()
         self._capability_detector = capability_detector or detect_model_capabilities
+        self.config_service = config_service
+
+    def _config(self) -> Any:
+        if self.config_service is None:
+            from ops_agent.settings.config_service import ConfigService
+
+            self.config_service = ConfigService(self.repo, self.secret_box)
+        return self.config_service
 
     def namespaces(self, base: Settings) -> dict[str, dict[str, Any]]:
         try:

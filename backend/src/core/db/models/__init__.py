@@ -42,6 +42,9 @@ from core.db.models.extensions import ExtensionContextRecord
 from core.db.models.providers import (
     ModelProviderRecord,
     ProviderModelRecord,
+    ConfigStateRecord,
+    AppStateRecord,
+    SecretRecord,
     AppSettingsRecord,
 )
 
@@ -93,6 +96,9 @@ __all__ = [
     "ExtensionContextRecord",
     "ModelProviderRecord",
     "ProviderModelRecord",
+    "ConfigStateRecord",
+    "AppStateRecord",
+    "SecretRecord",
     "AppSettingsRecord",
     "CustomToolRecord",
     "McpServerRecord",

@@ -61,3 +61,10 @@ def _register_default_extensions():
     register_default_extensions()
     yield
     register_default_extensions()
+
+
+@pytest.fixture(autouse=True)
+def _isolated_settings_file(tmp_path, monkeypatch):
+    """配置写入测试一律落到临时目录，避免改动真实的 ~/.ops-agent/settings.json。"""
+
+    monkeypatch.setenv("OPS_AGENT_SETTINGS_FILE", str(tmp_path / "settings.json"))

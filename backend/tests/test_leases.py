@@ -218,7 +218,6 @@ def test_mcp_schema_change_invalidates_existing_lease() -> None:
         name="fake",
         command="python",
         args=["server.py"],
-        env_ciphertext=None,
         approval_mode="auto",
         allowed_tools=["read"],
         trust_readonly_annotations=True,

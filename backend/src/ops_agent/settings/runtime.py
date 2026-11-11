@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from openai import OpenAI
+from pydantic import ValidationError
 
 from ops_agent.config import (
     AccessNode,
@@ -35,6 +36,11 @@ from core.secret_store import SecretBox, SecretStoreError
 from ops_agent.servers import test_target
 from ops_agent.ssh_config import SshConfigError, list_hosts, resolve_alias
 from core.streaming import create_model_turn
+from ops_agent.settings.file import (
+    SettingsFileError,
+    load_settings_document,
+    settings_file_path,
+)
 from ops_agent.settings.common import (
     _ALIAS_RE,
     _USER_RE,
@@ -62,6 +68,45 @@ from ops_agent.settings.common import (
 
 logger = logging.getLogger(__name__)
 
+
+def _app_version() -> str:
+    try:
+        from importlib.metadata import version
+
+        return version("remote-ops-agent")
+    except Exception:
+        return "dev"
+
+
+def _local_storage_facts() -> dict[str, Any]:
+    """诊断页只展示路径与大小，不暴露任何密钥或连接串凭据。"""
+    from core.storage import data_dir_path
+    from sqlalchemy.engine import make_url
+
+    path_root = data_dir_path()
+    url = (
+        os.environ.get("OPS_AGENT_DATABASE_URL", "").strip()
+        or f"sqlite:///{path_root / 'ops-agent.db'}"
+    )
+    db_path: str | None = None
+    db_size: int | None = None
+    if url.startswith("sqlite"):
+        raw = make_url(url).database
+        if raw and raw != ":memory:":
+            path = Path(raw).expanduser()
+            db_path = str(path)
+            for suffix in ("", "-wal", "-shm"):
+                sidecar = Path(f"{path}{suffix}")
+                if sidecar.exists():
+                    db_size = (db_size or 0) + sidecar.stat().st_size
+    return {
+        "version": _app_version(),
+        "data_dir": str(path_root),
+        "database_path": db_path,
+        "database_size_bytes": db_size,
+    }
+
+
 class RuntimeSettingsMixin:
     # ---------- defaults ----------
 
@@ -84,6 +129,15 @@ class RuntimeSettingsMixin:
 
     # ---------- embedding（语义检索，可选） ----------
 
+    def _secret_value(self, ref: str) -> str | None:
+        ciphertext = self.repo.get_secret(ref)
+        if not ciphertext:
+            return None
+        try:
+            return self.secret_box.decrypt(ciphertext)
+        except SecretStoreError:
+            return None
+
     def _legacy_embedding(self) -> tuple[str | None, str | None, str | None]:
         """旧版按连接的嵌入配置：优先默认连接，否则取第一个配置了嵌入的连接。"""
         providers = list(self.repo.list_model_providers())
@@ -99,7 +153,9 @@ class RuntimeSettingsMixin:
         return (
             provider.embedding_base_url or provider.base_url,
             provider.embedding_model,
-            getattr(provider, "embedding_api_key_ciphertext", None),
+            self._secret_value(
+                f"secret://model/{provider.id}/embeddingApiKey"
+            ),
         )
 
     def get_embedding_settings(self) -> dict[str, Any]:
@@ -107,20 +163,18 @@ class RuntimeSettingsMixin:
         enabled = bool(getattr(record, "embedding_enabled", False)) if record else False
         base_url = getattr(record, "embedding_base_url", None) if record else None
         model = getattr(record, "embedding_model", None) if record else None
-        key_ciphertext = (
-            getattr(record, "embedding_api_key_ciphertext", None) if record else None
-        )
+        key_value = self._secret_value("secret://embedding/default/apiKey")
         legacy = False
         if not model and not base_url:
             legacy_base, legacy_model, legacy_key = self._legacy_embedding()
             if legacy_model:
-                base_url, model, key_ciphertext = legacy_base, legacy_model, legacy_key
+                base_url, model, key_value = legacy_base, legacy_model, legacy_key
                 enabled, legacy = True, True
         return {
             "enabled": enabled,
             "base_url": base_url,
             "model": model,
-            "has_api_key": bool(key_ciphertext),
+            "has_api_key": bool(key_value),
             "legacy": legacy,
             "configured": bool(enabled and base_url and model),
         }
@@ -143,19 +197,30 @@ class RuntimeSettingsMixin:
         ) or None
         if enabled and (not base_url or not model):
             raise SettingsError("启用语义检索需要填写嵌入地址和嵌入模型")
-        key_ciphertext = getattr(
-            existing, "embedding_api_key_ciphertext", None
+        key_value = self._secret_value(
+            "secret://embedding/default/apiKey"
         ) or legacy_key
-        if bool(payload.get("clear_api_key")):
-            key_ciphertext = None
-        elif _clean(payload.get("api_key")):
-            key_ciphertext = self.secret_box.encrypt(_clean(payload.get("api_key")))
-        self.repo.update_app_settings(
-            embedding_enabled=enabled,
-            embedding_base_url=base_url,
-            embedding_model=model,
-            embedding_api_key_ciphertext=key_ciphertext,
-        )
+        raw_key = _clean(payload.get("api_key"))
+        clear_key = bool(payload.get("clear_api_key"))
+        secrets: dict[str, str] = {}
+        ref = "secret://embedding/default/apiKey"
+        if raw_key:
+            secrets[ref] = raw_key
+        elif not clear_key and key_value:
+            secrets[ref] = key_value
+
+        def transform(document):
+            embedding = document.runtime.embedding
+            embedding.enabled = enabled
+            embedding.base_url = base_url
+            embedding.model = model
+            if clear_key:
+                embedding.api_key = None
+            elif raw_key or secrets:
+                embedding.api_key = ref
+            return document
+
+        self._config().mutate(transform, secret_values=secrets)
         return self.get_embedding_settings()
 
     def test_embedding_settings(self, payload: dict[str, Any]) -> dict[str, Any]:
@@ -172,25 +237,17 @@ class RuntimeSettingsMixin:
             raise SettingsError("请先填写嵌入地址和嵌入模型")
         api_key = _clean(payload.get("api_key"))
         if not api_key:
-            record = self._app_settings(create=False)
-            ciphertext = getattr(record, "embedding_api_key_ciphertext", None)
-            if not ciphertext:
-                _, _, ciphertext = self._legacy_embedding()
-            if ciphertext:
-                try:
-                    api_key = self.secret_box.decrypt(ciphertext)
-                except SecretStoreError:
-                    api_key = None
+            api_key = self._secret_value(
+                "secret://embedding/default/apiKey"
+            )
+            if not api_key:
+                _, _, api_key = self._legacy_embedding()
             if not api_key:
                 provider = self.repo.get_default_model_provider()
-                chat_ciphertext = (
-                    getattr(provider, "api_key_ciphertext", None) if provider else None
-                )
-                if chat_ciphertext:
-                    try:
-                        api_key = self.secret_box.decrypt(chat_ciphertext)
-                    except SecretStoreError:
-                        api_key = None
+                if provider is not None:
+                    api_key = self._secret_value(
+                        f"secret://model/{provider.id}/apiKey"
+                    )
         settings = SimpleNamespace(
             embedding_base_url=base_url,
             embedding_model=model,
@@ -322,22 +379,53 @@ class RuntimeSettingsMixin:
             system_prompt = existing.default_system_prompt
         if system_prompt and len(system_prompt) > 20000:
             raise SettingsError("默认系统提示词不能超过 20000 字符")
-        self.repo.update_app_settings(
-            default_max_iterations=max_iterations,
-            default_knowledge_scope=scope,
-            default_system_prompt=system_prompt,
-            approval_ttl_minutes=ttl,
-            context_max_tokens=context_max_tokens,
-            context_ref_retention_days=context_ref_retention_days,
-            run_max_total_tokens=run_max_total_tokens,
-            run_max_active_seconds=run_max_active_seconds,
-            run_max_tool_calls=run_max_tool_calls,
-            run_max_cost_usd=run_max_cost_usd,
-        )
+
+        def transform(document):
+            runtime = document.runtime
+            runtime.max_iterations = max_iterations
+            runtime.system_prompt = system_prompt
+            runtime.context_max_tokens = context_max_tokens
+            runtime.run_limits.total_tokens = run_max_total_tokens
+            runtime.run_limits.active_seconds = run_max_active_seconds
+            runtime.run_limits.tool_calls = run_max_tool_calls
+            runtime.run_limits.cost_usd = run_max_cost_usd
+            runtime.retention.context_ref_days = context_ref_retention_days
+            document.knowledge.scope = scope
+            document.policies.approval_ttl_minutes = ttl
+            return document
+
+        self._config().mutate(transform)
         provider_id = payload.get("default_provider_id")
         if provider_id:
             self.set_default_provider(str(provider_id))
         return self.get_defaults()
+
+    def get_local_settings(self) -> dict[str, Any]:
+        document = self._config().current_document()
+        return document.local.model_dump()
+
+    def update_local_settings(self, payload: dict[str, Any]) -> dict[str, Any]:
+        from ops_agent.settings.file import LocalConfig
+
+        try:
+            config = LocalConfig.model_validate(payload)
+        except ValidationError as exc:
+            first = exc.errors()[0]
+            raise SettingsError(str(first.get("msg") or "本地资源配置不合法")) from exc
+        for root in config.roots:
+            path = Path(root.path).expanduser()
+            if not path.is_absolute():
+                raise SettingsError("本地根目录必须是绝对路径")
+            if not path.exists() or not path.is_dir():
+                raise SettingsError(f"本地根目录不存在或不是文件夹：{root.path}")
+            root.path = str(path.resolve())
+
+        def transform(document):
+            document.local = config
+            return document
+
+        self._config().mutate(transform)
+        return self.get_local_settings()
 
     # ---------- runtime ----------
 
@@ -419,18 +507,16 @@ class RuntimeSettingsMixin:
                 f"{entry_protocol} 协议适配将在下一阶段接入；当前请选择 OpenAI 协议的模型"
             )
 
-        try:
-            api_key = self.secret_box.decrypt(provider.api_key_ciphertext) or base.api_key
-        except SecretStoreError as exc:
-            logger.warning("模型密钥解密失败，回退到环境变量：%s", exc)
-            api_key = base.api_key
-        try:
-            embedding_api_key = (
-                self.secret_box.decrypt(provider.embedding_api_key_ciphertext) or api_key
+        api_key = (
+            self._secret_value(f"secret://model/{provider.id}/apiKey")
+            or base.api_key
+        )
+        embedding_api_key = (
+            self._secret_value(
+                f"secret://model/{provider.id}/embeddingApiKey"
             )
-        except SecretStoreError as exc:
-            logger.warning("嵌入密钥解密失败，回退到模型密钥：%s", exc)
-            embedding_api_key = api_key
+            or api_key
+        )
 
         context_budget = int(
             getattr(entry, "context_budget_tokens", 0)
@@ -449,24 +535,16 @@ class RuntimeSettingsMixin:
         )
         embedding_url = getattr(app_settings, "embedding_base_url", None)
         embedding_name = getattr(app_settings, "embedding_model", None)
-        embedding_key_ciphertext = getattr(
-            app_settings, "embedding_api_key_ciphertext", None
+        resolved_embedding_key = self._secret_value(
+            "secret://embedding/default/apiKey"
         )
         if not embedding_url and not embedding_name:
             legacy_url, legacy_model, legacy_key = self._legacy_embedding()
             if legacy_model:
                 embedding_url = legacy_url
                 embedding_name = legacy_model
-                embedding_key_ciphertext = legacy_key
+                resolved_embedding_key = legacy_key
                 app_embedding_enabled = True
-        resolved_embedding_key = None
-        if embedding_key_ciphertext:
-            try:
-                resolved_embedding_key = self.secret_box.decrypt(
-                    embedding_key_ciphertext
-                )
-            except SecretStoreError:
-                resolved_embedding_key = None
         resolved_embedding_key = resolved_embedding_key or api_key
         if not (app_embedding_enabled and embedding_url and embedding_name):
             embedding_url, embedding_name, resolved_embedding_key = None, "", None
@@ -524,6 +602,104 @@ class RuntimeSettingsMixin:
                 }
             )
 
+        overrides_loader = getattr(self.repo, "get_runtime_overrides", None)
+        if callable(overrides_loader):
+            extra = overrides_loader() or {}
+            roots = extra.get("allowed_roots")
+            if isinstance(roots, list) and roots:
+                overrides["command_allowed_roots"] = tuple(
+                    str(item) for item in roots
+                )
+            retention = extra.get("retention") or {}
+            if isinstance(retention, dict):
+                for source, target in (
+                    ("evidence_days", "evidence_retention_days"),
+                    ("event_days", "ops_event_retention_days"),
+                    ("run_event_days", "run_event_retention_days"),
+                    ("wiki_versions", "wiki_version_retention_versions"),
+                    ("wiki_version_days", "wiki_version_retention_days"),
+                ):
+                    if retention.get(source) is not None:
+                        overrides[target] = int(retention[source])
+            monitoring = extra.get("monitoring") or {}
+            if isinstance(monitoring, dict):
+                for source, target in (
+                    ("enabled", "monitoring_enabled"),
+                    ("interval_seconds", "monitoring_interval_seconds"),
+                    ("timeout_seconds", "monitoring_timeout_seconds"),
+                    (
+                        "notification_cooldown_minutes",
+                        "monitoring_notification_cooldown_minutes",
+                    ),
+                    ("auto_investigate", "monitoring_auto_investigate"),
+                    (
+                        "auto_investigate_cooldown_minutes",
+                        "monitoring_auto_investigate_cooldown_minutes",
+                    ),
+                    (
+                        "raw_retention_hours",
+                        "monitoring_raw_retention_hours",
+                    ),
+                    (
+                        "hourly_retention_days",
+                        "monitoring_hourly_retention_days",
+                    ),
+                    (
+                        "daily_retention_days",
+                        "monitoring_daily_retention_days",
+                    ),
+                ):
+                    if monitoring.get(source) is not None:
+                        overrides[target] = monitoring[source]
+            backup = extra.get("backup") or {}
+            if isinstance(backup, dict):
+                if backup.get("auto_cleanup") is not None:
+                    overrides["backup_auto_cleanup"] = bool(
+                        backup["auto_cleanup"]
+                    )
+                if backup.get("auto_cleanup_interval_hours") is not None:
+                    overrides["backup_auto_cleanup_interval_hours"] = int(
+                        backup["auto_cleanup_interval_hours"]
+                    )
+            workspace_id = extra.get("knowledge_workspace_id")
+            if workspace_id:
+                overrides["knowledge_workspace_id"] = str(workspace_id)
+            local = extra.get("local")
+            if isinstance(local, dict):
+                overrides["local_enabled"] = bool(
+                    local.get("enabled", True)
+                )
+                overrides["local_mode"] = str(local.get("mode") or "ask")
+                roots = local.get("roots")
+                if isinstance(roots, list):
+                    overrides["local_roots"] = tuple(
+                        item for item in roots if isinstance(item, dict)
+                    )
+                rules = local.get("rules")
+                if isinstance(rules, list):
+                    overrides["local_rules"] = tuple(
+                        item for item in rules if isinstance(item, dict)
+                    )
+                sensitive = local.get("sensitive_paths")
+                if isinstance(sensitive, list) and sensitive:
+                    overrides["local_sensitive_paths"] = tuple(
+                        str(item) for item in sensitive
+                    )
+                limits = local.get("limits")
+                if isinstance(limits, dict):
+                    if limits.get("read_max_bytes") is not None:
+                        overrides["local_read_max_bytes"] = int(
+                            limits["read_max_bytes"]
+                        )
+                    if limits.get("write_max_bytes") is not None:
+                        overrides["local_write_max_bytes"] = int(
+                            limits["write_max_bytes"]
+                        )
+                    if limits.get("upload_max_bytes") is not None:
+                        overrides["local_upload_max_bytes"] = int(
+                            limits["upload_max_bytes"]
+                        )
+
         pairs = self._resolved_targets()
         servers = [target for record, target in pairs if record.enabled]
         overrides["server_targets"] = tuple(servers)
@@ -536,8 +712,31 @@ class RuntimeSettingsMixin:
 
     def seed_from_env(self, base: Settings) -> dict[str, int]:
         created = {"providers": 0, "servers": 0, "defaults": 0}
+        config_ready = True
+        path = settings_file_path()
+        if path.exists():
+            try:
+                load_settings_document(path)
+            except SettingsFileError:
+                config_ready = False
+                logger.warning("settings.json 不可用，跳过依赖配置文件的播种")
+        # 先落运行时默认值：模型连接写 settings.json 时会把当前运行时配置一起导出。
+        if self.repo.get_app_settings() is None:
+            self.repo.create_app_settings(
+                default_max_iterations=base.default_max_iterations,
+                default_knowledge_scope=base.knowledge_scope,
+                default_system_prompt=base.default_system_prompt,
+                approval_ttl_minutes=base.approval_ttl_minutes,
+                context_max_tokens=base.context_max_tokens,
+                context_ref_retention_days=base.context_ref_retention_days,
+                run_max_total_tokens=base.run_max_total_tokens,
+                run_max_active_seconds=base.run_max_active_seconds,
+                run_max_tool_calls=base.run_max_tool_calls,
+                run_max_cost_usd=base.run_max_cost_usd,
+            )
+            created["defaults"] = 1
         providers = self.repo.list_model_providers()
-        if not providers and base.base_url and base.model:
+        if config_ready and not providers and base.base_url and base.model:
             self.create_provider(
                 {
                     "name": "默认模型服务",
@@ -561,20 +760,6 @@ class RuntimeSettingsMixin:
                 }
             )
             created["providers"] = 1
-        if self.repo.get_app_settings() is None:
-            self.repo.create_app_settings(
-                default_max_iterations=base.default_max_iterations,
-                default_knowledge_scope=base.knowledge_scope,
-                default_system_prompt=base.default_system_prompt,
-                approval_ttl_minutes=base.approval_ttl_minutes,
-                context_max_tokens=base.context_max_tokens,
-                context_ref_retention_days=base.context_ref_retention_days,
-                run_max_total_tokens=base.run_max_total_tokens,
-                run_max_active_seconds=base.run_max_active_seconds,
-                run_max_tool_calls=base.run_max_tool_calls,
-                run_max_cost_usd=base.run_max_cost_usd,
-            )
-            created["defaults"] = 1
         if not self.repo.list_server_targets():
             for alias in base.target_hosts:
                 self.repo.create_server_target(
@@ -591,7 +776,11 @@ class RuntimeSettingsMixin:
                     enabled=True,
                 )
                 created["servers"] += 1
-        self._ensure_default_provider()
+        if config_ready:
+            try:
+                self._ensure_default_provider()
+            except SettingsFileError:
+                logger.warning("settings.json 不可用，跳过默认模型修复")
         return created
 
     def get_status(self) -> dict[str, Any]:
@@ -614,6 +803,7 @@ class RuntimeSettingsMixin:
             "default_provider_name": provider.name if provider else None,
             "default_model": provider.model if provider else None,
             "servers": [record.alias for record in servers],
+            **_local_storage_facts(),
         }
 
     @staticmethod

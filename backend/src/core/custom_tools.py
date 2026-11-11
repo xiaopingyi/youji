@@ -33,9 +33,13 @@ def _iso(value: datetime | None) -> str | None:
     return value.isoformat() if value is not None else None
 
 
-def custom_tool_digest(record: Any) -> str:
+def custom_tool_headers_ref(tool_id: str) -> str:
+    return f"secret://custom_tool/{tool_id}/headers"
+
+
+def custom_tool_digest(record: Any, headers_ciphertext: str | None = None) -> str:
     """自定义工具配置摘要；URL、Schema、Header 或权限变化都会失效。"""
-    headers_ciphertext = str(getattr(record, "headers_ciphertext", "") or "")
+    headers_ciphertext = str(headers_ciphertext or "")
     payload = {
         "id": str(getattr(record, "id", "") or ""),
         "name": str(getattr(record, "name", "") or ""),
@@ -116,11 +120,15 @@ class CustomToolService:
     def list_tools(self) -> list[dict[str, Any]]:
         return [self.tool_dict(record) for record in self.repo.list_custom_tools()]
 
+    def _headers_ciphertext(self, tool_id: str) -> str | None:
+        return self.repo.get_secret(custom_tool_headers_ref(tool_id))
+
     def tool_dict(self, record: Any) -> dict[str, Any]:
+        ciphertext = self._headers_ciphertext(record.id)
         header_keys: list[str] = []
-        if record.headers_ciphertext:
+        if ciphertext:
             try:
-                headers = json.loads(self.secret_box.decrypt(record.headers_ciphertext) or "{}")
+                headers = json.loads(self.secret_box.decrypt(ciphertext) or "{}")
                 header_keys = sorted(headers.keys())
             except (SecretStoreError, json.JSONDecodeError):
                 header_keys = []
@@ -130,7 +138,7 @@ class CustomToolService:
             "description": record.description,
             "method": record.method,
             "url": record.url,
-            "has_headers": bool(record.headers_ciphertext),
+            "has_headers": bool(ciphertext),
             "header_keys": header_keys,
             "input_schema": record.input_schema,
             "allowed_hosts": list(record.allowed_hosts or []),
@@ -222,7 +230,7 @@ class CustomToolService:
             "version": version or "1.0",
         }
 
-    def _headers_ciphertext(
+    def _encrypt_headers(
         self, payload: dict[str, Any], existing_ciphertext: str | None
     ) -> str | None:
         if bool(payload.get("clear_headers")):
@@ -242,8 +250,10 @@ class CustomToolService:
 
     def create_tool(self, payload: dict[str, Any]) -> dict[str, Any]:
         values = self._values(payload)
-        values["headers_ciphertext"] = self._headers_ciphertext(payload, None)
+        ciphertext = self._encrypt_headers(payload, None)
         record = self.repo.create_custom_tool(**values)
+        if ciphertext:
+            self.repo.put_secrets({custom_tool_headers_ref(record.id): ciphertext})
         return self.tool_dict(record)
 
     def update_tool(self, tool_id: str, payload: dict[str, Any]) -> dict[str, Any]:
@@ -251,18 +261,22 @@ class CustomToolService:
         if existing is None:
             raise SettingsNotFound("自定义工具不存在")
         values = self._values(payload, existing)
-        values["headers_ciphertext"] = self._headers_ciphertext(
-            payload, existing.headers_ciphertext
-        )
+        current = self._headers_ciphertext(tool_id)
+        ciphertext = self._encrypt_headers(payload, current)
         record = self.repo.update_custom_tool(tool_id, **values)
         if record is None:
             raise SettingsNotFound("自定义工具不存在")
+        if ciphertext != current:
+            self.repo.put_secrets({custom_tool_headers_ref(tool_id): ciphertext})
         return self.tool_dict(record)
 
     def delete_tool(self, tool_id: str) -> bool:
         if self.repo.get_custom_tool(tool_id) is None:
             raise SettingsNotFound("自定义工具不存在")
-        return self.repo.delete_custom_tool(tool_id)
+        deleted = self.repo.delete_custom_tool(tool_id)
+        if deleted:
+            self.repo.put_secrets({custom_tool_headers_ref(tool_id): None})
+        return deleted
 
     def test_tool(self, tool_id: str, arguments: dict[str, Any]) -> dict[str, Any]:
         record = self.repo.get_custom_tool(tool_id)
@@ -281,11 +295,13 @@ class CustomToolService:
         except Exception as exc:
             return {"ok": False, "error": str(exc)[:500]}
 
-    def _decrypt_headers(self, record: Any) -> dict[str, str] | None:
-        if not record.headers_ciphertext:
+    def _decrypt_headers(
+        self, record: Any, ciphertext: str | None
+    ) -> dict[str, str] | None:
+        if not ciphertext:
             return {}
         try:
-            raw = self.secret_box.decrypt(record.headers_ciphertext)
+            raw = self.secret_box.decrypt(ciphertext)
             parsed = json.loads(raw or "{}")
             return {str(key): str(value) for key, value in parsed.items()}
         except (SecretStoreError, json.JSONDecodeError):
@@ -293,7 +309,8 @@ class CustomToolService:
             return None
 
     def _build_tool(self, record: Any) -> Tool | None:
-        headers = self._decrypt_headers(record)
+        ciphertext = self._headers_ciphertext(record.id)
+        headers = self._decrypt_headers(record, ciphertext)
         if headers is None:
             return None
         return Tool(
@@ -309,7 +326,7 @@ class CustomToolService:
             destructive=not record.read_only,
             version=record.version,
             defer_loading=True,
-            config_digest=custom_tool_digest(record),
+            config_digest=custom_tool_digest(record, ciphertext),
         )
 
     def build_runtime_tools(self) -> dict[str, Tool]:

@@ -12,9 +12,14 @@ from core.db import is_sqlite_url
 LOCAL_STORAGE_MODES = {"local", "auto"}
 
 
-def data_dir() -> Path:
+def data_dir_path() -> Path:
+    """只解析路径，不创建目录（诊断信息读取时不应产生副作用）。"""
     configured = os.environ.get("OPS_AGENT_DATA_DIR", "").strip()
-    path = Path(configured).expanduser() if configured else Path.home() / ".ops-agent"
+    return Path(configured).expanduser() if configured else Path.home() / ".ops-agent"
+
+
+def data_dir() -> Path:
+    path = data_dir_path()
     path.mkdir(mode=0o700, parents=True, exist_ok=True)
     return path
 

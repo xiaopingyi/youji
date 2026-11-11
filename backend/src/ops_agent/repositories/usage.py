@@ -7,7 +7,7 @@ from typing import Any
 
 from sqlalchemy import case, func, select
 
-from core.db import ApprovalRecord, RunRecord, UsageRecord
+from core.db import ApprovalRecord, RunRecord, SessionRecord, UsageRecord
 from core.redaction import redact_text
 from ops_agent.repositories.base import _now
 
@@ -84,8 +84,12 @@ class UsageRepositoryMixin:
                 for run_id, prompt_tokens, completion_tokens, total_tokens, calls in rows
             }
 
-    def usage_summary(self, *, days: int = 7) -> dict[str, Any]:
+    def usage_summary(
+        self, *, days: int = 7, tz_offset_minutes: int = 0
+    ) -> dict[str, Any]:
         since = _now() - timedelta(days=days)
+        # 按客户端本地日期分桶：SQLite date() 默认按 UTC，直接分组会让本地「今天」错位
+        day_modifier = f"{int(tz_offset_minutes)} minutes"
         with self._sf() as session:
             totals = session.execute(
                 select(
@@ -118,7 +122,7 @@ class UsageRepositoryMixin:
                 .group_by(UsageRecord.model)
                 .order_by(func.count(UsageRecord.id).desc())
             ).all()
-            day_col = func.date(UsageRecord.created_at)
+            day_col = func.date(UsageRecord.created_at, day_modifier)
             estimated_case = func.sum(
                 case((UsageRecord.usage_source == "estimated", 1), else_=0)
             )
@@ -151,7 +155,7 @@ class UsageRepositoryMixin:
             ).all()
             run_day_rows = session.execute(
                 select(
-                    func.date(RunRecord.created_at),
+                    func.date(RunRecord.created_at, day_modifier),
                     func.count(RunRecord.id),
                     func.coalesce(
                         func.sum(case((RunRecord.status == "failed", 1), else_=0)),
@@ -159,7 +163,7 @@ class UsageRepositoryMixin:
                     ),
                 )
                 .where(RunRecord.created_at >= since)
-                .group_by(func.date(RunRecord.created_at))
+                .group_by(func.date(RunRecord.created_at, day_modifier))
             ).all()
             error_rows = session.execute(
                 select(RunRecord.error, func.count(RunRecord.id))
@@ -171,6 +175,27 @@ class UsageRepositoryMixin:
                 .group_by(RunRecord.error)
                 .order_by(func.count(RunRecord.id).desc())
                 .limit(5)
+            ).all()
+            session_rows = session.execute(
+                select(
+                    UsageRecord.session_id,
+                    SessionRecord.title,
+                    func.count(UsageRecord.id),
+                    func.coalesce(func.sum(UsageRecord.total_tokens), 0),
+                    func.coalesce(func.sum(UsageRecord.cost_usd), 0),
+                    func.max(UsageRecord.created_at),
+                )
+                .join(SessionRecord, SessionRecord.id == UsageRecord.session_id)
+                .where(
+                    UsageRecord.created_at >= since,
+                    UsageRecord.session_id.is_not(None),
+                )
+                .group_by(UsageRecord.session_id, SessionRecord.title)
+                .order_by(
+                    func.coalesce(func.sum(UsageRecord.cost_usd), 0).desc(),
+                    func.coalesce(func.sum(UsageRecord.total_tokens), 0).desc(),
+                )
+                .limit(6)
             ).all()
         calls = int(totals[0] or 0)
         run_counts = {str(status): int(count or 0) for status, count in run_rows}
@@ -255,6 +280,17 @@ class UsageRepositoryMixin:
                     "cost_usd": round(float(row[4] or 0), 6),
                 }
                 for row in by_model_rows
+            ],
+            "by_session": [
+                {
+                    "session_id": str(row[0]),
+                    "title": row[1] or "未命名会话",
+                    "calls": int(row[2]),
+                    "total_tokens": int(row[3]),
+                    "cost_usd": round(float(row[4] or 0), 6),
+                    "last_used_at": row[5].isoformat() if row[5] else None,
+                }
+                for row in session_rows
             ],
             "by_day": by_day,
         }

@@ -104,8 +104,16 @@ def test_mcp_preset_install_email_encrypts_env(tmp_path: Path) -> None:
     assert "save_attachment" not in server["allowed_tools"]
     assert "authcode123" not in created.text
     record = next(iter(repo.mcp_servers.values()))
-    assert "authcode123" not in (record.env_ciphertext or "")
-    env = json.loads(SecretBox(tmp_path / "settings.key").decrypt(record.env_ciphertext))
+    box = SecretBox(tmp_path / "settings.key")
+    stored = repo.list_secrets(f"secret://mcp/{record.id}/")
+    assert "authcode123" not in json.dumps(stored)
+    env = {
+        ref.rsplit("/", 1)[-1]: box.decrypt(ciphertext)
+        for ref, ciphertext in stored.items()
+        if not ref.endswith("/env")
+    }
+    if not env:
+        env = json.loads(box.decrypt(stored[f"secret://mcp/{record.id}/env"]))
     assert env["IMAP_TLS_REJECT_UNAUTHORIZED"] == "true"
     assert env["SMTP_TLS_REJECT_UNAUTHORIZED"] == "true"
     assert env["IMAP_SECURE"] == env["SMTP_SECURE"] == "true"

@@ -10,7 +10,6 @@ from typing import Any
 from sqlalchemy import and_, func, or_, select
 
 from core.db import (
-    AppSettingsRecord,
     MemoryEntryRecord,
     MemoryJobRecord,
     MemoryRevisionRecord,
@@ -62,16 +61,7 @@ class MemoryRepositoryMixin:
             return int(record.retrieval_revision)
 
     def bump_global_knowledge_revision(self) -> int:
-        with self._sf() as session:
-            record = session.get(AppSettingsRecord, "default")
-            if record is None:
-                record = AppSettingsRecord(id="default")
-                session.add(record)
-            record.global_knowledge_revision = int(
-                record.global_knowledge_revision or 0
-            ) + 1
-            session.commit()
-            return int(record.global_knowledge_revision)
+        return self.bump_app_state_counter("global_knowledge_revision")
 
     def get_scope_versions(self, workspace_id: str | None) -> dict[str, int]:
         with self._sf() as session:
@@ -83,11 +73,10 @@ class MemoryRepositoryMixin:
                     if workspace is not None
                     else 0
                 )
-            settings = session.get(AppSettingsRecord, "default")
             return {
                 "workspace_revision": workspace_revision,
                 "global_knowledge_revision": int(
-                    getattr(settings, "global_knowledge_revision", 0) or 0
+                    self.get_app_state("global_knowledge_revision", 0) or 0
                 ),
             }
 

@@ -143,11 +143,29 @@ class Settings(CoreSettings):
     monitoring_daily_retention_days: int = 365
     wiki_version_retention_versions: int = 20
     wiki_version_retention_days: int = 90
+    local_enabled: bool = True
+    local_mode: str = "ask"
+    local_roots: tuple[dict[str, Any], ...] = ()
+    local_rules: tuple[dict[str, Any], ...] = ()
+    local_sensitive_paths: tuple[str, ...] = (
+        "~/.ssh",
+        "~/.aws",
+        "~/.config/gcloud",
+        "~/.kube",
+        "~/.gnupg",
+        "~/.ops-agent",
+        "~/Library/Keychains",
+    )
+    local_read_max_bytes: int = 1024 * 1024
+    local_write_max_bytes: int = 256 * 1024
+    local_upload_max_bytes: int = 2 * 1024 * 1024 * 1024
     evidence_retention_days: int = 30
     evidence_max_bytes: int = 512 * 1024 * 1024
     ops_event_retention_days: int = 90
     # 已结束运行的事件保留天数：消息与最终回答不受影响；0 表示不清理
     run_event_retention_days: int = 180
+    # 失败/中断上传任务的保留天数，到期后清理远端临时文件与任务记录
+    upload_job_retention_days: int = 7
 
     @classmethod
     def from_env(cls, environ: Mapping[str, str] | None = None) -> "Settings":
@@ -213,6 +231,9 @@ class Settings(CoreSettings):
             ),
             run_event_retention_days=int_value(
                 source, "OPS_AGENT_RUN_EVENT_RETENTION_DAYS", 180
+            ),
+            upload_job_retention_days=int_value(
+                source, "OPS_AGENT_UPLOAD_JOB_RETENTION_DAYS", 7
             ),
         )
 

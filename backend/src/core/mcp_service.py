@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+import uuid
 from datetime import datetime
 from typing import Any
 
@@ -53,28 +54,90 @@ def allowed_mcp_server_ids(
 
 
 class McpSettingsService:
-    def __init__(self, repo: Any, secret_box: SecretBox | None = None) -> None:
+    def __init__(
+        self,
+        repo: Any,
+        secret_box: SecretBox | None = None,
+        config_service: Any = None,
+    ) -> None:
         self.repo = repo
         self.secret_box = secret_box or SecretBox()
+        self.config_service = config_service
+
+    def _config(self) -> Any:
+        if self.config_service is None:
+            raise SettingsError("MCP 配置写入未接入 settings.json")
+        return self.config_service
+
+    def _env_refs(
+        self, server_id: str, env: dict[str, Any]
+    ) -> tuple[dict[str, str], dict[str, str]]:
+        refs: dict[str, str] = {}
+        secrets: dict[str, str] = {}
+        for key, value in env.items():
+            key_text = str(key).strip()
+            if not _ENV_KEY_RE.match(key_text):
+                raise SettingsError(f"环境变量名不合法：{key_text}")
+            ref = f"secret://mcp/{server_id}/{key_text}"
+            refs[key_text] = ref
+            secrets[ref] = str(value)
+        return refs, secrets
+
+    def _payload_env(
+        self,
+        payload: dict[str, Any],
+        *,
+        server_id: str,
+        existing_env: dict[str, str],
+    ) -> tuple[dict[str, str], dict[str, str]]:
+        if bool(payload.get("clear_env")):
+            return {}, {}
+        if "env" not in payload or payload.get("env") is None:
+            return existing_env, {}
+        env = payload["env"]
+        if not isinstance(env, dict):
+            raise SettingsError("环境变量必须是键值对象")
+        return self._env_refs(server_id, env)
 
     def list_servers(self) -> list[dict[str, Any]]:
         return [self.server_dict(record) for record in self.repo.list_mcp_servers()]
 
-    def server_dict(self, record: Any) -> dict[str, Any]:
-        env_keys: list[str] = []
-        if record.env_ciphertext:
+    def _env_values(self, record: Any) -> dict[str, str]:
+        prefix = f"secret://mcp/{record.id}/"
+        lister = getattr(self.repo, "list_secrets", None)
+        stored = lister(prefix) if callable(lister) else {}
+        values: dict[str, str] = {}
+        for ref, ciphertext in stored.items():
+            key = ref[len(prefix) :]
+            if not key or key == "env":
+                continue
             try:
-                env = json.loads(self.secret_box.decrypt(record.env_ciphertext) or "{}")
-                env_keys = sorted(env.keys())
+                values[key] = self.secret_box.decrypt(ciphertext) or ""
+            except SecretStoreError:
+                continue
+        if not values and stored.get(f"{prefix}env"):
+            try:
+                payload = json.loads(
+                    self.secret_box.decrypt(stored[f"{prefix}env"]) or "{}"
+                )
             except (SecretStoreError, json.JSONDecodeError):
-                env_keys = []
+                payload = {}
+            if isinstance(payload, dict):
+                values = {
+                    str(key): str(value) for key, value in payload.items()
+                }
+        return values
+
+    def server_dict(self, record: Any) -> dict[str, Any]:
+        env = self._env_values(record)
+        env_keys = sorted(env.keys())
         return {
             "id": record.id,
             "name": record.name,
             "description": record.description,
             "command": record.command,
             "args": list(record.args or []),
-            "has_env": bool(record.env_ciphertext),
+            "has_env": bool(env_keys),
             "env_keys": env_keys,
             "enabled": bool(record.enabled),
             "approval_mode": record.approval_mode,
@@ -156,44 +219,61 @@ class McpSettingsService:
             "workspace_id": workspace_id,
         }
 
-    def _env_ciphertext(
-        self, payload: dict[str, Any], existing_ciphertext: str | None
-    ) -> str | None:
-        if bool(payload.get("clear_env")):
-            return None
-        if "env" not in payload or payload.get("env") is None:
-            return existing_ciphertext
-        env = payload["env"]
-        if not isinstance(env, dict):
-            raise SettingsError("环境变量必须是键值对象")
-        cleaned: dict[str, str] = {}
-        for key, value in env.items():
-            key_text = str(key).strip()
-            if not _ENV_KEY_RE.match(key_text):
-                raise SettingsError(f"环境变量名不合法：{key_text}")
-            cleaned[key_text] = str(value)
-        return self.secret_box.encrypt(json.dumps(cleaned, ensure_ascii=False))
-
     def create_server(
         self, payload: dict[str, Any], *, preset_id: str | None = None
     ) -> dict[str, Any]:
         values = self._values(payload)
-        values["env_ciphertext"] = self._env_ciphertext(payload, None)
-        if preset_id:
-            values["preset_id"] = preset_id
-        record = self.repo.create_mcp_server(**values)
-        return self.server_dict(record)
+        if self.config_service is not None:
+            server_id = str(uuid.uuid4())
+            env, secrets = self._payload_env(
+                payload, server_id=server_id, existing_env={}
+            )
+            config = {
+                "id": server_id,
+                **values,
+                "env": env,
+                "preset_id": preset_id,
+            }
+            self._config().mutate_mcp_servers(
+                lambda servers: [*servers, config], secret_values=secrets
+            )
+            record = self.repo.get_mcp_server(server_id)
+            if record is None:
+                raise SettingsNotFound("MCP Server 不存在")
+            return self.server_dict(record)
+        raise SettingsError("MCP 配置写入未接入 settings.json")
 
     def update_server(self, server_id: str, payload: dict[str, Any]) -> dict[str, Any]:
         existing = self.repo.get_mcp_server(server_id)
         if existing is None:
             raise SettingsNotFound("MCP Server 不存在")
         values = self._values(payload, existing)
-        values["env_ciphertext"] = self._env_ciphertext(payload, existing.env_ciphertext)
-        record = self.repo.update_mcp_server(server_id, **values)
-        if record is None:
-            raise SettingsNotFound("MCP Server 不存在")
-        return self.server_dict(record)
+        if self.config_service is not None:
+            secrets: dict[str, str] = {}
+
+            def transform(servers):
+                current = next(
+                    (item for item in servers if item["id"] == server_id), None
+                )
+                if current is None:
+                    raise SettingsNotFound("MCP Server 不存在")
+                env, env_secrets = self._payload_env(
+                    payload,
+                    server_id=server_id,
+                    existing_env=current.get("env", {}),
+                )
+                secrets.update(env_secrets)
+                current.update({**values, "env": env})
+                return servers
+
+            self._config().mutate_mcp_servers(
+                transform, secret_values=secrets
+            )
+            record = self.repo.get_mcp_server(server_id)
+            if record is None:
+                raise SettingsNotFound("MCP Server 不存在")
+            return self.server_dict(record)
+        raise SettingsError("MCP 配置写入未接入 settings.json")
 
     def duplicate_server(self, server_id: str, name: str) -> dict[str, Any]:
         existing = self.repo.get_mcp_server(server_id)
@@ -204,28 +284,47 @@ class McpSettingsService:
             raise SettingsError("MCP 名称只能包含字母、数字、点、下划线和短横线")
         if self.repo.get_mcp_server_by_name(new_name) is not None:
             raise SettingsError(f"MCP 名称 {new_name} 已存在")
-        record = self.repo.create_mcp_server(
-            name=new_name,
-            description=existing.description,
-            command=existing.command,
-            args=list(existing.args or []),
-            env_ciphertext=existing.env_ciphertext,
-            enabled=existing.enabled,
-            approval_mode=existing.approval_mode,
-            allowed_tools=list(existing.allowed_tools or []),
-            trust_readonly_annotations=bool(
-                getattr(existing, "trust_readonly_annotations", False)
-            ),
-            timeout_seconds=existing.timeout_seconds,
-            preset_id=None,
-            workspace_id=getattr(existing, "workspace_id", None),
-        )
-        return self.server_dict(record)
+        if self.config_service is not None:
+            new_id = str(uuid.uuid4())
+            previous = self._env_values(existing)
+            refs, secrets = self._env_refs(new_id, previous)
+            config = {
+                "id": new_id,
+                "name": new_name,
+                "description": existing.description,
+                "command": existing.command,
+                "args": list(existing.args or []),
+                "env": refs,
+                "enabled": existing.enabled,
+                "approval_mode": existing.approval_mode,
+                "allowed_tools": list(existing.allowed_tools or []),
+                "trust_readonly_annotations": bool(
+                    getattr(existing, "trust_readonly_annotations", False)
+                ),
+                "timeout_seconds": existing.timeout_seconds,
+                "preset_id": None,
+                "workspace_id": getattr(existing, "workspace_id", None),
+            }
+            self._config().mutate_mcp_servers(
+                lambda servers: [*servers, config], secret_values=secrets
+            )
+            record = self.repo.get_mcp_server(new_id)
+            if record is None:
+                raise SettingsNotFound("MCP Server 不存在")
+            return self.server_dict(record)
+        raise SettingsError("MCP 配置写入未接入 settings.json")
 
     def delete_server(self, server_id: str) -> bool:
         if self.repo.get_mcp_server(server_id) is None:
             raise SettingsNotFound("MCP Server 不存在")
-        return self.repo.delete_mcp_server(server_id)
+        if self.config_service is not None:
+            self._config().mutate_mcp_servers(
+                lambda servers: [
+                    item for item in servers if item["id"] != server_id
+                ]
+            )
+            return True
+        raise SettingsError("MCP 配置写入未接入 settings.json")
 
     def list_presets(self) -> list[dict[str, Any]]:
         installed: dict[str, list[str]] = {}
@@ -254,16 +353,11 @@ class McpSettingsService:
         record = self.repo.get_mcp_server(server_id)
         if record is None:
             raise SettingsNotFound("MCP Server 不存在")
-        env: dict[str, str] = {}
-        if record.env_ciphertext:
-            try:
-                env = json.loads(self.secret_box.decrypt(record.env_ciphertext) or "{}")
-            except (SecretStoreError, json.JSONDecodeError) as exc:
-                raise SettingsError(f"无法读取 MCP 环境变量：{exc}") from exc
+        env = self._env_values(record)
         client = McpStdioClient(
             record.command,
             list(record.args or []),
-            env={str(key): str(value) for key, value in env.items()},
+            env=env,
             timeout_seconds=int(record.timeout_seconds or 30),
         )
         try:

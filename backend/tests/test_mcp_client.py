@@ -160,7 +160,6 @@ def test_mcp_digest_tracks_config_and_schema() -> None:
         name="fake",
         command="python",
         args=["server.py"],
-        env_ciphertext="encrypted",
         approval_mode="auto",
         allowed_tools=["echo"],
         trust_readonly_annotations=True,
@@ -179,10 +178,7 @@ def test_mcp_digest_tracks_config_and_schema() -> None:
 
     changed_args = SimpleNamespace(**{**vars(record), "args": ["other.py"]})
     assert mcp_server_digest(changed_args) != server
-    changed_env = SimpleNamespace(
-        **{**vars(record), "env_ciphertext": "another-ciphertext"}
-    )
-    assert mcp_server_digest(changed_env) != server
+    assert mcp_server_digest(record, env_digest="changed") != server
 
     changed_schema = McpToolInfo(
         name="echo",
@@ -207,7 +203,6 @@ def test_manager_requires_review_before_auto_approval(tmp_path: Path) -> None:
         name="fake",
         command=sys.executable,
         args=[str(server)],
-        env_ciphertext=None,
         enabled=True,
         approval_mode="auto",
         allowed_tools=[],
@@ -236,7 +231,6 @@ def test_manager_allowlist_alone_does_not_trust_readonly_claim(tmp_path: Path) -
         name="fake",
         command=sys.executable,
         args=[str(server)],
-        env_ciphertext=None,
         enabled=True,
         approval_mode="auto",
         allowed_tools=["echo"],
@@ -259,7 +253,6 @@ def test_manager_trusts_only_explicit_readonly_tools(tmp_path: Path) -> None:
         name="fake",
         command=sys.executable,
         args=[str(server)],
-        env_ciphertext=None,
         enabled=True,
         approval_mode="auto",
         allowed_tools=["echo"],
@@ -282,7 +275,6 @@ def _fake_record(tmp_path: Path, server_id: str, name: str, **overrides) -> Simp
         "name": name,
         "command": sys.executable,
         "args": [str(write_server(tmp_path))],
-        "env_ciphertext": None,
         "enabled": True,
         "approval_mode": "auto",
         "allowed_tools": [],

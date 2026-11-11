@@ -110,7 +110,7 @@ def test_seed_experts_publishes_once_and_marks_settings() -> None:
     created = seed_experts(repo)
 
     assert created == len(EXPERT_CATALOG)
-    assert repo.app_settings is not None and repo.app_settings.experts_seeded is True
+    assert repo.app_state.get("experts_seeded") is True
     agents = repo.list_agents()
     assert len(agents) == len(EXPERT_CATALOG)
     assert all(agent.published_version_id for agent in agents)
