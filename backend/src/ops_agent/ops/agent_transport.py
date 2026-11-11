@@ -14,6 +14,7 @@ from __future__ import annotations
 import hashlib
 import secrets
 import threading
+import uuid
 import time
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -29,10 +30,11 @@ DEFAULT_MAX_OUTPUT_CHARS = 20_000
 MAX_MAX_OUTPUT_CHARS = 200_000
 MAX_COMMAND_CHARS = 16_000
 CLAIM_WAIT_SECONDS = 25
+AGENT_SESSION_IDLE_SECONDS = 15 * 60
 JOB_TIMEOUT_GRACE_SECONDS = 10
 TRUNCATION_MARKER = "\n...[输出已截断]"
 
-JOB_TERMINAL_STATUSES = ("succeeded", "failed", "timeout")
+JOB_TERMINAL_STATUSES = ("succeeded", "failed", "timeout", "cancelled")
 
 
 class AgentTransportError(RuntimeError):
@@ -181,6 +183,7 @@ def update_endpoint(
             fields["status"] = "active" if token_alive else "pending"
         else:
             fields["status"] = "disabled"
+            _close_active_sessions(repo, endpoint_id)
     updated = repo.update_agent_endpoint(endpoint_id, **fields)
     return updated
 
@@ -190,6 +193,7 @@ def rotate_endpoint(
 ) -> tuple[Any, str]:
     """重新签发注册令牌，并立即作废旧会话令牌。"""
     get_endpoint(repo, endpoint_id)
+    _close_active_sessions(repo, endpoint_id)
     ttl = max(1, min(int(enrollment_ttl_hours or ENROLLMENT_TTL_HOURS), MAX_ENROLLMENT_TTL_HOURS))
     token, token_hash, prefix = _issue_token()
     updated = repo.update_agent_endpoint(
@@ -207,6 +211,7 @@ def rotate_endpoint(
 
 
 def delete_endpoint(repo: Any, endpoint_id: str) -> bool:
+    _close_active_sessions(repo, endpoint_id)
     deleted = repo.delete_agent_endpoint(endpoint_id)
     return deleted
 
@@ -269,6 +274,21 @@ def authenticate(repo: Any, token: str | None) -> Any:
     return record
 
 
+def refresh_session(repo: Any, *, token: str | None) -> tuple[Any, str]:
+    """用当前有效会话令牌换发新令牌，旧令牌立即失效。"""
+    record = authenticate(repo, token)
+    new_token, token_hash, prefix = _issue_token()
+    now = _now()
+    updated = repo.update_agent_endpoint(
+        record.id,
+        token_hash=token_hash,
+        token_prefix=prefix,
+        token_expires_at=now + timedelta(hours=SESSION_TTL_HOURS),
+        last_seen_at=now,
+    )
+    return updated, new_token
+
+
 def heartbeat(
     repo: Any,
     *,
@@ -296,13 +316,20 @@ def enqueue_job(
     *,
     endpoint_id: str,
     command: str,
+    kind: str = "command",
+    session_key: str | None = None,
     timeout_seconds: int = DEFAULT_JOB_TIMEOUT_SECONDS,
     max_output_chars: int = DEFAULT_MAX_OUTPUT_CHARS,
 ) -> Any:
     record = get_endpoint(repo, endpoint_id)
     if record.status != "active":
         raise AgentTransportError("Agent 端点未启用，不能下发任务")
-    text = _require_text(command, "命令", max_chars=MAX_COMMAND_CHARS)
+    if kind not in {"command", "session_open", "session_exec", "session_close"}:
+        raise AgentTransportError(f"不支持的 Agent 任务类型：{kind}")
+    if kind in {"command", "session_exec"}:
+        text = _require_text(command, "命令", max_chars=MAX_COMMAND_CHARS)
+    else:
+        text = ""
     timeout = max(1, min(int(timeout_seconds or DEFAULT_JOB_TIMEOUT_SECONDS), MAX_JOB_TIMEOUT_SECONDS))
     limit = max(1, min(int(max_output_chars or DEFAULT_MAX_OUTPUT_CHARS), MAX_MAX_OUTPUT_CHARS))
     now = _now()
@@ -310,6 +337,8 @@ def enqueue_job(
         endpoint_id=record.id,
         workspace_id=record.workspace_id,
         server_alias=record.server_alias,
+        kind=kind,
+        session_key=session_key,
         command=text,
         timeout_seconds=timeout,
         max_output_chars=limit,
@@ -334,6 +363,38 @@ def claim_job(
         if time.monotonic() >= deadline:
             return None
         time.sleep(0.5)
+
+
+def job_status(repo: Any, *, token: str | None, job_id: str) -> Any:
+    """被控端查询任务状态，用于执行期间感知取消。"""
+    endpoint = authenticate(repo, token)
+    job = repo.get_agent_job(job_id)
+    if job is None or job.endpoint_id != endpoint.id:
+        raise AgentJobError("任务不存在或不属于当前端点")
+    return job
+
+
+def append_job_output(
+    repo: Any,
+    *,
+    token: str | None,
+    job_id: str,
+    chunk: str,
+) -> Any:
+    endpoint = authenticate(repo, token)
+    job = repo.get_agent_job(job_id)
+    if job is None or job.endpoint_id != endpoint.id:
+        raise AgentJobError("任务不存在或不属于当前端点")
+    if job.status in JOB_TERMINAL_STATUSES:
+        return job
+    if job.status != "claimed":
+        raise AgentJobError(f"任务状态不允许追加输出：{job.status}")
+    text = str(chunk or "")
+    if len(text) > 20000:
+        text = text[-20000:]
+    return repo.append_agent_job_output(
+        job_id, text, limit=int(job.max_output_chars or DEFAULT_MAX_OUTPUT_CHARS)
+    )
 
 
 def submit_result(
@@ -416,6 +477,191 @@ def configure_agent_gateway(repo: Any | None) -> None:
     _gateway.configure(repo)
 
 
+def _cancel_run_job(repo: Any, job: Any) -> None:
+    """取消任务并让被控端尽快停止：会话命令随 shell 一起回收。"""
+    try:
+        repo.cancel_agent_job(job.id, reason="运行已取消")
+    except Exception:  # noqa: BLE001 - 取消失败也要让运行立即结束
+        pass
+    kind = getattr(job, "kind", "command")
+    session_key = getattr(job, "session_key", None)
+    if kind == "session_exec" and session_key:
+        try:
+            repo.close_agent_session(session_key)
+        except Exception:  # noqa: BLE001
+            pass
+    if kind == "session_open" and session_key:
+        # 端点可能已经打开 shell；补一条关闭任务，避免被控端残留会话。
+        try:
+            enqueue_job(
+                repo,
+                endpoint_id=job.endpoint_id,
+                command="",
+                kind="session_close",
+                session_key=session_key,
+                timeout_seconds=3,
+                max_output_chars=1000,
+            )
+        except Exception:  # noqa: BLE001
+            pass
+
+
+def _wait_for_job(
+    repo: Any,
+    job: Any,
+    *,
+    timeout: int,
+    max_output_chars: int,
+    label: str,
+    partial_sink: Any = None,
+    run_id: str | None = None,
+) -> Any:
+    from core.loop import AgentCancelled
+    from core.run_context import is_cancelled
+
+    deadline = time.monotonic() + max(1, int(timeout)) + 5
+    current = job
+    last_partial = 0
+    last_cancel_check = 0.0
+    while True:
+        current = repo.get_agent_job(job.id)
+        if current is None:
+            raise AgentTransportError("Agent 任务记录丢失")
+        if partial_sink is not None:
+            partial = getattr(current, "partial_stdout", None) or ""
+            if len(partial) > last_partial:
+                partial_sink(len(partial), partial[-4000:])
+                last_partial = len(partial)
+        if current.status in JOB_TERMINAL_STATUSES:
+            break
+        now = time.monotonic()
+        if run_id and now - last_cancel_check >= 0.3:
+            last_cancel_check = now
+            if is_cancelled(run_id, repo):
+                _cancel_run_job(repo, current)
+                raise AgentCancelled("运行已取消，Agent 命令已终止")
+        if now >= deadline:
+            repo.finish_agent_job(
+                job.id,
+                status="timeout",
+                error="等待被控端执行结果超时",
+            )
+            raise AgentTransportError(
+                f"Agent 端点「{label}」执行超时（{timeout} 秒）"
+            )
+        time.sleep(0.1)
+    if current.status == "succeeded":
+        return current
+    if current.status == "cancelled":
+        raise AgentCancelled("运行已取消，Agent 命令已终止")
+    detail = (current.error or current.stderr or "").strip()
+    raise AgentTransportError(
+        f"Agent 端点「{label}」执行失败"
+        + (f"：{detail}" if detail else f"（{current.status}）")
+    )
+
+
+def _session_supported(endpoint: Any) -> bool:
+    capabilities = getattr(endpoint, "capabilities", None)
+    return isinstance(capabilities, dict) and bool(
+        capabilities.get("shell_session")
+    )
+
+
+def _close_agent_session(repo: Any, session: Any, *, timeout: int = 5) -> None:
+    try:
+        job = enqueue_job(
+            repo,
+            endpoint_id=session.endpoint_id,
+            command="",
+            kind="session_close",
+            session_key=session.id,
+            timeout_seconds=timeout,
+            max_output_chars=1000,
+        )
+        _wait_for_job(
+            repo,
+            job,
+            timeout=timeout,
+            max_output_chars=1000,
+            label=session.server_alias,
+        )
+    except Exception:  # noqa: BLE001 - 关闭失败也要清理本地记录
+        pass
+    try:
+        repo.close_agent_session(session.id)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def _close_active_sessions(repo: Any, endpoint_id: str) -> None:
+    try:
+        sessions = repo.list_agent_sessions(endpoint_id=endpoint_id, status="active")
+    except Exception:  # noqa: BLE001
+        return
+    for session in sessions:
+        _close_agent_session(repo, session, timeout=3)
+
+
+def _ensure_agent_session(
+    repo: Any,
+    endpoint: Any,
+    *,
+    timeout: int,
+    run_id: str | None = None,
+) -> Any | None:
+    record = repo.get_agent_session_by_endpoint(endpoint.id)
+    now = _now()
+    if record is not None and record.status == "active":
+        last_used = _as_utc(record.last_used_at)
+        if last_used is not None and (
+            now - last_used
+        ).total_seconds() <= AGENT_SESSION_IDLE_SECONDS:
+            return record
+        _close_agent_session(repo, record)
+    session_key = uuid.uuid4().hex
+    try:
+        job = enqueue_job(
+            repo,
+            endpoint_id=endpoint.id,
+            command="",
+            kind="session_open",
+            session_key=session_key,
+            timeout_seconds=min(max(5, int(timeout)), 15),
+            max_output_chars=1000,
+        )
+        _wait_for_job(
+            repo,
+            job,
+            timeout=min(max(5, int(timeout)), 15),
+            max_output_chars=1000,
+            label=endpoint.name,
+            run_id=run_id,
+        )
+    except AgentTransportError:
+        return None
+    return repo.upsert_agent_session(
+        id=session_key,
+        endpoint_id=endpoint.id,
+        workspace_id=endpoint.workspace_id,
+        server_alias=endpoint.server_alias,
+        status="active",
+        last_used_at=now,
+    )
+
+
+def _session_lost(exc: AgentTransportError) -> bool:
+    text = str(exc).lower()
+    return any(
+        marker in text
+        for marker in (
+            "会话不存在或已关闭",
+            "session missing",
+            "session closed",
+        )
+    )
+
+
 def try_run_remote(
     alias: str,
     command: str,
@@ -426,8 +672,8 @@ def try_run_remote(
 ) -> str | None:
     """若别名由已启用的 Agent 端点接管则执行并返回输出，否则返回 None。
 
-    端点存在但停用时抛出 ``AgentTransportError``，避免静默回退到 SSH；
-    仍处于待注册状态的端点继续走原 SSH 链路。
+    端点声明 ``shell_session`` 时优先复用持久 shell；会话打开失败或旧端点
+    没有该能力时退回一次性命令任务。
     """
     repo = _gateway.repo()
     if repo is None:
@@ -448,6 +694,65 @@ def try_run_remote(
             f"Agent 端点「{endpoint.name}」会话已过期，请重新注册或重签令牌"
         )
 
+    from core.run_context import CURRENT_RUN_ID
+    from core.tool_stream import emit_tool_output
+
+    run_id = CURRENT_RUN_ID.get()
+    if _session_supported(endpoint):
+        session = _ensure_agent_session(
+            repo, endpoint, timeout=timeout, run_id=run_id
+        )
+        if session is not None:
+            try:
+                job = enqueue_job(
+                    repo,
+                    endpoint_id=endpoint.id,
+                    command=command,
+                    kind="session_exec",
+                    session_key=session.id,
+                    timeout_seconds=timeout,
+                    max_output_chars=max_output_chars,
+                )
+                current = _wait_for_job(
+                    repo,
+                    job,
+                    timeout=timeout,
+                    max_output_chars=max_output_chars,
+                    label=endpoint.name,
+                    partial_sink=emit_tool_output,
+                    run_id=run_id,
+                )
+                repo.touch_agent_session(session.id)
+                return _format_job_output(current, max_output_chars)
+            except AgentTransportError as exc:
+                if not _session_lost(exc):
+                    raise
+                _close_agent_session(repo, session)
+                retry = _ensure_agent_session(
+                    repo, endpoint, timeout=timeout, run_id=run_id
+                )
+                if retry is not None:
+                    job = enqueue_job(
+                        repo,
+                        endpoint_id=endpoint.id,
+                        command=command,
+                        kind="session_exec",
+                        session_key=retry.id,
+                        timeout_seconds=timeout,
+                        max_output_chars=max_output_chars,
+                    )
+                    current = _wait_for_job(
+                        repo,
+                        job,
+                        timeout=timeout,
+                        max_output_chars=max_output_chars,
+                        label=endpoint.name,
+                        partial_sink=emit_tool_output,
+                        run_id=run_id,
+                    )
+                    repo.touch_agent_session(retry.id)
+                    return _format_job_output(current, max_output_chars)
+
     job = enqueue_job(
         repo,
         endpoint_id=endpoint.id,
@@ -455,32 +760,16 @@ def try_run_remote(
         timeout_seconds=timeout,
         max_output_chars=max_output_chars,
     )
-    deadline = time.monotonic() + max(1, int(timeout)) + 5
-    current = job
-    while True:
-        current = repo.get_agent_job(job.id)
-        if current is None:
-            raise AgentTransportError("Agent 任务记录丢失")
-        if current.status in JOB_TERMINAL_STATUSES:
-            break
-        if time.monotonic() >= deadline:
-            repo.finish_agent_job(
-                job.id,
-                status="timeout",
-                error="等待被控端执行结果超时",
-            )
-            raise AgentTransportError(
-                f"Agent 端点「{endpoint.name}」执行超时（{timeout} 秒）"
-            )
-        time.sleep(poll_interval)
-
-    if current.status == "succeeded":
-        return _format_job_output(current, max_output_chars)
-    detail = (current.error or current.stderr or "").strip()
-    raise AgentTransportError(
-        f"Agent 端点「{endpoint.name}」执行失败"
-        + (f"：{detail}" if detail else f"（{current.status}）")
+    current = _wait_for_job(
+        repo,
+        job,
+        timeout=timeout,
+        max_output_chars=max_output_chars,
+        label=endpoint.name,
+        partial_sink=emit_tool_output,
+        run_id=run_id,
     )
+    return _format_job_output(current, max_output_chars)
 
 
 __all__ = [
@@ -497,6 +786,7 @@ __all__ = [
     "enroll",
     "get_endpoint",
     "heartbeat",
+    "job_status",
     "list_endpoints",
     "list_jobs",
     "rotate_endpoint",

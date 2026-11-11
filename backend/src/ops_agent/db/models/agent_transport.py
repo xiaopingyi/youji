@@ -61,6 +61,10 @@ class AgentJobRecord(Base):
     )
     workspace_id: Mapped[str] = mapped_column(String(36), nullable=False)
     server_alias: Mapped[str] = mapped_column(String(64), nullable=False)
+    kind: Mapped[str] = mapped_column(
+        String(16), default="command", nullable=False
+    )
+    session_key: Mapped[str | None] = mapped_column(String(64))
     command: Mapped[str] = mapped_column(Text, nullable=False)
     timeout_seconds: Mapped[int] = mapped_column(Integer, default=15, nullable=False)
     max_output_chars: Mapped[int] = mapped_column(
@@ -69,6 +73,7 @@ class AgentJobRecord(Base):
     status: Mapped[str] = mapped_column(String(16), default="queued", nullable=False)
     exit_code: Mapped[int | None] = mapped_column(Integer)
     stdout: Mapped[str | None] = mapped_column(Text)
+    partial_stdout: Mapped[str | None] = mapped_column(Text)
     stderr: Mapped[str | None] = mapped_column(Text)
     error: Mapped[str | None] = mapped_column(Text)
     truncated: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
@@ -78,3 +83,29 @@ class AgentJobRecord(Base):
     claimed_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
     finished_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
     expires_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+
+
+class AgentSessionRecord(Base):
+    """被控端持久 shell 会话；服务端只记录会话标识与最近使用时间。"""
+
+    __tablename__ = "agent_sessions"
+    __table_args__ = (
+        Index("ix_agent_sessions_endpoint", "endpoint_id", "status"),
+    )
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    endpoint_id: Mapped[str] = mapped_column(
+        ForeignKey("agent_endpoints.id", ondelete="CASCADE"), nullable=False
+    )
+    workspace_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    server_alias: Mapped[str] = mapped_column(String(64), nullable=False)
+    status: Mapped[str] = mapped_column(
+        String(16), default="active", nullable=False
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        UTCDateTime(), server_default=func.now(), nullable=False
+    )
+    last_used_at: Mapped[datetime] = mapped_column(
+        UTCDateTime(), server_default=func.now(), nullable=False
+    )
+    closed_at: Mapped[datetime | None] = mapped_column(UTCDateTime())

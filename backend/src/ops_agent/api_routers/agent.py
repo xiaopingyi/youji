@@ -15,6 +15,7 @@ from ops_agent.api_models import (
     OpsAgentEnrollRequest,
     OpsAgentHeartbeatRequest,
     OpsAgentJobClaimRequest,
+    OpsAgentJobOutputRequest,
     OpsAgentJobResultRequest,
 )
 from ops_agent.ops.agent_transport import (
@@ -23,7 +24,10 @@ from ops_agent.ops.agent_transport import (
     AgentTransportError,
     claim_job,
     enroll,
+    append_job_output,
     heartbeat,
+    job_status,
+    refresh_session,
     submit_result,
 )
 
@@ -72,6 +76,8 @@ def _job_dict(record: Any) -> dict[str, Any]:
         "endpoint_id": record.endpoint_id,
         "workspace_id": record.workspace_id,
         "server_alias": record.server_alias,
+        "kind": getattr(record, "kind", "command"),
+        "session_key": getattr(record, "session_key", None),
         "command": record.command,
         "timeout_seconds": record.timeout_seconds,
         "max_output_chars": record.max_output_chars,
@@ -141,6 +147,18 @@ def build_agent_router(deps: ApiDeps) -> APIRouter:
             _raise_transport(exc)
         return {"endpoint": _endpoint_dict(record)}
 
+    @router.post("/api/agent/refresh")
+    def refresh_endpoint(request: Request) -> dict[str, Any]:
+        token = _bearer_token(request)
+        try:
+            record, session_token = refresh_session(repo(), token=token)
+        except AgentTransportError as exc:
+            _raise_transport(exc)
+        return {
+            "endpoint": _endpoint_dict(record),
+            "session_token": session_token,
+        }
+
     @router.get("/api/agent/me")
     def me(request: Request) -> dict[str, Any]:
         from ops_agent.ops.agent_transport import authenticate
@@ -162,6 +180,33 @@ def build_agent_router(deps: ApiDeps) -> APIRouter:
         except AgentTransportError as exc:
             _raise_transport(exc)
         return {"job": _job_dict(job) if job is not None else None}
+
+    @router.get("/api/agent/jobs/{job_id}")
+    def job_status_route(job_id: str, request: Request) -> dict[str, Any]:
+        token = _bearer_token(request)
+        try:
+            job = job_status(repo(), token=token, job_id=job_id)
+        except AgentTransportError as exc:
+            _raise_transport(exc)
+        return {"job": _job_dict(job)}
+
+    @router.post("/api/agent/jobs/{job_id}/output")
+    def append_job_output_route(
+        job_id: str, request: Request, payload: OpsAgentJobOutputRequest
+    ) -> dict[str, Any]:
+        token = _bearer_token(request)
+        try:
+            record = append_job_output(
+                repo(), token=token, job_id=job_id, chunk=payload.chunk
+            )
+        except AgentTransportError as exc:
+            _raise_transport(exc)
+        partial = getattr(record, "partial_stdout", None) or ""
+        return {
+            "accepted": len(payload.chunk),
+            "total_chars": len(partial),
+            "job_status": record.status,
+        }
 
     @router.post("/api/agent/jobs/{job_id}/result")
     def result(

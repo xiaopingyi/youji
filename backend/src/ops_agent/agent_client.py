@@ -23,14 +23,18 @@ import argparse
 import json
 import os
 import re
+import selectors
 import signal
 import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.error
 import urllib.request
+import uuid
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterable
 
@@ -96,6 +100,7 @@ def run_command(
     allow_patterns: Iterable[re.Pattern[str]] = (),
     deny_patterns: Iterable[re.Pattern[str]] = (),
     cwd: str | None = None,
+    cancel_event: threading.Event | None = None,
 ) -> dict[str, Any]:
     """执行一条命令并返回上报结果；不抛业务异常。"""
     reason = command_denied(
@@ -131,6 +136,24 @@ def run_command(
             "error": f"启动命令失败：{exc}",
             "truncated": False,
         }
+    if cancel_event is not None:
+
+        def watch() -> None:
+            while process.poll() is None:
+                if not cancel_event.wait(0.2):
+                    continue
+                try:
+                    os.killpg(process.pid, signal.SIGKILL)
+                except (ProcessLookupError, PermissionError):
+                    try:
+                        process.kill()
+                    except OSError:
+                        pass
+                return
+
+        threading.Thread(
+            target=watch, name="agent-cancel-watch", daemon=True
+        ).start()
     try:
         stdout, stderr = process.communicate(timeout=timeout)
         status = "succeeded" if process.returncode == 0 else "failed"
@@ -145,6 +168,10 @@ def run_command(
         status = "timeout"
         error = f"命令执行超时（超过 {timeout} 秒），已终止进程组"
         exit_code = None
+    if cancel_event is not None and cancel_event.is_set():
+        status = "cancelled"
+        error = "命令已取消，已终止进程组"
+        exit_code = None
     safe_stdout, cut_stdout = _truncate(stdout or "", limit)
     safe_stderr, cut_stderr = _truncate(stderr or "", limit)
     return {
@@ -154,6 +181,191 @@ def run_command(
         "stderr": safe_stderr,
         "error": error,
         "truncated": bool(cut_stdout or cut_stderr),
+    }
+
+
+class _OutputStreamer:
+    """把会话输出按时间/大小节流后上报，避免每个读块一次 HTTP。"""
+
+    def __init__(self, send: Any, *, interval: float = 0.4, size: int = 4096):
+        self.send = send
+        self.interval = interval
+        self.size = size
+        self.buffer = ""
+        self.last = 0.0
+
+    def push(self, text: str) -> None:
+        if not text:
+            return
+        self.buffer += text
+        now = time.monotonic()
+        if len(self.buffer) >= self.size or now - self.last >= self.interval:
+            self.flush()
+            self.last = now
+
+    def flush(self) -> None:
+        if not self.buffer:
+            return
+        chunk, self.buffer = self.buffer, ""
+        try:
+            self.send(chunk)
+        except Exception:  # noqa: BLE001 - 流式失败不能影响命令
+            pass
+
+
+class PersistentShell:
+    """被控端持久 shell：cwd/env 跨命令保留，超时杀掉整个进程组。"""
+
+    def __init__(self, shell: str = "/bin/bash") -> None:
+        self.shell = shell
+        self.last_used = time.monotonic()
+        self.process = subprocess.Popen(
+            [shell, "--noprofile", "--norc"],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            bufsize=0,
+            start_new_session=True,
+        )
+
+    @property
+    def alive(self) -> bool:
+        return self.process.poll() is None
+
+    def exec(
+        self,
+        command: str,
+        *,
+        timeout_seconds: int,
+        max_output_chars: int,
+        on_output: Any = None,
+        cancel_event: threading.Event | None = None,
+    ) -> dict[str, Any]:
+        if not self.alive or self.process.stdin is None or self.process.stdout is None:
+            return _session_failure("会话已退出")
+        timeout = max(1, int(timeout_seconds or 15))
+        limit = max(1, int(max_output_chars or 20_000))
+        marker = f"__OPS_AGENT_DONE_{uuid.uuid4().hex}__".encode()
+        script = (
+            f"{command}\nprintf '\\n{marker.decode()}%s:%s\\n' \"$?\" \"$PWD\"\n"
+        ).encode("utf-8", errors="replace")
+        try:
+            self.process.stdin.write(script)
+            self.process.stdin.flush()
+        except OSError as exc:
+            return _session_failure(f"写入会话失败：{exc}")
+        deadline = time.monotonic() + timeout
+        output = bytearray()
+        emitted = 0
+        keep = len(marker) + 2
+
+        def emit(data: bytes) -> None:
+            if on_output is None or not data:
+                return
+            try:
+                on_output(data.decode("utf-8", errors="replace"))
+            except Exception:  # noqa: BLE001 - 输出回调失败不影响命令
+                pass
+        selector = selectors.DefaultSelector()
+        selector.register(self.process.stdout, selectors.EVENT_READ)
+        try:
+            while True:
+                if cancel_event is not None and cancel_event.is_set():
+                    self.close()
+                    return {
+                        **_session_failure("命令已取消，会话已重置"),
+                        "status": "cancelled",
+                    }
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    self.close()
+                    return {
+                        **_session_failure(
+                            f"命令执行超时（超过 {timeout} 秒），会话已重置"
+                        ),
+                        "status": "timeout",
+                    }
+                if self.process.poll() is not None:
+                    break
+                if not selector.select(min(remaining, 0.2)):
+                    continue
+                chunk = os.read(self.process.stdout.fileno(), 65536)
+                if not chunk:
+                    break
+                output.extend(chunk)
+                index = output.find(marker)
+                if index >= 0:
+                    if index > emitted:
+                        emit(bytes(output[emitted:index]))
+                        emitted = index
+                    tail = output[index + len(marker) :]
+                    end = tail.find(b"\n")
+                    if end < 0:
+                        continue
+                    meta = tail[:end].decode("utf-8", errors="replace")
+                    exit_text, _, cwd = meta.partition(":")
+                    text = output[:index].decode("utf-8", errors="replace")
+                    if text.endswith("\n"):
+                        text = text[:-1]
+                    try:
+                        exit_code = int(exit_text)
+                    except ValueError:
+                        exit_code = None
+                    safe, cut = _truncate(text, limit)
+                    self.last_used = time.monotonic()
+                    return {
+                        "status": "succeeded" if exit_code == 0 else "failed",
+                        "exit_code": exit_code,
+                        "stdout": safe,
+                        "stderr": "",
+                        "error": (
+                            None
+                            if exit_code == 0
+                            else f"退出码 {exit_code}"
+                        ),
+                        "truncated": cut,
+                        "cwd": cwd,
+                    }
+                safe_end = max(0, len(output) - keep)
+                if safe_end > emitted:
+                    emit(bytes(output[emitted:safe_end]))
+                    emitted = safe_end
+        finally:
+            selector.close()
+        text = output.decode("utf-8", errors="replace")
+        safe, cut = _truncate(text, limit)
+        return {
+            "status": "failed",
+            "exit_code": None,
+            "stdout": safe,
+            "stderr": "",
+            "error": "会话在命令完成前退出",
+            "truncated": cut,
+        }
+
+    def close(self) -> None:
+        if self.process.poll() is None:
+            try:
+                os.killpg(self.process.pid, signal.SIGKILL)
+            except (ProcessLookupError, PermissionError):
+                try:
+                    self.process.kill()
+                except OSError:
+                    pass
+            try:
+                self.process.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                pass
+
+
+def _session_failure(message: str) -> dict[str, Any]:
+    return {
+        "status": "failed",
+        "exit_code": None,
+        "stdout": "",
+        "stderr": "",
+        "error": message,
+        "truncated": False,
     }
 
 
@@ -243,6 +455,8 @@ class AgentClient:
         self.enrollment_token = enrollment_token
         self.hostname = hostname or socket.gethostname()
         self.agent_version = agent_version
+        self.sessions: dict[str, PersistentShell] = {}
+        self.session_idle_seconds = 30 * 60
 
     # ---------- 状态 ----------
 
@@ -272,6 +486,14 @@ class AgentClient:
             },
         )
 
+    def _capabilities(self) -> dict[str, Any]:
+        return {
+            "platform": sys.platform,
+            "python": sys.version.split()[0],
+            "shell_session": True,
+            "shell": "/bin/bash",
+        }
+
     # ---------- 后端交互 ----------
 
     def enroll(self, enrollment_token: str) -> dict[str, Any]:
@@ -282,7 +504,7 @@ class AgentClient:
                 "token": enrollment_token,
                 "hostname": self.hostname,
                 "agent_version": self.agent_version,
-                "capabilities": {"platform": sys.platform, "python": sys.version.split()[0]},
+                "capabilities": self._capabilities(),
             },
         )
         endpoint = payload.get("endpoint") or {}
@@ -294,6 +516,33 @@ class AgentClient:
         self.save_state()
         return payload
 
+    def refresh(self) -> dict[str, Any]:
+        payload = _request(
+            "POST",
+            f"{self.server}/api/agent/refresh",
+            {},
+            token=self.session_token,
+        )
+        token = str(payload.get("session_token") or "")
+        if not token:
+            raise AgentClientError("刷新响应缺少 session_token")
+        self.session_token = token
+        self.save_state()
+        return payload
+
+    def _token_expiring(self, payload: dict[str, Any]) -> bool:
+        endpoint = payload.get("endpoint") or {}
+        raw = endpoint.get("token_expires_at") if isinstance(endpoint, dict) else None
+        if not raw:
+            return False
+        try:
+            expires = datetime.fromisoformat(str(raw).replace("Z", "+00:00"))
+        except ValueError:
+            return False
+        if expires.tzinfo is None:
+            expires = expires.replace(tzinfo=timezone.utc)
+        return (expires - datetime.now(timezone.utc)).total_seconds() < 3600
+
     def heartbeat(self) -> dict[str, Any]:
         return _request(
             "POST",
@@ -301,7 +550,7 @@ class AgentClient:
             {
                 "hostname": self.hostname,
                 "agent_version": self.agent_version,
-                "capabilities": {"platform": sys.platform},
+                "capabilities": self._capabilities(),
             },
             token=self.session_token,
         )
@@ -325,24 +574,161 @@ class AgentClient:
             token=self.session_token,
         )
 
+    def report_output(self, job_id: str, chunk: str) -> None:
+        if not chunk:
+            return
+        _request(
+            "POST",
+            f"{self.server}/api/agent/jobs/{job_id}/output",
+            {"chunk": chunk},
+            token=self.session_token,
+            timeout=5,
+        )
+
+    def job_status(self, job_id: str) -> dict[str, Any]:
+        payload = _request(
+            "GET",
+            f"{self.server}/api/agent/jobs/{job_id}",
+            token=self.session_token,
+            timeout=5,
+        )
+        job = payload.get("job")
+        return job if isinstance(job, dict) else {}
+
+    def _watch_job(
+        self, job_id: str, *, interval: float = 0.5
+    ) -> tuple[threading.Event, threading.Event]:
+        """执行期间轮询任务状态，服务端取消时置位。"""
+        stop = threading.Event()
+        cancelled = threading.Event()
+        if not job_id or not self.server:
+            return stop, cancelled
+
+        def watch() -> None:
+            while not stop.is_set():
+                try:
+                    status = str(self.job_status(job_id).get("status") or "")
+                except AgentAuthExpired:
+                    return
+                except Exception:  # noqa: BLE001 - 查询失败继续执行，不能误杀命令
+                    status = ""
+                if status == "cancelled":
+                    cancelled.set()
+                    return
+                if stop.wait(interval):
+                    return
+
+        threading.Thread(
+            target=watch, name="agent-cancel-watch", daemon=True
+        ).start()
+        return stop, cancelled
+
     # ---------- 主循环 ----------
 
     def execute(self, job: dict[str, Any]) -> dict[str, Any]:
-        return run_command(
-            str(job.get("command") or ""),
-            timeout_seconds=int(job.get("timeout_seconds") or 15),
-            max_output_chars=int(job.get("max_output_chars") or 20_000),
-            allow_patterns=self.allow,
-            deny_patterns=self.deny,
-        )
+        kind = str(job.get("kind") or "command")
+        session_key = str(job.get("session_key") or "")
+        if kind == "session_open":
+            if not session_key:
+                return _session_failure("缺少 session_key")
+            old = self.sessions.pop(session_key, None)
+            if old is not None:
+                old.close()
+            try:
+                shell = PersistentShell()
+            except OSError as exc:
+                return _session_failure(f"无法启动持久 shell：{exc}")
+            if not shell.alive:
+                return _session_failure("无法启动持久 shell")
+            self.sessions[session_key] = shell
+            return {
+                "status": "succeeded",
+                "exit_code": 0,
+                "stdout": "session opened",
+                "stderr": "",
+                "error": None,
+                "truncated": False,
+            }
+        if kind == "session_exec":
+            shell = self.sessions.get(session_key)
+            if shell is None or not shell.alive:
+                self.sessions.pop(session_key, None)
+                return _session_failure("会话不存在或已关闭")
+            command = str(job.get("command") or "")
+            reason = command_denied(
+                command,
+                allow_patterns=self.allow,
+                deny_patterns=self.deny,
+            )
+            if reason is not None:
+                return _session_failure(reason)
+            job_id = str(job.get("id") or "")
+            streamer = _OutputStreamer(
+                lambda chunk: self.report_output(job_id, chunk)
+            )
+            stop_watch, cancelled = self._watch_job(job_id)
+            try:
+                result = shell.exec(
+                    command,
+                    timeout_seconds=int(job.get("timeout_seconds") or 15),
+                    max_output_chars=int(job.get("max_output_chars") or 20_000),
+                    on_output=streamer.push,
+                    cancel_event=cancelled,
+                )
+            finally:
+                stop_watch.set()
+                streamer.flush()
+            if cancelled.is_set():
+                self.sessions.pop(session_key, None)
+            return result
+        if kind == "session_close":
+            shell = self.sessions.pop(session_key, None)
+            if shell is not None:
+                shell.close()
+            return {
+                "status": "succeeded",
+                "exit_code": 0,
+                "stdout": "session closed",
+                "stderr": "",
+                "error": None,
+                "truncated": False,
+            }
+        job_id = str(job.get("id") or "")
+        stop_watch, cancelled = self._watch_job(job_id)
+        try:
+            return run_command(
+                str(job.get("command") or ""),
+                timeout_seconds=int(job.get("timeout_seconds") or 15),
+                max_output_chars=int(job.get("max_output_chars") or 20_000),
+                allow_patterns=self.allow,
+                deny_patterns=self.deny,
+                cancel_event=cancelled,
+            )
+        finally:
+            stop_watch.set()
+
+    def _reap_sessions(self) -> None:
+        now = time.monotonic()
+        for key, shell in list(self.sessions.items()):
+            if now - shell.last_used > self.session_idle_seconds or not shell.alive:
+                shell.close()
+                self.sessions.pop(key, None)
+
+    def close_sessions(self) -> None:
+        for shell in self.sessions.values():
+            shell.close()
+        self.sessions.clear()
 
     def run_once(self, wait_seconds: int = DEFAULT_CLAIM_WAIT_SECONDS) -> bool:
         try:
             job = self.claim(wait_seconds)
         except AgentAuthExpired:
-            if not self.enrollment_token:
-                raise
-            self.enroll(self.enrollment_token)
+            try:
+                self.refresh()
+            except AgentAuthExpired:
+                if not self.enrollment_token:
+                    raise
+                self.enroll(self.enrollment_token)
             job = self.claim(0)
         if job is None:
             return False
@@ -357,28 +743,33 @@ class AgentClient:
         claim_wait_seconds: int = DEFAULT_CLAIM_WAIT_SECONDS,
     ) -> None:
         last_heartbeat = 0.0
-        while True:
-            now = time.monotonic()
-            if now - last_heartbeat >= max(10, heartbeat_seconds):
+        try:
+            while True:
+                self._reap_sessions()
+                now = time.monotonic()
+                if now - last_heartbeat >= max(10, heartbeat_seconds):
+                    try:
+                        payload = self.heartbeat()
+                        if self._token_expiring(payload):
+                            self.refresh()
+                        last_heartbeat = now
+                    except AgentAuthExpired:
+                        self.refresh()
+                    except AgentClientError as exc:
+                        print(f"心跳失败：{exc}", file=sys.stderr, flush=True)
                 try:
-                    self.heartbeat()
-                    last_heartbeat = now
+                    self.run_once(claim_wait_seconds)
                 except AgentAuthExpired:
                     raise
                 except AgentClientError as exc:
-                    print(f"心跳失败：{exc}", file=sys.stderr, flush=True)
-            try:
-                self.run_once(claim_wait_seconds)
-            except AgentAuthExpired:
-                raise
-            except AgentClientError as exc:
-                print(f"领取/上报任务失败：{exc}", file=sys.stderr, flush=True)
-                time.sleep(5)
-
+                    print(f"领取/上报任务失败：{exc}", file=sys.stderr, flush=True)
+                    time.sleep(5)
+        finally:
+            self.close_sessions()
 
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="ops-agent-client", description="Ops Agent 常驻被控端"
+        prog="ops-agent-client", description="有迹常驻被控端"
     )
     parser.add_argument("--server", default="", help="后端地址，例如 http://127.0.0.1:8000")
     parser.add_argument(

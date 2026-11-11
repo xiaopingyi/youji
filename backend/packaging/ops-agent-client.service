@@ -1,5 +1,5 @@
 [Unit]
-Description=Ops Agent 常驻被控端（反向出网，无 SSH 入站）
+Description=有迹常驻被控端（反向出网，无 SSH 入站）
 Documentation=https://example.invalid/ops-agent
 After=network-online.target
 Wants=network-online.target

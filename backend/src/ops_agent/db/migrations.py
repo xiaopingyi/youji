@@ -309,6 +309,14 @@ def migrate(engine: Engine) -> None:
         engine, "connection_links", "group_name", "group_name VARCHAR(100)"
     )
     _ensure_column(engine, "command_policy_rules", "tools", "tools JSON")
+    _ensure_column(
+        engine,
+        "agent_jobs",
+        "kind",
+        "kind VARCHAR(16) NOT NULL DEFAULT 'command'",
+    )
+    _ensure_column(engine, "agent_jobs", "session_key", "session_key VARCHAR(64)")
+    _ensure_column(engine, "agent_jobs", "partial_stdout", "partial_stdout TEXT")
     _migrate_app_settings_policy(engine)
     _migrate_approvals_policy(engine)
     _migrate_sessions_resource(engine)

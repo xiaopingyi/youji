@@ -28,6 +28,8 @@ from ops_agent.ops.agent_transport import (
     AgentAuthError,
     AgentJobError,
     AgentTransportError,
+    append_job_output,
+    authenticate,
     claim_job,
     configure_agent_gateway,
     create_endpoint,
@@ -38,6 +40,7 @@ from ops_agent.ops.agent_transport import (
     heartbeat,
     list_endpoints,
     list_jobs,
+    refresh_session,
     rotate_endpoint,
     submit_result,
     try_run_remote,
@@ -650,3 +653,511 @@ def test_client_command_policy_execution_and_state(tmp_path) -> None:
     assert executed["status"] == "succeeded"
     assert executed["truncated"] is True
 
+
+
+def _serve_session_jobs(repo, token, stop, *, output="session-ok\n"):
+    while not stop.is_set():
+        job = claim_job(repo, token=token, wait_seconds=0)
+        if job is None:
+            time.sleep(0.02)
+            continue
+        submit_result(
+            repo,
+            token=token,
+            job_id=job.id,
+            status="succeeded",
+            exit_code=0,
+            stdout=output if job.kind == "session_exec" else "",
+            stderr="",
+        )
+
+
+def test_agent_session_reuses_shell_and_reclaims_idle(tmp_path) -> None:
+    repo, workspace, _other = _setup(tmp_path)
+    active, token = _enrolled(repo, workspace)
+    repo.update_agent_endpoint(active.id, capabilities={"shell_session": True})
+    configure_agent_gateway(repo)
+
+    stop = threading.Event()
+    server = threading.Thread(
+        target=_serve_session_jobs, args=(repo, token, stop), daemon=True
+    )
+    server.start()
+    try:
+        first: dict[str, str] = {}
+
+        def call() -> None:
+            first["output"] = try_run_remote(
+                "web-1", "echo one", timeout=5, max_output_chars=1000
+            ) or ""
+
+        thread = threading.Thread(target=call)
+        thread.start()
+        thread.join(timeout=10)
+        assert first["output"] == "session-ok"
+
+        session = repo.get_agent_session_by_endpoint(active.id)
+        assert session is not None and session.status == "active"
+        first_key = session.id
+
+        second: dict[str, str] = {}
+
+        def call_again() -> None:
+            second["output"] = try_run_remote(
+                "web-1", "echo two", timeout=5, max_output_chars=1000
+            ) or ""
+
+        thread = threading.Thread(target=call_again)
+        thread.start()
+        thread.join(timeout=10)
+        assert second["output"] == "session-ok"
+
+        jobs = repo.list_agent_jobs(endpoint_id=active.id, limit=100)
+        opens = [job for job in jobs if job.kind == "session_open"]
+        execs = [job for job in jobs if job.kind == "session_exec"]
+        assert len(opens) == 1
+        assert len(execs) == 2
+        assert all(job.session_key == first_key for job in execs)
+
+        # 超过空闲阈值后关闭旧会话并新建。
+        repo.touch_agent_session(
+            first_key,
+            when=datetime.now(timezone.utc)
+            - timedelta(seconds=agent_transport.AGENT_SESSION_IDLE_SECONDS + 5),
+        )
+        third: dict[str, str] = {}
+
+        def call_third() -> None:
+            third["output"] = try_run_remote(
+                "web-1", "echo three", timeout=5, max_output_chars=1000
+            ) or ""
+
+        thread = threading.Thread(target=call_third)
+        thread.start()
+        thread.join(timeout=10)
+        assert third["output"] == "session-ok"
+        jobs = repo.list_agent_jobs(endpoint_id=active.id, limit=100)
+        assert len([job for job in jobs if job.kind == "session_open"]) == 2
+        assert len([job for job in jobs if job.kind == "session_close"]) >= 1
+    finally:
+        stop.set()
+        server.join(timeout=2)
+
+
+def test_persistent_shell_keeps_cwd_and_env() -> None:
+    from ops_agent.agent_client import PersistentShell
+
+    shell = PersistentShell()
+    try:
+        assert shell.alive
+        first = shell.exec(
+            "cd /tmp && export OPS_SESSION_TEST=42",
+            timeout_seconds=5,
+            max_output_chars=1000,
+        )
+        assert first["status"] == "succeeded"
+        second = shell.exec(
+            "echo $OPS_SESSION_TEST; pwd",
+            timeout_seconds=5,
+            max_output_chars=1000,
+        )
+        assert second["status"] == "succeeded"
+        assert "42" in second["stdout"]
+        assert "tmp" in second["stdout"]
+        assert second["cwd"]
+    finally:
+        shell.close()
+
+
+def test_persistent_shell_timeout_kills_session() -> None:
+    from ops_agent.agent_client import PersistentShell
+
+    shell = PersistentShell()
+    try:
+        result = shell.exec(
+            "sleep 5", timeout_seconds=1, max_output_chars=1000
+        )
+        assert result["status"] == "timeout"
+        assert shell.alive is False
+    finally:
+        shell.close()
+
+
+def test_agent_execute_dispatches_session_jobs() -> None:
+    from ops_agent.agent_client import AgentClient
+
+    client = AgentClient(
+        server="http://127.0.0.1:1",
+        session_token="test-token",
+        deny_patterns=(),
+    )
+    try:
+        opened = client.execute({"kind": "session_open", "session_key": "s1"})
+        assert opened["status"] == "succeeded"
+        first = client.execute(
+            {
+                "kind": "session_exec",
+                "session_key": "s1",
+                "command": "export OPS_AGENT_CLIENT_TEST=7; cd /tmp",
+            }
+        )
+        assert first["status"] == "succeeded"
+        second = client.execute(
+            {
+                "kind": "session_exec",
+                "session_key": "s1",
+                "command": "echo $OPS_AGENT_CLIENT_TEST; pwd",
+            }
+        )
+        assert second["status"] == "succeeded"
+        assert "7" in second["stdout"]
+        assert "tmp" in second["stdout"]
+        closed = client.execute({"kind": "session_close", "session_key": "s1"})
+        assert closed["status"] == "succeeded"
+        missing = client.execute(
+            {"kind": "session_exec", "session_key": "s1", "command": "echo x"}
+        )
+        assert missing["status"] == "failed"
+        assert "会话" in missing["error"]
+    finally:
+        client.close_sessions()
+
+
+def test_agent_api_exposes_session_job_kind(tmp_path) -> None:
+    repo, workspace, _other = _setup(tmp_path)
+    active, token = _enrolled(repo, workspace)
+    enqueue_job(
+        repo,
+        endpoint_id=active.id,
+        command="",
+        kind="session_open",
+        session_key="session-1",
+        timeout_seconds=5,
+        max_output_chars=1000,
+    )
+    client = TestClient(create_app(repo=repo))
+    claimed = client.post(
+        "/api/agent/jobs/claim",
+        json={"wait_seconds": 0},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert claimed.status_code == 200, claimed.text
+    job = claimed.json()["job"]
+    assert job["kind"] == "session_open"
+    assert job["session_key"] == "session-1"
+    assert job["command"] == ""
+
+
+def test_agent_job_partial_output_and_refresh(tmp_path) -> None:
+    repo, workspace, _other = _setup(tmp_path)
+    active, token = _enrolled(repo, workspace)
+    job = enqueue_job(
+        repo,
+        endpoint_id=active.id,
+        command="echo hi",
+        timeout_seconds=5,
+        max_output_chars=1000,
+    )
+    claimed = claim_job(repo, token=token)
+    assert claimed is not None and claimed.id == job.id
+
+    client = TestClient(create_app(repo=repo))
+    pushed = client.post(
+        f"/api/agent/jobs/{job.id}/output",
+        json={"chunk": "hello"},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert pushed.status_code == 200, pushed.text
+    assert pushed.json()["total_chars"] == 5
+
+    submit_result(
+        repo,
+        token=token,
+        job_id=job.id,
+        status="succeeded",
+        exit_code=0,
+        stdout="hello",
+    )
+    assert repo.get_agent_job(job.id).partial_stdout is None
+
+    _updated, new_token = refresh_session(repo, token=token)
+    assert new_token and new_token != token
+    with pytest.raises(AgentAuthError):
+        authenticate(repo, token)
+    assert authenticate(repo, new_token).id == active.id
+
+
+def test_disable_rotate_delete_close_sessions(tmp_path, monkeypatch) -> None:
+    repo, workspace, _other = _setup(tmp_path)
+    active, _token = _enrolled(repo, workspace)
+    calls: list[str] = []
+    monkeypatch.setattr(
+        agent_transport,
+        "_close_active_sessions",
+        lambda repo, endpoint_id: calls.append(endpoint_id),
+    )
+    update_endpoint(repo, active.id, enabled=False)
+    assert calls == [active.id]
+    update_endpoint(repo, active.id, enabled=True)
+    rotate_endpoint(repo, active.id)
+    assert calls[-1] == active.id
+    delete_endpoint(repo, active.id)
+    assert calls[-1] == active.id
+
+
+def test_persistent_shell_streams_output_before_finish() -> None:
+    from ops_agent.agent_client import PersistentShell
+
+    shell = PersistentShell()
+    chunks: list[str] = []
+    try:
+        result = shell.exec(
+            "for i in 1 2 3; do echo $i; sleep 0.2; done",
+            timeout_seconds=5,
+            max_output_chars=1000,
+            on_output=chunks.append,
+        )
+        assert result["status"] == "succeeded"
+        assert "1" in "".join(chunks)
+        assert "3" in "".join(chunks)
+        assert "1\n2\n3" in result["stdout"].replace("\r", "")
+    finally:
+        shell.close()
+
+
+def test_gateway_cancel_marks_job_and_closes_session(tmp_path) -> None:
+    from core.loop import AgentCancelled
+    from core.run_context import request_cancel, run_scope
+
+    repo, workspace, _other = _setup(tmp_path)
+    active, token = _enrolled(repo, workspace)
+    repo.update_agent_endpoint(active.id, capabilities={"shell_session": True})
+    configure_agent_gateway(repo)
+    session = repo.upsert_agent_session(
+        id="sess-cancel",
+        endpoint_id=active.id,
+        workspace_id=workspace.id,
+        server_alias="web-1",
+        status="active",
+        last_used_at=datetime.now(timezone.utc),
+    )
+
+    run_id = "run-cancel-1"
+    outcome: dict[str, str] = {}
+
+    def call() -> None:
+        with run_scope(run_id, repo):
+            try:
+                try_run_remote(
+                    "web-1", "sleep 60", timeout=30, max_output_chars=1000
+                )
+                outcome["result"] = "returned"
+            except AgentCancelled as exc:
+                outcome["cancelled"] = str(exc)
+
+    thread = threading.Thread(target=call)
+    thread.start()
+    job = None
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline:
+        job = claim_job(repo, token=token)
+        if job is not None:
+            break
+        time.sleep(0.02)
+    assert job is not None and job.kind == "session_exec"
+    assert job.session_key == session.id
+
+    request_cancel(run_id)
+    thread.join(timeout=10)
+
+    assert "cancelled" in outcome, outcome
+    assert repo.get_agent_job(job.id).status == "cancelled"
+    assert repo.get_agent_session(session.id).status == "closed"
+
+
+def test_gateway_cancel_before_claim_skips_job(tmp_path) -> None:
+    from core.loop import AgentCancelled
+    from core.run_context import request_cancel, run_scope
+
+    repo, workspace, _other = _setup(tmp_path)
+    active, _token = _enrolled(repo, workspace)
+    repo.update_agent_endpoint(active.id, capabilities={"shell_session": True})
+    configure_agent_gateway(repo)
+    repo.upsert_agent_session(
+        id="sess-queued",
+        endpoint_id=active.id,
+        workspace_id=workspace.id,
+        server_alias="web-1",
+        status="active",
+        last_used_at=datetime.now(timezone.utc),
+    )
+    run_id = "run-cancel-queued"
+    request_cancel(run_id)
+    with run_scope(run_id, repo):
+        with pytest.raises(AgentCancelled):
+            try_run_remote("web-1", "sleep 60", timeout=30, max_output_chars=1000)
+
+    jobs = list_jobs(repo, endpoint_id=active.id)
+    execs = [job for job in jobs if job.kind == "session_exec"]
+    assert len(execs) == 1 and execs[0].status == "cancelled"
+
+
+def test_agent_api_job_status_and_cancel(tmp_path, monkeypatch) -> None:
+    monkeypatch.setenv("OPS_AGENT_SECRET_KEY_FILE", str(tmp_path / "agent.key"))
+    repo, workspace, _other = _setup(tmp_path)
+    active, token = _enrolled(repo, workspace)
+    job = enqueue_job(
+        repo,
+        endpoint_id=active.id,
+        command="sleep 30",
+        timeout_seconds=30,
+    )
+    client = TestClient(create_app(repo=repo))
+    headers = {"Authorization": f"Bearer {token}"}
+    claimed = client.post(
+        "/api/agent/jobs/claim", json={"wait_seconds": 0}, headers=headers
+    )
+    assert claimed.status_code == 200
+    assert claimed.json()["job"]["id"] == job.id
+
+    repo.cancel_agent_job(job.id)
+    status = client.get(f"/api/agent/jobs/{job.id}", headers=headers)
+    assert status.status_code == 200, status.text
+    assert status.json()["job"]["status"] == "cancelled"
+    assert client.get(f"/api/agent/jobs/{job.id}").status_code == 401
+
+    reported = client.post(
+        f"/api/agent/jobs/{job.id}/result",
+        json={
+            "status": "cancelled",
+            "exit_code": None,
+            "stdout": "",
+            "stderr": "",
+            "error": "命令已取消",
+            "truncated": False,
+        },
+        headers=headers,
+    )
+    assert reported.status_code == 200, reported.text
+    assert reported.json()["job"]["status"] == "cancelled"
+
+
+def test_agent_client_cancels_running_session_command(monkeypatch) -> None:
+    from ops_agent.agent_client import AgentClient
+
+    client = AgentClient(
+        server="http://127.0.0.1:1",
+        session_token="test-token",
+        deny_patterns=(),
+    )
+    try:
+        opened = client.execute({"kind": "session_open", "session_key": "s-cancel"})
+        assert opened["status"] == "succeeded"
+        monkeypatch.setattr(
+            client, "job_status", lambda job_id: {"status": "cancelled"}
+        )
+        started = time.monotonic()
+        result = client.execute(
+            {
+                "id": "job-session-cancel",
+                "kind": "session_exec",
+                "session_key": "s-cancel",
+                "command": "sleep 30",
+                "timeout_seconds": 30,
+            }
+        )
+        assert result["status"] == "cancelled"
+        assert time.monotonic() - started < 5
+        assert "s-cancel" not in client.sessions
+    finally:
+        client.close_sessions()
+
+
+def test_agent_client_cancels_running_one_shot_command(monkeypatch) -> None:
+    from ops_agent.agent_client import AgentClient
+
+    client = AgentClient(
+        server="http://127.0.0.1:1",
+        session_token="test-token",
+        deny_patterns=(),
+    )
+    monkeypatch.setattr(
+        client, "job_status", lambda job_id: {"status": "cancelled"}
+    )
+    started = time.monotonic()
+    result = client.execute(
+        {
+            "id": "job-command-cancel",
+            "kind": "command",
+            "command": "sleep 30",
+            "timeout_seconds": 30,
+        }
+    )
+    assert result["status"] == "cancelled"
+    assert time.monotonic() - started < 5
+
+
+def test_agent_cancel_over_real_http(tmp_path, monkeypatch) -> None:
+    import socket
+
+    import uvicorn
+
+    monkeypatch.setenv("OPS_AGENT_SECRET_KEY_FILE", str(tmp_path / "agent.key"))
+    repo, workspace, _other = _setup(tmp_path)
+    active, token = _enrolled(repo, workspace)
+    repo.update_agent_endpoint(active.id, capabilities={"shell_session": True})
+    app = create_app(repo=repo)
+    probe = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    probe.bind(("127.0.0.1", 0))
+    port = probe.getsockname()[1]
+    probe.close()
+    server = uvicorn.Server(
+        uvicorn.Config(app, host="127.0.0.1", port=port, log_level="error")
+    )
+    server_thread = threading.Thread(target=server.run, daemon=True)
+    server_thread.start()
+    deadline = time.monotonic() + 10
+    while not server.started and time.monotonic() < deadline:
+        time.sleep(0.02)
+    assert server.started
+
+    from ops_agent.agent_client import AgentClient
+
+    client = AgentClient(
+        server=f"http://127.0.0.1:{port}",
+        session_token=token,
+        deny_patterns=(),
+    )
+    try:
+        opened = client.execute({"kind": "session_open", "session_key": "s-http"})
+        assert opened["status"] == "succeeded"
+        job = enqueue_job(
+            repo,
+            endpoint_id=active.id,
+            command="sleep 30",
+            kind="session_exec",
+            session_key="s-http",
+            timeout_seconds=30,
+            max_output_chars=1000,
+        )
+        claimed = client.claim(0)
+        assert claimed is not None and claimed["id"] == job.id
+
+        result: dict[str, Any] = {}
+
+        def run() -> None:
+            result["value"] = client.execute(claimed)
+
+        thread = threading.Thread(target=run)
+        thread.start()
+        time.sleep(0.3)
+        repo.cancel_agent_job(job.id)
+        thread.join(timeout=10)
+
+        assert result["value"]["status"] == "cancelled"
+        assert client.sessions == {}
+        assert client.job_status(job.id)["status"] == "cancelled"
+    finally:
+        client.close_sessions()
+        server.should_exit = True
+        server_thread.join(timeout=5)

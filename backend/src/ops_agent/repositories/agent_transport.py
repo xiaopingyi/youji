@@ -7,7 +7,11 @@ from typing import Any
 
 from sqlalchemy import select, update
 
-from ops_agent.db.models import AgentEndpointRecord, AgentJobRecord
+from ops_agent.db.models import (
+    AgentEndpointRecord,
+    AgentJobRecord,
+    AgentSessionRecord,
+)
 from ops_agent.repositories.base import _now
 
 
@@ -170,6 +174,40 @@ class AgentTransportRepositoryMixin:
             session.commit()
             return session.get(AgentJobRecord, job_id)
 
+    def append_agent_job_output(
+        self, job_id: str, chunk: str, *, limit: int
+    ) -> AgentJobRecord | None:
+        with self._sf() as session:
+            record = session.get(AgentJobRecord, job_id)
+            if record is None:
+                return None
+            if record.status != "claimed":
+                return record
+            merged = (record.partial_stdout or "") + str(chunk or "")
+            if len(merged) > limit:
+                merged = merged[-limit:]
+            record.partial_stdout = merged
+            session.commit()
+            session.refresh(record)
+            return record
+
+    def cancel_agent_job(
+        self, job_id: str, *, reason: str = "运行已取消"
+    ) -> AgentJobRecord | None:
+        """把排队中或已领取的任务标记为取消；已结束的任务保持不变。"""
+        with self._sf() as session:
+            record = session.get(AgentJobRecord, job_id)
+            if record is None:
+                return None
+            if record.status in ("queued", "claimed"):
+                record.status = "cancelled"
+                record.error = reason
+                record.partial_stdout = None
+                record.finished_at = _now()
+                session.commit()
+                session.refresh(record)
+            return record
+
     def finish_agent_job(self, job_id: str, **fields: Any) -> AgentJobRecord | None:
         with self._sf() as session:
             record = session.get(AgentJobRecord, job_id)
@@ -178,6 +216,7 @@ class AgentTransportRepositoryMixin:
             for key, value in fields.items():
                 if hasattr(record, key):
                     setattr(record, key, value)
+            record.partial_stdout = None
             record.finished_at = _now()
             session.commit()
             session.refresh(record)
@@ -221,3 +260,79 @@ class AgentTransportRepositoryMixin:
             )
             session.commit()
             return int(result.rowcount or 0)
+
+
+    # ---------- 会话 ----------
+
+    def upsert_agent_session(self, **fields: Any) -> AgentSessionRecord:
+        session_key = str(fields["id"])
+        with self._sf() as session:
+            record = session.get(AgentSessionRecord, session_key)
+            if record is None:
+                record = AgentSessionRecord(**fields)
+                session.add(record)
+            else:
+                for key, value in fields.items():
+                    setattr(record, key, value)
+            session.commit()
+            session.refresh(record)
+            return record
+
+    def get_agent_session(self, session_key: str) -> AgentSessionRecord | None:
+        with self._sf() as session:
+            return session.get(AgentSessionRecord, session_key)
+
+    def get_agent_session_by_endpoint(
+        self, endpoint_id: str, *, status: str = "active"
+    ) -> AgentSessionRecord | None:
+        with self._sf() as session:
+            return session.scalar(
+                select(AgentSessionRecord)
+                .where(
+                    AgentSessionRecord.endpoint_id == endpoint_id,
+                    AgentSessionRecord.status == status,
+                )
+                .order_by(AgentSessionRecord.last_used_at.desc())
+            )
+
+    def touch_agent_session(
+        self, session_key: str, *, when: Any | None = None
+    ) -> AgentSessionRecord | None:
+        with self._sf() as session:
+            record = session.get(AgentSessionRecord, session_key)
+            if record is None:
+                return None
+            record.last_used_at = when or _now()
+            session.commit()
+            session.refresh(record)
+            return record
+
+    def close_agent_session(
+        self, session_key: str, *, when: Any | None = None
+    ) -> AgentSessionRecord | None:
+        with self._sf() as session:
+            record = session.get(AgentSessionRecord, session_key)
+            if record is None:
+                return None
+            record.status = "closed"
+            record.closed_at = when or _now()
+            session.commit()
+            session.refresh(record)
+            return record
+
+    def list_agent_sessions(
+        self, *, endpoint_id: str | None = None, status: str | None = None
+    ) -> list[AgentSessionRecord]:
+        with self._sf() as session:
+            query = select(AgentSessionRecord)
+            if endpoint_id:
+                query = query.where(
+                    AgentSessionRecord.endpoint_id == endpoint_id
+                )
+            if status:
+                query = query.where(AgentSessionRecord.status == status)
+            return list(
+                session.scalars(
+                    query.order_by(AgentSessionRecord.last_used_at.desc())
+                )
+            )

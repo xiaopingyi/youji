@@ -342,6 +342,19 @@ def build_run_shell_tool() -> Tool:
         target_meta = find_target(settings, host)
         timeout_seconds = int(arguments.get("timeout_seconds") or 60)
         max_output_chars = int(arguments.get("max_output_chars") or 20000)
+        from ops_agent.ops.agent_transport import agent_owns_alias
+
+        if agent_owns_alias(host):
+            # 被控端自己维护持久 shell：原始命令才能保留环境变量与目录，
+            # 不能再包一层 bash -c 或追加 cwd 标记。
+            prefix = f"cd {shlex.quote(requested)} && " if requested else ""
+            return run_remote(
+                target_meta,
+                host,
+                prefix + command,
+                timeout=timeout_seconds + 8,
+                max_output_chars=max_output_chars,
+            )
         if run_id and not persistent_shell_recently_failed(host):
             if supports_persistent_shell(target_meta, host):
                 # 普通 ssh 链路：维持一条常驻远端 shell，环境变量与目录都保留
@@ -396,7 +409,8 @@ def build_run_shell_tool() -> Tool:
             "完全访问模式的通用 Shell：在授权主机执行任意命令，支持管道、重定向、"
             "后台服务操作和 sudo -n。命令会先经过安全策略：灾难性命令（如 rm -rf /、"
             "格式化磁盘、关机）直接拒绝，命中用户规则时拒绝或请求确认。"
-            "同一运行内会复用一条远端 shell（tssh 兼容主机会过一次堡垒机菜单后保持）："
+            "同一运行内会复用一条远端 shell（tssh 兼容主机会过一次堡垒机菜单后保持，"
+            "常驻 Agent 端点使用被控端持久会话）："
             "环境变量、工作目录和 shell 变量都会保留，"
             "不必每条命令都写 cd 或重新 export/激活虚拟环境；超时或会话退出后会自动重建。"
             "一条命令里可以组合多个互不依赖的检查（管道、重定向、&& 或小脚本）。"
@@ -906,6 +920,9 @@ def build_registry(*, repo: Any = None, embedder: Any = None) -> dict[str, Tool]
     )
     if repo is not None:
         tools[WIKI_SEARCH_TOOL] = _wiki_search_tool(repo, embedder)
+    from ops_agent.local_tools import build_local_tools
+
+    tools.update(build_local_tools(repo))
     from ops_agent.extensions import register_default_extensions
 
     register_default_extensions()

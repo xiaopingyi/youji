@@ -3,15 +3,142 @@
  * 主机来自 e2e/config/hosts.env：
  *   E2E_HOST_KEY=xinjiapo        密钥/agent 认证，可读可写测试用
  *   E2E_HOST_JUMP=               跳板链（可选）
+ * B5/B16 自带临时 Agent 端点并启动仓库内 agent_client，不依赖外部主机。
  * 未配置的场景会被标记 skipped（不等于通过）。
  */
 
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
 
 import { api } from '../lib/api.mjs';
+import { BACKEND, PYTHON } from '../lib/harness.mjs';
+import { waitFor } from '../lib/util.mjs';
 
 function uniqueTitle(prefix) {
   return `${prefix}-${Date.now().toString(36)}`;
+}
+
+async function setupAgentEndpoint(ctx, alias) {
+  try {
+    await ctx.request('/api/settings/servers', {
+      method: 'POST',
+      body: JSON.stringify({
+        alias,
+        name: `E2E ${alias}`,
+        auth_method: 'agent',
+        compat_mode: 'native',
+        enabled: true,
+      }),
+    });
+  } catch (error) {
+    if (!String(error.message).includes('409')) throw error;
+  }
+  const workspace = await api.createWorkspace(ctx, `E2E-Agent-${alias}`, []);
+  const added = await ctx.request(`/api/ops/projects/${workspace.id}/resources`, {
+    method: 'POST',
+    body: JSON.stringify({ server_id: alias }),
+  });
+  if (added?.job_id) {
+    // 此时端点还没注册，快扫会退回 SSH 并快速结束；等它退出避免占用 worker。
+    await waitFor(
+      async () => {
+        const job = await ctx.request(`/api/ops/jobs/${added.job_id}`);
+        return ['succeeded', 'failed', 'cancelled'].includes(job.status)
+          ? job
+          : null;
+      },
+      { timeout: 30000, interval: 200, label: '项目资源快扫结束' },
+    ).catch(() => null);
+  }
+  const endpoint = await ctx.request('/api/ops/agent-endpoints', {
+    method: 'POST',
+    body: JSON.stringify({
+      workspace_id: workspace.id,
+      name: `Agent ${alias}`,
+      server_alias: alias,
+    }),
+  });
+  const stateDir = path.join(ctx.baseDir, `agent-${endpoint.id}`);
+  const logPath = path.join(ctx.baseDir, `agent-${endpoint.id}.log`);
+  const log = fs.openSync(logPath, 'a');
+  const child = spawn(
+    PYTHON,
+    [
+      '-m', 'ops_agent.agent_client',
+      '--server', `http://127.0.0.1:${ctx.backendPort}`,
+      '--enrollment-token', endpoint.enrollment_token,
+      '--state-dir', stateDir,
+      '--claim-wait-seconds', '2',
+      '--heartbeat-seconds', '10',
+    ],
+    {
+      cwd: BACKEND,
+      env: {
+        ...process.env,
+        NO_PROXY: 'localhost,127.0.0.1',
+        no_proxy: 'localhost,127.0.0.1',
+      },
+      stdio: ['ignore', log, log],
+    },
+  );
+  const stop = () => {
+    try { child.kill('SIGTERM'); } catch { /* 已退出 */ }
+  };
+  try {
+    await waitFor(
+      async () => {
+        const record = await ctx.request(`/api/ops/agent-endpoints/${endpoint.id}`);
+        return record.status === 'active';
+      },
+      { timeout: 15000, interval: 200, label: `Agent 端点 ${alias} 注册` },
+    );
+  } catch (error) {
+    stop();
+    throw error;
+  }
+  return { endpoint, workspace, child, stop };
+}
+
+async function closeAgentEndpoint(ctx, setup) {
+  try {
+    await waitFor(
+      async () => {
+        const jobs = await agentJobs(ctx, setup.endpoint.id);
+        return jobs.every(
+          (job) => !['queued', 'claimed'].includes(job.status),
+        );
+      },
+      { timeout: 10000, interval: 150, label: 'Agent 任务空闲' },
+    );
+  } catch {
+    // 清理阶段尽力而为，避免把 Agent 停在半途任务上
+  }
+  if (!process.env.E2E_KEEP_DATA) {
+    try {
+      await ctx.request(`/api/ops/agent-endpoints/${setup.endpoint.id}`, {
+        method: 'DELETE',
+      });
+    } catch {
+      // 端点可能已随会话关闭失败，进程仍需回收
+    }
+  }
+  setup.stop();
+}
+
+async function agentJobs(ctx, endpointId) {
+  return ctx.request(`/api/ops/agent-endpoints/${endpointId}/jobs?limit=100`);
+}
+
+async function waitJob(ctx, endpointId, predicate, label, timeout = 15000) {
+  return waitFor(
+    async () => {
+      const jobs = await agentJobs(ctx, endpointId);
+      return jobs.find(predicate) || null;
+    },
+    { timeout, interval: 150, label },
+  );
 }
 
 async function ensureHostTarget(ctx, alias) {
@@ -276,10 +403,107 @@ export const cases = [
   },
   {
     id: 'B5',
-    name: '常驻 Agent 端点执行',
-    priority: 'P2',
-    skip: () => '未注册 Agent 端点',
-    run: async () => {},
+    name: '常驻 Agent 端点执行并复用持久会话',
+    priority: 'P1',
+    timeout: 150000,
+    async run(ctx) {
+      const alias = `e2e-agent-${Date.now().toString(36)}`;
+      const setup = await setupAgentEndpoint(ctx, alias);
+      try {
+        const { run, results } = await runScript(ctx, {
+          title: uniqueTitle('E2E-B5'),
+          steps: [
+            { type: 'tool_call', name: 'run_shell', arguments: { host: alias, command: 'export E2E_AGENT_FLAG=1; cd /tmp; pwd' } },
+            { type: 'tool_call', name: 'run_shell', arguments: { host: alias, command: 'echo flag=$E2E_AGENT_FLAG; pwd' } },
+          ],
+        });
+        assert.equal(run.status, 'succeeded', run.error || '运行未成功');
+        assert.equal(results.length, 2, `工具结果数量 ${results.length}`);
+        assert.ok(results[0].content.includes('/tmp'), `第一条输出异常：${results[0].content.slice(0, 160)}`);
+        assert.ok(results[1].content.includes('flag=1'), `环境变量未保持：${results[1].content.slice(0, 160)}`);
+        assert.ok(results[1].content.includes('/tmp'), `目录未保持：${results[1].content.slice(0, 160)}`);
+
+        const jobs = await agentJobs(ctx, setup.endpoint.id);
+        const opens = jobs.filter((job) => job.kind === 'session_open');
+        const execs = jobs.filter((job) => job.kind === 'session_exec');
+        // 方言/系统探测也会走 session_exec，按真实命令过滤。
+        const commands = execs.filter(
+          (job) => job.command && job.command.includes('E2E_AGENT_FLAG'),
+        );
+        assert.equal(opens.length, 1, `期望复用 1 个会话，实际 open ${opens.length}`);
+        assert.equal(commands.length, 2, `实际命令数量 ${commands.length}`);
+        assert.equal(new Set(execs.map((job) => job.session_key)).size, 1, '执行没有复用同一会话');
+        assert.ok(execs.every((job) => job.status === 'succeeded'), '存在未成功的 session_exec');
+      } finally {
+        await closeAgentEndpoint(ctx, setup);
+      }
+    },
+  },
+  {
+    id: 'B16',
+    name: 'Agent 会话命令运行中停止：任务取消并重建会话',
+    priority: 'P1',
+    timeout: 150000,
+    async run(ctx) {
+      const alias = `e2e-agent-cancel-${Date.now().toString(36)}`;
+      const setup = await setupAgentEndpoint(ctx, alias);
+      try {
+        const session = await api.createSession(ctx, {
+          title: uniqueTitle('E2E-B16'),
+          permission_mode: 'full',
+        });
+        ctx.stub.reset([
+          {
+            type: 'tool_call',
+            name: 'run_shell',
+            arguments: { host: alias, command: 'sleep 30', timeout_seconds: 60 },
+          },
+          { type: 'text', content: 'E2E-B16-完成' },
+        ]);
+        const run = await api.sendRun(ctx, session.id, '执行长命令后取消');
+        await waitJob(
+          ctx,
+          setup.endpoint.id,
+          (job) => job.kind === 'session_exec' && job.status === 'claimed',
+          'Agent 命令开始执行',
+        );
+
+        const started = Date.now();
+        await ctx.request(`/api/runs/${run.id}/cancel`, { method: 'POST' });
+        const cancelled = await api.waitRun(ctx, run.id, ['cancelled'], 10000);
+        const elapsed = Date.now() - started;
+        assert.equal(cancelled.status, 'cancelled');
+        assert.ok(elapsed < 8000, `取消耗时过长：${elapsed}ms`);
+
+        const cancelledJob = await waitJob(
+          ctx,
+          setup.endpoint.id,
+          (job) => job.kind === 'session_exec' && job.status === 'cancelled',
+          'Agent 任务标记取消',
+          10000,
+        );
+        assert.equal(cancelledJob.status, 'cancelled');
+
+        const followUp = await runScript(ctx, {
+          title: uniqueTitle('E2E-B16-follow'),
+          steps: [
+            { type: 'tool_call', name: 'run_shell', arguments: { host: alias, command: 'echo agent-alive' } },
+          ],
+        });
+        assert.equal(followUp.run.status, 'succeeded', followUp.run.error || '取消后命令未恢复');
+        assert.ok(
+          (followUp.results[0]?.content || '').includes('agent-alive'),
+          `取消后输出异常：${(followUp.results[0]?.content || '').slice(0, 160)}`,
+        );
+        const jobs = await agentJobs(ctx, setup.endpoint.id);
+        assert.ok(
+          jobs.filter((job) => job.kind === 'session_open').length >= 2,
+          '取消后没有重建 Agent 会话',
+        );
+      } finally {
+        await closeAgentEndpoint(ctx, setup);
+      }
+    },
   },
   {
     id: 'B7',
