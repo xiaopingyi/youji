@@ -665,8 +665,9 @@ def summarize_events(
             "max_tokens": 2000,
             "timeout": 60.0,
         }
-        if getattr(settings, "reasoning_effort", None):
-            options["reasoning_effort"] = settings.reasoning_effort
+        from core.llm import apply_model_options
+
+        apply_model_options(settings, options)
         try:
             response = client.chat.completions.create(**options)
             content = response.choices[0].message.content

@@ -69,6 +69,18 @@ from ops_agent.settings.common import (
 logger = logging.getLogger(__name__)
 
 
+def _extra_body_dict(value: Any) -> dict[str, Any]:
+    if isinstance(value, dict):
+        return dict(value)
+    if isinstance(value, str) and value.strip():
+        try:
+            parsed = json.loads(value)
+        except json.JSONDecodeError:
+            return {}
+        return parsed if isinstance(parsed, dict) else {}
+    return {}
+
+
 def _app_version() -> str:
     try:
         from importlib.metadata import version
@@ -502,11 +514,6 @@ class RuntimeSettingsMixin:
             or getattr(provider, "protocol", "openai")
             or "openai"
         )
-        if entry_protocol != "openai":
-            raise ConfigurationError(
-                f"{entry_protocol} 协议适配将在下一阶段接入；当前请选择 OpenAI 协议的模型"
-            )
-
         api_key = (
             self._secret_value(f"secret://model/{provider.id}/apiKey")
             or base.api_key
@@ -571,6 +578,16 @@ class RuntimeSettingsMixin:
                 if getattr(entry, "reasoning_mode", "none") == "effort"
                 else None
             ),
+            "reasoning_budget_tokens": (
+                int(getattr(entry, "reasoning_budget_tokens", 0) or 0)
+                if getattr(entry, "reasoning_mode", "none") == "budget"
+                else 0
+            ),
+            "extra_body": _extra_body_dict(
+                getattr(entry, "extra_body", None)
+                or getattr(entry, "extra_body_json", None)
+            ),
+            "supports_tools": getattr(entry, "supports_tools", True),
             "embedding_base_url": embedding_url,
             "embedding_api_key": resolved_embedding_key,
             "embedding_model": embedding_name or "",

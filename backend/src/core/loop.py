@@ -17,7 +17,7 @@ from core.context_engine import (
     fit_existing_messages,
     output_reserve,
 )
-from core.llm import run_model_turn
+from core.llm import apply_model_options, model_tools_enabled, run_model_turn
 from core.metering import usage_from_usage
 from core.streaming import (
     SnapshotWriter,
@@ -352,12 +352,15 @@ def run_agent(
         request_options: dict[str, Any] = {
             "model": settings.model,
             "messages": fit.messages,
-            "tools": tool_schemas(visible_tools),
+            "tools": (
+                tool_schemas(visible_tools)
+                if model_tools_enabled(settings)
+                else []
+            ),
             "temperature": 0,
             "max_tokens": reserve,
         }
-        if settings.reasoning_effort:
-            request_options["reasoning_effort"] = settings.reasoning_effort
+        apply_model_options(settings, request_options)
         if supports_parallel_tool_calls(settings.model):
             # 允许同一轮返回多个工具调用；不支持的网关会被 _request_stream 自动回退
             request_options["parallel_tool_calls"] = True

@@ -715,8 +715,9 @@ def extract_facts(
         "max_tokens": 1200,
         "timeout": 60.0,
     }
-    if getattr(settings, "reasoning_effort", None):
-        options["reasoning_effort"] = settings.reasoning_effort
+    from core.llm import apply_model_options
+
+    apply_model_options(settings, options)
     response = client.chat.completions.create(**options)
     content = response.choices[0].message.content
     if not isinstance(content, str):

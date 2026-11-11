@@ -22,13 +22,50 @@ logger = logging.getLogger(__name__)
 CHAT_TIMEOUT_SECONDS = 120.0
 
 
-def build_chat_client(settings: Settings) -> OpenAI:
+def build_chat_client(settings: Settings) -> Any:
+    protocol = str(getattr(settings, "model_protocol", "openai") or "openai").lower()
+    if protocol == "anthropic":
+        from core.anthropic_adapter import AnthropicClient
+
+        return AnthropicClient(
+            getattr(settings, "base_url", None),
+            getattr(settings, "api_key", None),
+            timeout=CHAT_TIMEOUT_SECONDS,
+        )
     return OpenAI(
         base_url=settings.base_url,
         api_key=settings.api_key or "not-needed",
         timeout=CHAT_TIMEOUT_SECONDS,
         max_retries=1,
     )
+
+
+def apply_model_options(settings: Any, options: dict[str, Any]) -> dict[str, Any]:
+    """把模型条目的推理/扩展参数合并进请求；兼容两条协议。"""
+    effort = getattr(settings, "reasoning_effort", None)
+    if effort:
+        options["reasoning_effort"] = effort
+    budget = int(getattr(settings, "reasoning_budget_tokens", 0) or 0)
+    extra = getattr(settings, "extra_body", None)
+    merged = dict(options.get("extra_body") or {})
+    if isinstance(extra, dict):
+        merged.update(extra)
+    if budget > 0:
+        protocol = str(
+            getattr(settings, "model_protocol", "openai") or "openai"
+        ).lower()
+        if protocol == "anthropic":
+            options["reasoning_budget_tokens"] = budget
+        else:
+            # OpenAI SDK 不接受未知关键字，预算作为扩展字段随请求体发送。
+            merged.setdefault("reasoning_budget_tokens", budget)
+    if merged:
+        options["extra_body"] = merged
+    return options
+
+
+def model_tools_enabled(settings: Any) -> bool:
+    return getattr(settings, "supports_tools", True) is not False
 
 
 def run_model_turn(
@@ -76,4 +113,10 @@ def run_model_turn(
         )
 
 
-__all__ = ["CHAT_TIMEOUT_SECONDS", "build_chat_client", "run_model_turn"]
+__all__ = [
+    "CHAT_TIMEOUT_SECONDS",
+    "apply_model_options",
+    "build_chat_client",
+    "model_tools_enabled",
+    "run_model_turn",
+]

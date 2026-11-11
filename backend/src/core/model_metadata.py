@@ -108,14 +108,20 @@ def fetch_models(
     timeout: float = 12.0,
 ) -> dict[str, Any]:
     """尝试根地址与 /v1 地址，返回可用 Base URL 和规范化模型列表。"""
-    if protocol != "openai":
-        raise ModelMetadataError(f"协议 {protocol} 的模型列表适配尚未接入")
+    normalized_protocol = str(protocol or "openai").lower()
+    if normalized_protocol not in {"openai", "anthropic"}:
+        raise ModelMetadataError(f"不支持的协议：{protocol}")
     candidates = candidate_base_urls(base_url)
     if not candidates:
         raise ModelMetadataError("Base URL 为空")
     headers = {"Accept": "application/json"}
     if api_key:
-        headers["Authorization"] = f"Bearer {api_key}"
+        if normalized_protocol == "anthropic":
+            headers["x-api-key"] = api_key
+        else:
+            headers["Authorization"] = f"Bearer {api_key}"
+    if normalized_protocol == "anthropic":
+        headers["anthropic-version"] = "2023-06-01"
     errors: list[str] = []
     for candidate in candidates:
         url = candidate + "/models"

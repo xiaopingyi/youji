@@ -3,14 +3,31 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 import os
+from typing import Any
 
 from dotenv import load_dotenv
+
+
+def _normalize_no_proxy_env() -> None:
+    """httpx 不接受带方括号的 IPv6 NO_PROXY（[::1] 会被当成端口 “:1]”）。
+
+    macOS/部分 shell 默认导出 NO_PROXY=...,[::1],...，不清理会让 OpenAI 客户端
+    在初始化阶段直接抛 Invalid port，表现为 worker 每条运行都失败。
+    """
+    for key in ("NO_PROXY", "no_proxy"):
+        value = os.environ.get(key)
+        if value and ("[" in value or "]" in value):
+            os.environ[key] = value.replace("[", "").replace("]", "")
+
+
+_normalize_no_proxy_env()
 
 
 def load_settings_env() -> None:
     """桌面端通过 OPS_AGENT_ENV_FILE 指定用户目录下的配置文件。"""
     env_file = os.environ.get("OPS_AGENT_ENV_FILE", "").strip()
     load_dotenv(env_file or None)
+    _normalize_no_proxy_env()
 
 
 def optional_value(environ: Mapping[str, str], name: str) -> str | None:
@@ -63,6 +80,10 @@ class CoreSettings:
     model_protocol: str = field(default="openai")
     supports_tool_list_change: bool = field(default=True)
     reasoning_effort: str | None = field(default=None)
+    reasoning_budget_tokens: int = field(default=0)
+    extra_body: dict[str, Any] = field(default_factory=dict)
+    # None/True 表示按支持处理；False 时不向模型发送工具清单
+    supports_tools: bool | None = field(default=True)
     # 主模型瞬态失败（429/5xx/超时）时的备用模型；留空表示不降级
     fallback_model: str | None = field(default=None)
     # 只读工具的最多尝试次数与退避基数（写操作永不自动重试）

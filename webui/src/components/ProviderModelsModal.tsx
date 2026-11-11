@@ -820,7 +820,7 @@ export function ProviderModelsModal({
               <Select
                 options={[
                   { value: 'openai', label: 'OpenAI Chat Completions' },
-                  { value: 'anthropic', label: 'Anthropic Messages（下一阶段接入）' },
+                  { value: 'anthropic', label: 'Anthropic Messages' },
                 ]}
               />
             </Form.Item>
@@ -850,7 +850,7 @@ export function ProviderModelsModal({
             <Form.Item
               name="reasoning_mode"
               label="思考方式"
-              extra="reasoning_effort 当前已生效；预算/开关/额外参数下一阶段接入"
+              extra="强度档位发 reasoning_effort；预算模式映射为思考预算（Anthropic 发 thinking.budget_tokens）"
             >
               <Select
                 options={[
@@ -891,7 +891,7 @@ export function ProviderModelsModal({
               name="extra_body"
               label="额外请求参数（JSON 对象）"
               style={{ gridColumn: '1 / -1' }}
-              extra="用于协议特殊字段；留空表示不发送，下一阶段接入运行时。"
+              extra="用于协议特殊字段，会合并进请求体；留空表示不发送。"
             >
               <Input.TextArea rows={4} placeholder='例如：{"thinking": {"type": "enabled"}}' />
             </Form.Item>

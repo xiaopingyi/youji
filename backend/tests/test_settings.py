@@ -1233,3 +1233,31 @@ def test_legacy_provider_embedding_is_used_until_migrated(tmp_path: Path) -> Non
     assert settings["model"] == "embedding-1"
     base = Settings(base_url="http://10.0.0.1:10001/v1", api_key="k", model="m")
     assert service.resolve_runtime_settings(base).embedding_configured is True
+
+
+def test_runtime_exposes_budget_extra_body_and_tool_flag(tmp_path: Path) -> None:
+    repo = FakeRepo()
+    service = SettingsService(repo, SecretBox(tmp_path / "settings.key"))
+    provider = service.create_provider(provider_payload())
+    service.update_provider(provider["id"], {"protocol": "anthropic"})
+    entry = service.list_provider_models(provider["id"])[0]
+    service.update_provider_model_entry(
+        entry["id"],
+        {
+            "reasoning_mode": "budget",
+            "reasoning_budget_tokens": 2048,
+            "extra_body": {"top_k": 5, "metadata": {"user_id": "u1"}},
+            "supports_tools": False,
+        },
+    )
+    base = Settings(base_url="http://base/v1", api_key="k", model="base")
+
+    resolved = service.resolve_runtime_settings(
+        base, provider_id=provider["id"], model_entry_id=entry["id"]
+    )
+
+    assert resolved.model_protocol == "anthropic"
+    assert resolved.reasoning_effort is None
+    assert resolved.reasoning_budget_tokens == 2048
+    assert resolved.extra_body == {"top_k": 5, "metadata": {"user_id": "u1"}}
+    assert resolved.supports_tools is False

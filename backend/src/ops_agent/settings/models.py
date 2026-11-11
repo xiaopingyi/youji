@@ -13,8 +13,6 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from openai import OpenAI
-
 from ops_agent.config import (
     AccessNode,
     ConnectionPlan,
@@ -72,6 +70,20 @@ from ops_agent.settings.config_documents import (
 from ops_agent.settings.file import CatalogModelConfig, EmbeddingConfig
 
 logger = logging.getLogger(__name__)
+
+
+def _test_chat_client(base_url: str, api_key: str, protocol: str) -> Any:
+    from types import SimpleNamespace
+
+    from core.llm import build_chat_client
+
+    return build_chat_client(
+        SimpleNamespace(
+            base_url=base_url,
+            api_key=api_key,
+            model_protocol=protocol,
+        )
+    )
 
 _LEGACY_MODEL_FIELDS = (
     "model",
@@ -718,14 +730,11 @@ class ModelSettingsMixin:
         provider = self.repo.get_model_provider(entry.provider_id)
         if provider is None:
             raise SettingsNotFound("模型服务不存在")
-        if str(getattr(entry, "protocol", "openai") or "openai") != "openai":
-            raise SettingsError("Anthropic 协议适配将在下一阶段接入")
         api_key = self._provider_key(provider.id)
-        client = OpenAI(
-            base_url=provider.base_url,
-            api_key=api_key or "not-needed",
-            timeout=30.0,
-            max_retries=0,
+        client = _test_chat_client(
+            provider.base_url,
+            api_key or "not-needed",
+            str(getattr(entry, "protocol", "openai") or "openai"),
         )
         started_at = time.perf_counter()
         result: dict[str, Any]
@@ -1256,12 +1265,6 @@ class ModelSettingsMixin:
             (item for item in entries if item.is_default),
             entries[0] if entries else None,
         )
-        client = OpenAI(
-            base_url=provider.base_url,
-            api_key=api_key,
-            timeout=30.0,
-            max_retries=0,
-        )
         started_at = time.perf_counter()
         if default_entry is None:
             result["chat"] = {
@@ -1269,13 +1272,12 @@ class ModelSettingsMixin:
                 "latency_ms": 0,
                 "error": "该连接还没有模型，请先在模型目录中添加",
             }
-        elif str(getattr(default_entry, "protocol", "openai") or "openai") != "openai":
-            result["chat"] = {
-                "ok": False,
-                "latency_ms": 0,
-                "error": "Anthropic 协议适配将在下一阶段接入",
-            }
         else:
+            client = _test_chat_client(
+                provider.base_url,
+                api_key,
+                str(getattr(default_entry, "protocol", "openai") or "openai"),
+            )
             try:
                 options: dict[str, Any] = {
                     "model": default_entry.model_id,

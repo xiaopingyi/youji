@@ -274,7 +274,7 @@ export function ProviderModal({ c }: { c: SettingsController }) {
               <Form.Item
                 name="protocol"
                 label="协议"
-                extra="Anthropic 适配将在下一阶段接入"
+                extra="OpenAI Chat Completions 或 Anthropic Messages；Base URL 支持根地址或 /v1"
               >
                 <Select
                   options={[
@@ -307,7 +307,7 @@ export function ProviderModal({ c }: { c: SettingsController }) {
                 <Button
                   icon={<SyncOutlined />}
                   loading={fetchingModels}
-                  disabled={!String(baseUrl || '').trim() || protocol === 'anthropic'}
+                  disabled={!String(baseUrl || '').trim()}
                   onClick={() => void fetchCandidates()}
                 >
                   获取模型
