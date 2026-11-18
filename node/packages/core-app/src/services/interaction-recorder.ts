@@ -412,9 +412,9 @@ export async function recordInteraction(
   if ((target.compatMode || 'native') !== 'native_tssh') {
     throw new RpcError('invalid_argument', '当前只支持录制使用本机 tssh 配置的服务器')
   }
+  if (!process.stdin.isTTY) throw new RpcError('invalid_argument', '录制需要在交互式终端中运行')
   const tssh = findTssh({})
   if (!tssh) throw new RpcError('unavailable', '未找到 tssh')
-  if (!process.stdin.isTTY) throw new RpcError('invalid_argument', '录制需要在交互式终端中运行')
 
   const alias = target.configAlias || target.alias
   const path = recordingPath(input.recordingId, deps)
