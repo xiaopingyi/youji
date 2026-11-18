@@ -88,7 +88,6 @@ import { ConnectionsSection } from './settings/ConnectionsSection'
 import { CommandPolicySection } from './settings/CommandPolicySection'
 import { ApprovalSection } from './settings/ApprovalSection'
 import { LocalResourcesSection } from './settings/LocalResourcesSection'
-import { KnowledgeSection } from './settings/KnowledgeSection'
 import { ModelSection } from './settings/ModelSection'
 import { UsageAuditSection } from './settings/UsageAuditSection'
 import { ProviderModal } from './settings/modals/ProviderModal'
@@ -312,9 +311,7 @@ export function SettingsPage(props: SettingsPageProps) {
       case 'approval':
         return <ApprovalSection c={c} />
       case 'policy':
-        return <CommandPolicySection />
-      case 'knowledge':
-        return <KnowledgeSection c={c} />
+        return <CommandPolicySection c={c} />
       case 'local':
         return <LocalResourcesSection />
       case 'monitor':

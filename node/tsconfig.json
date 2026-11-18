@@ -1,0 +1,34 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2023"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "esModuleInterop": true,
+    "resolveJsonModule": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+    "noEmit": true,
+    "paths": {
+      "@ops-agent/contracts": ["./packages/contracts/src/index.ts"],
+      "@ops-agent/core-db": ["./packages/core-db/src/index.ts"],
+      "@ops-agent/server": ["./packages/server/src/index.ts"],
+      "@ops-agent/worker": ["./packages/worker/src/index.ts"],
+      "@ops-agent/core-knowledge": ["./packages/core-knowledge/src/index.ts"],
+      "@ops-agent/rpc": ["./packages/rpc/src/index.ts"],
+      "@ops-agent/core-app": ["./packages/core-app/src/index.ts"],
+      "@ops-agent/core-connect": ["./packages/core-connect/src/index.ts"],
+      "@ops-agent/core-context": ["./packages/core-context/src/index.ts"],
+      "@ops-agent/core-agent": ["./packages/core-agent/src/index.ts"],
+      "@ops-agent/core-safety": ["./packages/core-safety/src/index.ts"],
+      "@ops-agent/core-tools": ["./packages/core-tools/src/index.ts"],
+      "@ops-agent/core-policy": ["./packages/core-policy/src/index.ts"],
+      "@ops-agent/memory-core": ["./packages/memory-core/src/index.ts"],
+      "@ops-agent/memory-ops-adapter": ["./packages/memory-ops-adapter/src/index.ts"]
+    },
+    "types": ["node"]
+  },
+  "include": ["packages/**/*.ts", "vitest.config.ts"]
+}

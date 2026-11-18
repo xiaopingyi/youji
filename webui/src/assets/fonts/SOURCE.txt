@@ -1,0 +1,8 @@
+Inter (https://github.com/rsms/inter) is licensed under the SIL Open Font License 1.1.
+These woff2 files are bundled for the desktop UI's Latin text; Chinese falls back to PingFang SC.
+
+IBM Plex Mono (https://github.com/IBM/plex) is licensed under the SIL Open Font License 1.1.
+The bundled files are used for code, inline commands and fixed-width values.
+
+Crimson Pro (https://github.com/Fonthausen/CrimsonPro) is licensed under the SIL Open Font License 1.1.
+The bundled files are used when the chat font style is set to serif.

@@ -24,7 +24,6 @@ export type SectionKey =
   | 'external'
   | 'approval'
   | 'policy'
-  | 'knowledge'
   | 'local'
   | 'monitor'
   | 'appearance'
@@ -76,30 +75,21 @@ export const NAV_ITEMS: NavItem[] = [
   },
   {
     key: 'approval',
-    label: '运行与审批',
-    hint: '迭代预算与审批有效期',
+    label: '运行预算',
+    hint: '上下文、时长与费用上限',
     description:
-      '控制审批有效期、上下文预算，以及单次运行可消耗的 Token、时长与费用。',
+      '控制上下文预算、工具原文保留期，以及单次运行可消耗的 Token、时长与费用。',
     group: 'runtime',
     icon: <SafetyCertificateOutlined />,
   },
   {
     key: 'policy',
-    label: '命令执行策略',
-    hint: '规则、观察与测试',
+    label: '权限与安全',
+    hint: '禁止规则与内置保护',
     description:
-      '用结构化规则限制危险命令与敏感读取；先在观察模式统计命中率，再切换为强制拦截。',
+      '管理禁止规则；内置保护始终生效。可以用一句话生成一组规则，保存前先试跑。',
     group: 'runtime',
     icon: <FileProtectOutlined />,
-  },
-  {
-    key: 'knowledge',
-    label: '知识库',
-    hint: '语义检索与检索范围',
-    description:
-      '管理可选的语义检索服务与默认检索范围，并进入知识库管理工作区文档。',
-    group: 'runtime',
-    icon: <BookOutlined />,
   },
   {
     key: 'local',

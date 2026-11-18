@@ -1,6 +1,106 @@
 import type { AuditLogFilters } from './types'
+import rpcRoutes from './rpc-routes.json'
 
 let tokenPromise: Promise<string | null> | null = null
+
+/**
+ * 桌面端 RPC 优先：window.opsDesktop.rpcInvoke 经 MessagePort 直达 Node gateway，
+ * 命中 manifest 路由时不再走本地 HTTP；未命中或传输失败自动回退 REST。
+ * 设置 VITE_OPS_AGENT_TRANSPORT=http 可整体关闭（HTTP 回退验证用）。
+ */
+const RPC_TRANSPORT = (
+  (import.meta.env.VITE_OPS_AGENT_TRANSPORT as string | undefined) ?? 'rpc'
+).toLowerCase()
+
+interface CompiledRoute {
+  method: string
+  pattern: RegExp
+  keys: string[]
+  rpc: string
+}
+
+let compiledRoutes: CompiledRoute[] | null = null
+
+function compileRoutes(): CompiledRoute[] {
+  if (compiledRoutes) return compiledRoutes
+  compiledRoutes = (rpcRoutes as Array<{ method: string; path: string; rpc: string }>).map(
+    (route) => {
+      const keys: string[] = []
+      const source = route.path
+        .split('/')
+        .map((segment) => {
+          const match = /^\{(\w+)\}$/.exec(segment)
+          if (!match) return segment.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+          keys.push(match[1])
+          return '([^/]+)'
+        })
+        .join('/')
+      return { method: route.method, pattern: new RegExp(`^${source}$`), keys, rpc: route.rpc }
+    },
+  )
+  return compiledRoutes
+}
+
+function parseBody(body: RequestInit['body']): Record<string, unknown> {
+  if (typeof body !== 'string' || !body.trim()) return {}
+  try {
+    const parsed = JSON.parse(body) as unknown
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : {}
+  } catch {
+    return {}
+  }
+}
+
+async function tryRpcFetch(url: string, options: RequestInit): Promise<Response | null> {
+  const bridge = typeof window === 'undefined' ? undefined : window.opsDesktop
+  if (!bridge?.rpcInvoke || RPC_TRANSPORT === 'http' || bridge.transport === 'http') return null
+  const method = (options.method ?? 'GET').toUpperCase()
+  let parsed: URL
+  try {
+    parsed = new URL(url, 'http://127.0.0.1')
+  } catch {
+    return null
+  }
+  const route = compileRoutes().find(
+    (item) => item.method === method && item.pattern.test(parsed.pathname),
+  )
+  if (!route) return null
+  const match = route.pattern.exec(parsed.pathname)
+  const payload: Record<string, unknown> = {}
+  route.keys.forEach((key, index) => {
+    payload[key] = decodeURIComponent(match?.[index + 1] ?? '')
+  })
+  parsed.searchParams.forEach((value, key) => {
+    payload[key] = value
+  })
+  Object.assign(payload, parseBody(options.body))
+  try {
+    const envelope = (await bridge.rpcInvoke(route.rpc, payload)) as
+      | { ok: true; result?: unknown; binary?: ArrayBuffer }
+      | { ok: false; error?: { code?: string; status?: number; message?: string } }
+    if (!envelope || typeof envelope !== 'object') return null
+    if (!envelope.ok) {
+      const status = envelope.error?.status ?? 500
+      return new Response(
+        JSON.stringify({ detail: envelope.error?.message ?? 'RPC 调用失败', code: envelope.error?.code }),
+        { status, headers: { 'content-type': 'application/json' } },
+      )
+    }
+    if (envelope.binary) {
+      return new Response(envelope.binary, {
+        status: 200,
+        headers: { 'content-type': 'application/octet-stream' },
+      })
+    }
+    return new Response(envelope.result === undefined ? 'null' : JSON.stringify(envelope.result), {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    })
+  } catch {
+    // MessagePort 不可用或后端重启中：回退 HTTP，不把传输错误暴露给调用方。
+    return null
+  }
+}
 
 function resolveApiToken(): Promise<string | null> {
   const bridge = window.opsDesktop
@@ -28,10 +128,12 @@ export async function authFetch(
   options: RequestInit = {},
   allowRetry = true,
 ): Promise<Response> {
+  const target = /^https?:\/\//i.test(url) ? url : withBase(url)
+  const viaRpc = await tryRpcFetch(target, options)
+  if (viaRpc) return viaRpc
   const token = await getApiToken()
   const headers = new Headers(options.headers)
   if (token) headers.set('Authorization', `Bearer ${token}`)
-  const target = /^https?:\/\//i.test(url) ? url : withBase(url)
   let response: Response
   try {
     response = await fetch(target, { ...options, headers })

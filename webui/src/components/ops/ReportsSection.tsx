@@ -1,6 +1,5 @@
 import { memo, useCallback, useEffect, useState } from 'react'
 import {
-  Alert,
   Button,
   Empty,
   Input,
@@ -218,21 +217,13 @@ export const ReportsSection = memo(function ReportsSection({
       </div>
       {report ? (
         <>
-          {report.coverage.servers_missing.length ? (
-            <Alert
-              type="warning"
-              showIcon
-              message="部分服务器缺少样本"
-              description={`缺采：${report.coverage.servers_missing.join('、')}。缺采不视为在线。`}
-            />
-          ) : null}
           <div className="ops-section">
             <div className="ops-section-head">
               <span className="ops-section-title">服务器覆盖与资源摘要</span>
               <span className="ops-section-count">{report.servers.length}</span>
               <span className="ops-section-sub">
                 {formatTime(report.start)} ~ {formatTime(report.end)} · {report.timezone} · 公式{' '}
-                {report.formula_version}
+                {report.formula_version} · 缺采不视为在线
               </span>
             </div>
           <Table<OpsReport['servers'][number]>

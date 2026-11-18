@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Alert, AutoComplete, Button, Form, Input, Modal, message } from 'antd'
+import { AutoComplete, Button, Form, Input, Modal, Typography, message } from 'antd'
 import {
 } from '@ant-design/icons'
 
@@ -86,7 +86,14 @@ export function McpPresetModal({
     >
       {selected && (
         <Form layout="vertical" className="settings-form mcp-preset-form">
-          <Alert type="info" showIcon message={selected.notes} />
+          {selected.notes && (
+            <Typography.Text
+              type="secondary"
+              style={{ display: 'block', marginBottom: 12 }}
+            >
+              {selected.notes}
+            </Typography.Text>
+          )}
           <div className="settings-form-grid">
             <Form.Item label="名称" required>
               <Input value={name} onChange={(event) => setName(event.target.value)} />

@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
-  Alert,
   Button,
   Checkbox,
   Divider,
@@ -757,11 +756,9 @@ export function AutomationPage({
             }))}
         />
       </Space>
-      <Alert
-        type="info"
-        showIcon
-        message="定时任务只在应用/后台服务运行时执行；无人值守模式仅使用只读工具，不会执行变更操作。"
-      />
+      <Text type="secondary" style={{ display: 'block', marginTop: 12 }}>
+        定时任务只在应用/后台服务运行时执行；无人值守模式仅使用只读工具，不会执行变更操作。
+      </Text>
     </div>
   )
 

@@ -1,0 +1,2451 @@
+[
+  {
+    "router": "agent",
+    "method": "POST",
+    "path": "/api/agent/enroll",
+    "handler": "enroll_endpoint",
+    "file": "backend/src/ops_agent/api_routers/agent.py",
+    "line": 121
+  },
+  {
+    "router": "agent",
+    "method": "POST",
+    "path": "/api/agent/heartbeat",
+    "handler": "heartbeat_endpoint",
+    "file": "backend/src/ops_agent/api_routers/agent.py",
+    "line": 139
+  },
+  {
+    "router": "agent",
+    "method": "POST",
+    "path": "/api/agent/jobs/claim",
+    "handler": "claim",
+    "file": "backend/src/ops_agent/api_routers/agent.py",
+    "line": 179
+  },
+  {
+    "router": "agent",
+    "method": "GET",
+    "path": "/api/agent/jobs/{job_id}",
+    "handler": "job_status_route",
+    "file": "backend/src/ops_agent/api_routers/agent.py",
+    "line": 190
+  },
+  {
+    "router": "agent",
+    "method": "GET",
+    "path": "/api/agent/jobs/{job_id}/data",
+    "handler": "upload_data_route",
+    "file": "backend/src/ops_agent/api_routers/agent.py",
+    "line": 208
+  },
+  {
+    "router": "agent",
+    "method": "POST",
+    "path": "/api/agent/jobs/{job_id}/output",
+    "handler": "append_job_output_route",
+    "file": "backend/src/ops_agent/api_routers/agent.py",
+    "line": 251
+  },
+  {
+    "router": "agent",
+    "method": "POST",
+    "path": "/api/agent/jobs/{job_id}/progress",
+    "handler": "upload_progress_route",
+    "file": "backend/src/ops_agent/api_routers/agent.py",
+    "line": 238
+  },
+  {
+    "router": "agent",
+    "method": "POST",
+    "path": "/api/agent/jobs/{job_id}/result",
+    "handler": "result",
+    "file": "backend/src/ops_agent/api_routers/agent.py",
+    "line": 269
+  },
+  {
+    "router": "agent",
+    "method": "GET",
+    "path": "/api/agent/jobs/{job_id}/upload",
+    "handler": "upload_manifest_route",
+    "file": "backend/src/ops_agent/api_routers/agent.py",
+    "line": 199
+  },
+  {
+    "router": "agent",
+    "method": "GET",
+    "path": "/api/agent/me",
+    "handler": "me",
+    "file": "backend/src/ops_agent/api_routers/agent.py",
+    "line": 168
+  },
+  {
+    "router": "agent",
+    "method": "POST",
+    "path": "/api/agent/refresh",
+    "handler": "refresh_endpoint",
+    "file": "backend/src/ops_agent/api_routers/agent.py",
+    "line": 156
+  },
+  {
+    "router": "knowledge",
+    "method": "GET",
+    "path": "/api/agents",
+    "handler": "list_agents",
+    "file": "backend/src/ops_agent/api_routers/knowledge.py",
+    "line": 247
+  },
+  {
+    "router": "knowledge",
+    "method": "POST",
+    "path": "/api/agents",
+    "handler": "create_agent",
+    "file": "backend/src/ops_agent/api_routers/knowledge.py",
+    "line": 251,
+    "status_code": 201
+  },
+  {
+    "router": "knowledge",
+    "method": "DELETE",
+    "path": "/api/agents/{agent_id}",
+    "handler": "delete_agent",
+    "file": "backend/src/ops_agent/api_routers/knowledge.py",
+    "line": 275
+  },
+  {
+    "router": "knowledge",
+    "method": "PUT",
+    "path": "/api/agents/{agent_id}",
+    "handler": "update_agent",
+    "file": "backend/src/ops_agent/api_routers/knowledge.py",
+    "line": 261
+  },
+  {
+    "router": "knowledge",
+    "method": "POST",
+    "path": "/api/agents/{agent_id}/publish",
+    "handler": "publish_agent",
+    "file": "backend/src/ops_agent/api_routers/knowledge.py",
+    "line": 281,
+    "status_code": 201
+  },
+  {
+    "router": "knowledge",
+    "method": "GET",
+    "path": "/api/agents/{agent_id}/versions",
+    "handler": "list_agent_versions",
+    "file": "backend/src/ops_agent/api_routers/knowledge.py",
+    "line": 291
+  },
+  {
+    "router": "runs",
+    "method": "POST",
+    "path": "/api/approvals/{approval_id}/decision",
+    "handler": "decide_approval",
+    "file": "backend/src/ops_agent/api_routers/runs.py",
+    "line": 548
+  },
+  {
+    "router": "sessions",
+    "method": "DELETE",
+    "path": "/api/attachments/{attachment_id}",
+    "handler": "delete_attachment",
+    "file": "backend/src/ops_agent/api_routers/sessions.py",
+    "line": 544
+  },
+  {
+    "router": "sessions",
+    "method": "GET",
+    "path": "/api/attachments/{attachment_id}/download",
+    "handler": "download_attachment",
+    "file": "backend/src/ops_agent/api_routers/sessions.py",
+    "line": 528
+  },
+  {
+    "router": "audit",
+    "method": "GET",
+    "path": "/api/audit-logs",
+    "handler": "list_audit_logs",
+    "file": "backend/src/ops_agent/api_routers/audit.py",
+    "line": 68
+  },
+  {
+    "router": "audit",
+    "method": "GET",
+    "path": "/api/audit-logs/export",
+    "handler": "export_audit_logs",
+    "file": "backend/src/ops_agent/api_routers/audit.py",
+    "line": 110
+  },
+  {
+    "router": "audit",
+    "method": "GET",
+    "path": "/api/audit-logs/{audit_id}",
+    "handler": "get_audit_log",
+    "file": "backend/src/ops_agent/api_routers/audit.py",
+    "line": 217
+  },
+  {
+    "router": "config_plans",
+    "method": "GET",
+    "path": "/api/config-plans",
+    "handler": "list_config_plans",
+    "file": "backend/src/ops_agent/api_routers/config_plans.py",
+    "line": 31
+  },
+  {
+    "router": "config_plans",
+    "method": "GET",
+    "path": "/api/config-plans/{plan_id}",
+    "handler": "get_config_plan",
+    "file": "backend/src/ops_agent/api_routers/config_plans.py",
+    "line": 37
+  },
+  {
+    "router": "config_plans",
+    "method": "POST",
+    "path": "/api/config-plans/{plan_id}/secrets",
+    "handler": "save_config_plan_secrets",
+    "file": "backend/src/ops_agent/api_routers/config_plans.py",
+    "line": 46
+  },
+  {
+    "router": "sessions",
+    "method": "GET",
+    "path": "/api/context-refs/{ref_id}",
+    "handler": "get_context_ref",
+    "file": "backend/src/ops_agent/api_routers/sessions.py",
+    "line": 556
+  },
+  {
+    "router": "knowledge",
+    "method": "GET",
+    "path": "/api/evaluations",
+    "handler": "list_evaluations",
+    "file": "backend/src/ops_agent/api_routers/knowledge.py",
+    "line": 334
+  },
+  {
+    "router": "knowledge",
+    "method": "GET",
+    "path": "/api/evaluations/{eval_run_id}",
+    "handler": "get_evaluation",
+    "file": "backend/src/ops_agent/api_routers/knowledge.py",
+    "line": 338
+  },
+  {
+    "router": "extensions",
+    "method": "GET",
+    "path": "/api/extensions",
+    "handler": "list_extensions",
+    "file": "backend/src/ops_agent/api_routers/extensions.py",
+    "line": 14
+  },
+  {
+    "router": "runs",
+    "method": "GET",
+    "path": "/api/file-checkpoints/{checkpoint_id}/diff",
+    "handler": "get_file_checkpoint_diff",
+    "file": "backend/src/ops_agent/api_routers/runs.py",
+    "line": 496
+  },
+  {
+    "router": "runs",
+    "method": "POST",
+    "path": "/api/file-checkpoints/{checkpoint_id}/restore",
+    "handler": "restore_file_checkpoint",
+    "file": "backend/src/ops_agent/api_routers/runs.py",
+    "line": 507
+  },
+  {
+    "router": "knowledge",
+    "method": "GET",
+    "path": "/api/knowledge/documents",
+    "handler": "list_documents",
+    "file": "backend/src/ops_agent/api_routers/knowledge.py",
+    "line": 91
+  },
+  {
+    "router": "knowledge",
+    "method": "POST",
+    "path": "/api/knowledge/documents",
+    "handler": "create_document",
+    "file": "backend/src/ops_agent/api_routers/knowledge.py",
+    "line": 67,
+    "status_code": 201
+  },
+  {
+    "router": "knowledge",
+    "method": "DELETE",
+    "path": "/api/knowledge/documents/{document_id}",
+    "handler": "delete_document",
+    "file": "backend/src/ops_agent/api_routers/knowledge.py",
+    "line": 100
+  },
+  {
+    "router": "knowledge",
+    "method": "POST",
+    "path": "/api/knowledge/search",
+    "handler": "search_knowledge_endpoint",
+    "file": "backend/src/ops_agent/api_routers/knowledge.py",
+    "line": 106
+  },
+  {
+    "router": "knowledge",
+    "method": "GET",
+    "path": "/api/library",
+    "handler": "list_library",
+    "file": "backend/src/ops_agent/api_routers/knowledge.py",
+    "line": 128
+  },
+  {
+    "router": "knowledge",
+    "method": "POST",
+    "path": "/api/library",
+    "handler": "create_library_item",
+    "file": "backend/src/ops_agent/api_routers/knowledge.py",
+    "line": 197,
+    "status_code": 201
+  },
+  {
+    "router": "knowledge",
+    "method": "DELETE",
+    "path": "/api/library/{item_id}",
+    "handler": "delete_library_item",
+    "file": "backend/src/ops_agent/api_routers/knowledge.py",
+    "line": 228
+  },
+  {
+    "router": "knowledge",
+    "method": "PUT",
+    "path": "/api/library/{item_id}",
+    "handler": "update_library_item",
+    "file": "backend/src/ops_agent/api_routers/knowledge.py",
+    "line": 212
+  },
+  {
+    "router": "knowledge",
+    "method": "POST",
+    "path": "/api/library/{item_id}/publish",
+    "handler": "publish_library_item",
+    "file": "backend/src/ops_agent/api_routers/knowledge.py",
+    "line": 234,
+    "status_code": 201
+  },
+  {
+    "router": "knowledge",
+    "method": "GET",
+    "path": "/api/library/{item_id}/versions",
+    "handler": "list_library_versions",
+    "file": "backend/src/ops_agent/api_routers/knowledge.py",
+    "line": 241
+  },
+  {
+    "router": "settings",
+    "method": "GET",
+    "path": "/api/models",
+    "handler": "list_available_models",
+    "file": "backend/src/ops_agent/api_routers/settings.py",
+    "line": 725
+  },
+  {
+    "router": "runs",
+    "method": "GET",
+    "path": "/api/needs-me",
+    "handler": "list_needs_me",
+    "file": "backend/src/ops_agent/api_routers/runs.py",
+    "line": 262
+  },
+  {
+    "router": "automation",
+    "method": "GET",
+    "path": "/api/notifications/channels",
+    "handler": "list_channels",
+    "file": "backend/src/ops_agent/api_routers/automation.py",
+    "line": 206
+  },
+  {
+    "router": "automation",
+    "method": "POST",
+    "path": "/api/notifications/channels",
+    "handler": "create_channel",
+    "file": "backend/src/ops_agent/api_routers/automation.py",
+    "line": 218,
+    "status_code": 201
+  },
+  {
+    "router": "automation",
+    "method": "DELETE",
+    "path": "/api/notifications/channels/{channel_id}",
+    "handler": "delete_channel",
+    "file": "backend/src/ops_agent/api_routers/automation.py",
+    "line": 252
+  },
+  {
+    "router": "automation",
+    "method": "PUT",
+    "path": "/api/notifications/channels/{channel_id}",
+    "handler": "update_channel",
+    "file": "backend/src/ops_agent/api_routers/automation.py",
+    "line": 235
+  },
+  {
+    "router": "automation",
+    "method": "POST",
+    "path": "/api/notifications/channels/{channel_id}/test",
+    "handler": "test_channel",
+    "file": "backend/src/ops_agent/api_routers/automation.py",
+    "line": 272
+  },
+  {
+    "router": "automation",
+    "method": "GET",
+    "path": "/api/notifications/deliveries",
+    "handler": "list_deliveries",
+    "file": "backend/src/ops_agent/api_routers/automation.py",
+    "line": 283
+  },
+  {
+    "router": "automation",
+    "method": "POST",
+    "path": "/api/notifications/deliveries/{delivery_id}/retry",
+    "handler": "retry_delivery",
+    "file": "backend/src/ops_agent/api_routers/automation.py",
+    "line": 299
+  },
+  {
+    "router": "automation",
+    "method": "GET",
+    "path": "/api/notifications/routes",
+    "handler": "list_routes",
+    "file": "backend/src/ops_agent/api_routers/automation.py",
+    "line": 320
+  },
+  {
+    "router": "automation",
+    "method": "POST",
+    "path": "/api/notifications/routes",
+    "handler": "create_route",
+    "file": "backend/src/ops_agent/api_routers/automation.py",
+    "line": 326,
+    "status_code": 201
+  },
+  {
+    "router": "automation",
+    "method": "DELETE",
+    "path": "/api/notifications/routes/{route_id}",
+    "handler": "delete_route",
+    "file": "backend/src/ops_agent/api_routers/automation.py",
+    "line": 373
+  },
+  {
+    "router": "automation",
+    "method": "PATCH",
+    "path": "/api/notifications/routes/{route_id}",
+    "handler": "update_route",
+    "file": "backend/src/ops_agent/api_routers/automation.py",
+    "line": 340
+  },
+  {
+    "router": "ops",
+    "method": "POST",
+    "path": "/api/ops/actions",
+    "handler": "request_ops_action",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 2146
+  },
+  {
+    "router": "ops",
+    "method": "POST",
+    "path": "/api/ops/actions/{approval_id}/execute",
+    "handler": "execute_ops_action",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 2276
+  },
+  {
+    "router": "ops",
+    "method": "GET",
+    "path": "/api/ops/agent-endpoints",
+    "handler": "list_agent_endpoint_records",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 2844
+  },
+  {
+    "router": "ops",
+    "method": "POST",
+    "path": "/api/ops/agent-endpoints",
+    "handler": "create_agent_endpoint_record",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 2856,
+    "status_code": 201
+  },
+  {
+    "router": "ops",
+    "method": "DELETE",
+    "path": "/api/ops/agent-endpoints/{endpoint_id}",
+    "handler": "delete_agent_endpoint_record",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 2921
+  },
+  {
+    "router": "ops",
+    "method": "GET",
+    "path": "/api/ops/agent-endpoints/{endpoint_id}",
+    "handler": "get_agent_endpoint_record",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 2880
+  },
+  {
+    "router": "ops",
+    "method": "PATCH",
+    "path": "/api/ops/agent-endpoints/{endpoint_id}",
+    "handler": "update_agent_endpoint_record",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 2884
+  },
+  {
+    "router": "ops",
+    "method": "GET",
+    "path": "/api/ops/agent-endpoints/{endpoint_id}/jobs",
+    "handler": "list_agent_endpoint_jobs",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 2931
+  },
+  {
+    "router": "ops",
+    "method": "POST",
+    "path": "/api/ops/agent-endpoints/{endpoint_id}/rotate",
+    "handler": "rotate_agent_endpoint_record",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 2901
+  },
+  {
+    "router": "ops",
+    "method": "GET",
+    "path": "/api/ops/alert-escalations",
+    "handler": "list_alert_escalations",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 1626
+  },
+  {
+    "router": "ops",
+    "method": "POST",
+    "path": "/api/ops/alert-escalations",
+    "handler": "create_alert_escalation",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 1639,
+    "status_code": 201
+  },
+  {
+    "router": "ops",
+    "method": "DELETE",
+    "path": "/api/ops/alert-escalations/{rule_id}",
+    "handler": "delete_alert_escalation",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 1680
+  },
+  {
+    "router": "ops",
+    "method": "PATCH",
+    "path": "/api/ops/alert-escalations/{rule_id}",
+    "handler": "update_alert_escalation",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 1653
+  },
+  {
+    "router": "ops",
+    "method": "GET",
+    "path": "/api/ops/alert-rules",
+    "handler": "list_alert_rules",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 1756
+  },
+  {
+    "router": "ops",
+    "method": "POST",
+    "path": "/api/ops/alert-rules",
+    "handler": "create_alert_rule",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 1768,
+    "status_code": 201
+  },
+  {
+    "router": "ops",
+    "method": "GET",
+    "path": "/api/ops/alert-rules/export",
+    "handler": "export_alert_rules",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 1828
+  },
+  {
+    "router": "ops",
+    "method": "POST",
+    "path": "/api/ops/alert-rules/import",
+    "handler": "import_alert_rules",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 1854
+  },
+  {
+    "router": "ops",
+    "method": "POST",
+    "path": "/api/ops/alert-rules/reset",
+    "handler": "reset_alert_rules",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 1885
+  },
+  {
+    "router": "ops",
+    "method": "DELETE",
+    "path": "/api/ops/alert-rules/{rule_id}",
+    "handler": "delete_alert_rule",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 1900
+  },
+  {
+    "router": "ops",
+    "method": "PATCH",
+    "path": "/api/ops/alert-rules/{rule_id}",
+    "handler": "update_alert_rule",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 1790
+  },
+  {
+    "router": "ops",
+    "method": "GET",
+    "path": "/api/ops/alerts/{alert_id}",
+    "handler": "get_alert",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 1696
+  },
+  {
+    "router": "ops",
+    "method": "POST",
+    "path": "/api/ops/alerts/{alert_id}/ack",
+    "handler": "acknowledge_alert",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 1741
+  },
+  {
+    "router": "ops",
+    "method": "POST",
+    "path": "/api/ops/alerts/{alert_id}/workflow",
+    "handler": "update_alert_workflow",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 1719
+  },
+  {
+    "router": "ops",
+    "method": "GET",
+    "path": "/api/ops/auto-remediation",
+    "handler": "list_remediation_policies",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 1530
+  },
+  {
+    "router": "ops",
+    "method": "POST",
+    "path": "/api/ops/auto-remediation",
+    "handler": "create_remediation_policy_endpoint",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 1543,
+    "status_code": 201
+  },
+  {
+    "router": "ops",
+    "method": "DELETE",
+    "path": "/api/ops/auto-remediation/{policy_id}",
+    "handler": "delete_remediation_policy_endpoint",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 1577
+  },
+  {
+    "router": "ops",
+    "method": "GET",
+    "path": "/api/ops/auto-remediation/{policy_id}",
+    "handler": "get_remediation_policy",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 1558
+  },
+  {
+    "router": "ops",
+    "method": "PATCH",
+    "path": "/api/ops/auto-remediation/{policy_id}",
+    "handler": "update_remediation_policy_endpoint",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 1562
+  },
+  {
+    "router": "ops",
+    "method": "POST",
+    "path": "/api/ops/auto-remediation/{policy_id}/reset",
+    "handler": "reset_remediation_policy_endpoint",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 1585
+  },
+  {
+    "router": "ops",
+    "method": "GET",
+    "path": "/api/ops/backup-rules",
+    "handler": "list_backup_rules",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 2073
+  },
+  {
+    "router": "ops",
+    "method": "POST",
+    "path": "/api/ops/backup-rules",
+    "handler": "create_backup_rule",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 2086,
+    "status_code": 201
+  },
+  {
+    "router": "ops",
+    "method": "DELETE",
+    "path": "/api/ops/backup-rules/{rule_id}",
+    "handler": "delete_backup_rule",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 2140
+  },
+  {
+    "router": "ops",
+    "method": "PATCH",
+    "path": "/api/ops/backup-rules/{rule_id}",
+    "handler": "update_backup_rule",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 2107
+  },
+  {
+    "router": "ops",
+    "method": "GET",
+    "path": "/api/ops/backups",
+    "handler": "list_backups",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 1995
+  },
+  {
+    "router": "ops",
+    "method": "GET",
+    "path": "/api/ops/backups/cleanup-plan",
+    "handler": "cleanup_plan",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 2011
+  },
+  {
+    "router": "ops",
+    "method": "GET",
+    "path": "/api/ops/backups/{backup_id}",
+    "handler": "get_backup",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 2025
+  },
+  {
+    "router": "ops",
+    "method": "GET",
+    "path": "/api/ops/backups/{backup_id}/diff",
+    "handler": "backup_diff",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 2032
+  },
+  {
+    "router": "ops",
+    "method": "POST",
+    "path": "/api/ops/backups/{backup_id}/pin",
+    "handler": "pin_backup",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 2048
+  },
+  {
+    "router": "ops",
+    "method": "GET",
+    "path": "/api/ops/changes",
+    "handler": "list_changes",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 1317
+  },
+  {
+    "router": "ops",
+    "method": "POST",
+    "path": "/api/ops/changes",
+    "handler": "create_change",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 1332,
+    "status_code": 201
+  },
+  {
+    "router": "ops",
+    "method": "POST",
+    "path": "/api/ops/changes/batch",
+    "handler": "create_batch_change",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 1353,
+    "status_code": 201
+  },
+  {
+    "router": "ops",
+    "method": "DELETE",
+    "path": "/api/ops/changes/{change_id}",
+    "handler": "delete_change",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 1409
+  },
+  {
+    "router": "ops",
+    "method": "GET",
+    "path": "/api/ops/changes/{change_id}",
+    "handler": "get_change",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 1383
+  },
+  {
+    "router": "ops",
+    "method": "PATCH",
+    "path": "/api/ops/changes/{change_id}",
+    "handler": "update_change",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 1387
+  },
+  {
+    "router": "ops",
+    "method": "POST",
+    "path": "/api/ops/changes/{change_id}/cancel",
+    "handler": "cancel_change",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 1432
+  },
+  {
+    "router": "ops",
+    "method": "POST",
+    "path": "/api/ops/changes/{change_id}/execute",
+    "handler": "execute_change",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 1442
+  },
+  {
+    "router": "ops",
+    "method": "POST",
+    "path": "/api/ops/changes/{change_id}/rollback",
+    "handler": "request_rollback",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 1453
+  },
+  {
+    "router": "ops",
+    "method": "POST",
+    "path": "/api/ops/changes/{change_id}/rollback/execute",
+    "handler": "execute_rollback",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 1464
+  },
+  {
+    "router": "ops",
+    "method": "POST",
+    "path": "/api/ops/changes/{change_id}/submit",
+    "handler": "submit_change",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 1421
+  },
+  {
+    "router": "ops",
+    "method": "GET",
+    "path": "/api/ops/check-rules",
+    "handler": "list_check_rules",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 2331
+  },
+  {
+    "router": "ops",
+    "method": "POST",
+    "path": "/api/ops/check-rules",
+    "handler": "create_check_rule",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 2415,
+    "status_code": 201
+  },
+  {
+    "router": "ops",
+    "method": "GET",
+    "path": "/api/ops/check-rules/export",
+    "handler": "export_check_rules",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 2343
+  },
+  {
+    "router": "ops",
+    "method": "POST",
+    "path": "/api/ops/check-rules/import",
+    "handler": "import_check_rules",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 2370
+  },
+  {
+    "router": "ops",
+    "method": "POST",
+    "path": "/api/ops/check-rules/reset",
+    "handler": "reset_check_rules",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 2396
+  },
+  {
+    "router": "ops",
+    "method": "DELETE",
+    "path": "/api/ops/check-rules/{rule_id}",
+    "handler": "delete_check_rule",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 2470
+  },
+  {
+    "router": "ops",
+    "method": "PATCH",
+    "path": "/api/ops/check-rules/{rule_id}",
+    "handler": "update_check_rule",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 2431
+  },
+  {
+    "router": "ops",
+    "method": "GET",
+    "path": "/api/ops/data-sources",
+    "handler": "list_data_sources",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 1067
+  },
+  {
+    "router": "ops",
+    "method": "POST",
+    "path": "/api/ops/data-sources",
+    "handler": "create_data_source",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 1078,
+    "status_code": 201
+  },
+  {
+    "router": "ops",
+    "method": "DELETE",
+    "path": "/api/ops/data-sources/{source_id}",
+    "handler": "delete_data_source",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 1133
+  },
+  {
+    "router": "ops",
+    "method": "GET",
+    "path": "/api/ops/data-sources/{source_id}",
+    "handler": "get_data_source",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 1101
+  },
+  {
+    "router": "ops",
+    "method": "PATCH",
+    "path": "/api/ops/data-sources/{source_id}",
+    "handler": "update_data_source",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 1105
+  },
+  {
+    "router": "ops",
+    "method": "GET",
+    "path": "/api/ops/data-sources/{source_id}/executions",
+    "handler": "list_query_executions",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 1221
+  },
+  {
+    "router": "ops",
+    "method": "GET",
+    "path": "/api/ops/data-sources/{source_id}/metrics",
+    "handler": "data_source_metrics",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 1231
+  },
+  {
+    "router": "ops",
+    "method": "POST",
+    "path": "/api/ops/data-sources/{source_id}/query",
+    "handler": "query_data_source",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 1180
+  },
+  {
+    "router": "ops",
+    "method": "POST",
+    "path": "/api/ops/data-sources/{source_id}/test",
+    "handler": "test_data_source",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 1149
+  },
+  {
+    "router": "ops",
+    "method": "GET",
+    "path": "/api/ops/finding-exceptions",
+    "handler": "list_finding_exceptions",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 2671
+  },
+  {
+    "router": "ops",
+    "method": "DELETE",
+    "path": "/api/ops/finding-exceptions/{exception_id}",
+    "handler": "delete_finding_exception",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 2693
+  },
+  {
+    "router": "ops",
+    "method": "GET",
+    "path": "/api/ops/findings/{finding_id}",
+    "handler": "get_finding",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 2600
+  },
+  {
+    "router": "ops",
+    "method": "POST",
+    "path": "/api/ops/findings/{finding_id}/exception",
+    "handler": "create_finding_exception",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 2634,
+    "status_code": 201
+  },
+  {
+    "router": "ops",
+    "method": "POST",
+    "path": "/api/ops/findings/{finding_id}/workflow",
+    "handler": "update_finding_workflow",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 2616
+  },
+  {
+    "router": "ops",
+    "method": "GET",
+    "path": "/api/ops/jobs",
+    "handler": "list_jobs",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 1912
+  },
+  {
+    "router": "ops",
+    "method": "GET",
+    "path": "/api/ops/jobs/{job_id}",
+    "handler": "get_job",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 1921
+  },
+  {
+    "router": "ops",
+    "method": "GET",
+    "path": "/api/ops/monitor-sources",
+    "handler": "list_monitor_sources",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 895
+  },
+  {
+    "router": "ops",
+    "method": "POST",
+    "path": "/api/ops/monitor-sources",
+    "handler": "create_monitor_source",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 904,
+    "status_code": 201
+  },
+  {
+    "router": "ops",
+    "method": "DELETE",
+    "path": "/api/ops/monitor-sources/{source_id}",
+    "handler": "delete_monitor_source",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 953
+  },
+  {
+    "router": "ops",
+    "method": "PATCH",
+    "path": "/api/ops/monitor-sources/{source_id}",
+    "handler": "update_monitor_source",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 921
+  },
+  {
+    "router": "ops",
+    "method": "POST",
+    "path": "/api/ops/monitor-sources/{source_id}/sync",
+    "handler": "sync_monitor_source",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 959
+  },
+  {
+    "router": "ops",
+    "method": "POST",
+    "path": "/api/ops/monitor-sources/{source_id}/test",
+    "handler": "test_monitor_source",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 974
+  },
+  {
+    "router": "ops",
+    "method": "GET",
+    "path": "/api/ops/projects/{workspace_id}/capacity",
+    "handler": "get_capacity",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 2771
+  },
+  {
+    "router": "ops",
+    "method": "GET",
+    "path": "/api/ops/projects/{workspace_id}/capacity/export",
+    "handler": "export_capacity",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 2791
+  },
+  {
+    "router": "ops",
+    "method": "GET",
+    "path": "/api/ops/projects/{workspace_id}/check-coverage",
+    "handler": "check_coverage",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 2540
+  },
+  {
+    "router": "ops",
+    "method": "POST",
+    "path": "/api/ops/projects/{workspace_id}/check-scan",
+    "handler": "scan_checks",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 2484
+  },
+  {
+    "router": "ops",
+    "method": "GET",
+    "path": "/api/ops/projects/{workspace_id}/data-source-metrics",
+    "handler": "workspace_data_source_metrics",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 1241
+  },
+  {
+    "router": "ops",
+    "method": "GET",
+    "path": "/api/ops/projects/{workspace_id}/findings",
+    "handler": "list_findings",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 2505
+  },
+  {
+    "router": "ops",
+    "method": "GET",
+    "path": "/api/ops/projects/{workspace_id}/metrics",
+    "handler": "metric_trend",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 721
+  },
+  {
+    "router": "ops",
+    "method": "GET",
+    "path": "/api/ops/projects/{workspace_id}/monitoring",
+    "handler": "get_monitoring",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 781
+  },
+  {
+    "router": "ops",
+    "method": "POST",
+    "path": "/api/ops/projects/{workspace_id}/monitoring/escalate",
+    "handler": "escalate_project_alerts",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 1686
+  },
+  {
+    "router": "ops",
+    "method": "POST",
+    "path": "/api/ops/projects/{workspace_id}/monitoring/sample",
+    "handler": "sample_monitoring",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 853
+  },
+  {
+    "router": "ops",
+    "method": "GET",
+    "path": "/api/ops/projects/{workspace_id}/reports",
+    "handler": "get_report",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 2709
+  },
+  {
+    "router": "ops",
+    "method": "GET",
+    "path": "/api/ops/projects/{workspace_id}/reports/export",
+    "handler": "export_report",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 2729
+  },
+  {
+    "router": "ops",
+    "method": "GET",
+    "path": "/api/ops/projects/{workspace_id}/resources",
+    "handler": "list_project_resources",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 472
+  },
+  {
+    "router": "ops",
+    "method": "POST",
+    "path": "/api/ops/projects/{workspace_id}/resources",
+    "handler": "add_project_resource",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 491
+  },
+  {
+    "router": "ops",
+    "method": "DELETE",
+    "path": "/api/ops/projects/{workspace_id}/resources/{server_id}",
+    "handler": "remove_project_resource",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 526
+  },
+  {
+    "router": "ops",
+    "method": "POST",
+    "path": "/api/ops/projects/{workspace_id}/scan",
+    "handler": "scan_project",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 532
+  },
+  {
+    "router": "ops",
+    "method": "GET",
+    "path": "/api/ops/projects/{workspace_id}/wiki/pages",
+    "handler": "list_wiki_pages",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 581
+  },
+  {
+    "router": "ops",
+    "method": "POST",
+    "path": "/api/ops/projects/{workspace_id}/wiki/refresh",
+    "handler": "refresh_wiki",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 546
+  },
+  {
+    "router": "ops",
+    "method": "GET",
+    "path": "/api/ops/runs/{run_id}/artifacts",
+    "handler": "run_artifacts",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 1928
+  },
+  {
+    "router": "ops",
+    "method": "GET",
+    "path": "/api/ops/wiki/pages/{page_id}",
+    "handler": "get_wiki_page",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 596
+  },
+  {
+    "router": "ops",
+    "method": "GET",
+    "path": "/api/ops/wiki/pages/{page_id}/export",
+    "handler": "export_wiki_page",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 694
+  },
+  {
+    "router": "ops",
+    "method": "PUT",
+    "path": "/api/ops/wiki/pages/{page_id}/note",
+    "handler": "update_wiki_note",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 686
+  },
+  {
+    "router": "ops",
+    "method": "GET",
+    "path": "/api/ops/wiki/pages/{page_id}/versions/{version}",
+    "handler": "get_wiki_version",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 618
+  },
+  {
+    "router": "ops",
+    "method": "POST",
+    "path": "/api/ops/wiki/pages/{page_id}/versions/{version}/pin",
+    "handler": "pin_wiki_version",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 656
+  },
+  {
+    "router": "ops",
+    "method": "POST",
+    "path": "/api/ops/wiki/pages/{page_id}/versions/{version}/rollback",
+    "handler": "rollback_wiki_version",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 636
+  },
+  {
+    "router": "ops",
+    "method": "GET",
+    "path": "/api/ops/wiki/search",
+    "handler": "search_wiki",
+    "file": "backend/src/ops_agent/api_routers/ops.py",
+    "line": 705
+  },
+  {
+    "router": "runs",
+    "method": "GET",
+    "path": "/api/runs/active",
+    "handler": "list_active_runs",
+    "file": "backend/src/ops_agent/api_routers/runs.py",
+    "line": 330
+  },
+  {
+    "router": "runs",
+    "method": "GET",
+    "path": "/api/runs/{run_id}",
+    "handler": "get_run",
+    "file": "backend/src/ops_agent/api_routers/runs.py",
+    "line": 354
+  },
+  {
+    "router": "runs",
+    "method": "GET",
+    "path": "/api/runs/{run_id}/approvals",
+    "handler": "list_approvals",
+    "file": "backend/src/ops_agent/api_routers/runs.py",
+    "line": 542
+  },
+  {
+    "router": "runs",
+    "method": "POST",
+    "path": "/api/runs/{run_id}/cancel",
+    "handler": "cancel_run",
+    "file": "backend/src/ops_agent/api_routers/runs.py",
+    "line": 361
+  },
+  {
+    "router": "runs",
+    "method": "GET",
+    "path": "/api/runs/{run_id}/client-tools",
+    "handler": "list_client_tools",
+    "file": "backend/src/ops_agent/api_routers/runs.py",
+    "line": 603
+  },
+  {
+    "router": "runs",
+    "method": "POST",
+    "path": "/api/runs/{run_id}/client-tools/{call_id}/result",
+    "handler": "submit_client_tool_result",
+    "file": "backend/src/ops_agent/api_routers/runs.py",
+    "line": 611
+  },
+  {
+    "router": "runs",
+    "method": "GET",
+    "path": "/api/runs/{run_id}/events",
+    "handler": "stream_events",
+    "file": "backend/src/ops_agent/api_routers/runs.py",
+    "line": 663
+  },
+  {
+    "router": "runs",
+    "method": "GET",
+    "path": "/api/runs/{run_id}/events/history",
+    "handler": "event_history",
+    "file": "backend/src/ops_agent/api_routers/runs.py",
+    "line": 655
+  },
+  {
+    "router": "runs",
+    "method": "POST",
+    "path": "/api/runs/{run_id}/interject",
+    "handler": "interject_run",
+    "file": "backend/src/ops_agent/api_routers/runs.py",
+    "line": 395
+  },
+  {
+    "router": "runs",
+    "method": "POST",
+    "path": "/api/runs/{run_id}/move",
+    "handler": "move_queued_run",
+    "file": "backend/src/ops_agent/api_routers/runs.py",
+    "line": 461
+  },
+  {
+    "router": "runs",
+    "method": "PATCH",
+    "path": "/api/runs/{run_id}/question",
+    "handler": "update_queued_run_question",
+    "file": "backend/src/ops_agent/api_routers/runs.py",
+    "line": 445
+  },
+  {
+    "router": "runs",
+    "method": "DELETE",
+    "path": "/api/runs/{run_id}/queued",
+    "handler": "delete_queued_run",
+    "file": "backend/src/ops_agent/api_routers/runs.py",
+    "line": 474
+  },
+  {
+    "router": "automation",
+    "method": "GET",
+    "path": "/api/scheduled-tasks",
+    "handler": "list_tasks",
+    "file": "backend/src/ops_agent/api_routers/automation.py",
+    "line": 384
+  },
+  {
+    "router": "automation",
+    "method": "POST",
+    "path": "/api/scheduled-tasks",
+    "handler": "create_task",
+    "file": "backend/src/ops_agent/api_routers/automation.py",
+    "line": 401,
+    "status_code": 201
+  },
+  {
+    "router": "automation",
+    "method": "DELETE",
+    "path": "/api/scheduled-tasks/{task_id}",
+    "handler": "delete_task",
+    "file": "backend/src/ops_agent/api_routers/automation.py",
+    "line": 476
+  },
+  {
+    "router": "automation",
+    "method": "PUT",
+    "path": "/api/scheduled-tasks/{task_id}",
+    "handler": "update_task",
+    "file": "backend/src/ops_agent/api_routers/automation.py",
+    "line": 427
+  },
+  {
+    "router": "automation",
+    "method": "POST",
+    "path": "/api/scheduled-tasks/{task_id}/run",
+    "handler": "run_task_now",
+    "file": "backend/src/ops_agent/api_routers/automation.py",
+    "line": 484,
+    "status_code": 201
+  },
+  {
+    "router": "automation",
+    "method": "GET",
+    "path": "/api/scheduled-tasks/{task_id}/runs",
+    "handler": "list_task_runs",
+    "file": "backend/src/ops_agent/api_routers/automation.py",
+    "line": 508
+  },
+  {
+    "router": "sessions",
+    "method": "GET",
+    "path": "/api/sessions",
+    "handler": "list_sessions",
+    "file": "backend/src/ops_agent/api_routers/sessions.py",
+    "line": 242
+  },
+  {
+    "router": "sessions",
+    "method": "POST",
+    "path": "/api/sessions",
+    "handler": "create_session",
+    "file": "backend/src/ops_agent/api_routers/sessions.py",
+    "line": 71,
+    "status_code": 201
+  },
+  {
+    "router": "sessions",
+    "method": "DELETE",
+    "path": "/api/sessions/{session_id}",
+    "handler": "delete_session",
+    "file": "backend/src/ops_agent/api_routers/sessions.py",
+    "line": 458
+  },
+  {
+    "router": "sessions",
+    "method": "PATCH",
+    "path": "/api/sessions/{session_id}",
+    "handler": "update_session",
+    "file": "backend/src/ops_agent/api_routers/sessions.py",
+    "line": 113
+  },
+  {
+    "router": "sessions",
+    "method": "GET",
+    "path": "/api/sessions/{session_id}/attachments",
+    "handler": "list_attachments",
+    "file": "backend/src/ops_agent/api_routers/sessions.py",
+    "line": 482
+  },
+  {
+    "router": "sessions",
+    "method": "POST",
+    "path": "/api/sessions/{session_id}/attachments",
+    "handler": "create_attachment",
+    "file": "backend/src/ops_agent/api_routers/sessions.py",
+    "line": 493,
+    "status_code": 201
+  },
+  {
+    "router": "sessions",
+    "method": "POST",
+    "path": "/api/sessions/{session_id}/branch",
+    "handler": "branch_session",
+    "file": "backend/src/ops_agent/api_routers/sessions.py",
+    "line": 101,
+    "status_code": 201
+  },
+  {
+    "router": "sessions",
+    "method": "GET",
+    "path": "/api/sessions/{session_id}/context",
+    "handler": "get_session_context",
+    "file": "backend/src/ops_agent/api_routers/sessions.py",
+    "line": 325
+  },
+  {
+    "router": "sessions",
+    "method": "POST",
+    "path": "/api/sessions/{session_id}/context/compact",
+    "handler": "compact_context",
+    "file": "backend/src/ops_agent/api_routers/sessions.py",
+    "line": 345
+  },
+  {
+    "router": "sessions",
+    "method": "GET",
+    "path": "/api/sessions/{session_id}/export",
+    "handler": "export_session",
+    "file": "backend/src/ops_agent/api_routers/sessions.py",
+    "line": 261
+  },
+  {
+    "router": "runs",
+    "method": "GET",
+    "path": "/api/sessions/{session_id}/file-checkpoints",
+    "handler": "list_file_checkpoints",
+    "file": "backend/src/ops_agent/api_routers/runs.py",
+    "line": 485
+  },
+  {
+    "router": "sessions",
+    "method": "GET",
+    "path": "/api/sessions/{session_id}/leases",
+    "handler": "list_session_leases",
+    "file": "backend/src/ops_agent/api_routers/sessions.py",
+    "line": 221
+  },
+  {
+    "router": "sessions",
+    "method": "DELETE",
+    "path": "/api/sessions/{session_id}/leases/{lease_id}",
+    "handler": "revoke_session_lease",
+    "file": "backend/src/ops_agent/api_routers/sessions.py",
+    "line": 229
+  },
+  {
+    "router": "sessions",
+    "method": "GET",
+    "path": "/api/sessions/{session_id}/messages",
+    "handler": "list_messages",
+    "file": "backend/src/ops_agent/api_routers/sessions.py",
+    "line": 376
+  },
+  {
+    "router": "sessions",
+    "method": "POST",
+    "path": "/api/sessions/{session_id}/messages/{message_id}/edit",
+    "handler": "edit_last_message",
+    "file": "backend/src/ops_agent/api_routers/sessions.py",
+    "line": 440
+  },
+  {
+    "router": "sessions",
+    "method": "DELETE",
+    "path": "/api/sessions/{session_id}/messages/{message_id}/feedback",
+    "handler": "delete_message_feedback",
+    "file": "backend/src/ops_agent/api_routers/sessions.py",
+    "line": 427
+  },
+  {
+    "router": "sessions",
+    "method": "PUT",
+    "path": "/api/sessions/{session_id}/messages/{message_id}/feedback",
+    "handler": "upsert_message_feedback",
+    "file": "backend/src/ops_agent/api_routers/sessions.py",
+    "line": 393
+  },
+  {
+    "router": "sessions",
+    "method": "POST",
+    "path": "/api/sessions/{session_id}/read",
+    "handler": "mark_session_read",
+    "file": "backend/src/ops_agent/api_routers/sessions.py",
+    "line": 252
+  },
+  {
+    "router": "runs",
+    "method": "GET",
+    "path": "/api/sessions/{session_id}/runs",
+    "handler": "list_runs",
+    "file": "backend/src/ops_agent/api_routers/runs.py",
+    "line": 256
+  },
+  {
+    "router": "runs",
+    "method": "POST",
+    "path": "/api/sessions/{session_id}/runs",
+    "handler": "create_run",
+    "file": "backend/src/ops_agent/api_routers/runs.py",
+    "line": 228,
+    "status_code": 201
+  },
+  {
+    "router": "sessions",
+    "method": "GET",
+    "path": "/api/sessions/{session_id}/snapshot",
+    "handler": "session_snapshot",
+    "file": "backend/src/ops_agent/api_routers/sessions.py",
+    "line": 384
+  },
+  {
+    "router": "runs",
+    "method": "POST",
+    "path": "/api/sessions/{session_id}/stop",
+    "handler": "stop_session",
+    "file": "backend/src/ops_agent/api_routers/runs.py",
+    "line": 370
+  },
+  {
+    "router": "sessions",
+    "method": "GET",
+    "path": "/api/sessions/{session_id}/task-state",
+    "handler": "get_task_state",
+    "file": "backend/src/ops_agent/api_routers/sessions.py",
+    "line": 309
+  },
+  {
+    "router": "sessions",
+    "method": "POST",
+    "path": "/api/sessions/{session_id}/task-state/rebuild",
+    "handler": "rebuild_session_task_state",
+    "file": "backend/src/ops_agent/api_routers/sessions.py",
+    "line": 317
+  },
+  {
+    "router": "settings",
+    "method": "GET",
+    "path": "/api/settings/access-nodes",
+    "handler": "list_access_nodes",
+    "file": "backend/src/ops_agent/api_routers/settings.py",
+    "line": 425
+  },
+  {
+    "router": "settings",
+    "method": "POST",
+    "path": "/api/settings/access-nodes",
+    "handler": "create_access_node",
+    "file": "backend/src/ops_agent/api_routers/settings.py",
+    "line": 431,
+    "status_code": 201
+  },
+  {
+    "router": "settings",
+    "method": "DELETE",
+    "path": "/api/settings/access-nodes/{node_id}",
+    "handler": "delete_access_node",
+    "file": "backend/src/ops_agent/api_routers/settings.py",
+    "line": 456
+  },
+  {
+    "router": "settings",
+    "method": "PUT",
+    "path": "/api/settings/access-nodes/{node_id}",
+    "handler": "update_access_node",
+    "file": "backend/src/ops_agent/api_routers/settings.py",
+    "line": 442
+  },
+  {
+    "router": "settings",
+    "method": "GET",
+    "path": "/api/settings/command-policy",
+    "handler": "get_command_policy",
+    "file": "backend/src/ops_agent/api_routers/settings.py",
+    "line": 747
+  },
+  {
+    "router": "settings",
+    "method": "PATCH",
+    "path": "/api/settings/command-policy/enforcement",
+    "handler": "update_command_policy_enforcement",
+    "file": "backend/src/ops_agent/api_routers/settings.py",
+    "line": 755
+  },
+  {
+    "router": "settings",
+    "method": "GET",
+    "path": "/api/settings/command-policy/observability",
+    "handler": "get_command_policy_observability",
+    "file": "backend/src/ops_agent/api_routers/settings.py",
+    "line": 751
+  },
+  {
+    "router": "settings",
+    "method": "POST",
+    "path": "/api/settings/command-policy/rules",
+    "handler": "create_command_policy_rule",
+    "file": "backend/src/ops_agent/api_routers/settings.py",
+    "line": 768,
+    "status_code": 201
+  },
+  {
+    "router": "settings",
+    "method": "DELETE",
+    "path": "/api/settings/command-policy/rules/{rule_id}",
+    "handler": "delete_command_policy_rule",
+    "file": "backend/src/ops_agent/api_routers/settings.py",
+    "line": 803
+  },
+  {
+    "router": "settings",
+    "method": "PATCH",
+    "path": "/api/settings/command-policy/rules/{rule_id}",
+    "handler": "update_command_policy_rule",
+    "file": "backend/src/ops_agent/api_routers/settings.py",
+    "line": 779
+  },
+  {
+    "router": "settings",
+    "method": "POST",
+    "path": "/api/settings/command-policy/rules/{rule_id}/toggle",
+    "handler": "toggle_command_policy_rule",
+    "file": "backend/src/ops_agent/api_routers/settings.py",
+    "line": 795
+  },
+  {
+    "router": "settings",
+    "method": "POST",
+    "path": "/api/settings/command-policy/test",
+    "handler": "test_command_policy",
+    "file": "backend/src/ops_agent/api_routers/settings.py",
+    "line": 810
+  },
+  {
+    "router": "settings",
+    "method": "GET",
+    "path": "/api/settings/connection-groups",
+    "handler": "list_connection_groups",
+    "file": "backend/src/ops_agent/api_routers/settings.py",
+    "line": 509
+  },
+  {
+    "router": "settings",
+    "method": "POST",
+    "path": "/api/settings/connection-groups/delete",
+    "handler": "delete_connection_group",
+    "file": "backend/src/ops_agent/api_routers/settings.py",
+    "line": 528
+  },
+  {
+    "router": "settings",
+    "method": "POST",
+    "path": "/api/settings/connection-groups/rename",
+    "handler": "rename_connection_group",
+    "file": "backend/src/ops_agent/api_routers/settings.py",
+    "line": 515
+  },
+  {
+    "router": "settings",
+    "method": "GET",
+    "path": "/api/settings/connections",
+    "handler": "list_connections",
+    "file": "backend/src/ops_agent/api_routers/settings.py",
+    "line": 464
+  },
+  {
+    "router": "settings",
+    "method": "POST",
+    "path": "/api/settings/connections",
+    "handler": "create_connection_link",
+    "file": "backend/src/ops_agent/api_routers/settings.py",
+    "line": 470,
+    "status_code": 201
+  },
+  {
+    "router": "settings",
+    "method": "DELETE",
+    "path": "/api/settings/connections/{link_id}",
+    "handler": "delete_connection_link",
+    "file": "backend/src/ops_agent/api_routers/settings.py",
+    "line": 495
+  },
+  {
+    "router": "settings",
+    "method": "PUT",
+    "path": "/api/settings/connections/{link_id}",
+    "handler": "update_connection_link",
+    "file": "backend/src/ops_agent/api_routers/settings.py",
+    "line": 481
+  },
+  {
+    "router": "settings",
+    "method": "POST",
+    "path": "/api/settings/connections/{link_id}/test",
+    "handler": "test_connection_link",
+    "file": "backend/src/ops_agent/api_routers/settings.py",
+    "line": 503
+  },
+  {
+    "router": "settings",
+    "method": "GET",
+    "path": "/api/settings/custom-tools",
+    "handler": "list_custom_tools",
+    "file": "backend/src/ops_agent/api_routers/settings.py",
+    "line": 539
+  },
+  {
+    "router": "settings",
+    "method": "POST",
+    "path": "/api/settings/custom-tools",
+    "handler": "create_custom_tool",
+    "file": "backend/src/ops_agent/api_routers/settings.py",
+    "line": 545,
+    "status_code": 201
+  },
+  {
+    "router": "settings",
+    "method": "DELETE",
+    "path": "/api/settings/custom-tools/{tool_id}",
+    "handler": "delete_custom_tool",
+    "file": "backend/src/ops_agent/api_routers/settings.py",
+    "line": 566
+  },
+  {
+    "router": "settings",
+    "method": "PUT",
+    "path": "/api/settings/custom-tools/{tool_id}",
+    "handler": "update_custom_tool",
+    "file": "backend/src/ops_agent/api_routers/settings.py",
+    "line": 554
+  },
+  {
+    "router": "settings",
+    "method": "POST",
+    "path": "/api/settings/custom-tools/{tool_id}/test",
+    "handler": "test_custom_tool",
+    "file": "backend/src/ops_agent/api_routers/settings.py",
+    "line": 574
+  },
+  {
+    "router": "settings",
+    "method": "GET",
+    "path": "/api/settings/defaults",
+    "handler": "get_defaults",
+    "file": "backend/src/ops_agent/api_routers/settings.py",
+    "line": 688
+  },
+  {
+    "router": "settings",
+    "method": "PUT",
+    "path": "/api/settings/defaults",
+    "handler": "update_defaults",
+    "file": "backend/src/ops_agent/api_routers/settings.py",
+    "line": 731
+  },
+  {
+    "router": "settings",
+    "method": "GET",
+    "path": "/api/settings/embedding",
+    "handler": "get_embedding_settings",
+    "file": "backend/src/ops_agent/api_routers/settings.py",
+    "line": 662
+  },
+  {
+    "router": "settings",
+    "method": "PUT",
+    "path": "/api/settings/embedding",
+    "handler": "update_embedding_settings",
+    "file": "backend/src/ops_agent/api_routers/settings.py",
+    "line": 668
+  },
+  {
+    "router": "settings",
+    "method": "POST",
+    "path": "/api/settings/embedding/test",
+    "handler": "test_embedding_settings",
+    "file": "backend/src/ops_agent/api_routers/settings.py",
+    "line": 679
+  },
+  {
+    "router": "settings",
+    "method": "GET",
+    "path": "/api/settings/interaction-profiles",
+    "handler": "list_interaction_profiles",
+    "file": "backend/src/ops_agent/api_routers/settings.py",
+    "line": 236
+  },
+  {
+    "router": "settings",
+    "method": "POST",
+    "path": "/api/settings/interaction-profiles",
+    "handler": "create_interaction_profile",
+    "file": "backend/src/ops_agent/api_routers/settings.py",
+    "line": 242,
+    "status_code": 201
+  },
+  {
+    "router": "settings",
+    "method": "DELETE",
+    "path": "/api/settings/interaction-profiles/{profile_id}",
+    "handler": "delete_interaction_profile",
+    "file": "backend/src/ops_agent/api_routers/settings.py",
+    "line": 267
+  },
+  {
+    "router": "settings",
+    "method": "PUT",
+    "path": "/api/settings/interaction-profiles/{profile_id}",
+    "handler": "update_interaction_profile",
+    "file": "backend/src/ops_agent/api_routers/settings.py",
+    "line": 253
+  },
+  {
+    "router": "settings",
+    "method": "GET",
+    "path": "/api/settings/interaction-recordings/{recording_id}",
+    "handler": "get_interaction_recording",
+    "file": "backend/src/ops_agent/api_routers/settings.py",
+    "line": 395
+  },
+  {
+    "router": "settings",
+    "method": "GET",
+    "path": "/api/settings/local",
+    "handler": "get_local_settings",
+    "file": "backend/src/ops_agent/api_routers/settings.py",
+    "line": 694
+  },
+  {
+    "router": "settings",
+    "method": "PUT",
+    "path": "/api/settings/local",
+    "handler": "update_local_settings",
+    "file": "backend/src/ops_agent/api_routers/settings.py",
+    "line": 714
+  },
+  {
+    "router": "settings",
+    "method": "POST",
+    "path": "/api/settings/local/pick-folder",
+    "handler": "pick_local_folder",
+    "file": "backend/src/ops_agent/api_routers/settings.py",
+    "line": 700
+  },
+  {
+    "router": "settings",
+    "method": "GET",
+    "path": "/api/settings/mcp-presets",
+    "handler": "list_mcp_presets",
+    "file": "backend/src/ops_agent/api_routers/settings.py",
+    "line": 590
+  },
+  {
+    "router": "settings",
+    "method": "POST",
+    "path": "/api/settings/mcp-presets/{preset_id}/install",
+    "handler": "install_mcp_preset",
+    "file": "backend/src/ops_agent/api_routers/settings.py",
+    "line": 596,
+    "status_code": 201
+  },
+  {
+    "router": "settings",
+    "method": "GET",
+    "path": "/api/settings/mcp-servers",
+    "handler": "list_mcp_servers",
+    "file": "backend/src/ops_agent/api_routers/settings.py",
+    "line": 584
+  },
+  {
+    "router": "settings",
+    "method": "POST",
+    "path": "/api/settings/mcp-servers",
+    "handler": "create_mcp_server",
+    "file": "backend/src/ops_agent/api_routers/settings.py",
+    "line": 608,
+    "status_code": 201
+  },
+  {
+    "router": "settings",
+    "method": "DELETE",
+    "path": "/api/settings/mcp-servers/{server_id}",
+    "handler": "delete_mcp_server",
+    "file": "backend/src/ops_agent/api_routers/settings.py",
+    "line": 643
+  },
+  {
+    "router": "settings",
+    "method": "PUT",
+    "path": "/api/settings/mcp-servers/{server_id}",
+    "handler": "update_mcp_server",
+    "file": "backend/src/ops_agent/api_routers/settings.py",
+    "line": 617
+  },
+  {
+    "router": "settings",
+    "method": "POST",
+    "path": "/api/settings/mcp-servers/{server_id}/discover",
+    "handler": "discover_mcp_tools",
+    "file": "backend/src/ops_agent/api_routers/settings.py",
+    "line": 651
+  },
+  {
+    "router": "settings",
+    "method": "POST",
+    "path": "/api/settings/mcp-servers/{server_id}/duplicate",
+    "handler": "duplicate_mcp_server",
+    "file": "backend/src/ops_agent/api_routers/settings.py",
+    "line": 631,
+    "status_code": 201
+  },
+  {
+    "router": "settings",
+    "method": "POST",
+    "path": "/api/settings/model-candidates/fetch",
+    "handler": "fetch_model_candidates",
+    "file": "backend/src/ops_agent/api_routers/settings.py",
+    "line": 133
+  },
+  {
+    "router": "settings",
+    "method": "DELETE",
+    "path": "/api/settings/model-entries/{entry_id}",
+    "handler": "delete_provider_model_entry",
+    "file": "backend/src/ops_agent/api_routers/settings.py",
+    "line": 183
+  },
+  {
+    "router": "settings",
+    "method": "PUT",
+    "path": "/api/settings/model-entries/{entry_id}",
+    "handler": "update_provider_model_entry",
+    "file": "backend/src/ops_agent/api_routers/settings.py",
+    "line": 169
+  },
+  {
+    "router": "settings",
+    "method": "POST",
+    "path": "/api/settings/model-entries/{entry_id}/set-default",
+    "handler": "set_default_provider_model_entry",
+    "file": "backend/src/ops_agent/api_routers/settings.py",
+    "line": 203
+  },
+  {
+    "router": "settings",
+    "method": "POST",
+    "path": "/api/settings/model-entries/{entry_id}/test",
+    "handler": "test_provider_model_entry",
+    "file": "backend/src/ops_agent/api_routers/settings.py",
+    "line": 194
+  },
+  {
+    "router": "settings",
+    "method": "GET",
+    "path": "/api/settings/model-providers",
+    "handler": "list_model_providers",
+    "file": "backend/src/ops_agent/api_routers/settings.py",
+    "line": 88
+  },
+  {
+    "router": "settings",
+    "method": "POST",
+    "path": "/api/settings/model-providers",
+    "handler": "create_model_provider",
+    "file": "backend/src/ops_agent/api_routers/settings.py",
+    "line": 94,
+    "status_code": 201
+  },
+  {
+    "router": "settings",
+    "method": "DELETE",
+    "path": "/api/settings/model-providers/{provider_id}",
+    "handler": "delete_model_provider",
+    "file": "backend/src/ops_agent/api_routers/settings.py",
+    "line": 214
+  },
+  {
+    "router": "settings",
+    "method": "PUT",
+    "path": "/api/settings/model-providers/{provider_id}",
+    "handler": "update_model_provider",
+    "file": "backend/src/ops_agent/api_routers/settings.py",
+    "line": 103
+  },
+  {
+    "router": "settings",
+    "method": "POST",
+    "path": "/api/settings/model-providers/{provider_id}/detect",
+    "handler": "detect_model_provider",
+    "file": "backend/src/ops_agent/api_routers/settings.py",
+    "line": 115
+  },
+  {
+    "router": "settings",
+    "method": "GET",
+    "path": "/api/settings/model-providers/{provider_id}/models",
+    "handler": "list_provider_models",
+    "file": "backend/src/ops_agent/api_routers/settings.py",
+    "line": 126
+  },
+  {
+    "router": "settings",
+    "method": "POST",
+    "path": "/api/settings/model-providers/{provider_id}/models",
+    "handler": "add_provider_models",
+    "file": "backend/src/ops_agent/api_routers/settings.py",
+    "line": 155,
+    "status_code": 201
+  },
+  {
+    "router": "settings",
+    "method": "POST",
+    "path": "/api/settings/model-providers/{provider_id}/models/fetch",
+    "handler": "fetch_provider_models",
+    "file": "backend/src/ops_agent/api_routers/settings.py",
+    "line": 144
+  },
+  {
+    "router": "settings",
+    "method": "POST",
+    "path": "/api/settings/model-providers/{provider_id}/set-default",
+    "handler": "set_default_model_provider",
+    "file": "backend/src/ops_agent/api_routers/settings.py",
+    "line": 222
+  },
+  {
+    "router": "settings",
+    "method": "POST",
+    "path": "/api/settings/model-providers/{provider_id}/test",
+    "handler": "test_model_provider",
+    "file": "backend/src/ops_agent/api_routers/settings.py",
+    "line": 230
+  },
+  {
+    "router": "otp",
+    "method": "GET",
+    "path": "/api/settings/otp-credentials",
+    "handler": "list_otp_credentials",
+    "file": "backend/src/ops_agent/api_routers/otp.py",
+    "line": 34
+  },
+  {
+    "router": "otp",
+    "method": "POST",
+    "path": "/api/settings/otp-credentials",
+    "handler": "create_otp_credential",
+    "file": "backend/src/ops_agent/api_routers/otp.py",
+    "line": 43,
+    "status_code": 201
+  },
+  {
+    "router": "otp",
+    "method": "POST",
+    "path": "/api/settings/otp-credentials/export-backup",
+    "handler": "export_otp_backup",
+    "file": "backend/src/ops_agent/api_routers/otp.py",
+    "line": 66
+  },
+  {
+    "router": "otp",
+    "method": "POST",
+    "path": "/api/settings/otp-credentials/import",
+    "handler": "import_otp_credentials",
+    "file": "backend/src/ops_agent/api_routers/otp.py",
+    "line": 50
+  },
+  {
+    "router": "otp",
+    "method": "POST",
+    "path": "/api/settings/otp-credentials/import-backup",
+    "handler": "import_otp_backup",
+    "file": "backend/src/ops_agent/api_routers/otp.py",
+    "line": 57
+  },
+  {
+    "router": "otp",
+    "method": "DELETE",
+    "path": "/api/settings/otp-credentials/{credential_id}",
+    "handler": "delete_otp_credential",
+    "file": "backend/src/ops_agent/api_routers/otp.py",
+    "line": 122
+  },
+  {
+    "router": "otp",
+    "method": "PUT",
+    "path": "/api/settings/otp-credentials/{credential_id}",
+    "handler": "update_otp_credential",
+    "file": "backend/src/ops_agent/api_routers/otp.py",
+    "line": 110
+  },
+  {
+    "router": "otp",
+    "method": "GET",
+    "path": "/api/settings/otp-credentials/{credential_id}/code",
+    "handler": "get_otp_code",
+    "file": "backend/src/ops_agent/api_routers/otp.py",
+    "line": 83
+  },
+  {
+    "router": "otp",
+    "method": "GET",
+    "path": "/api/settings/otp-credentials/{credential_id}/uri",
+    "handler": "export_otp_uri",
+    "file": "backend/src/ops_agent/api_routers/otp.py",
+    "line": 92
+  },
+  {
+    "router": "settings",
+    "method": "GET",
+    "path": "/api/settings/servers",
+    "handler": "list_server_targets",
+    "file": "backend/src/ops_agent/api_routers/settings.py",
+    "line": 276
+  },
+  {
+    "router": "settings",
+    "method": "POST",
+    "path": "/api/settings/servers",
+    "handler": "create_server_target",
+    "file": "backend/src/ops_agent/api_routers/settings.py",
+    "line": 282,
+    "status_code": 201
+  },
+  {
+    "router": "settings",
+    "method": "POST",
+    "path": "/api/settings/servers/test-all",
+    "handler": "test_all_server_targets",
+    "file": "backend/src/ops_agent/api_routers/settings.py",
+    "line": 320
+  },
+  {
+    "router": "settings",
+    "method": "DELETE",
+    "path": "/api/settings/servers/{target_id}",
+    "handler": "delete_server_target",
+    "file": "backend/src/ops_agent/api_routers/settings.py",
+    "line": 303
+  },
+  {
+    "router": "settings",
+    "method": "PUT",
+    "path": "/api/settings/servers/{target_id}",
+    "handler": "update_server_target",
+    "file": "backend/src/ops_agent/api_routers/settings.py",
+    "line": 291
+  },
+  {
+    "router": "settings",
+    "method": "POST",
+    "path": "/api/settings/servers/{target_id}/connect",
+    "handler": "connect_server_target",
+    "file": "backend/src/ops_agent/api_routers/settings.py",
+    "line": 326
+  },
+  {
+    "router": "settings",
+    "method": "POST",
+    "path": "/api/settings/servers/{target_id}/recordings",
+    "handler": "start_interaction_recording",
+    "file": "backend/src/ops_agent/api_routers/settings.py",
+    "line": 355,
+    "status_code": 201
+  },
+  {
+    "router": "settings",
+    "method": "POST",
+    "path": "/api/settings/servers/{target_id}/test",
+    "handler": "test_server_target",
+    "file": "backend/src/ops_agent/api_routers/settings.py",
+    "line": 311
+  },
+  {
+    "router": "settings",
+    "method": "GET",
+    "path": "/api/settings/ssh-config/hosts",
+    "handler": "list_ssh_config_hosts",
+    "file": "backend/src/ops_agent/api_routers/settings.py",
+    "line": 406
+  },
+  {
+    "router": "settings",
+    "method": "POST",
+    "path": "/api/settings/ssh-config/import",
+    "handler": "import_ssh_config_hosts",
+    "file": "backend/src/ops_agent/api_routers/settings.py",
+    "line": 412,
+    "status_code": 201
+  },
+  {
+    "router": "settings",
+    "method": "GET",
+    "path": "/api/settings/status",
+    "handler": "settings_status",
+    "file": "backend/src/ops_agent/api_routers/settings.py",
+    "line": 84
+  },
+  {
+    "router": "knowledge",
+    "method": "GET",
+    "path": "/api/skill-presets",
+    "handler": "list_skill_presets",
+    "file": "backend/src/ops_agent/api_routers/knowledge.py",
+    "line": 140
+  },
+  {
+    "router": "knowledge",
+    "method": "POST",
+    "path": "/api/skill-presets/{preset_id}/install",
+    "handler": "install_skill_preset",
+    "file": "backend/src/ops_agent/api_routers/knowledge.py",
+    "line": 164,
+    "status_code": 201
+  },
+  {
+    "router": "settings",
+    "method": "GET",
+    "path": "/api/tools/catalog",
+    "handler": "get_tool_catalog",
+    "file": "backend/src/ops_agent/api_routers/settings.py",
+    "line": 658
+  },
+  {
+    "router": "knowledge",
+    "method": "GET",
+    "path": "/api/usage/alerts",
+    "handler": "usage_alerts",
+    "file": "backend/src/ops_agent/api_routers/knowledge.py",
+    "line": 308
+  },
+  {
+    "router": "knowledge",
+    "method": "GET",
+    "path": "/api/usage/summary",
+    "handler": "usage_summary",
+    "file": "backend/src/ops_agent/api_routers/knowledge.py",
+    "line": 297
+  },
+  {
+    "router": "workspaces",
+    "method": "GET",
+    "path": "/api/workspaces",
+    "handler": "list_workspaces",
+    "file": "backend/src/ops_agent/api_routers/workspaces.py",
+    "line": 29
+  },
+  {
+    "router": "workspaces",
+    "method": "POST",
+    "path": "/api/workspaces",
+    "handler": "create_workspace",
+    "file": "backend/src/ops_agent/api_routers/workspaces.py",
+    "line": 58,
+    "status_code": 201
+  },
+  {
+    "router": "workspaces",
+    "method": "GET",
+    "path": "/api/workspaces/browse",
+    "handler": "browse_folders",
+    "file": "backend/src/ops_agent/api_routers/workspaces.py",
+    "line": 39
+  },
+  {
+    "router": "workspaces",
+    "method": "POST",
+    "path": "/api/workspaces/browse-native",
+    "handler": "browse_native_folders",
+    "file": "backend/src/ops_agent/api_routers/workspaces.py",
+    "line": 46
+  },
+  {
+    "router": "workspaces",
+    "method": "POST",
+    "path": "/api/workspaces/reorder",
+    "handler": "reorder_workspaces",
+    "file": "backend/src/ops_agent/api_routers/workspaces.py",
+    "line": 80
+  },
+  {
+    "router": "workspaces",
+    "method": "DELETE",
+    "path": "/api/workspaces/{workspace_id}",
+    "handler": "archive_workspace",
+    "file": "backend/src/ops_agent/api_routers/workspaces.py",
+    "line": 131
+  },
+  {
+    "router": "workspaces",
+    "method": "PUT",
+    "path": "/api/workspaces/{workspace_id}",
+    "handler": "update_workspace",
+    "file": "backend/src/ops_agent/api_routers/workspaces.py",
+    "line": 92
+  },
+  {
+    "router": "memory",
+    "method": "POST",
+    "path": "/api/workspaces/{workspace_id}/context/search",
+    "handler": "search_project_context",
+    "file": "backend/src/ops_agent/api_routers/memory.py",
+    "line": 145
+  },
+  {
+    "router": "memory",
+    "method": "GET",
+    "path": "/api/workspaces/{workspace_id}/memories",
+    "handler": "list_memories",
+    "file": "backend/src/ops_agent/api_routers/memory.py",
+    "line": 37
+  },
+  {
+    "router": "memory",
+    "method": "POST",
+    "path": "/api/workspaces/{workspace_id}/memories",
+    "handler": "create_memory",
+    "file": "backend/src/ops_agent/api_routers/memory.py",
+    "line": 66,
+    "status_code": 201
+  },
+  {
+    "router": "memory",
+    "method": "POST",
+    "path": "/api/workspaces/{workspace_id}/memories/{memory_id}/confirm",
+    "handler": "confirm_memory_endpoint",
+    "file": "backend/src/ops_agent/api_routers/memory.py",
+    "line": 89
+  },
+  {
+    "router": "memory",
+    "method": "POST",
+    "path": "/api/workspaces/{workspace_id}/memories/{memory_id}/forget",
+    "handler": "forget_memory_endpoint",
+    "file": "backend/src/ops_agent/api_routers/memory.py",
+    "line": 112
+  },
+  {
+    "router": "memory",
+    "method": "GET",
+    "path": "/api/workspaces/{workspace_id}/memory-status",
+    "handler": "memory_status",
+    "file": "backend/src/ops_agent/api_routers/memory.py",
+    "line": 130
+  },
+  {
+    "router": "workspaces",
+    "method": "POST",
+    "path": "/api/workspaces/{workspace_id}/restore",
+    "handler": "restore_workspace",
+    "file": "backend/src/ops_agent/api_routers/workspaces.py",
+    "line": 148
+  }
+]

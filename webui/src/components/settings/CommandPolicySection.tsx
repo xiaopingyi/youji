@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  Alert,
   Button,
+  Collapse,
   Empty,
   Form,
   Input,
@@ -11,6 +11,7 @@ import {
   Segmented,
   Select,
   Space,
+  Spin,
   Switch,
   Table,
   Tag,
@@ -20,12 +21,14 @@ import {
 } from 'antd'
 import type { TableColumnsType } from 'antd'
 import {
-  BarChartOutlined,
+  CloudServerOutlined,
   CopyOutlined,
   DeleteOutlined,
   EditOutlined,
   FileProtectOutlined,
+  FolderOpenOutlined,
   InfoCircleOutlined,
+  LockOutlined,
   PlayCircleOutlined,
   PlusOutlined,
   ReloadOutlined,
@@ -43,22 +46,22 @@ import {
   type CommandPolicyRuleInfo,
   type CommandPolicyRulePayload,
   type CommandPolicyTestResult,
+  type LocalSettingsInfo,
   type ServerTargetInfo,
-  type ToolPolicyInfo,
-  type ToolPolicyPayload,
+  type SessionInfo,
 } from '../../api'
 import {
-  SettingsEmpty,
-  SettingsList,
   SettingsMeta,
   SettingsPanel,
-  SettingsRow,
   errorText,
 } from './shared'
+import type { SettingsController } from './useSettingsController'
+import { CommandPolicyDraftModal } from './CommandPolicyDraftModal'
 
 const { Text } = Typography
 
 const EFFECT_META = {
+  allow: { label: '允许', color: 'green' },
   deny: { label: '禁止', color: 'red' },
   ask: { label: '需要审批', color: 'orange' },
 } as const
@@ -91,6 +94,20 @@ type RuleFormValues = {
   redirect_prefixes?: string[]
   path_match?: 'within' | 'within_or_ancestor'
   reason: string
+}
+
+type RuleTableRow = {
+  key: string
+  source: 'mine' | 'system'
+  name: string
+  description?: string | null
+  effect: 'deny' | 'ask'
+  tools?: string[]
+  hostAliases?: string[]
+  condition: string
+  enabled: boolean
+  groupName?: string | null
+  raw?: CommandPolicyRuleInfo
 }
 
 function splitTags(values?: string[]) {
@@ -182,18 +199,15 @@ function shortFingerprint(value: string | null | undefined) {
   return `${value.slice(0, 10)}…${value.slice(-4)}`
 }
 
-export function CommandPolicySection() {
+export function CommandPolicySection({ c }: { c: SettingsController }) {
   const [payload, setPayload] = useState<CommandPolicyPayload | null>(null)
   const [servers, setServers] = useState<ServerTargetInfo[]>([])
   const [loading, setLoading] = useState(true)
   const [savingEnforcement, setSavingEnforcement] = useState(false)
-  const [enforcement, setEnforcement] = useState<'enforce' | 'observe'>('enforce')
-  const [strict, setStrict] = useState(false)
   const [enabled, setEnabled] = useState(true)
-  const [toolPolicy, setToolPolicy] = useState<ToolPolicyPayload | null>(null)
-  const [toolPolicySaving, setToolPolicySaving] = useState<string | null>(null)
 
   const [ruleModalOpen, setRuleModalOpen] = useState(false)
+  const [draftOpen, setDraftOpen] = useState(false)
   const [editingRule, setEditingRule] = useState<CommandPolicyRuleInfo | null>(null)
   const [ruleSaving, setRuleSaving] = useState(false)
   const [ruleForm] = Form.useForm<RuleFormValues>()
@@ -202,30 +216,8 @@ export function CommandPolicySection() {
   const pathPrefixes = Form.useWatch('path_prefixes', ruleForm)
   const redirectPrefixes = Form.useWatch('redirect_prefixes', ruleForm)
 
-  const [observability, setObservability] =
-    useState<CommandPolicyObservability | null>(null)
-  const [obsDays, setObsDays] = useState(7)
-  const [obsLoading, setObsLoading] = useState(false)
-
-  const [testTool, setTestTool] = useState<string>('run_shell')
-  const [testMode, setTestMode] = useState<'full' | 'auto' | 'always_ask'>('full')
-  const [testHost, setTestHost] = useState<string | undefined>()
-  const [testUnattended, setTestUnattended] = useState(false)
-  const [testCommand, setTestCommand] = useState('')
-  const [testService, setTestService] = useState('')
-  const [testContainer, setTestContainer] = useState('')
-  const [testNamespace, setTestNamespace] = useState('default')
-  const [testName, setTestName] = useState('')
-  const [testKind, setTestKind] = useState('pods')
-  const [testAction, setTestAction] = useState('restart')
-  const [testReplicas, setTestReplicas] = useState(2)
-  const [testing, setTesting] = useState(false)
-  const [testResult, setTestResult] = useState<CommandPolicyTestResult | null>(null)
-
   const applyPayload = useCallback((next: CommandPolicyPayload) => {
     setPayload(next)
-    setEnforcement(next.enforcement)
-    setStrict(next.strict)
     setEnabled(next.enabled)
   }, [])
 
@@ -235,41 +227,20 @@ export function CommandPolicySection() {
     return next
   }, [applyPayload])
 
-  const loadObservability = useCallback(async (days: number) => {
-    setObsLoading(true)
-    try {
-      setObservability(await api.getCommandPolicyObservability(days))
-    } catch (error) {
-      message.error(`读取策略看板失败：${errorText(error)}`)
-    } finally {
-      setObsLoading(false)
-    }
-  }, [])
-
   useEffect(() => {
     let mounted = true
     setLoading(true)
-    Promise.allSettled([
-      loadPolicy(),
-      api.listServerTargets(),
-      api.getToolPolicy(),
-    ])
-      .then(([policyResult, serverResult, toolPolicyResult]) => {
-        if (!mounted) return
-        if (policyResult.status === 'rejected') {
-          message.error(`读取命令策略失败：${errorText(policyResult.reason)}`)
-        }
-        if (serverResult.status === 'fulfilled') {
-          setServers(serverResult.value)
-        }
-        if (toolPolicyResult.status === 'fulfilled') {
-          setToolPolicy(toolPolicyResult.value)
-        } else {
-          message.error(
-            `读取按工具策略失败：${errorText(toolPolicyResult.reason)}`,
-          )
-        }
-      })
+    Promise.allSettled([loadPolicy(), api.listServerTargets()]).then(
+      ([policyResult, serverResult]) => {
+      if (!mounted) return
+      if (policyResult.status === 'rejected') {
+        message.error(`读取命令策略失败：${errorText(policyResult.reason)}`)
+      }
+      if (serverResult.status === 'fulfilled') {
+        setServers(serverResult.value)
+      }
+      },
+    )
       .finally(() => {
         if (mounted) setLoading(false)
       })
@@ -278,22 +249,13 @@ export function CommandPolicySection() {
     }
   }, [loadPolicy])
 
-  useEffect(() => {
-    void loadObservability(obsDays)
-  }, [obsDays, loadObservability])
-
   const saveEnforcement = async (options?: { silent?: boolean }) => {
     setSavingEnforcement(true)
     try {
-      const result = await api.updateCommandPolicyEnforcement({
-        enforcement,
-        strict,
-        enabled,
-      })
+      const result = await api.updateCommandPolicyEnforcement({ enabled })
       setPayload((current) => (current ? { ...current, ...result } : current))
       if (!options?.silent) {
         message.success(`已保存，策略修订 ${result.revision}`)
-        void loadObservability(obsDays)
       }
     } catch (error) {
       message.error(`保存失败：${errorText(error)}`)
@@ -306,9 +268,9 @@ export function CommandPolicySection() {
   const lastEnforcementRef = useRef('')
   useEffect(() => {
     if (!payload) return
-    const signature = `${enforcement}|${strict}|${enabled}`
+    const signature = String(enabled)
     if (!lastEnforcementRef.current) {
-      lastEnforcementRef.current = `${payload.enforcement}|${payload.strict}|${payload.enabled}`
+      lastEnforcementRef.current = String(payload.enabled)
       if (signature === lastEnforcementRef.current) return
     }
     if (signature === lastEnforcementRef.current) return
@@ -317,55 +279,7 @@ export function CommandPolicySection() {
       void saveEnforcement({ silent: true })
     }, 400)
     return () => window.clearTimeout(timer)
-  }, [enabled, enforcement, payload, strict])
-
-  const saveToolPolicy = async (
-    tool: ToolPolicyInfo,
-    effect: 'direct' | 'ask' | 'deny',
-    riskThreshold: ToolPolicyInfo['risk_threshold'] = null,
-  ) => {
-    setToolPolicySaving(tool.tool_name)
-    try {
-      await api.updateToolPolicy(tool.tool_name, {
-        effect,
-        risk_threshold: effect === 'direct' ? riskThreshold : null,
-        enabled: true,
-        note: tool.note,
-      })
-      setToolPolicy(await api.getToolPolicy())
-      message.success(`已更新「${tool.label}」为 ${effect}`)
-    } catch (error) {
-      message.error(`保存按工具策略失败：${errorText(error)}`)
-    } finally {
-      setToolPolicySaving(null)
-    }
-  }
-
-  const resetToolPolicy = async (tool: ToolPolicyInfo) => {
-    setToolPolicySaving(tool.tool_name)
-    try {
-      await api.deleteToolPolicy(tool.tool_name)
-      setToolPolicy(await api.getToolPolicy())
-      message.success(`「${tool.label}」已恢复为跟随命令策略`)
-    } catch (error) {
-      message.error(`恢复默认失败：${errorText(error)}`)
-    } finally {
-      setToolPolicySaving(null)
-    }
-  }
-
-  const resetAllToolPolicies = async () => {
-    setToolPolicySaving('*')
-    try {
-      const result = await api.resetToolPolicies()
-      setToolPolicy(await api.getToolPolicy())
-      message.success(`已重置 ${result.deleted} 条按工具策略`)
-    } catch (error) {
-      message.error(`重置失败：${errorText(error)}`)
-    } finally {
-      setToolPolicySaving(null)
-    }
-  }
+  }, [enabled, payload])
 
   const openCreate = () => {
     setEditingRule(null)
@@ -467,7 +381,6 @@ export function CommandPolicySection() {
       }
       setRuleModalOpen(false)
       await loadPolicy()
-      void loadObservability(obsDays)
       message.success(editingRule ? '规则已更新' : '规则已创建')
     } catch (error) {
       message.error(`保存规则失败：${errorText(error)}`)
@@ -496,84 +409,37 @@ export function CommandPolicySection() {
     }
   }
 
-  const runTest = async () => {
-    const args: Record<string, unknown> = {}
-    if (testTool === 'restart_service') {
-      if (!testService.trim()) {
-        message.error('请输入要测试的服务名')
-        return
-      }
-      args.service = testService
-    } else if (testTool === 'docker_container_action' || testTool === 'docker_logs') {
-      if (!testContainer.trim()) {
-        message.error('请输入容器名')
-        return
-      }
-      args.container = testContainer
-      if (testTool === 'docker_container_action') args.action = testAction
-    } else if (testTool.startsWith('k8s_')) {
-      args.namespace = testNamespace || 'default'
-      if (testTool === 'k8s_get') {
-        args.kind = testKind
-        if (testName.trim()) args.name = testName
-      } else if (testTool === 'k8s_logs' || testTool === 'k8s_delete_pod') {
-        if (!testName.trim()) {
-          message.error('请输入 Pod 名称')
-          return
-        }
-        args.pod = testName
-      } else if (testTool === 'k8s_rollout') {
-        if (!testName.trim()) {
-          message.error('请输入 Deployment 名称')
-          return
-        }
-        args.deployment = testName
-        args.action = testAction
-        if (testAction === 'scale') args.replicas = testReplicas
-      }
-    } else if (!testCommand.trim()) {
-      message.error('请输入要测试的命令')
-      return
-    } else {
-      args.command = testCommand
-    }
-    setTesting(true)
-    try {
-      const result = await api.testCommandPolicy({
-        arguments: args,
-        host: testHost ?? null,
-        tool: testTool,
-        mode: testMode,
-        unattended: testUnattended,
-      })
-      setTestResult(result)
-    } catch (error) {
-      message.error(`测试失败：${errorText(error)}`)
-    } finally {
-      setTesting(false)
-    }
-  }
-
   const aliasOptions = useMemo(
     () => servers.map((server) => ({ value: server.alias, label: server.alias })),
     [servers],
   )
 
-  const columns: TableColumnsType<CommandPolicyRuleInfo> = [
+  const columns: TableColumnsType<RuleTableRow> = [
     {
       title: '规则',
-      dataIndex: 'name',
-      render: (_value, rule) => (
+      render: (_, rule) => (
         <div className="policy-rule-name">
           <span>{rule.name}</span>
+          {rule.groupName ? <Tag color="blue">{rule.groupName}</Tag> : null}
           {rule.description && <small>{rule.description}</small>}
         </div>
       ),
     },
     {
+      title: '来源',
+      dataIndex: 'source',
+      width: 84,
+      render: (value: RuleTableRow['source']) =>
+        value === 'system' ? (
+          <Tag icon={<LockOutlined />}>系统</Tag>
+        ) : (
+          <Tag color="blue">我的</Tag>
+        ),
+    },
+    {
       title: '效果',
       dataIndex: 'effect',
-      width: 100,
+      width: 96,
       render: (value: 'deny' | 'ask') => (
         <Tag color={EFFECT_META[value].color}>{EFFECT_META[value].label}</Tag>
       ),
@@ -582,94 +448,168 @@ export function CommandPolicySection() {
       title: '工具',
       dataIndex: 'tools',
       width: 106,
-      render: (tools: string[]) => {
-        const label = toolsLabel(tools)
-        return (
-          <Tag color={label === 'Shell 命令' ? undefined : 'geekblue'}>
-            {label}
-          </Tag>
-        )
-      },
+      render: (tools: string[] | undefined) => (
+        <Tag>{tools ? toolsLabel(tools) : 'Shell 命令'}</Tag>
+      ),
     },
     {
       title: '主机范围',
-      dataIndex: 'host_scope',
-      width: 150,
-      render: (scope: { aliases?: string[] }) =>
-        scope.aliases?.length ? (
-          <span className="policy-scope">{scope.aliases.join(' / ')}</span>
+      dataIndex: 'hostAliases',
+      width: 130,
+      render: (aliases: string[] | undefined) =>
+        aliases?.length ? (
+          <span className="policy-scope">{aliases.join(' / ')}</span>
         ) : (
           <Text type="secondary">全部主机</Text>
         ),
     },
     {
-      title: '匹配条件',
-      dataIndex: 'matcher',
-      render: (matcher: CommandPolicyMatcher) => (
+      title: '条件',
+      dataIndex: 'condition',
+      render: (value: string) => (
         <div className="policy-matcher">
-          <code>{matcherSummary(matcher)}</code>
+          <code>{value}</code>
         </div>
       ),
     },
     {
       title: '状态',
-      dataIndex: 'enabled',
       width: 88,
-      render: (value: boolean, rule) => (
-        <Switch size="small" checked={value} onChange={(next) => void toggleRule(rule, next)} />
-      ),
-    },
-    {
-      title: '版本',
-      dataIndex: 'version',
-      width: 76,
-      render: (value: number, rule) => (
-        <Tooltip title={rule.updated_at ? `更新于 ${rule.updated_at}` : undefined}>
-          <span>v{value}</span>
-        </Tooltip>
-      ),
+      render: (_, rule) =>
+        rule.source === 'system' ? (
+          <Tag>内置</Tag>
+        ) : (
+          <Switch
+            size="small"
+            checked={rule.enabled}
+            onChange={(next) => rule.raw && void toggleRule(rule.raw, next)}
+          />
+        ),
     },
     {
       title: '操作',
       key: 'actions',
-      width: 132,
-      render: (_value, rule) => (
-        <Space size={2}>
-          <Tooltip title="编辑">
-            <Button
-              type="text"
-              size="small"
-              aria-label="编辑规则"
-              icon={<EditOutlined />}
-              onClick={() => openEdit(rule)}
-            />
-          </Tooltip>
-          <Tooltip title="复制为新规则">
-            <Button
-              type="text"
-              size="small"
-              aria-label="复制规则"
-              icon={<CopyOutlined />}
-              onClick={() => openDuplicate(rule)}
-            />
-          </Tooltip>
-          <Popconfirm
-            title="删除这条规则？"
-            description="历史审批与运行事件仍保留规则快照。"
-            okText="删除"
-            cancelText="取消"
-            onConfirm={() => void deleteRule(rule)}
-          >
-            <Button
-              type="text"
-              size="small"
-              danger
-              aria-label="删除规则"
-              icon={<DeleteOutlined />}
-            />
-          </Popconfirm>
-        </Space>
+      width: 120,
+      render: (_, rule) =>
+        rule.source === 'system' || !rule.raw ? null : (
+          <Space size={2}>
+            <Tooltip title="编辑">
+              <Button
+                type="text"
+                size="small"
+                aria-label="编辑规则"
+                icon={<EditOutlined />}
+                onClick={() => openEdit(rule.raw as CommandPolicyRuleInfo)}
+              />
+            </Tooltip>
+            <Tooltip title="复制为新规则">
+              <Button
+                type="text"
+                size="small"
+                aria-label="复制规则"
+                icon={<CopyOutlined />}
+                onClick={() => openDuplicate(rule.raw as CommandPolicyRuleInfo)}
+              />
+            </Tooltip>
+            <Popconfirm
+              title="删除这条规则？"
+              description="历史审批与运行事件仍保留规则快照。"
+              okText="删除"
+              cancelText="取消"
+              onConfirm={() => void deleteRule(rule.raw as CommandPolicyRuleInfo)}
+            >
+              <Button
+                type="text"
+                size="small"
+                danger
+                aria-label="删除规则"
+                icon={<DeleteOutlined />}
+              />
+            </Popconfirm>
+          </Space>
+        ),
+    },
+  ]
+
+  const userColumns: TableColumnsType<RuleTableRow> = [
+    {
+      title: '规则',
+      render: (_, rule) => (
+        <div className="policy-rule-name">
+          <span>{rule.name}</span>
+          {rule.groupName ? <Tag color="blue">{rule.groupName}</Tag> : null}
+          {rule.description ? <small>{rule.description}</small> : null}
+        </div>
       ),
+    },
+    {
+      title: '匹配条件',
+      dataIndex: 'condition',
+      render: (value: string) => (
+        <div className="policy-matcher">
+          <code>{value}</code>
+        </div>
+      ),
+    },
+    {
+      title: '主机',
+      dataIndex: 'hostAliases',
+      width: 130,
+      render: (aliases: string[] | undefined) =>
+        aliases?.length ? aliases.join(' / ') : <Text type="secondary">全部</Text>,
+    },
+    {
+      title: '启用',
+      width: 70,
+      render: (_, rule) => (
+        <Switch
+          size="small"
+          checked={rule.enabled}
+          onChange={(next) => rule.raw && void toggleRule(rule.raw, next)}
+        />
+      ),
+    },
+    {
+      title: '操作',
+      width: 110,
+      render: (_, rule) =>
+        !rule.raw ? null : (
+          <Space size={2}>
+            <Tooltip title="编辑">
+              <Button
+                type="text"
+                size="small"
+                aria-label="编辑规则"
+                icon={<EditOutlined />}
+                onClick={() => openEdit(rule.raw as CommandPolicyRuleInfo)}
+              />
+            </Tooltip>
+            <Tooltip title="复制为新规则">
+              <Button
+                type="text"
+                size="small"
+                aria-label="复制规则"
+                icon={<CopyOutlined />}
+                onClick={() => openDuplicate(rule.raw as CommandPolicyRuleInfo)}
+              />
+            </Tooltip>
+            <Popconfirm
+              title="删除这条规则？"
+              description="历史审批与运行事件仍保留规则快照。"
+              okText="删除"
+              cancelText="取消"
+              onConfirm={() => void deleteRule(rule.raw as CommandPolicyRuleInfo)}
+            >
+              <Button
+                type="text"
+                size="small"
+                danger
+                aria-label="删除规则"
+                icon={<DeleteOutlined />}
+              />
+            </Popconfirm>
+          </Space>
+        ),
     },
   ]
 
@@ -685,202 +625,104 @@ export function CommandPolicySection() {
 
   const revision = payload?.revision ?? 0
   const rules = payload?.rules ?? []
+  const systemRules = payload?.system_rules ?? []
+  const systemDenyRules = systemRules.filter((item) => item.effect === 'deny')
+  const systemAskRules = systemRules.filter((item) => item.effect === 'ask')
+
+  const ruleRows: RuleTableRow[] = [
+    ...rules.map((rule) => ({
+      key: `mine:${rule.id}`,
+      source: 'mine' as const,
+      name: rule.name,
+      description: rule.description,
+      effect: rule.effect === 'deny' ? ('deny' as const) : ('ask' as const),
+      tools: rule.tools,
+      hostAliases: rule.host_scope?.aliases,
+      condition: matcherSummary(rule.matcher),
+      enabled: rule.enabled,
+      groupName: rule.group_name,
+      raw: rule,
+    })),
+    ...systemRules.map((rule) => ({
+      key: `system:${rule.code}`,
+      source: 'system' as const,
+      name: rule.summary,
+      description: null,
+      effect: rule.effect,
+      condition: rule.code,
+      enabled: true,
+    })),
+  ]
+
+  const userRows = ruleRows.filter((row) => row.source === 'mine')
 
   return (
     <div className="policy-page">
-      <SettingsPanel
-        icon={<SafetyCertificateOutlined />}
-        title="生效方式"
-        description="模式能力是硬门；用户规则只能增加限制，不能打开被模式关闭的能力。"
-        extra={<Tag>策略修订 {revision}</Tag>}
-      >
-        <SettingsList>
-          <SettingsRow
-            icon={<SafetyCertificateOutlined />}
-            title="执行方式"
-            description="观察模式只记录用户规则命中，不改变执行结果；系统硬规则仍然生效。"
-            control={
-              <Segmented
-                value={enforcement}
-                onChange={(value) =>
-                  setEnforcement(value as 'enforce' | 'observe')
-                }
-                options={[
-                  { value: 'enforce', label: '强制拦截' },
-                  { value: 'observe', label: '观察模式' },
-                ]}
-              />
-            }
-          />
-          <SettingsRow
-            icon={<FileProtectOutlined />}
-            title="严格档"
-            description="开启后，无法静态确认的命令（opaque/unresolved）直接拒绝。"
-            control={<Switch checked={strict} onChange={setStrict} />}
-          />
-          <SettingsRow
-            icon={<ToolOutlined />}
-            title="用户规则总开关"
-            description="紧急恢复时可临时停用全部用户规则；系统硬规则不可关闭。"
-            control={<Switch checked={enabled} onChange={setEnabled} />}
-          />
-        </SettingsList>
-        <div className="settings-row-actions">
-          <span className="settings-action-hint">
-            <InfoCircleOutlined /> {savingEnforcement ? '正在自动保存…' : '改动自动保存，立即对新运行生效'}
-          </span>
+      <div className="policy-simple-head">
+        <div className="policy-simple-title">
+          <h2>我的规则</h2>
+          <p>一句话生成或手动添加禁止规则；只对保存后的新运行生效，内置保护始终生效。</p>
         </div>
-      </SettingsPanel>
-
-      <SettingsPanel
-        icon={<ToolOutlined />}
-        title="按工具审批"
-        description="在命令策略之上按工具选择直接执行、每次审批或禁止执行；系统硬拒绝永远优先，direct 只对确定性低风险结论生效。"
-        extra={
-          <Space>
-            <Tag>策略修订 {toolPolicy?.revision ?? 0}</Tag>
-            <Button
+        <Space size={8} wrap>
+          <label className="policy-toolbar-toggle" title="关闭后只保留内置保护">
+            <Switch
               size="small"
-              loading={toolPolicySaving === '*'}
-              onClick={() => void resetAllToolPolicies()}
-            >
-              全部恢复默认
-            </Button>
-          </Space>
-        }
-      >
-        <Table<ToolPolicyInfo>
-          size="small"
-          rowKey="tool_name"
-          dataSource={toolPolicy?.tools ?? []}
-          pagination={false}
-          scroll={{ x: 860 }}
-          columns={[
-            {
-              title: '工具',
-              dataIndex: 'label',
-              render: (value, record) => (
-                <Space direction="vertical" size={0}>
-                  <Text>{value}</Text>
-                  <Text type="secondary" style={{ fontSize: 12 }}>
-                    {record.group} · {record.tool_name}
-                  </Text>
-                </Space>
-              ),
-            },
-            {
-              title: '当前状态',
-              width: 110,
-              render: (_, record) =>
-                record.configured ? (
-                  <Tag color="blue">已设置</Tag>
-                ) : (
-                  <Tag>跟随策略</Tag>
-                ),
-            },
-            {
-              title: '审批方式',
-              width: 170,
-              render: (_, record) => (
-                <Select
-                  style={{ width: 150 }}
-                  value={record.effect ?? undefined}
-                  placeholder="跟随命令策略"
-                  loading={toolPolicySaving === record.tool_name}
-                  onChange={(value) =>
-                    void saveToolPolicy(
-                      record,
-                      value as 'direct' | 'ask' | 'deny',
-                      record.risk_threshold ?? 'low',
-                    )
-                  }
-                  options={(toolPolicy?.effects ?? []).map((item) => ({
-                    value: item.value,
-                    label: item.label,
-                  }))}
-                />
-              ),
-            },
-            {
-              title: '风险阈值（direct）',
-              width: 190,
-              render: (_, record) => (
-                <Select
-                  allowClear
-                  style={{ width: 170 }}
-                  value={record.risk_threshold ?? undefined}
-                  disabled={record.effect !== 'direct'}
-                  placeholder="低风险"
-                  onChange={(value) =>
-                    void saveToolPolicy(
-                      record,
-                      'direct',
-                      (value as ToolPolicyInfo['risk_threshold']) ?? 'low',
-                    )
-                  }
-                  options={(toolPolicy?.risk_levels ?? []).map((level) => ({
-                    value: level,
-                    label: level,
-                  }))}
-                />
-              ),
-            },
-            {
-              title: '操作',
-              width: 120,
-              render: (_, record) =>
-                record.configured ? (
-                  <Popconfirm
-                    title="恢复默认"
-                    description="恢复后该工具重新跟随命令策略。"
-                    okText="恢复"
-                    cancelText="取消"
-                    onConfirm={() => void resetToolPolicy(record)}
-                  >
-                    <Button
-                      size="small"
-                      type="link"
-                      loading={toolPolicySaving === record.tool_name}
-                    >
-                      恢复默认
-                    </Button>
-                  </Popconfirm>
-                ) : null,
-            },
-          ]}
-        />
-      </SettingsPanel>
+              checked={enabled}
+              disabled={savingEnforcement}
+              onChange={setEnabled}
+            />
+            用户规则
+          </label>
+          <Button
+            type="primary"
+            icon={<ThunderboltOutlined />}
+            onClick={() => setDraftOpen(true)}
+          >
+            一句话添加规则
+          </Button>
+          <Button icon={<PlusOutlined />} onClick={openCreate}>
+            手动新建
+          </Button>
+        </Space>
+      </div>
+
+      {!enabled ? (
+        <div className="policy-inline-note">
+          用户规则已关闭，只有内置保护在生效。打开上面的开关后，已启用的规则会立即恢复。
+        </div>
+      ) : null}
 
       <SettingsPanel
         icon={<FileProtectOutlined />}
-        title="用户规则"
-        description="按可执行文件、子命令、选项和路径描述禁止或需要审批的命令。保存后对新运行立即生效。"
+        title="规则"
+        description="按判定顺序：内置保护 → 我的规则 → 会话权限模式。"
         extra={
-          <Space>
-            <span className="policy-count">{rules.length} 条</span>
-            <Button type="primary" size="small" icon={<PlusOutlined />} onClick={openCreate}>
-              新建规则
-            </Button>
+          <Space size={8}>
+            <Tag>修订 {revision}</Tag>
+            <Text type="secondary">{userRows.length} 条</Text>
           </Space>
         }
       >
-        {rules.length === 0 ? (
-          <SettingsEmpty
-            icon={<SafetyCertificateOutlined />}
-            title="还没有用户规则"
-            description="可以先配置一条“禁止 find -delete”或“审批 rm -rf 业务目录”的规则。"
-            action={
-              <Button icon={<PlusOutlined />} onClick={openCreate}>
-                新建规则
-              </Button>
-            }
-          />
+        {userRows.length === 0 ? (
+          <div className="policy-inline-empty">
+            <Text type="secondary">
+              还没有用户规则。可以用一句话描述要禁止的操作，系统会生成一组规则并先试跑。
+            </Text>
+            <Button
+              size="small"
+              type="primary"
+              icon={<ThunderboltOutlined />}
+              onClick={() => setDraftOpen(true)}
+            >
+              一句话添加规则
+            </Button>
+          </div>
         ) : (
-          <Table
+          <Table<RuleTableRow>
             size="small"
-            rowKey="id"
-            columns={columns}
-            dataSource={rules}
+            rowKey="key"
+            columns={userColumns}
+            dataSource={userRows}
             pagination={false}
             scroll={{ x: 760 }}
           />
@@ -888,339 +730,50 @@ export function CommandPolicySection() {
       </SettingsPanel>
 
       <SettingsPanel
-        icon={<BarChartOutlined />}
-        title="观察看板"
-        description="统计最近一段时间内每次命令策略决策；观察模式下会单独记录“若强制会怎样”。"
+        icon={<LockOutlined />}
+        title="内置保护"
+        description="系统硬限制，不能关闭或编辑；只有完全访问模式下“禁止”类仍会拦截。"
         extra={
-          <Space>
-            <Segmented
-              size="small"
-              value={obsDays}
-              onChange={(value) => setObsDays(Number(value))}
-              options={[
-                { value: 7, label: '7 天' },
-                { value: 14, label: '14 天' },
-                { value: 30, label: '30 天' },
-              ]}
-            />
-            <Button
-              size="small"
-              icon={<ReloadOutlined />}
-              loading={obsLoading}
-              onClick={() => void loadObservability(obsDays)}
-            >
-              刷新
-            </Button>
-          </Space>
+          <Text type="secondary">
+            {systemDenyRules.length} 禁止 · {systemAskRules.length} 审批
+          </Text>
         }
       >
-        {!observability || observability.decisions === 0 ? (
-          <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无策略决策记录" />
-        ) : (
-          <>
-            <div className="policy-kpis">
-              <div className="policy-kpi">
-                <small>决策总数</small>
-                <strong>{observability.decisions}</strong>
-              </div>
-              <div className="policy-kpi is-allow">
-                <small>允许</small>
-                <strong>{observability.allow}</strong>
-              </div>
-              <div className="policy-kpi is-ask">
-                <small>需审批</small>
-                <strong>{observability.ask}</strong>
-              </div>
-              <div className="policy-kpi is-deny">
-                <small>拒绝</small>
-                <strong>{observability.deny}</strong>
-              </div>
-              <div className="policy-kpi is-observed">
-                <small>观察命中</small>
-                <strong>{observability.observed_hits}</strong>
-              </div>
-            </div>
-            <div className="policy-obs-grid">
-              <div className="policy-obs-card">
-                <h4>命中规则</h4>
-                {observability.top_rules.length === 0 ? (
-                  <Text type="secondary">暂无规则命中</Text>
-                ) : (
-                  observability.top_rules.map((item) => (
-                    <div className="policy-bar-row" key={`${item.rule_id}-${item.effect}`}>
-                      <span className="policy-bar-label" title={item.rule_name}>
-                        {item.rule_name || '未命名规则'}
-                      </span>
-                      <div className="policy-bar-track">
-                        <i
-                          className={`policy-bar-fill is-${item.effect}`}
-                          style={{
-                            width: `${
-                              (item.count / observability.top_rules[0].count) * 100
-                            }%`,
-                          }}
-                        />
-                      </div>
-                      <b>{item.count}</b>
+        <Collapse
+          size="small"
+          items={[
+            {
+              key: 'builtin',
+              label: `查看 ${systemRules.length} 条内置规则`,
+              children: (
+                <div className="policy-builtin-list">
+                  {[...systemDenyRules, ...systemAskRules].map((rule) => (
+                    <div className="policy-builtin-row" key={rule.code}>
+                      <Tag color={EFFECT_META[rule.effect].color}>
+                        {EFFECT_META[rule.effect].label}
+                      </Tag>
+                      <span>{rule.summary}</span>
                     </div>
-                  ))
-                )}
-              </div>
-              <div className="policy-obs-card">
-                <h4>高频命令</h4>
-                {observability.top_commands.length === 0 ? (
-                  <Text type="secondary">暂无命令记录</Text>
-                ) : (
-                  observability.top_commands.map((item) => (
-                    <div className="policy-command-row" key={item.command}>
-                      <code title={item.command}>{item.command}</code>
-                      <b>{item.count}</b>
-                    </div>
-                  ))
-                )}
-              </div>
-              <div className="policy-obs-card">
-                <h4>最近趋势</h4>
-                <div className="policy-days">
-                  {observability.by_day.slice(-14).map((day) => {
-                    const max = Math.max(
-                      ...observability.by_day.map((item) => item.decisions),
-                      1,
-                    )
-                    return (
-                      <div
-                        className="policy-day"
-                        key={day.date}
-                        title={`${day.date}\n决策 ${day.decisions} · 允许 ${day.allow} · 审批 ${day.ask} · 拒绝 ${day.deny} · 观察 ${day.observed}`}
-                      >
-                        <div className="policy-day-bars">
-                          <i className="is-allow" style={{ height: `${(day.allow / max) * 100}%` }} />
-                          <i className="is-ask" style={{ height: `${(day.ask / max) * 100}%` }} />
-                          <i className="is-deny" style={{ height: `${(day.deny / max) * 100}%` }} />
-                        </div>
-                        <small>{day.date.slice(5)}</small>
-                      </div>
-                    )
-                  })}
+                  ))}
                 </div>
-              </div>
-            </div>
-            {observability.observed_hits > 0 && (
-              <p className="policy-obs-note-line">
-                观察命中 {observability.observed_hits} 次，其中若强制会拒绝{' '}
-                {observability.observed_deny} 次、需审批{' '}
-                {observability.observed_ask} 次；确认误杀率后可切换为强制拦截。
-              </p>
-            )}
-            {observability.truncated && (
-              <Text type="secondary">统计已截断到最近 5000 条决策。</Text>
-            )}
-          </>
-        )}
+              ),
+            },
+          ]}
+        />
       </SettingsPanel>
 
-      <SettingsPanel
-        icon={<PlayCircleOutlined />}
-        title="策略测试"
-        description="输入命令查看会被允许、审批还是拒绝。测试只做解析与匹配，不会执行命令、也不会创建审批。"
-      >
-        <div className="policy-test-controls">
-          <Select
-            allowClear
-            placeholder="主机（可选）"
-            value={testHost}
-            onChange={setTestHost}
-            options={aliasOptions}
-            className="policy-test-host"
-          />
-          <Select
-            value={testTool}
-            onChange={setTestTool}
-            className="policy-test-tool"
-            options={[
-              { value: 'run_shell', label: 'run_shell' },
-              { value: 'run_command', label: 'run_command' },
-              { value: 'restart_service', label: 'restart_service' },
-              { value: 'docker_ps', label: 'docker_ps' },
-              { value: 'docker_logs', label: 'docker_logs' },
-              { value: 'docker_container_action', label: 'docker_container_action' },
-              { value: 'k8s_get', label: 'k8s_get' },
-              { value: 'k8s_logs', label: 'k8s_logs' },
-              { value: 'k8s_rollout', label: 'k8s_rollout' },
-              { value: 'k8s_delete_pod', label: 'k8s_delete_pod' },
-            ]}
-          />
-          <Select
-            value={testMode}
-            onChange={setTestMode}
-            options={[
-              { value: 'full', label: '完全访问' },
-              { value: 'auto', label: '自动模式' },
-              { value: 'always_ask', label: '每次审批' },
-            ]}
-          />
-          <label className="policy-test-unattended">
-            <Switch size="small" checked={testUnattended} onChange={setTestUnattended} />
-            无人值守
-          </label>
-          <Button
-            type="primary"
-            icon={<PlayCircleOutlined />}
-            loading={testing}
-            onClick={() => void runTest()}
-          >
-            测试
-          </Button>
-        </div>
-        <div className="policy-test-fields">
-          {testTool === 'restart_service' && (
-            <div className="policy-test-field">
-              <label>服务名</label>
-              <Input
-                value={testService}
-                onChange={(event) => setTestService(event.target.value)}
-                placeholder="例如 nginx 或 embykeeper"
-              />
-            </div>
-          )}
-          {(testTool === 'docker_container_action' ||
-            testTool === 'docker_logs') && (
-            <div className="policy-test-field">
-              <label>容器</label>
-              <Input
-                value={testContainer}
-                onChange={(event) => setTestContainer(event.target.value)}
-                placeholder="容器名或 ID"
-              />
-            </div>
-          )}
-          {testTool === 'docker_container_action' && (
-            <div className="policy-test-field">
-              <label>操作</label>
-              <Select
-                value={testAction}
-                onChange={setTestAction}
-                options={[
-                  { value: 'start', label: 'start' },
-                  { value: 'stop', label: 'stop' },
-                  { value: 'restart', label: 'restart' },
-                  { value: 'remove', label: 'remove' },
-                ]}
-              />
-            </div>
-          )}
-          {testTool.startsWith('k8s_') && (
-            <div className="policy-test-field">
-              <label>命名空间</label>
-              <Input
-                value={testNamespace}
-                onChange={(event) => setTestNamespace(event.target.value)}
-                placeholder="default"
-              />
-            </div>
-          )}
-          {testTool === 'k8s_get' && (
-            <div className="policy-test-field">
-              <label>资源类型</label>
-              <Select
-                value={testKind}
-                onChange={setTestKind}
-                options={[
-                  { value: 'pods', label: 'pods' },
-                  { value: 'deployments', label: 'deployments' },
-                  { value: 'services', label: 'services' },
-                  { value: 'nodes', label: 'nodes' },
-                  { value: 'events', label: 'events' },
-                ]}
-              />
-            </div>
-          )}
-          {(testTool === 'k8s_get' ||
-            testTool === 'k8s_logs' ||
-            testTool === 'k8s_rollout' ||
-            testTool === 'k8s_delete_pod') && (
-            <div className="policy-test-field">
-              <label>
-                {testTool === 'k8s_rollout'
-                  ? 'Deployment'
-                  : testTool === 'k8s_get'
-                    ? '资源名（可选）'
-                    : 'Pod'}
-              </label>
-              <Input
-                value={testName}
-                onChange={(event) => setTestName(event.target.value)}
-                placeholder={
-                  testTool === 'k8s_rollout' ? '例如 web' : '例如 web-1'
-                }
-              />
-            </div>
-          )}
-          {testTool === 'k8s_rollout' && (
-            <div className="policy-test-field">
-              <label>操作</label>
-              <Select
-                value={testAction}
-                onChange={setTestAction}
-                options={[
-                  { value: 'restart', label: 'restart' },
-                  { value: 'scale', label: 'scale' },
-                ]}
-              />
-            </div>
-          )}
-          {testTool === 'k8s_rollout' && testAction === 'scale' && (
-            <div className="policy-test-field">
-              <label>副本数</label>
-              <InputNumber
-                min={0}
-                max={100}
-                value={testReplicas}
-                onChange={(value) => setTestReplicas(Number(value ?? 0))}
-                style={{ width: '100%' }}
-              />
-            </div>
-          )}
-          {!testTool.startsWith('docker_') &&
-            !testTool.startsWith('k8s_') &&
-            testTool !== 'restart_service' && (
-              <div className="policy-test-field policy-test-field-wide">
-                <label>命令</label>
-                <Input.TextArea
-                  className="policy-test-input"
-                  value={testCommand}
-                  onChange={(event) => setTestCommand(event.target.value)}
-                  autoSize={{ minRows: 3, maxRows: 8 }}
-                  placeholder="例如：sudo find /opt/app -exec rm -f {} \\;"
-                />
-              </div>
-            )}
-        </div>
-        {testResult?.decision && (
-          <PolicyDecisionCard result={testResult} />
-        )}
-      </SettingsPanel>
-
-      <SettingsPanel
-        icon={<ToolOutlined />}
-        title="系统硬限制"
-        description="代码内置、不可关闭；用户规则只能增加限制，不能把系统禁止改成审批。"
-        extra={<Tag>{(payload?.system_rules ?? []).length} 条</Tag>}
-      >
-        <div className="policy-system-grid">
-          {(payload?.system_rules ?? []).map((rule) => (
-            <div className="policy-system-row" key={rule.code}>
-              <Tag color={EFFECT_META[rule.effect].color}>
-                {EFFECT_META[rule.effect].label}
-              </Tag>
-              <div>
-                <span>{rule.summary}</span>
-                <code>{rule.code}</code>
-              </div>
-            </div>
-          ))}
-        </div>
-      </SettingsPanel>
+      <CommandPolicyDraftModal
+        open={draftOpen}
+        aliases={aliasOptions.map((item) => item.value)}
+        onClose={() => setDraftOpen(false)}
+        onSaved={async () => {
+          await loadPolicy()
+        }}
+        onOpenModelSettings={() => {
+          setDraftOpen(false)
+          c.setSection('model')
+        }}
+      />
 
       <Modal
         open={ruleModalOpen}
@@ -1442,67 +995,6 @@ export function CommandPolicySection() {
           </p>
         </Form>
       </Modal>
-    </div>
-  )
-}
-
-function PolicyDecisionCard({ result }: { result: CommandPolicyTestResult }) {
-  const decision = result.decision as CommandPolicyDecision
-  const meta = DECISION_META[decision.decision]
-  const observed = decision.observed_effect
-  return (
-    <div className={`policy-test-result is-${decision.decision}`}>
-      <div className="policy-test-head">
-        <Tag color={meta.color}>{meta.label}</Tag>
-        <code>{decision.code}</code>
-        {observed && (
-          <Tag color={DECISION_META[observed].color}>
-            若强制：{DECISION_META[observed].label}
-          </Tag>
-        )}
-        <span className="policy-test-executed">未执行</span>
-      </div>
-      <p className="policy-test-reason">{decision.reason}</p>
-      <div className="policy-test-meta">
-        <SettingsMeta label="主机" value={decision.host || '未指定'} />
-        <SettingsMeta
-          label="解析"
-          value={`${decision.parser_status} · ${decision.parser_version}`}
-        />
-        <SettingsMeta label="策略修订" value={decision.policy_revision} />
-        <SettingsMeta label="指纹" value={shortFingerprint(decision.fingerprint)} mono />
-        <SettingsMeta label="生效方式" value={decision.enforcement} />
-        <SettingsMeta label="解析模式" value={decision.tool} />
-      </div>
-      {decision.command_preview && (
-        <div className="policy-test-command">
-          <small>规范化命令（已脱敏）</small>
-          <pre>{decision.command_preview}</pre>
-        </div>
-      )}
-      {decision.matched_rules.length > 0 && (
-        <div className="policy-test-rules">
-          <small>命中规则</small>
-          {decision.matched_rules.map((item) => (
-            <div className="policy-test-rule" key={`${item.rule_id}-${item.confidence}`}>
-              <Tag color={EFFECT_META[item.effect].color}>
-                {EFFECT_META[item.effect].label}
-              </Tag>
-              <span>{item.rule_name || '未命名规则'}</span>
-              <code>v{item.rule_version}</code>
-              <em>{item.confidence}</em>
-            </div>
-          ))}
-        </div>
-      )}
-      {decision.observed_reason && (
-        <Alert
-          type="warning"
-          showIcon
-          message="观察模式：本次不会拦截"
-          description={decision.observed_reason}
-        />
-      )}
     </div>
   )
 }

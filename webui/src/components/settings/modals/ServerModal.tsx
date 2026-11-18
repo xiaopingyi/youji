@@ -411,12 +411,10 @@ export function ServerModal({ c }: { c: SettingsController }) {
           >
             <Space direction="vertical" size={10} style={{ width: '100%' }}>
               {serverHasLink && editingServer?.default_connection ? (
-                <Alert
-                  type="info"
-                  showIcon
-                  message={`当前使用链路：${editingServer.default_connection.name}`}
-                  description={editingServer.default_connection.summary}
-                />
+                <Text type="secondary">
+                  当前使用链路：{editingServer.default_connection.name} ·{' '}
+                  {editingServer.default_connection.summary}
+                </Text>
               ) : editingServer?.legacy_connection ? (
                 <Alert
                   type="warning"
@@ -425,12 +423,7 @@ export function ServerModal({ c }: { c: SettingsController }) {
                   description="该服务器仍在用旧的跳板/堡垒机字段。建议新建连接链路，把跳板和堡垒机凭据迁移到接入节点。"
                 />
               ) : (
-                <Alert
-                  type="info"
-                  showIcon
-                  message="直连"
-                  description="新服务器默认直连；需要跳板机或堡垒机时，保存后到“连接链路”中创建。"
-                />
+                <Text type="secondary">当前连接方式：直连</Text>
               )}
               {serverHasLink && (
                 <Text type="secondary">

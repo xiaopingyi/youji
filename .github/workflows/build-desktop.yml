@@ -20,14 +20,10 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: "20"
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - uses: astral-sh/setup-uv@v5
+          node-version: "22"
 
-      - name: Install backend packaging dependencies
-        run: cd backend && uv sync --group packaging
+      - name: Install Node backend dependencies
+        run: cd node && npm ci
 
       # 可选签名：配置 MAC_CSC_LINK / MAC_CSC_KEY_PASSWORD 后自动导入证书。
       - name: Import Developer ID certificate
@@ -65,27 +61,13 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: "20"
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - uses: astral-sh/setup-uv@v5
-
-      - name: Build backend sidecar
-        shell: pwsh
-        run: |
-          cd backend
-          uv sync --group packaging
-          .venv\Scripts\python.exe -m PyInstaller --noconfirm --clean packaging\ops-agent-backend.spec
-
+          node-version: "22"
       - name: Build Windows installer
         shell: bash
         run: |
           cd webui
           npm ci
-          npm run build
-          bash scripts/make-bootstrap-env.sh
-          npx electron-builder --win nsis --x64
+          npm run dist:win
 
       - uses: actions/upload-artifact@v4
         with:

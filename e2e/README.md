@@ -11,6 +11,9 @@ node e2e/run.mjs --suite a --batch P0
 # 跑全部 A 套件
 node e2e/run.mjs --suite a
 
+# Qoder × YOUJI 对照（Qoder 需带 --remote-debugging-port=9333 启动）
+node e2e/run.mjs --suite q
+
 # 功能矩阵 / 单条用例
 node e2e/run.mjs --suite e
 node e2e/run.mjs --suite e --case E4
@@ -19,7 +22,7 @@ node e2e/run.mjs --suite e --case E4
 node e2e/run.mjs --suite f
 ```
 
-依赖：Node ≥ 20、后端 `backend/.venv`、系统 Chrome（`/Applications/Google Chrome.app`）、`playwright-core`（默认取 `/Users/yixiaoping/node_modules/playwright-core`，可用 `PLAYWRIGHT_CORE` 指定）。
+依赖：Node 22、`node/` 依赖已安装、系统 Chrome（`/Applications/Google Chrome.app`）、`playwright-core`（默认取 `/Users/yixiaoping/node_modules/playwright-core`，可用 `PLAYWRIGHT_CORE` 指定）。
 
 可选环境变量：
 
@@ -27,7 +30,6 @@ node e2e/run.mjs --suite f
 |---|---|
 | `PLAYWRIGHT_CORE` | playwright-core 入口路径 |
 | `CHROME_PATH` | Chrome 可执行文件 |
-| `E2E_PYTHON` | 后端 Python（默认 `backend/.venv/bin/python`） |
 | `E2E_KEEP_DATA=1` | 保留临时数据目录用于排查 |
 | `E2E_SKIP_BUILD=1` | F1/F3 复用现有 `webui/dist`，不重新构建 |
 | `E2E_BASE_URL` / `E2E_API_KEY` / `E2E_MODEL` | `--real-model` 时使用的真实模型配置 |
@@ -43,7 +45,7 @@ e2e/
   lib/api.mjs             API 助手（带 token）
   lib/ui.mjs              Playwright UI 助手
   lib/report.mjs          结果汇总：控制台 + reports/<runId>/report.md + report.json
-  lib/seed.py             大会话/大事件/Wiki 播种：直接写临时库
+  lib/seed.mjs            大会话/大事件/Wiki 播种入口（调用 seed-db.ts 直接写临时库）
   lib/electron.mjs        Electron 隔离启动：临时 userData/env、8787 端口检查
   suites/a-journey.mjs    A. 用户旅程
   suites/b-hosts.mjs      B. 主机与连接
@@ -51,6 +53,7 @@ e2e/
   suites/d-scale.mjs      D. 并发与容量
   suites/e-features.mjs   E. 功能矩阵
   suites/f-packaging.mjs  F. 平台与打包
+  suites/q-qoder-compare.mjs Q. Qoder 客户端只读对照（需 Qoder CDP）
   config/hosts.example.env 真实主机别名（B 套件用）
   reports/                运行报告（已 gitignore）
 ```

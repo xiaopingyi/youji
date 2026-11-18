@@ -1,0 +1,6 @@
+{
+  "name": "@ops-agent/core-db",
+  "private": true,
+  "type": "module",
+  "main": "src/index.ts"
+}

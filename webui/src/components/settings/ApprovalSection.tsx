@@ -1,7 +1,6 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, type ReactNode } from 'react'
 import {
   Alert,
-  Button,
   Checkbox,
   Dropdown,
   Empty,
@@ -12,7 +11,6 @@ import {
   Modal,
   Popconfirm,
   Select,
-  Space,
   Spin,
   Steps,
   Switch,
@@ -29,7 +27,6 @@ import {
   BgColorsOutlined,
   BookOutlined,
   BugOutlined,
-  ClockCircleOutlined,
   CloudServerOutlined,
   CopyOutlined,
   DatabaseOutlined,
@@ -39,14 +36,12 @@ import {
   DollarOutlined,
   DownloadOutlined,
   EditOutlined,
-  EnterOutlined,
   FieldTimeOutlined,
   FileTextOutlined,
   FilterOutlined,
   FolderOpenOutlined,
   GatewayOutlined,
   ImportOutlined,
-  InfoCircleOutlined,
   PlayCircleOutlined,
   PlusOutlined,
   ReloadOutlined,
@@ -56,7 +51,6 @@ import {
   SettingOutlined,
   SlidersOutlined,
   StarFilled,
-  SyncOutlined,
   ThunderboltOutlined,
   ToolOutlined,
   UserOutlined,
@@ -97,11 +91,6 @@ import {
 } from '../../api'
 import { useSettingsController, type SettingsController } from './useSettingsController'
 import {
-  getInputWhileRunning,
-  setInputWhileRunning,
-  type InputWhileRunning,
-} from '../../app/inputPrefs'
-import {
   CONNECTION_TABS,
   ContextBudgetSlider,
   FormSection,
@@ -138,11 +127,8 @@ export function ApprovalSection({ c }: { c: SettingsController }) {
   const {
     defaultsForm,
     defaults,
-    saving,
     saveDefaults,
   } = c
-  const [inputWhileRunning, setInputWhileRunningState] =
-    useState<InputWhileRunning>(getInputWhileRunning)
 
   const withCurrent = (values: number[], current: number) =>
     Array.from(new Set([...values, Number(current || 0)])).sort((a, b) => a - b)
@@ -167,20 +153,10 @@ export function ApprovalSection({ c }: { c: SettingsController }) {
     }, 650)
   }
 
-  const minuteOptions = withCurrent(
-    [10, 15, 30, 60, 120, 240, 480, 1440],
-    defaults?.approval_ttl_minutes ?? 30,
-  ).map((value) => ({ value, label: `${value} 分钟` }))
-
   const retentionOptions = withCurrent(
     [7, 14, 30, 60, 90, 180, 365],
     defaults?.context_ref_retention_days ?? 30,
   ).map((value) => ({ value, label: `${value} 天` }))
-
-  const iterationOptions = withCurrent(
-    [8, 12, 20, 30, 50, 100],
-    defaults?.default_max_iterations ?? 12,
-  ).map((value) => ({ value, label: `${value} 轮` }))
 
   const tokenOptions = withCurrent(
     [0, 100_000, 200_000, 500_000, 1_000_000, 2_000_000],
@@ -215,43 +191,10 @@ export function ApprovalSection({ c }: { c: SettingsController }) {
       <div className="settings-form-panels">
         <SettingsPanel
           icon={<SafetyCertificateOutlined />}
-          title="审批与上下文"
-          description="控制需要人工确认的写操作，以及对话历史的保留与压缩方式。"
+          title="上下文"
+          description="控制对话历史的保留与压缩方式。"
         >
           <SettingsList>
-            <SettingsRow
-              icon={<EnterOutlined />}
-              title="运行中发送"
-              description="任务执行时按 Enter 的默认行为；⌘/Ctrl+Enter 始终直接插话。"
-              control={
-                <Select
-                  aria-label="运行中发送"
-                  value={inputWhileRunning}
-                  style={{ width: 160 }}
-                  options={[
-                    { value: 'queue', label: '排队等待' },
-                    { value: 'interject', label: '直接插话' },
-                  ]}
-                  onChange={(value: InputWhileRunning) => {
-                    setInputWhileRunningState(value)
-                    setInputWhileRunning(value)
-                  }}
-                />
-              }
-            />
-            <SettingsRow
-              icon={<ClockCircleOutlined />}
-              title="审批有效期"
-              description="过期后需要重新发起审批。"
-              control={
-                <Form.Item name="approval_ttl_minutes" noStyle>
-                  <Select
-                    aria-label="审批有效期"
-                    options={minuteOptions}
-                  />
-                </Form.Item>
-              }
-            />
             <SettingsRow
               icon={<SlidersOutlined />}
               title="默认上下文预算"
@@ -280,22 +223,9 @@ export function ApprovalSection({ c }: { c: SettingsController }) {
         <SettingsPanel
           icon={<ThunderboltOutlined />}
           title="运行预算"
-          description="限制单次运行可消耗的资源；超限后停止调用新工具并返回已有结论。"
+          description="限制单次运行可消耗的资源；超限后停止运行。"
         >
           <SettingsList>
-            <SettingsRow
-              icon={<SyncOutlined />}
-              title="最大工具轮数"
-              description="达到上限后停止调用新工具，并总结已有结论。"
-              control={
-                <Form.Item name="default_max_iterations" noStyle>
-                  <Select
-                    aria-label="最大工具轮数"
-                    options={iterationOptions}
-                  />
-                </Form.Item>
-              }
-            />
             <SettingsRow
               icon={<DatabaseOutlined />}
               title="Token 上限"
@@ -353,25 +283,6 @@ export function ApprovalSection({ c }: { c: SettingsController }) {
             />
           </SettingsList>
         </SettingsPanel>
-      </div>
-      <div className="settings-action-bar">
-        <span className="settings-action-hint">
-          <InfoCircleOutlined /> {saving ? '正在自动保存…' : '改动会自动保存，立即对新运行生效'}
-        </span>
-        <Space>
-          <Button
-            onClick={() => {
-              if (!defaults) return
-              defaultsForm.setFieldsValue({
-                ...defaults,
-                default_provider_id: defaults.default_provider_id ?? undefined,
-                default_system_prompt: defaults.default_system_prompt ?? '',
-              })
-            }}
-          >
-            还原修改
-          </Button>
-        </Space>
       </div>
     </Form>
   )

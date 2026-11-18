@@ -1,0 +1,131 @@
+import manifest from '../../../../../contracts/rpc-manifest.json'
+import { createRunEventsStreamHandler } from '@ops-agent/core-app'
+import type { OpsDatabase } from '@ops-agent/core-db'
+import { createRpcGateway, httpStatusForRpc, RpcError } from '@ops-agent/rpc'
+import type { FastifyInstance } from 'fastify'
+import { z } from 'zod'
+
+import { BRIDGED_BODY_SCHEMAS } from './bridged-body-schemas'
+
+import { createRpcServices } from '../rpc-registry'
+
+/**
+ * 通用 REST 桥：manifest 中尚未手写 Fastify 路由的方法，按原 path/method 注册
+ * 薄适配器，直接调用同一 gateway。已存在的路由保持原实现（重复注册会被跳过）。
+ *
+ * 这样 HTTP/浏览器适配面与 RPC 保持同源，不再为每个端点复制业务逻辑。
+ */
+
+interface ManifestEntry {
+  rpc: string
+  streaming: boolean
+  http: { method: string; path: string }
+}
+
+const pathParamsSchema = z.record(z.string(), z.string().min(1))
+const jsonBodySchema = z.record(z.string(), z.unknown())
+
+function toFastifyPath(path: string): { url: string; keys: string[] } {
+  const keys: string[] = []
+  const url = path.replace(/\{([A-Za-z0-9_]+)\}/g, (_match, key: string) => {
+    keys.push(key)
+    return `:${key}`
+  })
+  return { url, keys }
+}
+
+export function registerRpcRestBridge(app: FastifyInstance, db: OpsDatabase): void {
+  const gateway = createRpcGateway({
+    services: createRpcServices(db),
+    streams: { 'runs.events': createRunEventsStreamHandler(db) },
+  })
+  const methods = (manifest as { methods: ManifestEntry[] }).methods
+  let registered = 0
+  for (const entry of methods) {
+    if (entry.streaming) continue
+    const { url, keys } = toFastifyPath(entry.http.path)
+    const method = entry.http.method.toLowerCase()
+    const handler = async (request: any, reply: any) => {
+      const payload: Record<string, unknown> = {}
+      const params: Record<string, string> = {}
+      for (const key of keys) {
+        if (request.params?.[key] !== undefined) params[key] = String(request.params[key])
+      }
+      const checkedParams = pathParamsSchema.safeParse(params)
+      if (!checkedParams.success) {
+        reply.code(422)
+        return { detail: '路径参数不能为空', code: 'invalid_argument' }
+      }
+      Object.assign(payload, checkedParams.data)
+      if (request.query && typeof request.query === 'object') {
+        Object.assign(payload, request.query)
+      }
+      if (request.body !== undefined && request.body !== null) {
+        const isJson = String(request.headers?.['content-type'] ?? '').includes('application/json')
+        if (isJson) {
+          const checkedBody = jsonBodySchema.safeParse(request.body)
+          if (!checkedBody.success) {
+            reply.code(422)
+            return { detail: '请求体必须是 JSON 对象', code: 'invalid_argument' }
+          }
+          Object.assign(payload, checkedBody.data)
+        } else if (typeof request.body === 'object' && !Array.isArray(request.body)) {
+          Object.assign(payload, request.body)
+        } else {
+          payload.body = request.body
+        }
+      }
+      const schema = BRIDGED_BODY_SCHEMAS[entry.rpc]
+      if (schema) {
+        const checked = schema.safeParse(payload)
+        if (!checked.success) {
+          reply.code(422)
+          return {
+            detail: checked.error.issues.map((issue) => issue.message).join('; '),
+            code: 'invalid_argument',
+          }
+        }
+        Object.assign(payload, checked.data)
+      }
+      try {
+        const result = await gateway.invoke(entry.rpc, payload, { db })
+        if (Buffer.isBuffer(result)) {
+          reply.header('content-type', 'application/octet-stream')
+          return reply.send(result)
+        }
+        return result
+      } catch (error) {
+        if (error instanceof RpcError) {
+          // 与 Python 兼容：数据源写语句拒绝返回 400 而不是 422。
+          const status =
+            entry.rpc === 'ops.data-sources.query.create' && error.code === 'invalid_argument'
+              ? 400
+              : httpStatusForRpc(error.code)
+          reply.code(status)
+          return { detail: error.message, code: error.code }
+        }
+        throw error
+      }
+    }
+    if (method === 'get' || method === 'delete' || method === 'head') {
+      try {
+        app.route({ method: method.toUpperCase() as 'GET', url, handler })
+        registered += 1
+      } catch (error) {
+        if (!String(error instanceof Error ? error.message : error).includes('already declared')) {
+          throw error
+        }
+      }
+      continue
+    }
+    try {
+      app.route({ method: method.toUpperCase() as 'POST', url, handler })
+      registered += 1
+    } catch (error) {
+      if (!String(error instanceof Error ? error.message : error).includes('already declared')) {
+        throw error
+      }
+    }
+  }
+  app.log.info({ registered }, 'RPC REST bridge 已注册')
+}

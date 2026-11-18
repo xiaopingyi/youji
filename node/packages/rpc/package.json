@@ -1,0 +1,6 @@
+{
+  "name": "@ops-agent/rpc",
+  "private": true,
+  "type": "module",
+  "main": "src/index.ts"
+}

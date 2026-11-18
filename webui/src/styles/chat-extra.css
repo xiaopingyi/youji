@@ -44,6 +44,38 @@
   max-width: min(760px, 88%);
 }
 
+/* 过长的用户消息默认折四行，底部渐隐；展开后才完整显示。 */
+.message-row.user .message-content.is-clamped {
+  position: relative;
+  max-height: calc(var(--chat-line-height, 24px) * 4 + 18px);
+  overflow: hidden;
+}
+
+.message-row.user .message-content.is-clamped::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 28px;
+  background: linear-gradient(to bottom, transparent, var(--surface-soft));
+  pointer-events: none;
+}
+
+.message-expand {
+  padding: 0 2px;
+  border: 0;
+  background: none;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 20px;
+  cursor: pointer;
+}
+
+.message-expand:hover {
+  color: var(--text);
+}
+
 .message-footer {
   display: flex;
   align-items: center;

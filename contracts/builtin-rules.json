@@ -1,0 +1,615 @@
+{
+  "check_rules": [
+    {
+      "id": "builtin:ssh_root_login",
+      "name": "SSH 允许 root 直接登录",
+      "category": "security_baseline",
+      "severity": "critical",
+      "check_type": "ssh_option",
+      "params": {
+        "option": "permitrootlogin",
+        "bad": [
+          "yes"
+        ]
+      },
+      "description": "SSH 允许 root 直接登录",
+      "remediation": "在 sshd_config 中设置 PermitRootLogin no 或 prohibit-password，并重载 sshd。",
+      "heavy": false,
+      "enabled": true
+    },
+    {
+      "id": "builtin:ssh_password_auth",
+      "name": "SSH 开启密码认证",
+      "category": "security_baseline",
+      "severity": "warning",
+      "check_type": "ssh_option",
+      "params": {
+        "option": "passwordauthentication",
+        "bad": [
+          "yes"
+        ]
+      },
+      "description": "SSH 开启密码认证",
+      "remediation": "优先使用密钥登录；确需密码时配合 fail2ban 与强密码策略。",
+      "heavy": false,
+      "enabled": true
+    },
+    {
+      "id": "builtin:ssh_empty_password",
+      "name": "SSH 允许空密码",
+      "category": "security_baseline",
+      "severity": "critical",
+      "check_type": "ssh_option",
+      "params": {
+        "option": "permitemptypasswords",
+        "bad": [
+          "yes"
+        ]
+      },
+      "description": "SSH 允许空密码",
+      "remediation": "设置 PermitEmptyPasswords no。",
+      "heavy": false,
+      "enabled": true
+    },
+    {
+      "id": "builtin:ssh_x11_forwarding",
+      "name": "SSH 开启 X11 转发",
+      "category": "security_baseline",
+      "severity": "info",
+      "check_type": "ssh_option",
+      "params": {
+        "option": "x11forwarding",
+        "bad": [
+          "yes"
+        ]
+      },
+      "description": "SSH 开启 X11 转发",
+      "remediation": "服务器不需要图形转发时设置 X11Forwarding no。",
+      "heavy": false,
+      "enabled": true
+    },
+    {
+      "id": "builtin:empty_password_accounts",
+      "name": "存在空密码账号",
+      "category": "security_baseline",
+      "severity": "critical",
+      "check_type": "empty_passwords",
+      "params": {},
+      "description": "存在空密码账号",
+      "remediation": "为相关账号设置强密码，或锁定不再使用的账号。",
+      "heavy": false,
+      "enabled": true
+    },
+    {
+      "id": "builtin:passwd_permissions",
+      "name": "账号文件权限过宽",
+      "category": "security_baseline",
+      "severity": "warning",
+      "check_type": "file_mode",
+      "params": {
+        "paths": {
+          "/etc/passwd": [
+            "644"
+          ],
+          "/etc/group": [
+            "644"
+          ]
+        }
+      },
+      "description": "账号文件权限过宽",
+      "remediation": "chmod 644 /etc/passwd /etc/group。",
+      "heavy": false,
+      "enabled": true
+    },
+    {
+      "id": "builtin:shadow_permissions",
+      "name": "密码文件权限过宽",
+      "category": "security_baseline",
+      "severity": "critical",
+      "check_type": "file_mode",
+      "params": {
+        "paths": {
+          "/etc/shadow": [
+            "640",
+            "600",
+            "000"
+          ],
+          "/etc/gshadow": [
+            "640",
+            "600",
+            "000"
+          ]
+        }
+      },
+      "description": "密码文件权限过宽",
+      "remediation": "chmod 640 /etc/shadow /etc/gshadow（或 600）。",
+      "heavy": false,
+      "enabled": true
+    },
+    {
+      "id": "builtin:sudoers_nopasswd",
+      "name": "sudo 配置免密提权",
+      "category": "security_baseline",
+      "severity": "warning",
+      "check_type": "sudoers_nopasswd",
+      "params": {},
+      "description": "sudo 配置免密提权",
+      "remediation": "收敛 NOPASSWD 范围，避免普通账号无密码获得 root 权限。",
+      "heavy": false,
+      "enabled": true
+    },
+    {
+      "id": "builtin:authorized_keys_permissions",
+      "name": "authorized_keys 权限过宽",
+      "category": "security_baseline",
+      "severity": "critical",
+      "check_type": "authorized_keys_mode",
+      "params": {},
+      "description": "authorized_keys 权限过宽",
+      "remediation": "chmod 600 ~/.ssh/authorized_keys，并确认属主正确。",
+      "heavy": false,
+      "enabled": true
+    },
+    {
+      "id": "builtin:cron_permissions",
+      "name": "计划任务文件权限过宽",
+      "category": "security_baseline",
+      "severity": "critical",
+      "check_type": "cron_mode",
+      "params": {},
+      "description": "计划任务文件权限过宽",
+      "remediation": "chmod 600/644 计划任务文件，移除组和其他用户的写权限。",
+      "heavy": false,
+      "enabled": true
+    },
+    {
+      "id": "builtin:world_writable_root",
+      "name": "根目录下存在全局可写目录",
+      "category": "security_baseline",
+      "severity": "warning",
+      "check_type": "world_writable",
+      "params": {},
+      "description": "根目录下存在全局可写目录",
+      "remediation": "移除不必要的全局写权限；/tmp 应保留 sticky bit。",
+      "heavy": false,
+      "enabled": true
+    },
+    {
+      "id": "builtin:suid_in_writable_paths",
+      "name": "可写目录中存在 SUID 文件",
+      "category": "security_baseline",
+      "severity": "critical",
+      "check_type": "suid_paths",
+      "params": {},
+      "description": "可写目录中存在 SUID 文件",
+      "remediation": "确认 SUID 文件来源，移除不必要的 setuid 位。",
+      "heavy": true,
+      "enabled": true
+    },
+    {
+      "id": "builtin:public_database_port",
+      "name": "数据库/中间件端口暴露到公网",
+      "category": "security_baseline",
+      "severity": "critical",
+      "check_type": "public_ports",
+      "params": {
+        "ports": [
+          3306,
+          5432,
+          6379,
+          27017,
+          9200,
+          11211,
+          2181,
+          5672
+        ]
+      },
+      "description": "数据库/中间件端口暴露到公网",
+      "remediation": "通过防火墙或 bind 127.0.0.1 限制访问，仅对可信网段开放。",
+      "heavy": false,
+      "enabled": true
+    },
+    {
+      "id": "builtin:ip_forward_enabled",
+      "name": "开启 IP 转发",
+      "category": "security_baseline",
+      "severity": "warning",
+      "check_type": "sysctl",
+      "params": {
+        "key": "net.ipv4.ip_forward",
+        "bad": [
+          "1"
+        ]
+      },
+      "description": "开启 IP 转发",
+      "remediation": "非路由/容器主机设置 net.ipv4.ip_forward=0。",
+      "heavy": false,
+      "enabled": true
+    },
+    {
+      "id": "builtin:accept_redirects",
+      "name": "接受 ICMP 重定向",
+      "category": "security_baseline",
+      "severity": "warning",
+      "check_type": "sysctl",
+      "params": {
+        "key": "net.ipv4.conf.all.accept_redirects",
+        "bad": [
+          "1"
+        ]
+      },
+      "description": "接受 ICMP 重定向",
+      "remediation": "设置 net.ipv4.conf.all.accept_redirects=0。",
+      "heavy": false,
+      "enabled": true
+    },
+    {
+      "id": "builtin:syncookies_disabled",
+      "name": "关闭 SYN Cookie",
+      "category": "security_baseline",
+      "severity": "warning",
+      "check_type": "sysctl",
+      "params": {
+        "key": "net.ipv4.tcp_syncookies",
+        "bad": [
+          "0"
+        ]
+      },
+      "description": "关闭 SYN Cookie",
+      "remediation": "设置 net.ipv4.tcp_syncookies=1。",
+      "heavy": false,
+      "enabled": true
+    },
+    {
+      "id": "builtin:aslr_disabled",
+      "name": "关闭地址空间随机化",
+      "category": "security_baseline",
+      "severity": "warning",
+      "check_type": "sysctl",
+      "params": {
+        "key": "kernel.randomize_va_space",
+        "bad": [
+          "0"
+        ]
+      },
+      "description": "关闭地址空间随机化",
+      "remediation": "设置 kernel.randomize_va_space=2。",
+      "heavy": false,
+      "enabled": true
+    },
+    {
+      "id": "builtin:firewall_inactive",
+      "name": "主机防火墙未启用",
+      "category": "security_baseline",
+      "severity": "warning",
+      "check_type": "firewall_active",
+      "params": {},
+      "description": "主机防火墙未启用",
+      "remediation": "启用 firewalld/ufw 或配置 iptables/nftables 规则。",
+      "heavy": false,
+      "enabled": true
+    },
+    {
+      "id": "builtin:selinux_disabled",
+      "name": "SELinux 未启用",
+      "category": "security_baseline",
+      "severity": "warning",
+      "check_type": "selinux",
+      "params": {},
+      "description": "SELinux 未启用",
+      "remediation": "在支持 SELinux 的发行版上启用 enforcing；否则用 AppArmor 等替代。",
+      "heavy": false,
+      "enabled": true
+    },
+    {
+      "id": "builtin:auditd_inactive",
+      "name": "审计服务未运行",
+      "category": "security_baseline",
+      "severity": "info",
+      "check_type": "service_active",
+      "params": {
+        "service": "auditd"
+      },
+      "description": "审计服务未运行",
+      "remediation": "安装并启用 auditd，保留关键系统调用审计。",
+      "heavy": false,
+      "enabled": true
+    },
+    {
+      "id": "builtin:fail2ban_inactive",
+      "name": "登录防暴力破解未启用",
+      "category": "security_baseline",
+      "severity": "info",
+      "check_type": "service_active",
+      "params": {
+        "service": "fail2ban"
+      },
+      "description": "登录防暴力破解未启用",
+      "remediation": "对公网 SSH 建议启用 fail2ban 或等效的登录限速。",
+      "heavy": false,
+      "enabled": true
+    },
+    {
+      "id": "builtin:ntp_not_synced",
+      "name": "系统时间未同步",
+      "category": "security_baseline",
+      "severity": "warning",
+      "check_type": "ntp_synced",
+      "params": {},
+      "description": "系统时间未同步",
+      "remediation": "启用 chronyd/ntpd 或 systemd-timesyncd，确保时间同步。",
+      "heavy": false,
+      "enabled": true
+    },
+    {
+      "id": "builtin:docker_socket_world",
+      "name": "Docker Socket 权限过宽",
+      "category": "security_baseline",
+      "severity": "warning",
+      "check_type": "docker_socket",
+      "params": {},
+      "description": "Docker Socket 权限过宽",
+      "remediation": "将 docker.sock 权限收紧到 root:docker 660，避免全局可写。",
+      "heavy": false,
+      "enabled": true
+    },
+    {
+      "id": "builtin:root_history_missing",
+      "name": "root 命令历史缺失",
+      "category": "anomaly",
+      "severity": "info",
+      "check_type": "root_history",
+      "params": {},
+      "description": "root 命令历史缺失",
+      "remediation": "确认是否被清理或指向 /dev/null；保留审计所需的历史。",
+      "heavy": false,
+      "enabled": true
+    },
+    {
+      "id": "builtin:ld_preload_present",
+      "name": "存在 LD_PRELOAD 注入",
+      "category": "virus",
+      "severity": "critical",
+      "check_type": "ld_preload",
+      "params": {},
+      "description": "存在 LD_PRELOAD 注入",
+      "remediation": "检查 /etc/ld.so.preload 与 profile 中的 LD_PRELOAD 来源，移除未知库。",
+      "heavy": false,
+      "enabled": true
+    },
+    {
+      "id": "builtin:tmp_executable",
+      "name": "临时目录存在可执行文件",
+      "category": "virus",
+      "severity": "critical",
+      "check_type": "tmp_exec",
+      "params": {},
+      "description": "临时目录存在可执行文件",
+      "remediation": "确认文件来源；临时目录不应存放可执行程序。",
+      "heavy": true,
+      "enabled": true
+    },
+    {
+      "id": "builtin:tmp_hidden",
+      "name": "临时目录存在隐藏文件",
+      "category": "anomaly",
+      "severity": "info",
+      "check_type": "tmp_hidden",
+      "params": {},
+      "description": "临时目录存在隐藏文件",
+      "remediation": "检查隐藏文件的来源与用途，清理未知文件。",
+      "heavy": true,
+      "enabled": true
+    },
+    {
+      "id": "builtin:disk_usage_high",
+      "name": "磁盘使用率过高",
+      "category": "fault_sign",
+      "severity": "critical",
+      "check_type": "disk_usage",
+      "params": {
+        "warning": 80,
+        "critical": 90
+      },
+      "description": "磁盘使用率过高",
+      "remediation": "清理日志/临时文件或扩容；确认不是异常写入导致。",
+      "heavy": false,
+      "enabled": true
+    },
+    {
+      "id": "builtin:inode_usage_high",
+      "name": "inode 使用率过高",
+      "category": "fault_sign",
+      "severity": "warning",
+      "check_type": "inode_usage",
+      "params": {
+        "warning": 80,
+        "critical": 90
+      },
+      "description": "inode 使用率过高",
+      "remediation": "查找小文件密集目录，清理过期缓存或扩容 inode。",
+      "heavy": false,
+      "enabled": true
+    },
+    {
+      "id": "builtin:failed_services",
+      "name": "存在失败的系统服务",
+      "category": "fault_sign",
+      "severity": "warning",
+      "check_type": "failed_services",
+      "params": {},
+      "description": "存在失败的系统服务",
+      "remediation": "systemctl status <service> 查看失败原因并修复。",
+      "heavy": false,
+      "enabled": true
+    },
+    {
+      "id": "builtin:oom_events",
+      "name": "近期发生 OOM",
+      "category": "fault_sign",
+      "severity": "critical",
+      "check_type": "oom_events",
+      "params": {},
+      "description": "近期发生 OOM",
+      "remediation": "检查内存占用与 limits，调整服务内存或增加 swap/内存。",
+      "heavy": false,
+      "enabled": true
+    },
+    {
+      "id": "builtin:zombie_processes",
+      "name": "存在僵尸进程",
+      "category": "fault_sign",
+      "severity": "warning",
+      "check_type": "zombie_processes",
+      "params": {
+        "threshold": 1
+      },
+      "description": "存在僵尸进程",
+      "remediation": "定位父进程并重启；长期僵尸进程会耗尽 PID。",
+      "heavy": false,
+      "enabled": true
+    },
+    {
+      "id": "builtin:swap_usage_high",
+      "name": "Swap 使用率过高",
+      "category": "fault_sign",
+      "severity": "warning",
+      "check_type": "swap_usage",
+      "params": {
+        "threshold": 80
+      },
+      "description": "Swap 使用率过高",
+      "remediation": "排查内存泄漏或增加内存，避免持续换页影响性能。",
+      "heavy": false,
+      "enabled": true
+    },
+    {
+      "id": "builtin:memory_usage_high",
+      "name": "内存使用率过高",
+      "category": "fault_sign",
+      "severity": "warning",
+      "check_type": "memory_usage",
+      "params": {
+        "threshold": 90
+      },
+      "description": "内存使用率过高",
+      "remediation": "定位高内存进程，检查缓存与泄漏。",
+      "heavy": false,
+      "enabled": true
+    },
+    {
+      "id": "builtin:load_high",
+      "name": "系统负载过高",
+      "category": "fault_sign",
+      "severity": "warning",
+      "check_type": "load_high",
+      "params": {
+        "factor": 2.0
+      },
+      "description": "系统负载过高",
+      "remediation": "定位高 CPU/IO 进程，确认是否与业务峰值或异常任务有关。",
+      "heavy": false,
+      "enabled": true
+    },
+    {
+      "id": "builtin:readonly_filesystem",
+      "name": "文件系统只读",
+      "category": "fault_sign",
+      "severity": "critical",
+      "check_type": "readonly_mounts",
+      "params": {},
+      "description": "文件系统只读",
+      "remediation": "检查 dmesg 中的文件系统错误；只读通常是故障保护。",
+      "heavy": false,
+      "enabled": true
+    },
+    {
+      "id": "builtin:recent_reboot",
+      "name": "主机近期重启",
+      "category": "fault_sign",
+      "severity": "info",
+      "check_type": "uptime_low",
+      "params": {
+        "seconds": 3600
+      },
+      "description": "主机近期重启",
+      "remediation": "确认重启原因，排除异常崩溃或误操作。",
+      "heavy": false,
+      "enabled": true
+    },
+    {
+      "id": "builtin:miner_process",
+      "name": "发现挖矿或扫描进程",
+      "category": "virus",
+      "severity": "critical",
+      "check_type": "miner_process",
+      "params": {},
+      "description": "发现挖矿或扫描进程",
+      "remediation": "隔离主机，终止进程，排查入口（弱口令、未修复漏洞、恶意脚本）。",
+      "heavy": false,
+      "enabled": true
+    },
+    {
+      "id": "builtin:miner_files",
+      "name": "发现已知挖矿文件",
+      "category": "virus",
+      "severity": "critical",
+      "check_type": "miner_files",
+      "params": {},
+      "description": "发现已知挖矿文件",
+      "remediation": "隔离主机并取证，删除前保留样本与进程信息。",
+      "heavy": false,
+      "enabled": true
+    },
+    {
+      "id": "builtin:suspicious_cron",
+      "name": "计划任务包含下载/执行行为",
+      "category": "anomaly",
+      "severity": "critical",
+      "check_type": "suspicious_cron",
+      "params": {},
+      "description": "计划任务包含下载/执行行为",
+      "remediation": "逐条确认计划任务来源，移除未知的下载执行条目。",
+      "heavy": false,
+      "enabled": true
+    }
+  ],
+  "alert_rules": [
+    {
+      "name": "CPU 使用率过高",
+      "metric": "cpu.percent",
+      "comparator": ">",
+      "threshold": 90.0,
+      "recovery_threshold": 85.0,
+      "consecutive": 3,
+      "severity": "warning"
+    },
+    {
+      "name": "内存使用率过高",
+      "metric": "memory.percent",
+      "comparator": ">",
+      "threshold": 85.0,
+      "recovery_threshold": 80.0,
+      "consecutive": 3,
+      "severity": "warning"
+    },
+    {
+      "name": "磁盘使用率过高",
+      "metric": "disk.percent",
+      "comparator": ">",
+      "threshold": 85.0,
+      "recovery_threshold": 80.0,
+      "consecutive": 2,
+      "severity": "warning"
+    },
+    {
+      "name": "主机连续采样失败",
+      "metric": "sample.failed",
+      "comparator": ">",
+      "threshold": 0.5,
+      "recovery_threshold": 0.5,
+      "consecutive": 3,
+      "severity": "critical"
+    }
+  ]
+}

@@ -41,6 +41,7 @@ export const ChecksSection = memo(function ChecksSection({
   onOpenServers,
 }: Props) {
   const [checkCoverage, setCheckCoverage] = useState<OpsCheckCoverage | null>(null)
+  const [coverageOpen, setCoverageOpen] = useState(false)
   const [findings, setFindings] = useState<OpsFindingInfo[]>([])
   const [checkLoading, setCheckLoading] = useState(false)
   const [checkScanning, setCheckScanning] = useState(false)
@@ -344,6 +345,12 @@ export const ChecksSection = memo(function ChecksSection({
     }
   }
 
+  const lastCheckedAt = checkCoverage?.last_checked_at
+  const staleDays =
+    lastCheckedAt && Number.isFinite(Date.parse(lastCheckedAt))
+      ? Math.floor((Date.now() - Date.parse(lastCheckedAt)) / 86_400_000)
+      : null
+
   return (
     <>
     <div className="ops-stack">
@@ -409,8 +416,12 @@ export const ChecksSection = memo(function ChecksSection({
               ? formatTime(checkCoverage.last_checked_at)
               : '未执行'}
           </strong>
-          <span className="ops-kpi-sub">
-            {checkScanning ? '巡检进行中…' : '只读检查，不用模型'}
+          <span className={`ops-kpi-sub${staleDays !== null && staleDays >= 7 ? ' is-warning' : ''}`}>
+            {checkScanning
+              ? '巡检进行中…'
+              : staleDays !== null && staleDays >= 7
+                ? `${staleDays} 天未巡检，建议立即巡检`
+                : '只读检查，不用模型'}
           </span>
         </div>
       </div>
@@ -589,6 +600,9 @@ export const ChecksSection = memo(function ChecksSection({
               <span className="ops-section-sub">
                 每条规则在本轮巡检的通过 / 失败 / 跳过
               </span>
+              <Button type="link" size="small" onClick={() => setCoverageOpen((value) => !value)}>
+                {coverageOpen ? '收起' : '展开'}
+              </Button>
               {checkCoverage.rules.length > 0 &&
               !checkCoverage.rules.some(
                 (rule) => rule.pass + rule.fail + rule.skipped > 0,
@@ -607,6 +621,7 @@ export const ChecksSection = memo(function ChecksSection({
                 </span>
               ) : null}
             </div>
+          {coverageOpen ? (
           <Table
             size="small"
             rowKey="rule_id"
@@ -689,6 +704,7 @@ export const ChecksSection = memo(function ChecksSection({
               },
             ]}
           />
+          ) : null}
           </div>
         </>
       ) : null}

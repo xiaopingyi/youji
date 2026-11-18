@@ -1,5 +1,5 @@
 import { memo } from 'react'
-import { Alert, Button, Input, InputNumber, Modal, Popconfirm, Select, Space, Table, Tag } from 'antd'
+import { Button, Input, InputNumber, Modal, Popconfirm, Select, Space, Table, Tag, Typography } from 'antd'
 
 import type { NotificationChannelInfo, OpsAlertEscalationInfo } from '../../../api'
 
@@ -53,12 +53,9 @@ export const EscalationModal = memo(function EscalationModal({
         width={900}
       >
         <Space direction="vertical" size="middle" style={{ width: '100%' }}>
-          <Alert
-            type="info"
-            showIcon
-            message="告警触发后仍未确认时，按级别逐级升级到指定渠道"
-            description="策略按触发线升序排列为第 1..N 级；告警确认、处理中、已解决或抑制后不再升级。项目级策略存在时覆盖全局策略。"
-          />
+          <Typography.Text type="secondary">
+            告警未确认时按级别逐级升级；确认、处理中、已解决或抑制后不再升级，项目级策略覆盖全局策略。
+          </Typography.Text>
           <Space wrap>
             <Input
               placeholder="策略名称，例如 15 分钟升级主管"

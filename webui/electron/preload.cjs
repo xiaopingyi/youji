@@ -1,10 +1,33 @@
 const { contextBridge, ipcRenderer } = require('electron')
 
+// OPS_AGENT_TRANSPORT=http 强制 HTTP 回退；沙箱 preload 下 process.env 可能缺失
+const TRANSPORT =
+  typeof process !== 'undefined' && process.env && process.env.OPS_AGENT_TRANSPORT === 'http'
+    ? 'http'
+    : 'rpc'
+
 contextBridge.exposeInMainWorld('opsDesktop', {
   isDesktop: true,
+  transport: TRANSPORT,
   openSessionWindow: (sessionId) =>
     ipcRenderer.invoke('ops-agent:open-session-window', String(sessionId)),
   getApiToken: () => ipcRenderer.invoke('ops-agent:api-token'),
+  rpcInvoke: (method, payload) =>
+    ipcRenderer.invoke('ops-agent:rpc-invoke', String(method), payload ?? {}),
+  rpcSubscribe: (method, payload) =>
+    ipcRenderer.invoke('ops-agent:rpc-subscribe', String(method), payload ?? {}),
+  rpcCancel: (subscriptionId) => ipcRenderer.invoke('ops-agent:rpc-cancel', String(subscriptionId)),
+  onRpcEvent: (callback) => {
+    if (typeof callback !== 'function') return () => {}
+    const onEvent = (_event, subscriptionId, payload) => callback(subscriptionId, payload)
+    const onEnd = (_event, subscriptionId) => callback(subscriptionId, { type: 'end' })
+    ipcRenderer.on('ops-agent:rpc-event', onEvent)
+    ipcRenderer.on('ops-agent:rpc-end', onEnd)
+    return () => {
+      ipcRenderer.removeListener('ops-agent:rpc-event', onEvent)
+      ipcRenderer.removeListener('ops-agent:rpc-end', onEnd)
+    }
+  },
   updater: {
     getStatus: () => ipcRenderer.invoke('ops-agent:update-status'),
     check: () => ipcRenderer.invoke('ops-agent:update-check'),
@@ -14,8 +37,7 @@ contextBridge.exposeInMainWorld('opsDesktop', {
       if (typeof callback !== 'function') return () => {}
       const listener = (_event, status) => callback(status)
       ipcRenderer.on('ops-agent:update-status-changed', listener)
-      return () =>
-        ipcRenderer.removeListener('ops-agent:update-status-changed', listener)
+      return () => ipcRenderer.removeListener('ops-agent:update-status-changed', listener)
     },
   },
 })

@@ -1,0 +1,2631 @@
+{
+  "generated_at": "2026-11-17T10:01:56.494Z",
+  "methods": 301,
+  "collisions": 0,
+  "domains": {
+    "agent": {
+      "read": 3,
+      "write": 7,
+      "stream": 0,
+      "binary": 1,
+      "total": 11,
+      "methods": [
+        {
+          "rpc": "agent.enroll",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/agent/enroll"
+          }
+        },
+        {
+          "rpc": "agent.heartbeat",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/agent/heartbeat"
+          }
+        },
+        {
+          "rpc": "agent.jobs.claim",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/agent/jobs/claim"
+          }
+        },
+        {
+          "rpc": "agent.jobs.get",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/agent/jobs/{job_id}"
+          }
+        },
+        {
+          "rpc": "agent.jobs.data.list",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/agent/jobs/{job_id}/data"
+          }
+        },
+        {
+          "rpc": "agent.jobs.output.create",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/agent/jobs/{job_id}/output"
+          }
+        },
+        {
+          "rpc": "agent.jobs.progress.create",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/agent/jobs/{job_id}/progress"
+          }
+        },
+        {
+          "rpc": "agent.jobs.result.create",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/agent/jobs/{job_id}/result"
+          }
+        },
+        {
+          "rpc": "agent.jobs.upload.list",
+          "kind": "binary",
+          "http": {
+            "method": "GET",
+            "path": "/api/agent/jobs/{job_id}/upload"
+          }
+        },
+        {
+          "rpc": "agent.me.list",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/agent/me"
+          }
+        },
+        {
+          "rpc": "agent.refresh",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/agent/refresh"
+          }
+        }
+      ]
+    },
+    "agents": {
+      "read": 2,
+      "write": 4,
+      "stream": 0,
+      "binary": 0,
+      "total": 6,
+      "methods": [
+        {
+          "rpc": "agents.list",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/agents"
+          }
+        },
+        {
+          "rpc": "agents.create",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/agents"
+          }
+        },
+        {
+          "rpc": "agents.delete",
+          "kind": "write",
+          "http": {
+            "method": "DELETE",
+            "path": "/api/agents/{agent_id}"
+          }
+        },
+        {
+          "rpc": "agents.update",
+          "kind": "write",
+          "http": {
+            "method": "PUT",
+            "path": "/api/agents/{agent_id}"
+          }
+        },
+        {
+          "rpc": "agents.publish",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/agents/{agent_id}/publish"
+          }
+        },
+        {
+          "rpc": "agents.versions.list",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/agents/{agent_id}/versions"
+          }
+        }
+      ]
+    },
+    "approvals": {
+      "read": 0,
+      "write": 1,
+      "stream": 0,
+      "binary": 0,
+      "total": 1,
+      "methods": [
+        {
+          "rpc": "approvals.decision.create",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/approvals/{approval_id}/decision"
+          }
+        }
+      ]
+    },
+    "attachments": {
+      "read": 0,
+      "write": 0,
+      "stream": 0,
+      "binary": 2,
+      "total": 2,
+      "methods": [
+        {
+          "rpc": "attachments.delete",
+          "kind": "binary",
+          "http": {
+            "method": "DELETE",
+            "path": "/api/attachments/{attachment_id}"
+          }
+        },
+        {
+          "rpc": "attachments.download.list",
+          "kind": "binary",
+          "http": {
+            "method": "GET",
+            "path": "/api/attachments/{attachment_id}/download"
+          }
+        }
+      ]
+    },
+    "audit-logs": {
+      "read": 3,
+      "write": 0,
+      "stream": 0,
+      "binary": 0,
+      "total": 3,
+      "methods": [
+        {
+          "rpc": "audit-logs.list",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/audit-logs"
+          }
+        },
+        {
+          "rpc": "audit-logs.export",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/audit-logs/export"
+          }
+        },
+        {
+          "rpc": "audit-logs.get",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/audit-logs/{audit_id}"
+          }
+        }
+      ]
+    },
+    "config-plans": {
+      "read": 2,
+      "write": 1,
+      "stream": 0,
+      "binary": 0,
+      "total": 3,
+      "methods": [
+        {
+          "rpc": "config-plans.list",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/config-plans"
+          }
+        },
+        {
+          "rpc": "config-plans.get",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/config-plans/{plan_id}"
+          }
+        },
+        {
+          "rpc": "config-plans.secrets.create",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/config-plans/{plan_id}/secrets"
+          }
+        }
+      ]
+    },
+    "context-refs": {
+      "read": 1,
+      "write": 0,
+      "stream": 0,
+      "binary": 0,
+      "total": 1,
+      "methods": [
+        {
+          "rpc": "context-refs.get",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/context-refs/{ref_id}"
+          }
+        }
+      ]
+    },
+    "evaluations": {
+      "read": 2,
+      "write": 0,
+      "stream": 0,
+      "binary": 0,
+      "total": 2,
+      "methods": [
+        {
+          "rpc": "evaluations.list",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/evaluations"
+          }
+        },
+        {
+          "rpc": "evaluations.get",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/evaluations/{eval_run_id}"
+          }
+        }
+      ]
+    },
+    "extensions": {
+      "read": 1,
+      "write": 0,
+      "stream": 0,
+      "binary": 0,
+      "total": 1,
+      "methods": [
+        {
+          "rpc": "extensions.list",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/extensions"
+          }
+        }
+      ]
+    },
+    "file-checkpoints": {
+      "read": 1,
+      "write": 1,
+      "stream": 0,
+      "binary": 0,
+      "total": 2,
+      "methods": [
+        {
+          "rpc": "file-checkpoints.diff.list",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/file-checkpoints/{checkpoint_id}/diff"
+          }
+        },
+        {
+          "rpc": "file-checkpoints.restore",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/file-checkpoints/{checkpoint_id}/restore"
+          }
+        }
+      ]
+    },
+    "knowledge": {
+      "read": 1,
+      "write": 3,
+      "stream": 0,
+      "binary": 0,
+      "total": 4,
+      "methods": [
+        {
+          "rpc": "knowledge.documents.list",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/knowledge/documents"
+          }
+        },
+        {
+          "rpc": "knowledge.documents.create",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/knowledge/documents"
+          }
+        },
+        {
+          "rpc": "knowledge.documents.delete",
+          "kind": "write",
+          "http": {
+            "method": "DELETE",
+            "path": "/api/knowledge/documents/{document_id}"
+          }
+        },
+        {
+          "rpc": "knowledge.search.create",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/knowledge/search"
+          }
+        }
+      ]
+    },
+    "library": {
+      "read": 2,
+      "write": 4,
+      "stream": 0,
+      "binary": 0,
+      "total": 6,
+      "methods": [
+        {
+          "rpc": "library.list",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/library"
+          }
+        },
+        {
+          "rpc": "library.create",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/library"
+          }
+        },
+        {
+          "rpc": "library.delete",
+          "kind": "write",
+          "http": {
+            "method": "DELETE",
+            "path": "/api/library/{item_id}"
+          }
+        },
+        {
+          "rpc": "library.update",
+          "kind": "write",
+          "http": {
+            "method": "PUT",
+            "path": "/api/library/{item_id}"
+          }
+        },
+        {
+          "rpc": "library.publish",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/library/{item_id}/publish"
+          }
+        },
+        {
+          "rpc": "library.versions.list",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/library/{item_id}/versions"
+          }
+        }
+      ]
+    },
+    "models": {
+      "read": 1,
+      "write": 0,
+      "stream": 0,
+      "binary": 0,
+      "total": 1,
+      "methods": [
+        {
+          "rpc": "models.list",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/models"
+          }
+        }
+      ]
+    },
+    "needs-me": {
+      "read": 1,
+      "write": 0,
+      "stream": 0,
+      "binary": 0,
+      "total": 1,
+      "methods": [
+        {
+          "rpc": "needs-me.list",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/needs-me"
+          }
+        }
+      ]
+    },
+    "notifications": {
+      "read": 3,
+      "write": 8,
+      "stream": 0,
+      "binary": 0,
+      "total": 11,
+      "methods": [
+        {
+          "rpc": "notifications.channels.list",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/notifications/channels"
+          }
+        },
+        {
+          "rpc": "notifications.channels.create",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/notifications/channels"
+          }
+        },
+        {
+          "rpc": "notifications.channels.delete",
+          "kind": "write",
+          "http": {
+            "method": "DELETE",
+            "path": "/api/notifications/channels/{channel_id}"
+          }
+        },
+        {
+          "rpc": "notifications.channels.update",
+          "kind": "write",
+          "http": {
+            "method": "PUT",
+            "path": "/api/notifications/channels/{channel_id}"
+          }
+        },
+        {
+          "rpc": "notifications.channels.test",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/notifications/channels/{channel_id}/test"
+          }
+        },
+        {
+          "rpc": "notifications.deliveries.list",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/notifications/deliveries"
+          }
+        },
+        {
+          "rpc": "notifications.deliveries.retry",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/notifications/deliveries/{delivery_id}/retry"
+          }
+        },
+        {
+          "rpc": "notifications.routes.list",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/notifications/routes"
+          }
+        },
+        {
+          "rpc": "notifications.routes.create",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/notifications/routes"
+          }
+        },
+        {
+          "rpc": "notifications.routes.delete",
+          "kind": "write",
+          "http": {
+            "method": "DELETE",
+            "path": "/api/notifications/routes/{route_id}"
+          }
+        },
+        {
+          "rpc": "notifications.routes.update",
+          "kind": "write",
+          "http": {
+            "method": "PATCH",
+            "path": "/api/notifications/routes/{route_id}"
+          }
+        }
+      ]
+    },
+    "ops": {
+      "read": 43,
+      "write": 61,
+      "stream": 0,
+      "binary": 0,
+      "total": 104,
+      "methods": [
+        {
+          "rpc": "ops.actions.create",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/ops/actions"
+          }
+        },
+        {
+          "rpc": "ops.actions.execute",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/ops/actions/{approval_id}/execute"
+          }
+        },
+        {
+          "rpc": "ops.agent-endpoints.list",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/ops/agent-endpoints"
+          }
+        },
+        {
+          "rpc": "ops.agent-endpoints.create",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/ops/agent-endpoints"
+          }
+        },
+        {
+          "rpc": "ops.agent-endpoints.delete",
+          "kind": "write",
+          "http": {
+            "method": "DELETE",
+            "path": "/api/ops/agent-endpoints/{endpoint_id}"
+          }
+        },
+        {
+          "rpc": "ops.agent-endpoints.get",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/ops/agent-endpoints/{endpoint_id}"
+          }
+        },
+        {
+          "rpc": "ops.agent-endpoints.update",
+          "kind": "write",
+          "http": {
+            "method": "PATCH",
+            "path": "/api/ops/agent-endpoints/{endpoint_id}"
+          }
+        },
+        {
+          "rpc": "ops.agent-endpoints.jobs.list",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/ops/agent-endpoints/{endpoint_id}/jobs"
+          }
+        },
+        {
+          "rpc": "ops.agent-endpoints.rotate.create",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/ops/agent-endpoints/{endpoint_id}/rotate"
+          }
+        },
+        {
+          "rpc": "ops.alert-escalations.list",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/ops/alert-escalations"
+          }
+        },
+        {
+          "rpc": "ops.alert-escalations.create",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/ops/alert-escalations"
+          }
+        },
+        {
+          "rpc": "ops.alert-escalations.delete",
+          "kind": "write",
+          "http": {
+            "method": "DELETE",
+            "path": "/api/ops/alert-escalations/{rule_id}"
+          }
+        },
+        {
+          "rpc": "ops.alert-escalations.update",
+          "kind": "write",
+          "http": {
+            "method": "PATCH",
+            "path": "/api/ops/alert-escalations/{rule_id}"
+          }
+        },
+        {
+          "rpc": "ops.alert-rules.list",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/ops/alert-rules"
+          }
+        },
+        {
+          "rpc": "ops.alert-rules.create",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/ops/alert-rules"
+          }
+        },
+        {
+          "rpc": "ops.alert-rules.export",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/ops/alert-rules/export"
+          }
+        },
+        {
+          "rpc": "ops.alert-rules.import",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/ops/alert-rules/import"
+          }
+        },
+        {
+          "rpc": "ops.alert-rules.reset",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/ops/alert-rules/reset"
+          }
+        },
+        {
+          "rpc": "ops.alert-rules.delete",
+          "kind": "write",
+          "http": {
+            "method": "DELETE",
+            "path": "/api/ops/alert-rules/{rule_id}"
+          }
+        },
+        {
+          "rpc": "ops.alert-rules.update",
+          "kind": "write",
+          "http": {
+            "method": "PATCH",
+            "path": "/api/ops/alert-rules/{rule_id}"
+          }
+        },
+        {
+          "rpc": "ops.alerts.get",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/ops/alerts/{alert_id}"
+          }
+        },
+        {
+          "rpc": "ops.alerts.ack",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/ops/alerts/{alert_id}/ack"
+          }
+        },
+        {
+          "rpc": "ops.alerts.workflow.create",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/ops/alerts/{alert_id}/workflow"
+          }
+        },
+        {
+          "rpc": "ops.auto-remediation.list",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/ops/auto-remediation"
+          }
+        },
+        {
+          "rpc": "ops.auto-remediation.create",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/ops/auto-remediation"
+          }
+        },
+        {
+          "rpc": "ops.auto-remediation.delete",
+          "kind": "write",
+          "http": {
+            "method": "DELETE",
+            "path": "/api/ops/auto-remediation/{policy_id}"
+          }
+        },
+        {
+          "rpc": "ops.auto-remediation.get",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/ops/auto-remediation/{policy_id}"
+          }
+        },
+        {
+          "rpc": "ops.auto-remediation.update",
+          "kind": "write",
+          "http": {
+            "method": "PATCH",
+            "path": "/api/ops/auto-remediation/{policy_id}"
+          }
+        },
+        {
+          "rpc": "ops.auto-remediation.reset",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/ops/auto-remediation/{policy_id}/reset"
+          }
+        },
+        {
+          "rpc": "ops.backup-rules.list",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/ops/backup-rules"
+          }
+        },
+        {
+          "rpc": "ops.backup-rules.create",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/ops/backup-rules"
+          }
+        },
+        {
+          "rpc": "ops.backup-rules.delete",
+          "kind": "write",
+          "http": {
+            "method": "DELETE",
+            "path": "/api/ops/backup-rules/{rule_id}"
+          }
+        },
+        {
+          "rpc": "ops.backup-rules.update",
+          "kind": "write",
+          "http": {
+            "method": "PATCH",
+            "path": "/api/ops/backup-rules/{rule_id}"
+          }
+        },
+        {
+          "rpc": "ops.backups.list",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/ops/backups"
+          }
+        },
+        {
+          "rpc": "ops.backups.cleanup-plan.list",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/ops/backups/cleanup-plan"
+          }
+        },
+        {
+          "rpc": "ops.backups.get",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/ops/backups/{backup_id}"
+          }
+        },
+        {
+          "rpc": "ops.backups.diff.list",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/ops/backups/{backup_id}/diff"
+          }
+        },
+        {
+          "rpc": "ops.backups.pin.create",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/ops/backups/{backup_id}/pin"
+          }
+        },
+        {
+          "rpc": "ops.changes.list",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/ops/changes"
+          }
+        },
+        {
+          "rpc": "ops.changes.create",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/ops/changes"
+          }
+        },
+        {
+          "rpc": "ops.changes.batch.create",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/ops/changes/batch"
+          }
+        },
+        {
+          "rpc": "ops.changes.delete",
+          "kind": "write",
+          "http": {
+            "method": "DELETE",
+            "path": "/api/ops/changes/{change_id}"
+          }
+        },
+        {
+          "rpc": "ops.changes.get",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/ops/changes/{change_id}"
+          }
+        },
+        {
+          "rpc": "ops.changes.update",
+          "kind": "write",
+          "http": {
+            "method": "PATCH",
+            "path": "/api/ops/changes/{change_id}"
+          }
+        },
+        {
+          "rpc": "ops.changes.cancel",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/ops/changes/{change_id}/cancel"
+          }
+        },
+        {
+          "rpc": "ops.changes.execute",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/ops/changes/{change_id}/execute"
+          }
+        },
+        {
+          "rpc": "ops.changes.rollback",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/ops/changes/{change_id}/rollback"
+          }
+        },
+        {
+          "rpc": "ops.changes.rollback.execute",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/ops/changes/{change_id}/rollback/execute"
+          }
+        },
+        {
+          "rpc": "ops.changes.submit",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/ops/changes/{change_id}/submit"
+          }
+        },
+        {
+          "rpc": "ops.check-rules.list",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/ops/check-rules"
+          }
+        },
+        {
+          "rpc": "ops.check-rules.create",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/ops/check-rules"
+          }
+        },
+        {
+          "rpc": "ops.check-rules.export",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/ops/check-rules/export"
+          }
+        },
+        {
+          "rpc": "ops.check-rules.import",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/ops/check-rules/import"
+          }
+        },
+        {
+          "rpc": "ops.check-rules.reset",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/ops/check-rules/reset"
+          }
+        },
+        {
+          "rpc": "ops.check-rules.delete",
+          "kind": "write",
+          "http": {
+            "method": "DELETE",
+            "path": "/api/ops/check-rules/{rule_id}"
+          }
+        },
+        {
+          "rpc": "ops.check-rules.update",
+          "kind": "write",
+          "http": {
+            "method": "PATCH",
+            "path": "/api/ops/check-rules/{rule_id}"
+          }
+        },
+        {
+          "rpc": "ops.data-sources.list",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/ops/data-sources"
+          }
+        },
+        {
+          "rpc": "ops.data-sources.create",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/ops/data-sources"
+          }
+        },
+        {
+          "rpc": "ops.data-sources.delete",
+          "kind": "write",
+          "http": {
+            "method": "DELETE",
+            "path": "/api/ops/data-sources/{source_id}"
+          }
+        },
+        {
+          "rpc": "ops.data-sources.get",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/ops/data-sources/{source_id}"
+          }
+        },
+        {
+          "rpc": "ops.data-sources.update",
+          "kind": "write",
+          "http": {
+            "method": "PATCH",
+            "path": "/api/ops/data-sources/{source_id}"
+          }
+        },
+        {
+          "rpc": "ops.data-sources.executions.list",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/ops/data-sources/{source_id}/executions"
+          }
+        },
+        {
+          "rpc": "ops.data-sources.metrics.list",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/ops/data-sources/{source_id}/metrics"
+          }
+        },
+        {
+          "rpc": "ops.data-sources.query.create",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/ops/data-sources/{source_id}/query"
+          }
+        },
+        {
+          "rpc": "ops.data-sources.test",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/ops/data-sources/{source_id}/test"
+          }
+        },
+        {
+          "rpc": "ops.finding-exceptions.list",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/ops/finding-exceptions"
+          }
+        },
+        {
+          "rpc": "ops.finding-exceptions.delete",
+          "kind": "write",
+          "http": {
+            "method": "DELETE",
+            "path": "/api/ops/finding-exceptions/{exception_id}"
+          }
+        },
+        {
+          "rpc": "ops.findings.get",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/ops/findings/{finding_id}"
+          }
+        },
+        {
+          "rpc": "ops.findings.exception.create",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/ops/findings/{finding_id}/exception"
+          }
+        },
+        {
+          "rpc": "ops.findings.workflow.create",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/ops/findings/{finding_id}/workflow"
+          }
+        },
+        {
+          "rpc": "ops.jobs.list",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/ops/jobs"
+          }
+        },
+        {
+          "rpc": "ops.jobs.get",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/ops/jobs/{job_id}"
+          }
+        },
+        {
+          "rpc": "ops.monitor-sources.list",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/ops/monitor-sources"
+          }
+        },
+        {
+          "rpc": "ops.monitor-sources.create",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/ops/monitor-sources"
+          }
+        },
+        {
+          "rpc": "ops.monitor-sources.delete",
+          "kind": "write",
+          "http": {
+            "method": "DELETE",
+            "path": "/api/ops/monitor-sources/{source_id}"
+          }
+        },
+        {
+          "rpc": "ops.monitor-sources.update",
+          "kind": "write",
+          "http": {
+            "method": "PATCH",
+            "path": "/api/ops/monitor-sources/{source_id}"
+          }
+        },
+        {
+          "rpc": "ops.monitor-sources.sync.create",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/ops/monitor-sources/{source_id}/sync"
+          }
+        },
+        {
+          "rpc": "ops.monitor-sources.test",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/ops/monitor-sources/{source_id}/test"
+          }
+        },
+        {
+          "rpc": "ops.projects.capacity.list",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/ops/projects/{workspace_id}/capacity"
+          }
+        },
+        {
+          "rpc": "ops.projects.capacity.export",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/ops/projects/{workspace_id}/capacity/export"
+          }
+        },
+        {
+          "rpc": "ops.projects.check-coverage.list",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/ops/projects/{workspace_id}/check-coverage"
+          }
+        },
+        {
+          "rpc": "ops.projects.check-scan.create",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/ops/projects/{workspace_id}/check-scan"
+          }
+        },
+        {
+          "rpc": "ops.projects.data-source-metrics.list",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/ops/projects/{workspace_id}/data-source-metrics"
+          }
+        },
+        {
+          "rpc": "ops.projects.findings.list",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/ops/projects/{workspace_id}/findings"
+          }
+        },
+        {
+          "rpc": "ops.projects.metrics.list",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/ops/projects/{workspace_id}/metrics"
+          }
+        },
+        {
+          "rpc": "ops.projects.monitoring.list",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/ops/projects/{workspace_id}/monitoring"
+          }
+        },
+        {
+          "rpc": "ops.projects.monitoring.escalate",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/ops/projects/{workspace_id}/monitoring/escalate"
+          }
+        },
+        {
+          "rpc": "ops.projects.monitoring.sample",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/ops/projects/{workspace_id}/monitoring/sample"
+          }
+        },
+        {
+          "rpc": "ops.projects.reports.list",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/ops/projects/{workspace_id}/reports"
+          }
+        },
+        {
+          "rpc": "ops.projects.reports.export",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/ops/projects/{workspace_id}/reports/export"
+          }
+        },
+        {
+          "rpc": "ops.projects.resources.list",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/ops/projects/{workspace_id}/resources"
+          }
+        },
+        {
+          "rpc": "ops.projects.resources.create",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/ops/projects/{workspace_id}/resources"
+          }
+        },
+        {
+          "rpc": "ops.projects.resources.delete",
+          "kind": "write",
+          "http": {
+            "method": "DELETE",
+            "path": "/api/ops/projects/{workspace_id}/resources/{server_id}"
+          }
+        },
+        {
+          "rpc": "ops.projects.scan.create",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/ops/projects/{workspace_id}/scan"
+          }
+        },
+        {
+          "rpc": "ops.projects.wiki.list",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/ops/projects/{workspace_id}/wiki/pages"
+          }
+        },
+        {
+          "rpc": "ops.projects.wiki.refresh",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/ops/projects/{workspace_id}/wiki/refresh"
+          }
+        },
+        {
+          "rpc": "ops.runs.artifacts.list",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/ops/runs/{run_id}/artifacts"
+          }
+        },
+        {
+          "rpc": "ops.wiki.pages.get",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/ops/wiki/pages/{page_id}"
+          }
+        },
+        {
+          "rpc": "ops.wiki.pages.list",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/ops/wiki/pages/{page_id}/export"
+          }
+        },
+        {
+          "rpc": "ops.wiki.pages.update",
+          "kind": "write",
+          "http": {
+            "method": "PUT",
+            "path": "/api/ops/wiki/pages/{page_id}/note"
+          }
+        },
+        {
+          "rpc": "ops.wiki.pages.versions.get",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/ops/wiki/pages/{page_id}/versions/{version}"
+          }
+        },
+        {
+          "rpc": "ops.wiki.pages.create",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/ops/wiki/pages/{page_id}/versions/{version}/pin"
+          }
+        },
+        {
+          "rpc": "ops.wiki.pages.rollback",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/ops/wiki/pages/{page_id}/versions/{version}/rollback"
+          }
+        },
+        {
+          "rpc": "ops.wiki.search.list",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/ops/wiki/search"
+          }
+        }
+      ]
+    },
+    "runs": {
+      "read": 5,
+      "write": 6,
+      "stream": 1,
+      "binary": 0,
+      "total": 12,
+      "methods": [
+        {
+          "rpc": "runs.active.list",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/runs/active"
+          }
+        },
+        {
+          "rpc": "runs.get",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/runs/{run_id}"
+          }
+        },
+        {
+          "rpc": "runs.approvals.list",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/runs/{run_id}/approvals"
+          }
+        },
+        {
+          "rpc": "runs.cancel",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/runs/{run_id}/cancel"
+          }
+        },
+        {
+          "rpc": "runs.client-tools.list",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/runs/{run_id}/client-tools"
+          }
+        },
+        {
+          "rpc": "runs.client-tools.result.create",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/runs/{run_id}/client-tools/{call_id}/result"
+          }
+        },
+        {
+          "rpc": "runs.events",
+          "kind": "stream",
+          "http": {
+            "method": "GET",
+            "path": "/api/runs/{run_id}/events"
+          }
+        },
+        {
+          "rpc": "runs.events.history",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/runs/{run_id}/events/history"
+          }
+        },
+        {
+          "rpc": "runs.interject",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/runs/{run_id}/interject"
+          }
+        },
+        {
+          "rpc": "runs.move",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/runs/{run_id}/move"
+          }
+        },
+        {
+          "rpc": "runs.question.update",
+          "kind": "write",
+          "http": {
+            "method": "PATCH",
+            "path": "/api/runs/{run_id}/question"
+          }
+        },
+        {
+          "rpc": "runs.queued.delete",
+          "kind": "write",
+          "http": {
+            "method": "DELETE",
+            "path": "/api/runs/{run_id}/queued"
+          }
+        }
+      ]
+    },
+    "scheduled-tasks": {
+      "read": 2,
+      "write": 4,
+      "stream": 0,
+      "binary": 0,
+      "total": 6,
+      "methods": [
+        {
+          "rpc": "scheduled-tasks.list",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/scheduled-tasks"
+          }
+        },
+        {
+          "rpc": "scheduled-tasks.create",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/scheduled-tasks"
+          }
+        },
+        {
+          "rpc": "scheduled-tasks.delete",
+          "kind": "write",
+          "http": {
+            "method": "DELETE",
+            "path": "/api/scheduled-tasks/{task_id}"
+          }
+        },
+        {
+          "rpc": "scheduled-tasks.update",
+          "kind": "write",
+          "http": {
+            "method": "PUT",
+            "path": "/api/scheduled-tasks/{task_id}"
+          }
+        },
+        {
+          "rpc": "scheduled-tasks.run",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/scheduled-tasks/{task_id}/run"
+          }
+        },
+        {
+          "rpc": "scheduled-tasks.runs.list",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/scheduled-tasks/{task_id}/runs"
+          }
+        }
+      ]
+    },
+    "sessions": {
+      "read": 9,
+      "write": 13,
+      "stream": 0,
+      "binary": 2,
+      "total": 24,
+      "methods": [
+        {
+          "rpc": "sessions.list",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/sessions"
+          }
+        },
+        {
+          "rpc": "sessions.create",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/sessions"
+          }
+        },
+        {
+          "rpc": "sessions.delete",
+          "kind": "write",
+          "http": {
+            "method": "DELETE",
+            "path": "/api/sessions/{session_id}"
+          }
+        },
+        {
+          "rpc": "sessions.update",
+          "kind": "write",
+          "http": {
+            "method": "PATCH",
+            "path": "/api/sessions/{session_id}"
+          }
+        },
+        {
+          "rpc": "sessions.attachments.list",
+          "kind": "binary",
+          "http": {
+            "method": "GET",
+            "path": "/api/sessions/{session_id}/attachments"
+          }
+        },
+        {
+          "rpc": "sessions.attachments.create",
+          "kind": "binary",
+          "http": {
+            "method": "POST",
+            "path": "/api/sessions/{session_id}/attachments"
+          }
+        },
+        {
+          "rpc": "sessions.branch",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/sessions/{session_id}/branch"
+          }
+        },
+        {
+          "rpc": "sessions.context.list",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/sessions/{session_id}/context"
+          }
+        },
+        {
+          "rpc": "sessions.context.compact",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/sessions/{session_id}/context/compact"
+          }
+        },
+        {
+          "rpc": "sessions.export",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/sessions/{session_id}/export"
+          }
+        },
+        {
+          "rpc": "sessions.file-checkpoints.list",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/sessions/{session_id}/file-checkpoints"
+          }
+        },
+        {
+          "rpc": "sessions.leases.list",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/sessions/{session_id}/leases"
+          }
+        },
+        {
+          "rpc": "sessions.leases.delete",
+          "kind": "write",
+          "http": {
+            "method": "DELETE",
+            "path": "/api/sessions/{session_id}/leases/{lease_id}"
+          }
+        },
+        {
+          "rpc": "sessions.messages.list",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/sessions/{session_id}/messages"
+          }
+        },
+        {
+          "rpc": "sessions.messages.edit",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/sessions/{session_id}/messages/{message_id}/edit"
+          }
+        },
+        {
+          "rpc": "sessions.messages.feedback.delete",
+          "kind": "write",
+          "http": {
+            "method": "DELETE",
+            "path": "/api/sessions/{session_id}/messages/{message_id}/feedback"
+          }
+        },
+        {
+          "rpc": "sessions.messages.feedback.update",
+          "kind": "write",
+          "http": {
+            "method": "PUT",
+            "path": "/api/sessions/{session_id}/messages/{message_id}/feedback"
+          }
+        },
+        {
+          "rpc": "sessions.read",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/sessions/{session_id}/read"
+          }
+        },
+        {
+          "rpc": "sessions.runs.list",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/sessions/{session_id}/runs"
+          }
+        },
+        {
+          "rpc": "sessions.runs.create",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/sessions/{session_id}/runs"
+          }
+        },
+        {
+          "rpc": "sessions.snapshot.list",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/sessions/{session_id}/snapshot"
+          }
+        },
+        {
+          "rpc": "sessions.stop",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/sessions/{session_id}/stop"
+          }
+        },
+        {
+          "rpc": "sessions.task-state.list",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/sessions/{session_id}/task-state"
+          }
+        },
+        {
+          "rpc": "sessions.task-state.rebuild",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/sessions/{session_id}/task-state/rebuild"
+          }
+        }
+      ]
+    },
+    "settings": {
+      "read": 21,
+      "write": 60,
+      "stream": 0,
+      "binary": 0,
+      "total": 81,
+      "methods": [
+        {
+          "rpc": "settings.access-nodes.list",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/settings/access-nodes"
+          }
+        },
+        {
+          "rpc": "settings.access-nodes.create",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/settings/access-nodes"
+          }
+        },
+        {
+          "rpc": "settings.access-nodes.delete",
+          "kind": "write",
+          "http": {
+            "method": "DELETE",
+            "path": "/api/settings/access-nodes/{node_id}"
+          }
+        },
+        {
+          "rpc": "settings.access-nodes.update",
+          "kind": "write",
+          "http": {
+            "method": "PUT",
+            "path": "/api/settings/access-nodes/{node_id}"
+          }
+        },
+        {
+          "rpc": "settings.command-policy.list",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/settings/command-policy"
+          }
+        },
+        {
+          "rpc": "settings.command-policy.enforcement.update",
+          "kind": "write",
+          "http": {
+            "method": "PATCH",
+            "path": "/api/settings/command-policy/enforcement"
+          }
+        },
+        {
+          "rpc": "settings.command-policy.observability.list",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/settings/command-policy/observability"
+          }
+        },
+        {
+          "rpc": "settings.command-policy.rules.create",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/settings/command-policy/rules"
+          }
+        },
+        {
+          "rpc": "settings.command-policy.rules.delete",
+          "kind": "write",
+          "http": {
+            "method": "DELETE",
+            "path": "/api/settings/command-policy/rules/{rule_id}"
+          }
+        },
+        {
+          "rpc": "settings.command-policy.rules.update",
+          "kind": "write",
+          "http": {
+            "method": "PATCH",
+            "path": "/api/settings/command-policy/rules/{rule_id}"
+          }
+        },
+        {
+          "rpc": "settings.command-policy.rules.toggle",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/settings/command-policy/rules/{rule_id}/toggle"
+          }
+        },
+        {
+          "rpc": "settings.command-policy.test",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/settings/command-policy/test"
+          }
+        },
+        {
+          "rpc": "settings.connection-groups.list",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/settings/connection-groups"
+          }
+        },
+        {
+          "rpc": "settings.connection-groups.delete.create",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/settings/connection-groups/delete"
+          }
+        },
+        {
+          "rpc": "settings.connection-groups.rename.create",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/settings/connection-groups/rename"
+          }
+        },
+        {
+          "rpc": "settings.connections.list",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/settings/connections"
+          }
+        },
+        {
+          "rpc": "settings.connections.create",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/settings/connections"
+          }
+        },
+        {
+          "rpc": "settings.connections.delete",
+          "kind": "write",
+          "http": {
+            "method": "DELETE",
+            "path": "/api/settings/connections/{link_id}"
+          }
+        },
+        {
+          "rpc": "settings.connections.update",
+          "kind": "write",
+          "http": {
+            "method": "PUT",
+            "path": "/api/settings/connections/{link_id}"
+          }
+        },
+        {
+          "rpc": "settings.connections.test",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/settings/connections/{link_id}/test"
+          }
+        },
+        {
+          "rpc": "settings.custom-tools.list",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/settings/custom-tools"
+          }
+        },
+        {
+          "rpc": "settings.custom-tools.create",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/settings/custom-tools"
+          }
+        },
+        {
+          "rpc": "settings.custom-tools.delete",
+          "kind": "write",
+          "http": {
+            "method": "DELETE",
+            "path": "/api/settings/custom-tools/{tool_id}"
+          }
+        },
+        {
+          "rpc": "settings.custom-tools.update",
+          "kind": "write",
+          "http": {
+            "method": "PUT",
+            "path": "/api/settings/custom-tools/{tool_id}"
+          }
+        },
+        {
+          "rpc": "settings.custom-tools.test",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/settings/custom-tools/{tool_id}/test"
+          }
+        },
+        {
+          "rpc": "settings.defaults.list",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/settings/defaults"
+          }
+        },
+        {
+          "rpc": "settings.defaults.update",
+          "kind": "write",
+          "http": {
+            "method": "PUT",
+            "path": "/api/settings/defaults"
+          }
+        },
+        {
+          "rpc": "settings.embedding.list",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/settings/embedding"
+          }
+        },
+        {
+          "rpc": "settings.embedding.update",
+          "kind": "write",
+          "http": {
+            "method": "PUT",
+            "path": "/api/settings/embedding"
+          }
+        },
+        {
+          "rpc": "settings.embedding.test",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/settings/embedding/test"
+          }
+        },
+        {
+          "rpc": "settings.interaction-profiles.list",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/settings/interaction-profiles"
+          }
+        },
+        {
+          "rpc": "settings.interaction-profiles.create",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/settings/interaction-profiles"
+          }
+        },
+        {
+          "rpc": "settings.interaction-profiles.delete",
+          "kind": "write",
+          "http": {
+            "method": "DELETE",
+            "path": "/api/settings/interaction-profiles/{profile_id}"
+          }
+        },
+        {
+          "rpc": "settings.interaction-profiles.update",
+          "kind": "write",
+          "http": {
+            "method": "PUT",
+            "path": "/api/settings/interaction-profiles/{profile_id}"
+          }
+        },
+        {
+          "rpc": "settings.interaction-recordings.get",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/settings/interaction-recordings/{recording_id}"
+          }
+        },
+        {
+          "rpc": "settings.local.list",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/settings/local"
+          }
+        },
+        {
+          "rpc": "settings.local.update",
+          "kind": "write",
+          "http": {
+            "method": "PUT",
+            "path": "/api/settings/local"
+          }
+        },
+        {
+          "rpc": "settings.local.pick-folder.create",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/settings/local/pick-folder"
+          }
+        },
+        {
+          "rpc": "settings.mcp-presets.list",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/settings/mcp-presets"
+          }
+        },
+        {
+          "rpc": "settings.mcp-presets.install",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/settings/mcp-presets/{preset_id}/install"
+          }
+        },
+        {
+          "rpc": "settings.mcp-servers.list",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/settings/mcp-servers"
+          }
+        },
+        {
+          "rpc": "settings.mcp-servers.create",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/settings/mcp-servers"
+          }
+        },
+        {
+          "rpc": "settings.mcp-servers.delete",
+          "kind": "write",
+          "http": {
+            "method": "DELETE",
+            "path": "/api/settings/mcp-servers/{server_id}"
+          }
+        },
+        {
+          "rpc": "settings.mcp-servers.update",
+          "kind": "write",
+          "http": {
+            "method": "PUT",
+            "path": "/api/settings/mcp-servers/{server_id}"
+          }
+        },
+        {
+          "rpc": "settings.mcp-servers.discover",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/settings/mcp-servers/{server_id}/discover"
+          }
+        },
+        {
+          "rpc": "settings.mcp-servers.duplicate",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/settings/mcp-servers/{server_id}/duplicate"
+          }
+        },
+        {
+          "rpc": "settings.model-candidates.fetch",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/settings/model-candidates/fetch"
+          }
+        },
+        {
+          "rpc": "settings.model-entries.delete",
+          "kind": "write",
+          "http": {
+            "method": "DELETE",
+            "path": "/api/settings/model-entries/{entry_id}"
+          }
+        },
+        {
+          "rpc": "settings.model-entries.update",
+          "kind": "write",
+          "http": {
+            "method": "PUT",
+            "path": "/api/settings/model-entries/{entry_id}"
+          }
+        },
+        {
+          "rpc": "settings.model-entries.set-default.create",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/settings/model-entries/{entry_id}/set-default"
+          }
+        },
+        {
+          "rpc": "settings.model-entries.test",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/settings/model-entries/{entry_id}/test"
+          }
+        },
+        {
+          "rpc": "settings.model-providers.list",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/settings/model-providers"
+          }
+        },
+        {
+          "rpc": "settings.model-providers.create",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/settings/model-providers"
+          }
+        },
+        {
+          "rpc": "settings.model-providers.delete",
+          "kind": "write",
+          "http": {
+            "method": "DELETE",
+            "path": "/api/settings/model-providers/{provider_id}"
+          }
+        },
+        {
+          "rpc": "settings.model-providers.update",
+          "kind": "write",
+          "http": {
+            "method": "PUT",
+            "path": "/api/settings/model-providers/{provider_id}"
+          }
+        },
+        {
+          "rpc": "settings.model-providers.detect",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/settings/model-providers/{provider_id}/detect"
+          }
+        },
+        {
+          "rpc": "settings.model-providers.models.list",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/settings/model-providers/{provider_id}/models"
+          }
+        },
+        {
+          "rpc": "settings.model-providers.models.create",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/settings/model-providers/{provider_id}/models"
+          }
+        },
+        {
+          "rpc": "settings.model-providers.models.fetch",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/settings/model-providers/{provider_id}/models/fetch"
+          }
+        },
+        {
+          "rpc": "settings.model-providers.set-default.create",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/settings/model-providers/{provider_id}/set-default"
+          }
+        },
+        {
+          "rpc": "settings.model-providers.test",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/settings/model-providers/{provider_id}/test"
+          }
+        },
+        {
+          "rpc": "settings.otp-credentials.list",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/settings/otp-credentials"
+          }
+        },
+        {
+          "rpc": "settings.otp-credentials.create",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/settings/otp-credentials"
+          }
+        },
+        {
+          "rpc": "settings.otp-credentials.export-backup.create",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/settings/otp-credentials/export-backup"
+          }
+        },
+        {
+          "rpc": "settings.otp-credentials.import",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/settings/otp-credentials/import"
+          }
+        },
+        {
+          "rpc": "settings.otp-credentials.import-backup.create",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/settings/otp-credentials/import-backup"
+          }
+        },
+        {
+          "rpc": "settings.otp-credentials.delete",
+          "kind": "write",
+          "http": {
+            "method": "DELETE",
+            "path": "/api/settings/otp-credentials/{credential_id}"
+          }
+        },
+        {
+          "rpc": "settings.otp-credentials.update",
+          "kind": "write",
+          "http": {
+            "method": "PUT",
+            "path": "/api/settings/otp-credentials/{credential_id}"
+          }
+        },
+        {
+          "rpc": "settings.otp-credentials.code.list",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/settings/otp-credentials/{credential_id}/code"
+          }
+        },
+        {
+          "rpc": "settings.otp-credentials.uri.list",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/settings/otp-credentials/{credential_id}/uri"
+          }
+        },
+        {
+          "rpc": "settings.servers.list",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/settings/servers"
+          }
+        },
+        {
+          "rpc": "settings.servers.create",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/settings/servers"
+          }
+        },
+        {
+          "rpc": "settings.servers.test-all.create",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/settings/servers/test-all"
+          }
+        },
+        {
+          "rpc": "settings.servers.delete",
+          "kind": "write",
+          "http": {
+            "method": "DELETE",
+            "path": "/api/settings/servers/{target_id}"
+          }
+        },
+        {
+          "rpc": "settings.servers.update",
+          "kind": "write",
+          "http": {
+            "method": "PUT",
+            "path": "/api/settings/servers/{target_id}"
+          }
+        },
+        {
+          "rpc": "settings.servers.connect",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/settings/servers/{target_id}/connect"
+          }
+        },
+        {
+          "rpc": "settings.servers.recordings.create",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/settings/servers/{target_id}/recordings"
+          }
+        },
+        {
+          "rpc": "settings.servers.test",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/settings/servers/{target_id}/test"
+          }
+        },
+        {
+          "rpc": "settings.ssh-config.hosts.list",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/settings/ssh-config/hosts"
+          }
+        },
+        {
+          "rpc": "settings.ssh-config.import",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/settings/ssh-config/import"
+          }
+        },
+        {
+          "rpc": "settings.status.list",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/settings/status"
+          }
+        }
+      ]
+    },
+    "skill-presets": {
+      "read": 1,
+      "write": 1,
+      "stream": 0,
+      "binary": 0,
+      "total": 2,
+      "methods": [
+        {
+          "rpc": "skill-presets.list",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/skill-presets"
+          }
+        },
+        {
+          "rpc": "skill-presets.install",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/skill-presets/{preset_id}/install"
+          }
+        }
+      ]
+    },
+    "tools": {
+      "read": 1,
+      "write": 0,
+      "stream": 0,
+      "binary": 0,
+      "total": 1,
+      "methods": [
+        {
+          "rpc": "tools.catalog.list",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/tools/catalog"
+          }
+        }
+      ]
+    },
+    "usage": {
+      "read": 2,
+      "write": 0,
+      "stream": 0,
+      "binary": 0,
+      "total": 2,
+      "methods": [
+        {
+          "rpc": "usage.alerts.list",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/usage/alerts"
+          }
+        },
+        {
+          "rpc": "usage.summary.list",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/usage/summary"
+          }
+        }
+      ]
+    },
+    "workspaces": {
+      "read": 4,
+      "write": 10,
+      "stream": 0,
+      "binary": 0,
+      "total": 14,
+      "methods": [
+        {
+          "rpc": "workspaces.list",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/workspaces"
+          }
+        },
+        {
+          "rpc": "workspaces.create",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/workspaces"
+          }
+        },
+        {
+          "rpc": "workspaces.browse.list",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/workspaces/browse"
+          }
+        },
+        {
+          "rpc": "workspaces.browse-native.create",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/workspaces/browse-native"
+          }
+        },
+        {
+          "rpc": "workspaces.reorder.create",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/workspaces/reorder"
+          }
+        },
+        {
+          "rpc": "workspaces.delete",
+          "kind": "write",
+          "http": {
+            "method": "DELETE",
+            "path": "/api/workspaces/{workspace_id}"
+          }
+        },
+        {
+          "rpc": "workspaces.update",
+          "kind": "write",
+          "http": {
+            "method": "PUT",
+            "path": "/api/workspaces/{workspace_id}"
+          }
+        },
+        {
+          "rpc": "workspaces.context.search.create",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/workspaces/{workspace_id}/context/search"
+          }
+        },
+        {
+          "rpc": "workspaces.memories.list",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/workspaces/{workspace_id}/memories"
+          }
+        },
+        {
+          "rpc": "workspaces.memories.create",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/workspaces/{workspace_id}/memories"
+          }
+        },
+        {
+          "rpc": "workspaces.memories.confirm",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/workspaces/{workspace_id}/memories/{memory_id}/confirm"
+          }
+        },
+        {
+          "rpc": "workspaces.memories.forget",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/workspaces/{workspace_id}/memories/{memory_id}/forget"
+          }
+        },
+        {
+          "rpc": "workspaces.memory-status.list",
+          "kind": "read",
+          "http": {
+            "method": "GET",
+            "path": "/api/workspaces/{workspace_id}/memory-status"
+          }
+        },
+        {
+          "rpc": "workspaces.restore",
+          "kind": "write",
+          "http": {
+            "method": "POST",
+            "path": "/api/workspaces/{workspace_id}/restore"
+          }
+        }
+      ]
+    }
+  }
+}

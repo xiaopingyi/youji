@@ -175,17 +175,24 @@ export function AgentSection({ workspaceId, servers }: Props) {
           disabled={servers.length === 0}
           onClick={openCreate}
         >
-          新建 Agent 端点
+          安装被控端
         </Button>
       </div>
       <div className="ops-section">
         <div className="ops-section-head">
-          <span className="ops-section-title">Agent 端点</span>
+          <span className="ops-section-title">被控端</span>
           <span className="ops-section-count">{endpoints.length}</span>
           <span className="ops-section-sub">可用服务器 {servers.length} 台</span>
         </div>
+        <p className="ops-section-help">
+          被控端是可选的反向连接通道：在被控机运行 Agent 客户端并用注册令牌连接，服务器只需能出网，不必开放入站端口。
+          “安装被控端”只创建令牌，不会远程安装软件；注册后该服务器的命令会自动走被控端，不再依赖 SSH。
+        </p>
       {endpoints.length === 0 ? (
-        <Empty className="ops-empty-card" description="当前项目还没有 Agent 端点。创建后把注册令牌交给被控机执行一次注册。" />
+        <Empty
+          className="ops-empty-card"
+          description="当前项目还没有被控端。点击“安装被控端”创建令牌，再在被控机上运行 Agent 客户端完成注册。"
+        />
       ) : (
         <Table<OpsAgentEndpointInfo>
           size="small"
@@ -296,7 +303,7 @@ export function AgentSection({ workspaceId, servers }: Props) {
       </div>
 
       <Modal
-        title="新建 Agent 端点"
+        title="安装被控端"
         open={formOpen}
         onCancel={() => setFormOpen(false)}
         onOk={() => void submit()}
@@ -304,6 +311,9 @@ export function AgentSection({ workspaceId, servers }: Props) {
         width={560}
         destroyOnClose
       >
+        <p className="ops-form-hint">
+          这里只生成一次性注册令牌，不会远程安装软件。请把令牌带到目标服务器，用 Agent 客户端完成首次注册；令牌默认 24 小时内有效。
+        </p>
         <Form form={form} layout="vertical">
           <Form.Item
             name="name"

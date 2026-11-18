@@ -1,4 +1,4 @@
-import { Fragment, memo, useState } from 'react'
+import { Fragment, memo, useEffect, useState } from 'react'
 import { Button, Empty, Select, Space, Tag, message } from 'antd'
 import {
   CloudServerOutlined,
@@ -7,7 +7,13 @@ import {
   SettingOutlined,
 } from '@ant-design/icons'
 
-import { api, type OpsResourceInfo, type ServerTargetInfo } from '../../api'
+import {
+  api,
+  type OpsFindingInfo,
+  type OpsMonitoringInfo,
+  type OpsResourceInfo,
+  type ServerTargetInfo,
+} from '../../api'
 
 interface Props {
   workspaceId: string | null
@@ -31,6 +37,28 @@ export const ServersSection = memo(function ServersSection({
   onOpenConnections,
 }: Props) {
   const [bulkAdding, setBulkAdding] = useState(false)
+  const [monitoring, setMonitoring] = useState<OpsMonitoringInfo | null>(null)
+  const [findings, setFindings] = useState<OpsFindingInfo[]>([])
+
+  useEffect(() => {
+    if (!workspaceId) {
+      setMonitoring(null)
+      setFindings([])
+      return
+    }
+    let alive = true
+    Promise.allSettled([
+      api.getMonitoring(workspaceId),
+      api.listFindings(workspaceId, { status: 'active', limit: 500 }),
+    ]).then(([monitorResult, findingResult]) => {
+      if (!alive) return
+      setMonitoring(monitorResult.status === 'fulfilled' ? monitorResult.value : null)
+      setFindings(findingResult.status === 'fulfilled' ? findingResult.value : [])
+    })
+    return () => {
+      alive = false
+    }
+  }, [workspaceId])
 
 function resolveEndpoint(project: ServerTargetInfo) {
   const resolved = project.resolved_ssh
@@ -115,6 +143,32 @@ function isReachable(project: ServerTargetInfo) {
     }
     onReload()
     if (ok) onOpenJobs()
+  }
+
+  const monitoringByServer = new Map(
+    (monitoring?.servers ?? []).map((item) => [item.server_id, item]),
+  )
+  const findingsByServer = new Map<string, number>()
+  for (const finding of findings) {
+    findingsByServer.set(finding.server_id, (findingsByServer.get(finding.server_id) ?? 0) + 1)
+  }
+  const metricMax = (metrics: Array<{ metric: string; value: number }> | undefined, name: string) => {
+    const values = (metrics ?? [])
+      .filter((item) => item.metric === name)
+      .map((item) => Number(item.value))
+      .filter((value) => Number.isFinite(value))
+    return values.length ? Math.max(...values) : null
+  }
+  const relativeTime = (value: string | null) => {
+    if (!value) return '未采样'
+    const time = Date.parse(value)
+    if (!Number.isFinite(time)) return value
+    const minutes = Math.round((Date.now() - time) / 60_000)
+    if (minutes < 1) return '刚刚'
+    if (minutes < 60) return `${minutes} 分钟前`
+    const hours = Math.round(minutes / 60)
+    if (hours < 24) return `${hours} 小时前`
+    return `${Math.round(hours / 24)} 天前`
   }
 
   const availableProjects = projects.filter(
@@ -231,6 +285,31 @@ function isReachable(project: ServerTargetInfo) {
                 </>
               ) : null}
             </div>
+            {(() => {
+              const monitor = monitoringByServer.get(row.resource_id)
+              const metrics = monitor?.metrics
+              const cpu = metricMax(metrics, 'cpu.percent')
+              const memory = metricMax(metrics, 'memory.percent')
+              const disk = metricMax(metrics, 'disk.percent')
+              const alerts = monitor?.alerts?.length ?? 0
+              const findingCount = findingsByServer.get(row.resource_id) ?? 0
+              return (
+                <div className="ops-server-health">
+                  <span>{relativeTime(monitor?.last_sample_at ?? null)}</span>
+                  {cpu !== null ? <span>CPU {Math.round(cpu)}%</span> : null}
+                  {memory !== null ? <span>内存 {Math.round(memory)}%</span> : null}
+                  {disk !== null ? (
+                    <span className={disk >= 90 ? 'is-danger' : ''}>
+                      磁盘 {Math.round(disk)}%
+                    </span>
+                  ) : null}
+                  {alerts > 0 ? <span className="is-danger">告警 {alerts}</span> : null}
+                  {findingCount > 0 ? (
+                    <span className="is-warning">隐患 {findingCount}</span>
+                  ) : null}
+                </div>
+              )
+            })()}
             <div className="ops-server-foot">
               <Button
                 size="small"

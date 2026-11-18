@@ -1,0 +1,8 @@
+{
+  "name": "@ops-agent/agent-client",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "src/main.ts",
+  "dependencies": {}
+}

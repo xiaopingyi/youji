@@ -1,5 +1,5 @@
 import { request } from './client'
-import type { AccessNodeInfo, AccessNodePayload, ApprovalInfo, CommandPolicyObservability, CommandPolicyPayload, CommandPolicyRuleInfo, CommandPolicyRulePayload, CommandPolicyTestResult, ConnectSessionSpec, ConnectionGroupInfo, ConnectionLinkInfo, ConnectionLinkPayload, ExternalToolAction, ExternalToolAvailability, ExternalToolCategory, ExternalToolDefinition, ExternalToolLaunchResult, ExternalToolPreset, ExternalToolsConfig, InteractionProfileInfo, InteractionProfilePayload, InteractionRecording, InteractionRecordingStart, OtpCredentialInfo, OtpCredentialPayload, OtpImportResult, ServerTargetInfo, ServerTargetPayload, ServerTestBatchResult, ServerTestResult, SshConfigHostList, SshConfigImportResult, ToolPolicyPayload, ToolPolicyUpdatePayload } from './types'
+import type { AccessNodeInfo, AccessNodePayload, ApprovalInfo, CommandPolicyDraft, CommandPolicyMatcher, CommandPolicyObservability, CommandPolicyPayload, CommandPolicyPreview, CommandPolicyRuleInfo, CommandPolicyRulePayload, CommandPolicyTestResult, ConnectSessionSpec, ConnectionGroupInfo, ConnectionLinkInfo, ConnectionLinkPayload, ExternalToolAction, ExternalToolAvailability, ExternalToolCategory, ExternalToolDefinition, ExternalToolLaunchResult, ExternalToolPreset, ExternalToolsConfig, InteractionProfileInfo, InteractionProfilePayload, InteractionRecording, InteractionRecordingStart, LeaseInfo, OtpCredentialInfo, OtpCredentialPayload, OtpImportResult, ServerTargetInfo, ServerTargetPayload, ServerTestBatchResult, ServerTestResult, SshConfigHostList, SshConfigImportResult } from './types'
 
 const legacyOpsApi = {
     getExternalToolsConfig: () =>
@@ -34,6 +34,8 @@ const legacyOpsApi = {
       body: JSON.stringify(payload),
     }),
     getCommandPolicy: () => request<CommandPolicyPayload>('/api/settings/command-policy'),
+    getActiveCommandPolicyLeases: () =>
+      request<LeaseInfo[]>('/api/settings/command-policy/leases'),
     getCommandPolicyObservability: (days = 7) =>
     request<CommandPolicyObservability>(
       `/api/settings/command-policy/observability?days=${days}`,
@@ -67,6 +69,60 @@ const legacyOpsApi = {
       `/api/settings/command-policy/rules/${encodeURIComponent(ruleId)}`,
       { method: 'DELETE' },
     ),
+    draftCommandPolicy: (payload: {
+      text: string
+      sample_commands?: string[]
+      host_scope?: { aliases?: string[] }
+      provider_id?: string | null
+      model_id?: string | null
+    }) =>
+      request<CommandPolicyDraft>('/api/settings/command-policy/draft', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }),
+    previewCommandPolicy: (payload: {
+      rules: unknown[]
+      sample_commands?: string[]
+      include_recent?: boolean
+      host?: string | null
+    }) =>
+      request<CommandPolicyPreview>('/api/settings/command-policy/preview', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }),
+    createCommandPolicyRulesBatch: (payload: {
+      group_name: string
+      enabled: boolean
+      description?: string | null
+      rules: Array<{
+        name: string
+        effect: 'deny'
+        tools?: string[]
+        host_scope?: { aliases?: string[] }
+        matcher: CommandPolicyMatcher
+        reason: string
+      }>
+    }) =>
+      request<{
+        group_id: string | null
+        group_name: string
+        enabled: boolean
+        warnings: string[]
+        rules: CommandPolicyRuleInfo[]
+      }>('/api/settings/command-policy/rules/batch', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }),
+    toggleCommandPolicyGroup: (groupId: string, enabled: boolean) =>
+      request<{ group_id: string; enabled: boolean; rules: CommandPolicyRuleInfo[] }>(
+        `/api/settings/command-policy/groups/${encodeURIComponent(groupId)}/toggle`,
+        { method: 'POST', body: JSON.stringify({ enabled }) },
+      ),
+    deleteCommandPolicyGroup: (groupId: string) =>
+      request<{ group_id: string; deleted: number }>(
+        `/api/settings/command-policy/groups/${encodeURIComponent(groupId)}`,
+        { method: 'DELETE' },
+      ),
     testCommandPolicy: (payload: {
     command?: string
     host?: string | null
@@ -79,27 +135,6 @@ const legacyOpsApi = {
     request<CommandPolicyTestResult>('/api/settings/command-policy/test', {
       method: 'POST',
       body: JSON.stringify(payload),
-    }),
-    getToolPolicy: () => request<ToolPolicyPayload>('/api/settings/tool-policy'),
-    updateToolPolicy: (toolName: string, payload: ToolPolicyUpdatePayload) =>
-    request<{
-      tool_name: string
-      effect: 'direct' | 'ask' | 'deny'
-      risk_threshold: string | null
-      enabled: boolean
-      note: string | null
-    }>(`/api/settings/tool-policy/${encodeURIComponent(toolName)}`, {
-      method: 'PUT',
-      body: JSON.stringify(payload),
-    }),
-    deleteToolPolicy: (toolName: string) =>
-    request<{ deleted: boolean; tool_name: string }>(
-      `/api/settings/tool-policy/${encodeURIComponent(toolName)}`,
-      { method: 'DELETE' },
-    ),
-    resetToolPolicies: () =>
-    request<{ deleted: number }>('/api/settings/tool-policy/reset', {
-      method: 'POST',
     }),
     listServerTargets: () => request<ServerTargetInfo[]>('/api/settings/servers'),
     createServerTarget: (payload: ServerTargetPayload) =>
@@ -326,6 +361,8 @@ export interface OpsWikiPageDetail extends OpsWikiPageInfo {
   versions: {
     version: number
     content_hash: string
+    content_json?: Record<string, unknown> | null
+    source_json?: Record<string, unknown> | null
     change_kind: string
     pinned: boolean
     created_at: string | null
@@ -337,6 +374,8 @@ export interface OpsWikiVersionDetail {
   version: number
   content_md: string
   content_hash: string
+  content_json?: Record<string, unknown> | null
+  source_json?: Record<string, unknown> | null
   change_kind: string
   pinned: boolean
   created_at: string | null
@@ -514,6 +553,13 @@ export interface OpsMonitoringInfo {
   rules: OpsAlertRuleInfo[]
   servers: OpsServerMonitoring[]
   alerts: OpsAlertInfo[]
+}
+
+export interface OpsMonitoringSettings {
+  enabled: boolean
+  runtime_enabled: boolean
+  env_enabled: boolean
+  interval_seconds: number
 }
 
 export interface OpsMetricTrendPoint {
@@ -1158,14 +1204,6 @@ const opsP0Api = {
       `/api/ops/projects/${encodeURIComponent(workspaceId)}/wiki/refresh`,
       { method: 'POST', body: JSON.stringify(payload) },
     ),
-  generateAiWiki: (
-    workspaceId: string,
-    payload: { servers?: string[] } = {},
-  ) =>
-    request<OpsJobInfo>(
-      `/api/ops/projects/${encodeURIComponent(workspaceId)}/wiki/ai`,
-      { method: 'POST', body: JSON.stringify(payload) },
-    ),
   listWikiPages: (
     workspaceId: string,
     scopeType?: string,
@@ -1280,6 +1318,13 @@ const opsP0Api = {
     request<OpsMonitoringInfo>(
       `/api/ops/projects/${encodeURIComponent(workspaceId)}/monitoring`,
     ),
+  getMonitoringSettings: () =>
+    request<OpsMonitoringSettings>('/api/ops/monitoring/settings'),
+  updateMonitoringSettings: (enabled: boolean) =>
+    request<OpsMonitoringSettings>('/api/ops/monitoring/settings', {
+      method: 'PUT',
+      body: JSON.stringify({ enabled }),
+    }),
   getMetricTrend: (
     workspaceId: string,
     serverId: string,

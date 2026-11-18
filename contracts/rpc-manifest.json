@@ -1,0 +1,6327 @@
+{
+  "generated_at": "2026-11-17T10:01:56.462Z",
+  "count": 301,
+  "methods": [
+    {
+      "rpc": "agent.enroll",
+      "service": "agent",
+      "operation": "enroll",
+      "http": {
+        "method": "POST",
+        "path": "/api/agent/enroll"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "agent.enroll_endpoint"
+      ]
+    },
+    {
+      "rpc": "agent.heartbeat",
+      "service": "agent",
+      "operation": "heartbeat",
+      "http": {
+        "method": "POST",
+        "path": "/api/agent/heartbeat"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "agent.heartbeat_endpoint"
+      ]
+    },
+    {
+      "rpc": "agent.jobs.claim",
+      "service": "agent.jobs",
+      "operation": "claim",
+      "http": {
+        "method": "POST",
+        "path": "/api/agent/jobs/claim"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "agent.claim"
+      ]
+    },
+    {
+      "rpc": "agent.jobs.get",
+      "service": "agent.jobs",
+      "operation": "get",
+      "http": {
+        "method": "GET",
+        "path": "/api/agent/jobs/{job_id}"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "agent.job_status_route"
+      ]
+    },
+    {
+      "rpc": "agent.jobs.data.list",
+      "service": "agent.jobs.data",
+      "operation": "list",
+      "http": {
+        "method": "GET",
+        "path": "/api/agent/jobs/{job_id}/data"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "agent.upload_data_route"
+      ]
+    },
+    {
+      "rpc": "agent.jobs.output.create",
+      "service": "agent.jobs.output",
+      "operation": "create",
+      "http": {
+        "method": "POST",
+        "path": "/api/agent/jobs/{job_id}/output"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "agent.append_job_output_route"
+      ]
+    },
+    {
+      "rpc": "agent.jobs.progress.create",
+      "service": "agent.jobs.progress",
+      "operation": "create",
+      "http": {
+        "method": "POST",
+        "path": "/api/agent/jobs/{job_id}/progress"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "agent.upload_progress_route"
+      ]
+    },
+    {
+      "rpc": "agent.jobs.result.create",
+      "service": "agent.jobs.result",
+      "operation": "create",
+      "http": {
+        "method": "POST",
+        "path": "/api/agent/jobs/{job_id}/result"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "agent.result"
+      ]
+    },
+    {
+      "rpc": "agent.jobs.upload.list",
+      "service": "agent.jobs.upload",
+      "operation": "list",
+      "http": {
+        "method": "GET",
+        "path": "/api/agent/jobs/{job_id}/upload"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "agent.upload_manifest_route"
+      ]
+    },
+    {
+      "rpc": "agent.me.list",
+      "service": "agent.me",
+      "operation": "list",
+      "http": {
+        "method": "GET",
+        "path": "/api/agent/me"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "agent.me"
+      ]
+    },
+    {
+      "rpc": "agent.refresh",
+      "service": "agent",
+      "operation": "refresh",
+      "http": {
+        "method": "POST",
+        "path": "/api/agent/refresh"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "agent.refresh_endpoint"
+      ]
+    },
+    {
+      "rpc": "agents.list",
+      "service": "agents",
+      "operation": "list",
+      "http": {
+        "method": "GET",
+        "path": "/api/agents"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "knowledge.list_agents"
+      ]
+    },
+    {
+      "rpc": "agents.create",
+      "service": "agents",
+      "operation": "create",
+      "http": {
+        "method": "POST",
+        "path": "/api/agents"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "knowledge.create_agent"
+      ]
+    },
+    {
+      "rpc": "agents.delete",
+      "service": "agents",
+      "operation": "delete",
+      "http": {
+        "method": "DELETE",
+        "path": "/api/agents/{agent_id}"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "knowledge.delete_agent"
+      ]
+    },
+    {
+      "rpc": "agents.update",
+      "service": "agents",
+      "operation": "update",
+      "http": {
+        "method": "PUT",
+        "path": "/api/agents/{agent_id}"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "knowledge.update_agent"
+      ]
+    },
+    {
+      "rpc": "agents.publish",
+      "service": "agents",
+      "operation": "publish",
+      "http": {
+        "method": "POST",
+        "path": "/api/agents/{agent_id}/publish"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "knowledge.publish_agent"
+      ]
+    },
+    {
+      "rpc": "agents.versions.list",
+      "service": "agents.versions",
+      "operation": "list",
+      "http": {
+        "method": "GET",
+        "path": "/api/agents/{agent_id}/versions"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "knowledge.list_agent_versions"
+      ]
+    },
+    {
+      "rpc": "approvals.decision.create",
+      "service": "approvals.decision",
+      "operation": "create",
+      "http": {
+        "method": "POST",
+        "path": "/api/approvals/{approval_id}/decision"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "runs.decide_approval"
+      ]
+    },
+    {
+      "rpc": "attachments.delete",
+      "service": "attachments",
+      "operation": "delete",
+      "http": {
+        "method": "DELETE",
+        "path": "/api/attachments/{attachment_id}"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "sessions.delete_attachment"
+      ]
+    },
+    {
+      "rpc": "attachments.download.list",
+      "service": "attachments.download",
+      "operation": "list",
+      "http": {
+        "method": "GET",
+        "path": "/api/attachments/{attachment_id}/download"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "sessions.download_attachment"
+      ]
+    },
+    {
+      "rpc": "audit-logs.list",
+      "service": "audit-logs",
+      "operation": "list",
+      "http": {
+        "method": "GET",
+        "path": "/api/audit-logs"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "audit.list_audit_logs"
+      ]
+    },
+    {
+      "rpc": "audit-logs.export",
+      "service": "audit-logs",
+      "operation": "export",
+      "http": {
+        "method": "GET",
+        "path": "/api/audit-logs/export"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "audit.export_audit_logs"
+      ]
+    },
+    {
+      "rpc": "audit-logs.get",
+      "service": "audit-logs",
+      "operation": "get",
+      "http": {
+        "method": "GET",
+        "path": "/api/audit-logs/{audit_id}"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "audit.get_audit_log"
+      ]
+    },
+    {
+      "rpc": "config-plans.list",
+      "service": "config-plans",
+      "operation": "list",
+      "http": {
+        "method": "GET",
+        "path": "/api/config-plans"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "config_plans.list_config_plans"
+      ]
+    },
+    {
+      "rpc": "config-plans.get",
+      "service": "config-plans",
+      "operation": "get",
+      "http": {
+        "method": "GET",
+        "path": "/api/config-plans/{plan_id}"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "config_plans.get_config_plan"
+      ]
+    },
+    {
+      "rpc": "config-plans.secrets.create",
+      "service": "config-plans.secrets",
+      "operation": "create",
+      "http": {
+        "method": "POST",
+        "path": "/api/config-plans/{plan_id}/secrets"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "config_plans.save_config_plan_secrets"
+      ]
+    },
+    {
+      "rpc": "context-refs.get",
+      "service": "context-refs",
+      "operation": "get",
+      "http": {
+        "method": "GET",
+        "path": "/api/context-refs/{ref_id}"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "sessions.get_context_ref"
+      ]
+    },
+    {
+      "rpc": "evaluations.list",
+      "service": "evaluations",
+      "operation": "list",
+      "http": {
+        "method": "GET",
+        "path": "/api/evaluations"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "knowledge.list_evaluations"
+      ]
+    },
+    {
+      "rpc": "evaluations.get",
+      "service": "evaluations",
+      "operation": "get",
+      "http": {
+        "method": "GET",
+        "path": "/api/evaluations/{eval_run_id}"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "knowledge.get_evaluation"
+      ]
+    },
+    {
+      "rpc": "extensions.list",
+      "service": "extensions",
+      "operation": "list",
+      "http": {
+        "method": "GET",
+        "path": "/api/extensions"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "extensions.list_extensions"
+      ]
+    },
+    {
+      "rpc": "file-checkpoints.diff.list",
+      "service": "file-checkpoints.diff",
+      "operation": "list",
+      "http": {
+        "method": "GET",
+        "path": "/api/file-checkpoints/{checkpoint_id}/diff"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "runs.get_file_checkpoint_diff"
+      ]
+    },
+    {
+      "rpc": "file-checkpoints.restore",
+      "service": "file-checkpoints",
+      "operation": "restore",
+      "http": {
+        "method": "POST",
+        "path": "/api/file-checkpoints/{checkpoint_id}/restore"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "runs.restore_file_checkpoint"
+      ]
+    },
+    {
+      "rpc": "knowledge.documents.list",
+      "service": "knowledge.documents",
+      "operation": "list",
+      "http": {
+        "method": "GET",
+        "path": "/api/knowledge/documents"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "knowledge.list_documents"
+      ]
+    },
+    {
+      "rpc": "knowledge.documents.create",
+      "service": "knowledge.documents",
+      "operation": "create",
+      "http": {
+        "method": "POST",
+        "path": "/api/knowledge/documents"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "knowledge.create_document"
+      ]
+    },
+    {
+      "rpc": "knowledge.documents.delete",
+      "service": "knowledge.documents",
+      "operation": "delete",
+      "http": {
+        "method": "DELETE",
+        "path": "/api/knowledge/documents/{document_id}"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "knowledge.delete_document"
+      ]
+    },
+    {
+      "rpc": "knowledge.search.create",
+      "service": "knowledge.search",
+      "operation": "create",
+      "http": {
+        "method": "POST",
+        "path": "/api/knowledge/search"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "knowledge.search_knowledge_endpoint"
+      ]
+    },
+    {
+      "rpc": "library.list",
+      "service": "library",
+      "operation": "list",
+      "http": {
+        "method": "GET",
+        "path": "/api/library"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "knowledge.list_library"
+      ]
+    },
+    {
+      "rpc": "library.create",
+      "service": "library",
+      "operation": "create",
+      "http": {
+        "method": "POST",
+        "path": "/api/library"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "knowledge.create_library_item"
+      ]
+    },
+    {
+      "rpc": "library.delete",
+      "service": "library",
+      "operation": "delete",
+      "http": {
+        "method": "DELETE",
+        "path": "/api/library/{item_id}"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "knowledge.delete_library_item"
+      ]
+    },
+    {
+      "rpc": "library.update",
+      "service": "library",
+      "operation": "update",
+      "http": {
+        "method": "PUT",
+        "path": "/api/library/{item_id}"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "knowledge.update_library_item"
+      ]
+    },
+    {
+      "rpc": "library.publish",
+      "service": "library",
+      "operation": "publish",
+      "http": {
+        "method": "POST",
+        "path": "/api/library/{item_id}/publish"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "knowledge.publish_library_item"
+      ]
+    },
+    {
+      "rpc": "library.versions.list",
+      "service": "library.versions",
+      "operation": "list",
+      "http": {
+        "method": "GET",
+        "path": "/api/library/{item_id}/versions"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "knowledge.list_library_versions"
+      ]
+    },
+    {
+      "rpc": "models.list",
+      "service": "models",
+      "operation": "list",
+      "http": {
+        "method": "GET",
+        "path": "/api/models"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "settings.list_available_models"
+      ]
+    },
+    {
+      "rpc": "needs-me.list",
+      "service": "needs-me",
+      "operation": "list",
+      "http": {
+        "method": "GET",
+        "path": "/api/needs-me"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "runs.list_needs_me"
+      ]
+    },
+    {
+      "rpc": "notifications.channels.list",
+      "service": "notifications.channels",
+      "operation": "list",
+      "http": {
+        "method": "GET",
+        "path": "/api/notifications/channels"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "automation.list_channels"
+      ]
+    },
+    {
+      "rpc": "notifications.channels.create",
+      "service": "notifications.channels",
+      "operation": "create",
+      "http": {
+        "method": "POST",
+        "path": "/api/notifications/channels"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "automation.create_channel"
+      ]
+    },
+    {
+      "rpc": "notifications.channels.delete",
+      "service": "notifications.channels",
+      "operation": "delete",
+      "http": {
+        "method": "DELETE",
+        "path": "/api/notifications/channels/{channel_id}"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "automation.delete_channel"
+      ]
+    },
+    {
+      "rpc": "notifications.channels.update",
+      "service": "notifications.channels",
+      "operation": "update",
+      "http": {
+        "method": "PUT",
+        "path": "/api/notifications/channels/{channel_id}"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "automation.update_channel"
+      ]
+    },
+    {
+      "rpc": "notifications.channels.test",
+      "service": "notifications.channels",
+      "operation": "test",
+      "http": {
+        "method": "POST",
+        "path": "/api/notifications/channels/{channel_id}/test"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "automation.test_channel"
+      ]
+    },
+    {
+      "rpc": "notifications.deliveries.list",
+      "service": "notifications.deliveries",
+      "operation": "list",
+      "http": {
+        "method": "GET",
+        "path": "/api/notifications/deliveries"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "automation.list_deliveries"
+      ]
+    },
+    {
+      "rpc": "notifications.deliveries.retry",
+      "service": "notifications.deliveries",
+      "operation": "retry",
+      "http": {
+        "method": "POST",
+        "path": "/api/notifications/deliveries/{delivery_id}/retry"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "automation.retry_delivery"
+      ]
+    },
+    {
+      "rpc": "notifications.routes.list",
+      "service": "notifications.routes",
+      "operation": "list",
+      "http": {
+        "method": "GET",
+        "path": "/api/notifications/routes"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "automation.list_routes"
+      ]
+    },
+    {
+      "rpc": "notifications.routes.create",
+      "service": "notifications.routes",
+      "operation": "create",
+      "http": {
+        "method": "POST",
+        "path": "/api/notifications/routes"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "automation.create_route"
+      ]
+    },
+    {
+      "rpc": "notifications.routes.delete",
+      "service": "notifications.routes",
+      "operation": "delete",
+      "http": {
+        "method": "DELETE",
+        "path": "/api/notifications/routes/{route_id}"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "automation.delete_route"
+      ]
+    },
+    {
+      "rpc": "notifications.routes.update",
+      "service": "notifications.routes",
+      "operation": "update",
+      "http": {
+        "method": "PATCH",
+        "path": "/api/notifications/routes/{route_id}"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "automation.update_route"
+      ]
+    },
+    {
+      "rpc": "ops.actions.create",
+      "service": "ops.actions",
+      "operation": "create",
+      "http": {
+        "method": "POST",
+        "path": "/api/ops/actions"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.request_ops_action"
+      ]
+    },
+    {
+      "rpc": "ops.actions.execute",
+      "service": "ops.actions",
+      "operation": "execute",
+      "http": {
+        "method": "POST",
+        "path": "/api/ops/actions/{approval_id}/execute"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.execute_ops_action"
+      ]
+    },
+    {
+      "rpc": "ops.agent-endpoints.list",
+      "service": "ops.agent-endpoints",
+      "operation": "list",
+      "http": {
+        "method": "GET",
+        "path": "/api/ops/agent-endpoints"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.list_agent_endpoint_records"
+      ]
+    },
+    {
+      "rpc": "ops.agent-endpoints.create",
+      "service": "ops.agent-endpoints",
+      "operation": "create",
+      "http": {
+        "method": "POST",
+        "path": "/api/ops/agent-endpoints"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.create_agent_endpoint_record"
+      ]
+    },
+    {
+      "rpc": "ops.agent-endpoints.delete",
+      "service": "ops.agent-endpoints",
+      "operation": "delete",
+      "http": {
+        "method": "DELETE",
+        "path": "/api/ops/agent-endpoints/{endpoint_id}"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.delete_agent_endpoint_record"
+      ]
+    },
+    {
+      "rpc": "ops.agent-endpoints.get",
+      "service": "ops.agent-endpoints",
+      "operation": "get",
+      "http": {
+        "method": "GET",
+        "path": "/api/ops/agent-endpoints/{endpoint_id}"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.get_agent_endpoint_record"
+      ]
+    },
+    {
+      "rpc": "ops.agent-endpoints.update",
+      "service": "ops.agent-endpoints",
+      "operation": "update",
+      "http": {
+        "method": "PATCH",
+        "path": "/api/ops/agent-endpoints/{endpoint_id}"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.update_agent_endpoint_record"
+      ]
+    },
+    {
+      "rpc": "ops.agent-endpoints.jobs.list",
+      "service": "ops.agent-endpoints.jobs",
+      "operation": "list",
+      "http": {
+        "method": "GET",
+        "path": "/api/ops/agent-endpoints/{endpoint_id}/jobs"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.list_agent_endpoint_jobs"
+      ]
+    },
+    {
+      "rpc": "ops.agent-endpoints.rotate.create",
+      "service": "ops.agent-endpoints.rotate",
+      "operation": "create",
+      "http": {
+        "method": "POST",
+        "path": "/api/ops/agent-endpoints/{endpoint_id}/rotate"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.rotate_agent_endpoint_record"
+      ]
+    },
+    {
+      "rpc": "ops.alert-escalations.list",
+      "service": "ops.alert-escalations",
+      "operation": "list",
+      "http": {
+        "method": "GET",
+        "path": "/api/ops/alert-escalations"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.list_alert_escalations"
+      ]
+    },
+    {
+      "rpc": "ops.alert-escalations.create",
+      "service": "ops.alert-escalations",
+      "operation": "create",
+      "http": {
+        "method": "POST",
+        "path": "/api/ops/alert-escalations"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.create_alert_escalation"
+      ]
+    },
+    {
+      "rpc": "ops.alert-escalations.delete",
+      "service": "ops.alert-escalations",
+      "operation": "delete",
+      "http": {
+        "method": "DELETE",
+        "path": "/api/ops/alert-escalations/{rule_id}"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.delete_alert_escalation"
+      ]
+    },
+    {
+      "rpc": "ops.alert-escalations.update",
+      "service": "ops.alert-escalations",
+      "operation": "update",
+      "http": {
+        "method": "PATCH",
+        "path": "/api/ops/alert-escalations/{rule_id}"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.update_alert_escalation"
+      ]
+    },
+    {
+      "rpc": "ops.alert-rules.list",
+      "service": "ops.alert-rules",
+      "operation": "list",
+      "http": {
+        "method": "GET",
+        "path": "/api/ops/alert-rules"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.list_alert_rules"
+      ]
+    },
+    {
+      "rpc": "ops.alert-rules.create",
+      "service": "ops.alert-rules",
+      "operation": "create",
+      "http": {
+        "method": "POST",
+        "path": "/api/ops/alert-rules"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.create_alert_rule"
+      ]
+    },
+    {
+      "rpc": "ops.alert-rules.export",
+      "service": "ops.alert-rules",
+      "operation": "export",
+      "http": {
+        "method": "GET",
+        "path": "/api/ops/alert-rules/export"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.export_alert_rules"
+      ]
+    },
+    {
+      "rpc": "ops.alert-rules.import",
+      "service": "ops.alert-rules",
+      "operation": "import",
+      "http": {
+        "method": "POST",
+        "path": "/api/ops/alert-rules/import"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.import_alert_rules"
+      ]
+    },
+    {
+      "rpc": "ops.alert-rules.reset",
+      "service": "ops.alert-rules",
+      "operation": "reset",
+      "http": {
+        "method": "POST",
+        "path": "/api/ops/alert-rules/reset"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.reset_alert_rules"
+      ]
+    },
+    {
+      "rpc": "ops.alert-rules.delete",
+      "service": "ops.alert-rules",
+      "operation": "delete",
+      "http": {
+        "method": "DELETE",
+        "path": "/api/ops/alert-rules/{rule_id}"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.delete_alert_rule"
+      ]
+    },
+    {
+      "rpc": "ops.alert-rules.update",
+      "service": "ops.alert-rules",
+      "operation": "update",
+      "http": {
+        "method": "PATCH",
+        "path": "/api/ops/alert-rules/{rule_id}"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.update_alert_rule"
+      ]
+    },
+    {
+      "rpc": "ops.alerts.get",
+      "service": "ops.alerts",
+      "operation": "get",
+      "http": {
+        "method": "GET",
+        "path": "/api/ops/alerts/{alert_id}"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.get_alert"
+      ]
+    },
+    {
+      "rpc": "ops.alerts.ack",
+      "service": "ops.alerts",
+      "operation": "ack",
+      "http": {
+        "method": "POST",
+        "path": "/api/ops/alerts/{alert_id}/ack"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.acknowledge_alert"
+      ]
+    },
+    {
+      "rpc": "ops.alerts.workflow.create",
+      "service": "ops.alerts.workflow",
+      "operation": "create",
+      "http": {
+        "method": "POST",
+        "path": "/api/ops/alerts/{alert_id}/workflow"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.update_alert_workflow"
+      ]
+    },
+    {
+      "rpc": "ops.auto-remediation.list",
+      "service": "ops.auto-remediation",
+      "operation": "list",
+      "http": {
+        "method": "GET",
+        "path": "/api/ops/auto-remediation"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.list_remediation_policies"
+      ]
+    },
+    {
+      "rpc": "ops.auto-remediation.create",
+      "service": "ops.auto-remediation",
+      "operation": "create",
+      "http": {
+        "method": "POST",
+        "path": "/api/ops/auto-remediation"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.create_remediation_policy_endpoint"
+      ]
+    },
+    {
+      "rpc": "ops.auto-remediation.delete",
+      "service": "ops.auto-remediation",
+      "operation": "delete",
+      "http": {
+        "method": "DELETE",
+        "path": "/api/ops/auto-remediation/{policy_id}"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.delete_remediation_policy_endpoint"
+      ]
+    },
+    {
+      "rpc": "ops.auto-remediation.get",
+      "service": "ops.auto-remediation",
+      "operation": "get",
+      "http": {
+        "method": "GET",
+        "path": "/api/ops/auto-remediation/{policy_id}"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.get_remediation_policy"
+      ]
+    },
+    {
+      "rpc": "ops.auto-remediation.update",
+      "service": "ops.auto-remediation",
+      "operation": "update",
+      "http": {
+        "method": "PATCH",
+        "path": "/api/ops/auto-remediation/{policy_id}"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.update_remediation_policy_endpoint"
+      ]
+    },
+    {
+      "rpc": "ops.auto-remediation.reset",
+      "service": "ops.auto-remediation",
+      "operation": "reset",
+      "http": {
+        "method": "POST",
+        "path": "/api/ops/auto-remediation/{policy_id}/reset"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.reset_remediation_policy_endpoint"
+      ]
+    },
+    {
+      "rpc": "ops.backup-rules.list",
+      "service": "ops.backup-rules",
+      "operation": "list",
+      "http": {
+        "method": "GET",
+        "path": "/api/ops/backup-rules"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.list_backup_rules"
+      ]
+    },
+    {
+      "rpc": "ops.backup-rules.create",
+      "service": "ops.backup-rules",
+      "operation": "create",
+      "http": {
+        "method": "POST",
+        "path": "/api/ops/backup-rules"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.create_backup_rule"
+      ]
+    },
+    {
+      "rpc": "ops.backup-rules.delete",
+      "service": "ops.backup-rules",
+      "operation": "delete",
+      "http": {
+        "method": "DELETE",
+        "path": "/api/ops/backup-rules/{rule_id}"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.delete_backup_rule"
+      ]
+    },
+    {
+      "rpc": "ops.backup-rules.update",
+      "service": "ops.backup-rules",
+      "operation": "update",
+      "http": {
+        "method": "PATCH",
+        "path": "/api/ops/backup-rules/{rule_id}"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.update_backup_rule"
+      ]
+    },
+    {
+      "rpc": "ops.backups.list",
+      "service": "ops.backups",
+      "operation": "list",
+      "http": {
+        "method": "GET",
+        "path": "/api/ops/backups"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.list_backups"
+      ]
+    },
+    {
+      "rpc": "ops.backups.cleanup-plan.list",
+      "service": "ops.backups.cleanup-plan",
+      "operation": "list",
+      "http": {
+        "method": "GET",
+        "path": "/api/ops/backups/cleanup-plan"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.cleanup_plan"
+      ]
+    },
+    {
+      "rpc": "ops.backups.get",
+      "service": "ops.backups",
+      "operation": "get",
+      "http": {
+        "method": "GET",
+        "path": "/api/ops/backups/{backup_id}"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.get_backup"
+      ]
+    },
+    {
+      "rpc": "ops.backups.diff.list",
+      "service": "ops.backups.diff",
+      "operation": "list",
+      "http": {
+        "method": "GET",
+        "path": "/api/ops/backups/{backup_id}/diff"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.backup_diff"
+      ]
+    },
+    {
+      "rpc": "ops.backups.pin.create",
+      "service": "ops.backups.pin",
+      "operation": "create",
+      "http": {
+        "method": "POST",
+        "path": "/api/ops/backups/{backup_id}/pin"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.pin_backup"
+      ]
+    },
+    {
+      "rpc": "ops.changes.list",
+      "service": "ops.changes",
+      "operation": "list",
+      "http": {
+        "method": "GET",
+        "path": "/api/ops/changes"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.list_changes"
+      ]
+    },
+    {
+      "rpc": "ops.changes.create",
+      "service": "ops.changes",
+      "operation": "create",
+      "http": {
+        "method": "POST",
+        "path": "/api/ops/changes"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.create_change"
+      ]
+    },
+    {
+      "rpc": "ops.changes.batch.create",
+      "service": "ops.changes.batch",
+      "operation": "create",
+      "http": {
+        "method": "POST",
+        "path": "/api/ops/changes/batch"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.create_batch_change"
+      ]
+    },
+    {
+      "rpc": "ops.changes.delete",
+      "service": "ops.changes",
+      "operation": "delete",
+      "http": {
+        "method": "DELETE",
+        "path": "/api/ops/changes/{change_id}"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.delete_change"
+      ]
+    },
+    {
+      "rpc": "ops.changes.get",
+      "service": "ops.changes",
+      "operation": "get",
+      "http": {
+        "method": "GET",
+        "path": "/api/ops/changes/{change_id}"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.get_change"
+      ]
+    },
+    {
+      "rpc": "ops.changes.update",
+      "service": "ops.changes",
+      "operation": "update",
+      "http": {
+        "method": "PATCH",
+        "path": "/api/ops/changes/{change_id}"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.update_change"
+      ]
+    },
+    {
+      "rpc": "ops.changes.cancel",
+      "service": "ops.changes",
+      "operation": "cancel",
+      "http": {
+        "method": "POST",
+        "path": "/api/ops/changes/{change_id}/cancel"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.cancel_change"
+      ]
+    },
+    {
+      "rpc": "ops.changes.execute",
+      "service": "ops.changes",
+      "operation": "execute",
+      "http": {
+        "method": "POST",
+        "path": "/api/ops/changes/{change_id}/execute"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.execute_change"
+      ]
+    },
+    {
+      "rpc": "ops.changes.rollback",
+      "service": "ops.changes",
+      "operation": "rollback",
+      "http": {
+        "method": "POST",
+        "path": "/api/ops/changes/{change_id}/rollback"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.request_rollback"
+      ]
+    },
+    {
+      "rpc": "ops.changes.rollback.execute",
+      "service": "ops.changes.rollback",
+      "operation": "execute",
+      "http": {
+        "method": "POST",
+        "path": "/api/ops/changes/{change_id}/rollback/execute"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.execute_rollback"
+      ]
+    },
+    {
+      "rpc": "ops.changes.submit",
+      "service": "ops.changes",
+      "operation": "submit",
+      "http": {
+        "method": "POST",
+        "path": "/api/ops/changes/{change_id}/submit"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.submit_change"
+      ]
+    },
+    {
+      "rpc": "ops.check-rules.list",
+      "service": "ops.check-rules",
+      "operation": "list",
+      "http": {
+        "method": "GET",
+        "path": "/api/ops/check-rules"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.list_check_rules"
+      ]
+    },
+    {
+      "rpc": "ops.check-rules.create",
+      "service": "ops.check-rules",
+      "operation": "create",
+      "http": {
+        "method": "POST",
+        "path": "/api/ops/check-rules"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.create_check_rule"
+      ]
+    },
+    {
+      "rpc": "ops.check-rules.export",
+      "service": "ops.check-rules",
+      "operation": "export",
+      "http": {
+        "method": "GET",
+        "path": "/api/ops/check-rules/export"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.export_check_rules"
+      ]
+    },
+    {
+      "rpc": "ops.check-rules.import",
+      "service": "ops.check-rules",
+      "operation": "import",
+      "http": {
+        "method": "POST",
+        "path": "/api/ops/check-rules/import"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.import_check_rules"
+      ]
+    },
+    {
+      "rpc": "ops.check-rules.reset",
+      "service": "ops.check-rules",
+      "operation": "reset",
+      "http": {
+        "method": "POST",
+        "path": "/api/ops/check-rules/reset"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.reset_check_rules"
+      ]
+    },
+    {
+      "rpc": "ops.check-rules.delete",
+      "service": "ops.check-rules",
+      "operation": "delete",
+      "http": {
+        "method": "DELETE",
+        "path": "/api/ops/check-rules/{rule_id}"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.delete_check_rule"
+      ]
+    },
+    {
+      "rpc": "ops.check-rules.update",
+      "service": "ops.check-rules",
+      "operation": "update",
+      "http": {
+        "method": "PATCH",
+        "path": "/api/ops/check-rules/{rule_id}"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.update_check_rule"
+      ]
+    },
+    {
+      "rpc": "ops.data-sources.list",
+      "service": "ops.data-sources",
+      "operation": "list",
+      "http": {
+        "method": "GET",
+        "path": "/api/ops/data-sources"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.list_data_sources"
+      ]
+    },
+    {
+      "rpc": "ops.data-sources.create",
+      "service": "ops.data-sources",
+      "operation": "create",
+      "http": {
+        "method": "POST",
+        "path": "/api/ops/data-sources"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.create_data_source"
+      ]
+    },
+    {
+      "rpc": "ops.data-sources.delete",
+      "service": "ops.data-sources",
+      "operation": "delete",
+      "http": {
+        "method": "DELETE",
+        "path": "/api/ops/data-sources/{source_id}"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.delete_data_source"
+      ]
+    },
+    {
+      "rpc": "ops.data-sources.get",
+      "service": "ops.data-sources",
+      "operation": "get",
+      "http": {
+        "method": "GET",
+        "path": "/api/ops/data-sources/{source_id}"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.get_data_source"
+      ]
+    },
+    {
+      "rpc": "ops.data-sources.update",
+      "service": "ops.data-sources",
+      "operation": "update",
+      "http": {
+        "method": "PATCH",
+        "path": "/api/ops/data-sources/{source_id}"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.update_data_source"
+      ]
+    },
+    {
+      "rpc": "ops.data-sources.executions.list",
+      "service": "ops.data-sources.executions",
+      "operation": "list",
+      "http": {
+        "method": "GET",
+        "path": "/api/ops/data-sources/{source_id}/executions"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.list_query_executions"
+      ]
+    },
+    {
+      "rpc": "ops.data-sources.metrics.list",
+      "service": "ops.data-sources.metrics",
+      "operation": "list",
+      "http": {
+        "method": "GET",
+        "path": "/api/ops/data-sources/{source_id}/metrics"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.data_source_metrics"
+      ]
+    },
+    {
+      "rpc": "ops.data-sources.query.create",
+      "service": "ops.data-sources.query",
+      "operation": "create",
+      "http": {
+        "method": "POST",
+        "path": "/api/ops/data-sources/{source_id}/query"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.query_data_source"
+      ]
+    },
+    {
+      "rpc": "ops.data-sources.test",
+      "service": "ops.data-sources",
+      "operation": "test",
+      "http": {
+        "method": "POST",
+        "path": "/api/ops/data-sources/{source_id}/test"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.test_data_source"
+      ]
+    },
+    {
+      "rpc": "ops.finding-exceptions.list",
+      "service": "ops.finding-exceptions",
+      "operation": "list",
+      "http": {
+        "method": "GET",
+        "path": "/api/ops/finding-exceptions"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.list_finding_exceptions"
+      ]
+    },
+    {
+      "rpc": "ops.finding-exceptions.delete",
+      "service": "ops.finding-exceptions",
+      "operation": "delete",
+      "http": {
+        "method": "DELETE",
+        "path": "/api/ops/finding-exceptions/{exception_id}"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.delete_finding_exception"
+      ]
+    },
+    {
+      "rpc": "ops.findings.get",
+      "service": "ops.findings",
+      "operation": "get",
+      "http": {
+        "method": "GET",
+        "path": "/api/ops/findings/{finding_id}"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.get_finding"
+      ]
+    },
+    {
+      "rpc": "ops.findings.exception.create",
+      "service": "ops.findings.exception",
+      "operation": "create",
+      "http": {
+        "method": "POST",
+        "path": "/api/ops/findings/{finding_id}/exception"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.create_finding_exception"
+      ]
+    },
+    {
+      "rpc": "ops.findings.workflow.create",
+      "service": "ops.findings.workflow",
+      "operation": "create",
+      "http": {
+        "method": "POST",
+        "path": "/api/ops/findings/{finding_id}/workflow"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.update_finding_workflow"
+      ]
+    },
+    {
+      "rpc": "ops.jobs.list",
+      "service": "ops.jobs",
+      "operation": "list",
+      "http": {
+        "method": "GET",
+        "path": "/api/ops/jobs"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.list_jobs"
+      ]
+    },
+    {
+      "rpc": "ops.jobs.get",
+      "service": "ops.jobs",
+      "operation": "get",
+      "http": {
+        "method": "GET",
+        "path": "/api/ops/jobs/{job_id}"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.get_job"
+      ]
+    },
+    {
+      "rpc": "ops.monitor-sources.list",
+      "service": "ops.monitor-sources",
+      "operation": "list",
+      "http": {
+        "method": "GET",
+        "path": "/api/ops/monitor-sources"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.list_monitor_sources"
+      ]
+    },
+    {
+      "rpc": "ops.monitor-sources.create",
+      "service": "ops.monitor-sources",
+      "operation": "create",
+      "http": {
+        "method": "POST",
+        "path": "/api/ops/monitor-sources"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.create_monitor_source"
+      ]
+    },
+    {
+      "rpc": "ops.monitor-sources.delete",
+      "service": "ops.monitor-sources",
+      "operation": "delete",
+      "http": {
+        "method": "DELETE",
+        "path": "/api/ops/monitor-sources/{source_id}"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.delete_monitor_source"
+      ]
+    },
+    {
+      "rpc": "ops.monitor-sources.update",
+      "service": "ops.monitor-sources",
+      "operation": "update",
+      "http": {
+        "method": "PATCH",
+        "path": "/api/ops/monitor-sources/{source_id}"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.update_monitor_source"
+      ]
+    },
+    {
+      "rpc": "ops.monitor-sources.sync.create",
+      "service": "ops.monitor-sources.sync",
+      "operation": "create",
+      "http": {
+        "method": "POST",
+        "path": "/api/ops/monitor-sources/{source_id}/sync"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.sync_monitor_source"
+      ]
+    },
+    {
+      "rpc": "ops.monitor-sources.test",
+      "service": "ops.monitor-sources",
+      "operation": "test",
+      "http": {
+        "method": "POST",
+        "path": "/api/ops/monitor-sources/{source_id}/test"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.test_monitor_source"
+      ]
+    },
+    {
+      "rpc": "ops.projects.capacity.list",
+      "service": "ops.projects.capacity",
+      "operation": "list",
+      "http": {
+        "method": "GET",
+        "path": "/api/ops/projects/{workspace_id}/capacity"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.get_capacity"
+      ]
+    },
+    {
+      "rpc": "ops.projects.capacity.export",
+      "service": "ops.projects.capacity",
+      "operation": "export",
+      "http": {
+        "method": "GET",
+        "path": "/api/ops/projects/{workspace_id}/capacity/export"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.export_capacity"
+      ]
+    },
+    {
+      "rpc": "ops.projects.check-coverage.list",
+      "service": "ops.projects.check-coverage",
+      "operation": "list",
+      "http": {
+        "method": "GET",
+        "path": "/api/ops/projects/{workspace_id}/check-coverage"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.check_coverage"
+      ]
+    },
+    {
+      "rpc": "ops.projects.check-scan.create",
+      "service": "ops.projects.check-scan",
+      "operation": "create",
+      "http": {
+        "method": "POST",
+        "path": "/api/ops/projects/{workspace_id}/check-scan"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.scan_checks"
+      ]
+    },
+    {
+      "rpc": "ops.projects.data-source-metrics.list",
+      "service": "ops.projects.data-source-metrics",
+      "operation": "list",
+      "http": {
+        "method": "GET",
+        "path": "/api/ops/projects/{workspace_id}/data-source-metrics"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.workspace_data_source_metrics"
+      ]
+    },
+    {
+      "rpc": "ops.projects.findings.list",
+      "service": "ops.projects.findings",
+      "operation": "list",
+      "http": {
+        "method": "GET",
+        "path": "/api/ops/projects/{workspace_id}/findings"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.list_findings"
+      ]
+    },
+    {
+      "rpc": "ops.projects.metrics.list",
+      "service": "ops.projects.metrics",
+      "operation": "list",
+      "http": {
+        "method": "GET",
+        "path": "/api/ops/projects/{workspace_id}/metrics"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.metric_trend"
+      ]
+    },
+    {
+      "rpc": "ops.projects.monitoring.list",
+      "service": "ops.projects.monitoring",
+      "operation": "list",
+      "http": {
+        "method": "GET",
+        "path": "/api/ops/projects/{workspace_id}/monitoring"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.get_monitoring"
+      ]
+    },
+    {
+      "rpc": "ops.projects.monitoring.escalate",
+      "service": "ops.projects.monitoring",
+      "operation": "escalate",
+      "http": {
+        "method": "POST",
+        "path": "/api/ops/projects/{workspace_id}/monitoring/escalate"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.escalate_project_alerts"
+      ]
+    },
+    {
+      "rpc": "ops.projects.monitoring.sample",
+      "service": "ops.projects.monitoring",
+      "operation": "sample",
+      "http": {
+        "method": "POST",
+        "path": "/api/ops/projects/{workspace_id}/monitoring/sample"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.sample_monitoring"
+      ]
+    },
+    {
+      "rpc": "ops.projects.reports.list",
+      "service": "ops.projects.reports",
+      "operation": "list",
+      "http": {
+        "method": "GET",
+        "path": "/api/ops/projects/{workspace_id}/reports"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.get_report"
+      ]
+    },
+    {
+      "rpc": "ops.projects.reports.export",
+      "service": "ops.projects.reports",
+      "operation": "export",
+      "http": {
+        "method": "GET",
+        "path": "/api/ops/projects/{workspace_id}/reports/export"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.export_report"
+      ]
+    },
+    {
+      "rpc": "ops.projects.resources.list",
+      "service": "ops.projects.resources",
+      "operation": "list",
+      "http": {
+        "method": "GET",
+        "path": "/api/ops/projects/{workspace_id}/resources"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.list_project_resources"
+      ]
+    },
+    {
+      "rpc": "ops.projects.resources.create",
+      "service": "ops.projects.resources",
+      "operation": "create",
+      "http": {
+        "method": "POST",
+        "path": "/api/ops/projects/{workspace_id}/resources"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.add_project_resource"
+      ]
+    },
+    {
+      "rpc": "ops.projects.resources.delete",
+      "service": "ops.projects.resources",
+      "operation": "delete",
+      "http": {
+        "method": "DELETE",
+        "path": "/api/ops/projects/{workspace_id}/resources/{server_id}"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.remove_project_resource"
+      ]
+    },
+    {
+      "rpc": "ops.projects.scan.create",
+      "service": "ops.projects.scan",
+      "operation": "create",
+      "http": {
+        "method": "POST",
+        "path": "/api/ops/projects/{workspace_id}/scan"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.scan_project"
+      ]
+    },
+    {
+      "rpc": "ops.projects.wiki.list",
+      "service": "ops.projects.wiki",
+      "operation": "list",
+      "http": {
+        "method": "GET",
+        "path": "/api/ops/projects/{workspace_id}/wiki/pages"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.list_wiki_pages"
+      ]
+    },
+    {
+      "rpc": "ops.projects.wiki.refresh",
+      "service": "ops.projects.wiki",
+      "operation": "refresh",
+      "http": {
+        "method": "POST",
+        "path": "/api/ops/projects/{workspace_id}/wiki/refresh"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.refresh_wiki"
+      ]
+    },
+    {
+      "rpc": "ops.runs.artifacts.list",
+      "service": "ops.runs.artifacts",
+      "operation": "list",
+      "http": {
+        "method": "GET",
+        "path": "/api/ops/runs/{run_id}/artifacts"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.run_artifacts"
+      ]
+    },
+    {
+      "rpc": "ops.wiki.pages.get",
+      "service": "ops.wiki.pages",
+      "operation": "get",
+      "http": {
+        "method": "GET",
+        "path": "/api/ops/wiki/pages/{page_id}"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.get_wiki_page"
+      ]
+    },
+    {
+      "rpc": "ops.wiki.pages.list",
+      "service": "ops.wiki.pages",
+      "operation": "list",
+      "http": {
+        "method": "GET",
+        "path": "/api/ops/wiki/pages/{page_id}/export"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.export_wiki_page"
+      ]
+    },
+    {
+      "rpc": "ops.wiki.pages.update",
+      "service": "ops.wiki.pages",
+      "operation": "update",
+      "http": {
+        "method": "PUT",
+        "path": "/api/ops/wiki/pages/{page_id}/note"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.update_wiki_note"
+      ]
+    },
+    {
+      "rpc": "ops.wiki.pages.versions.get",
+      "service": "ops.wiki.pages.versions",
+      "operation": "get",
+      "http": {
+        "method": "GET",
+        "path": "/api/ops/wiki/pages/{page_id}/versions/{version}"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.get_wiki_version"
+      ]
+    },
+    {
+      "rpc": "ops.wiki.pages.create",
+      "service": "ops.wiki.pages",
+      "operation": "create",
+      "http": {
+        "method": "POST",
+        "path": "/api/ops/wiki/pages/{page_id}/versions/{version}/pin"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.pin_wiki_version"
+      ]
+    },
+    {
+      "rpc": "ops.wiki.pages.rollback",
+      "service": "ops.wiki.pages",
+      "operation": "rollback",
+      "http": {
+        "method": "POST",
+        "path": "/api/ops/wiki/pages/{page_id}/versions/{version}/rollback"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.rollback_wiki_version"
+      ]
+    },
+    {
+      "rpc": "ops.wiki.search.list",
+      "service": "ops.wiki.search",
+      "operation": "list",
+      "http": {
+        "method": "GET",
+        "path": "/api/ops/wiki/search"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "ops.search_wiki"
+      ]
+    },
+    {
+      "rpc": "runs.active.list",
+      "service": "runs.active",
+      "operation": "list",
+      "http": {
+        "method": "GET",
+        "path": "/api/runs/active"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "runs.list_active_runs"
+      ]
+    },
+    {
+      "rpc": "runs.get",
+      "service": "runs",
+      "operation": "get",
+      "http": {
+        "method": "GET",
+        "path": "/api/runs/{run_id}"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "runs.get_run"
+      ]
+    },
+    {
+      "rpc": "runs.approvals.list",
+      "service": "runs.approvals",
+      "operation": "list",
+      "http": {
+        "method": "GET",
+        "path": "/api/runs/{run_id}/approvals"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "runs.list_approvals"
+      ]
+    },
+    {
+      "rpc": "runs.cancel",
+      "service": "runs",
+      "operation": "cancel",
+      "http": {
+        "method": "POST",
+        "path": "/api/runs/{run_id}/cancel"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "runs.cancel_run"
+      ]
+    },
+    {
+      "rpc": "runs.client-tools.list",
+      "service": "runs.client-tools",
+      "operation": "list",
+      "http": {
+        "method": "GET",
+        "path": "/api/runs/{run_id}/client-tools"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "runs.list_client_tools"
+      ]
+    },
+    {
+      "rpc": "runs.client-tools.result.create",
+      "service": "runs.client-tools.result",
+      "operation": "create",
+      "http": {
+        "method": "POST",
+        "path": "/api/runs/{run_id}/client-tools/{call_id}/result"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "runs.submit_client_tool_result"
+      ]
+    },
+    {
+      "rpc": "runs.events",
+      "service": "runs",
+      "operation": "events",
+      "http": {
+        "method": "GET",
+        "path": "/api/runs/{run_id}/events"
+      },
+      "streaming": true,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "runs.stream_events"
+      ]
+    },
+    {
+      "rpc": "runs.events.history",
+      "service": "runs.events",
+      "operation": "history",
+      "http": {
+        "method": "GET",
+        "path": "/api/runs/{run_id}/events/history"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "runs.event_history"
+      ]
+    },
+    {
+      "rpc": "runs.interject",
+      "service": "runs",
+      "operation": "interject",
+      "http": {
+        "method": "POST",
+        "path": "/api/runs/{run_id}/interject"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "runs.interject_run"
+      ]
+    },
+    {
+      "rpc": "runs.move",
+      "service": "runs",
+      "operation": "move",
+      "http": {
+        "method": "POST",
+        "path": "/api/runs/{run_id}/move"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "runs.move_queued_run"
+      ]
+    },
+    {
+      "rpc": "runs.question.update",
+      "service": "runs.question",
+      "operation": "update",
+      "http": {
+        "method": "PATCH",
+        "path": "/api/runs/{run_id}/question"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "runs.update_queued_run_question"
+      ]
+    },
+    {
+      "rpc": "runs.queued.delete",
+      "service": "runs.queued",
+      "operation": "delete",
+      "http": {
+        "method": "DELETE",
+        "path": "/api/runs/{run_id}/queued"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "runs.delete_queued_run"
+      ]
+    },
+    {
+      "rpc": "scheduled-tasks.list",
+      "service": "scheduled-tasks",
+      "operation": "list",
+      "http": {
+        "method": "GET",
+        "path": "/api/scheduled-tasks"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "automation.list_tasks"
+      ]
+    },
+    {
+      "rpc": "scheduled-tasks.create",
+      "service": "scheduled-tasks",
+      "operation": "create",
+      "http": {
+        "method": "POST",
+        "path": "/api/scheduled-tasks"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "automation.create_task"
+      ]
+    },
+    {
+      "rpc": "scheduled-tasks.delete",
+      "service": "scheduled-tasks",
+      "operation": "delete",
+      "http": {
+        "method": "DELETE",
+        "path": "/api/scheduled-tasks/{task_id}"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "automation.delete_task"
+      ]
+    },
+    {
+      "rpc": "scheduled-tasks.update",
+      "service": "scheduled-tasks",
+      "operation": "update",
+      "http": {
+        "method": "PUT",
+        "path": "/api/scheduled-tasks/{task_id}"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "automation.update_task"
+      ]
+    },
+    {
+      "rpc": "scheduled-tasks.run",
+      "service": "scheduled-tasks",
+      "operation": "run",
+      "http": {
+        "method": "POST",
+        "path": "/api/scheduled-tasks/{task_id}/run"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "automation.run_task_now"
+      ]
+    },
+    {
+      "rpc": "scheduled-tasks.runs.list",
+      "service": "scheduled-tasks.runs",
+      "operation": "list",
+      "http": {
+        "method": "GET",
+        "path": "/api/scheduled-tasks/{task_id}/runs"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "automation.list_task_runs"
+      ]
+    },
+    {
+      "rpc": "sessions.list",
+      "service": "sessions",
+      "operation": "list",
+      "http": {
+        "method": "GET",
+        "path": "/api/sessions"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "sessions.list_sessions"
+      ]
+    },
+    {
+      "rpc": "sessions.create",
+      "service": "sessions",
+      "operation": "create",
+      "http": {
+        "method": "POST",
+        "path": "/api/sessions"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "sessions.create_session"
+      ]
+    },
+    {
+      "rpc": "sessions.delete",
+      "service": "sessions",
+      "operation": "delete",
+      "http": {
+        "method": "DELETE",
+        "path": "/api/sessions/{session_id}"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "sessions.delete_session"
+      ]
+    },
+    {
+      "rpc": "sessions.update",
+      "service": "sessions",
+      "operation": "update",
+      "http": {
+        "method": "PATCH",
+        "path": "/api/sessions/{session_id}"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "sessions.update_session"
+      ]
+    },
+    {
+      "rpc": "sessions.attachments.list",
+      "service": "sessions.attachments",
+      "operation": "list",
+      "http": {
+        "method": "GET",
+        "path": "/api/sessions/{session_id}/attachments"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "sessions.list_attachments"
+      ]
+    },
+    {
+      "rpc": "sessions.attachments.create",
+      "service": "sessions.attachments",
+      "operation": "create",
+      "http": {
+        "method": "POST",
+        "path": "/api/sessions/{session_id}/attachments"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "sessions.create_attachment"
+      ]
+    },
+    {
+      "rpc": "sessions.branch",
+      "service": "sessions",
+      "operation": "branch",
+      "http": {
+        "method": "POST",
+        "path": "/api/sessions/{session_id}/branch"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "sessions.branch_session"
+      ]
+    },
+    {
+      "rpc": "sessions.context.list",
+      "service": "sessions.context",
+      "operation": "list",
+      "http": {
+        "method": "GET",
+        "path": "/api/sessions/{session_id}/context"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "sessions.get_session_context"
+      ]
+    },
+    {
+      "rpc": "sessions.context.compact",
+      "service": "sessions.context",
+      "operation": "compact",
+      "http": {
+        "method": "POST",
+        "path": "/api/sessions/{session_id}/context/compact"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "sessions.compact_context"
+      ]
+    },
+    {
+      "rpc": "sessions.export",
+      "service": "sessions",
+      "operation": "export",
+      "http": {
+        "method": "GET",
+        "path": "/api/sessions/{session_id}/export"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "sessions.export_session"
+      ]
+    },
+    {
+      "rpc": "sessions.file-checkpoints.list",
+      "service": "sessions.file-checkpoints",
+      "operation": "list",
+      "http": {
+        "method": "GET",
+        "path": "/api/sessions/{session_id}/file-checkpoints"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "runs.list_file_checkpoints"
+      ]
+    },
+    {
+      "rpc": "sessions.leases.list",
+      "service": "sessions.leases",
+      "operation": "list",
+      "http": {
+        "method": "GET",
+        "path": "/api/sessions/{session_id}/leases"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "sessions.list_session_leases"
+      ]
+    },
+    {
+      "rpc": "sessions.leases.delete",
+      "service": "sessions.leases",
+      "operation": "delete",
+      "http": {
+        "method": "DELETE",
+        "path": "/api/sessions/{session_id}/leases/{lease_id}"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "sessions.revoke_session_lease"
+      ]
+    },
+    {
+      "rpc": "sessions.messages.list",
+      "service": "sessions.messages",
+      "operation": "list",
+      "http": {
+        "method": "GET",
+        "path": "/api/sessions/{session_id}/messages"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "sessions.list_messages"
+      ]
+    },
+    {
+      "rpc": "sessions.messages.edit",
+      "service": "sessions.messages",
+      "operation": "edit",
+      "http": {
+        "method": "POST",
+        "path": "/api/sessions/{session_id}/messages/{message_id}/edit"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "sessions.edit_last_message"
+      ]
+    },
+    {
+      "rpc": "sessions.messages.feedback.delete",
+      "service": "sessions.messages.feedback",
+      "operation": "delete",
+      "http": {
+        "method": "DELETE",
+        "path": "/api/sessions/{session_id}/messages/{message_id}/feedback"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "sessions.delete_message_feedback"
+      ]
+    },
+    {
+      "rpc": "sessions.messages.feedback.update",
+      "service": "sessions.messages.feedback",
+      "operation": "update",
+      "http": {
+        "method": "PUT",
+        "path": "/api/sessions/{session_id}/messages/{message_id}/feedback"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "sessions.upsert_message_feedback"
+      ]
+    },
+    {
+      "rpc": "sessions.read",
+      "service": "sessions",
+      "operation": "read",
+      "http": {
+        "method": "POST",
+        "path": "/api/sessions/{session_id}/read"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "sessions.mark_session_read"
+      ]
+    },
+    {
+      "rpc": "sessions.runs.list",
+      "service": "sessions.runs",
+      "operation": "list",
+      "http": {
+        "method": "GET",
+        "path": "/api/sessions/{session_id}/runs"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "runs.list_runs"
+      ]
+    },
+    {
+      "rpc": "sessions.runs.create",
+      "service": "sessions.runs",
+      "operation": "create",
+      "http": {
+        "method": "POST",
+        "path": "/api/sessions/{session_id}/runs"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "runs.create_run"
+      ]
+    },
+    {
+      "rpc": "sessions.snapshot.list",
+      "service": "sessions.snapshot",
+      "operation": "list",
+      "http": {
+        "method": "GET",
+        "path": "/api/sessions/{session_id}/snapshot"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "sessions.session_snapshot"
+      ]
+    },
+    {
+      "rpc": "sessions.stop",
+      "service": "sessions",
+      "operation": "stop",
+      "http": {
+        "method": "POST",
+        "path": "/api/sessions/{session_id}/stop"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "runs.stop_session"
+      ]
+    },
+    {
+      "rpc": "sessions.task-state.list",
+      "service": "sessions.task-state",
+      "operation": "list",
+      "http": {
+        "method": "GET",
+        "path": "/api/sessions/{session_id}/task-state"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "sessions.get_task_state"
+      ]
+    },
+    {
+      "rpc": "sessions.task-state.rebuild",
+      "service": "sessions.task-state",
+      "operation": "rebuild",
+      "http": {
+        "method": "POST",
+        "path": "/api/sessions/{session_id}/task-state/rebuild"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "sessions.rebuild_session_task_state"
+      ]
+    },
+    {
+      "rpc": "settings.access-nodes.list",
+      "service": "settings.access-nodes",
+      "operation": "list",
+      "http": {
+        "method": "GET",
+        "path": "/api/settings/access-nodes"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "settings.list_access_nodes"
+      ]
+    },
+    {
+      "rpc": "settings.access-nodes.create",
+      "service": "settings.access-nodes",
+      "operation": "create",
+      "http": {
+        "method": "POST",
+        "path": "/api/settings/access-nodes"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "settings.create_access_node"
+      ]
+    },
+    {
+      "rpc": "settings.access-nodes.delete",
+      "service": "settings.access-nodes",
+      "operation": "delete",
+      "http": {
+        "method": "DELETE",
+        "path": "/api/settings/access-nodes/{node_id}"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "settings.delete_access_node"
+      ]
+    },
+    {
+      "rpc": "settings.access-nodes.update",
+      "service": "settings.access-nodes",
+      "operation": "update",
+      "http": {
+        "method": "PUT",
+        "path": "/api/settings/access-nodes/{node_id}"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "settings.update_access_node"
+      ]
+    },
+    {
+      "rpc": "settings.command-policy.list",
+      "service": "settings.command-policy",
+      "operation": "list",
+      "http": {
+        "method": "GET",
+        "path": "/api/settings/command-policy"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "settings.get_command_policy"
+      ]
+    },
+    {
+      "rpc": "settings.command-policy.enforcement.update",
+      "service": "settings.command-policy.enforcement",
+      "operation": "update",
+      "http": {
+        "method": "PATCH",
+        "path": "/api/settings/command-policy/enforcement"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "settings.update_command_policy_enforcement"
+      ]
+    },
+    {
+      "rpc": "settings.command-policy.observability.list",
+      "service": "settings.command-policy.observability",
+      "operation": "list",
+      "http": {
+        "method": "GET",
+        "path": "/api/settings/command-policy/observability"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "settings.get_command_policy_observability"
+      ]
+    },
+    {
+      "rpc": "settings.command-policy.rules.create",
+      "service": "settings.command-policy.rules",
+      "operation": "create",
+      "http": {
+        "method": "POST",
+        "path": "/api/settings/command-policy/rules"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "settings.create_command_policy_rule"
+      ]
+    },
+    {
+      "rpc": "settings.command-policy.rules.delete",
+      "service": "settings.command-policy.rules",
+      "operation": "delete",
+      "http": {
+        "method": "DELETE",
+        "path": "/api/settings/command-policy/rules/{rule_id}"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "settings.delete_command_policy_rule"
+      ]
+    },
+    {
+      "rpc": "settings.command-policy.rules.update",
+      "service": "settings.command-policy.rules",
+      "operation": "update",
+      "http": {
+        "method": "PATCH",
+        "path": "/api/settings/command-policy/rules/{rule_id}"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "settings.update_command_policy_rule"
+      ]
+    },
+    {
+      "rpc": "settings.command-policy.rules.toggle",
+      "service": "settings.command-policy.rules",
+      "operation": "toggle",
+      "http": {
+        "method": "POST",
+        "path": "/api/settings/command-policy/rules/{rule_id}/toggle"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "settings.toggle_command_policy_rule"
+      ]
+    },
+    {
+      "rpc": "settings.command-policy.test",
+      "service": "settings.command-policy",
+      "operation": "test",
+      "http": {
+        "method": "POST",
+        "path": "/api/settings/command-policy/test"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "settings.test_command_policy"
+      ]
+    },
+    {
+      "rpc": "settings.connection-groups.list",
+      "service": "settings.connection-groups",
+      "operation": "list",
+      "http": {
+        "method": "GET",
+        "path": "/api/settings/connection-groups"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "settings.list_connection_groups"
+      ]
+    },
+    {
+      "rpc": "settings.connection-groups.delete.create",
+      "service": "settings.connection-groups.delete",
+      "operation": "create",
+      "http": {
+        "method": "POST",
+        "path": "/api/settings/connection-groups/delete"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "settings.delete_connection_group"
+      ]
+    },
+    {
+      "rpc": "settings.connection-groups.rename.create",
+      "service": "settings.connection-groups.rename",
+      "operation": "create",
+      "http": {
+        "method": "POST",
+        "path": "/api/settings/connection-groups/rename"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "settings.rename_connection_group"
+      ]
+    },
+    {
+      "rpc": "settings.connections.list",
+      "service": "settings.connections",
+      "operation": "list",
+      "http": {
+        "method": "GET",
+        "path": "/api/settings/connections"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "settings.list_connections"
+      ]
+    },
+    {
+      "rpc": "settings.connections.create",
+      "service": "settings.connections",
+      "operation": "create",
+      "http": {
+        "method": "POST",
+        "path": "/api/settings/connections"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "settings.create_connection_link"
+      ]
+    },
+    {
+      "rpc": "settings.connections.delete",
+      "service": "settings.connections",
+      "operation": "delete",
+      "http": {
+        "method": "DELETE",
+        "path": "/api/settings/connections/{link_id}"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "settings.delete_connection_link"
+      ]
+    },
+    {
+      "rpc": "settings.connections.update",
+      "service": "settings.connections",
+      "operation": "update",
+      "http": {
+        "method": "PUT",
+        "path": "/api/settings/connections/{link_id}"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "settings.update_connection_link"
+      ]
+    },
+    {
+      "rpc": "settings.connections.test",
+      "service": "settings.connections",
+      "operation": "test",
+      "http": {
+        "method": "POST",
+        "path": "/api/settings/connections/{link_id}/test"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "settings.test_connection_link"
+      ]
+    },
+    {
+      "rpc": "settings.custom-tools.list",
+      "service": "settings.custom-tools",
+      "operation": "list",
+      "http": {
+        "method": "GET",
+        "path": "/api/settings/custom-tools"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "settings.list_custom_tools"
+      ]
+    },
+    {
+      "rpc": "settings.custom-tools.create",
+      "service": "settings.custom-tools",
+      "operation": "create",
+      "http": {
+        "method": "POST",
+        "path": "/api/settings/custom-tools"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "settings.create_custom_tool"
+      ]
+    },
+    {
+      "rpc": "settings.custom-tools.delete",
+      "service": "settings.custom-tools",
+      "operation": "delete",
+      "http": {
+        "method": "DELETE",
+        "path": "/api/settings/custom-tools/{tool_id}"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "settings.delete_custom_tool"
+      ]
+    },
+    {
+      "rpc": "settings.custom-tools.update",
+      "service": "settings.custom-tools",
+      "operation": "update",
+      "http": {
+        "method": "PUT",
+        "path": "/api/settings/custom-tools/{tool_id}"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "settings.update_custom_tool"
+      ]
+    },
+    {
+      "rpc": "settings.custom-tools.test",
+      "service": "settings.custom-tools",
+      "operation": "test",
+      "http": {
+        "method": "POST",
+        "path": "/api/settings/custom-tools/{tool_id}/test"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "settings.test_custom_tool"
+      ]
+    },
+    {
+      "rpc": "settings.defaults.list",
+      "service": "settings.defaults",
+      "operation": "list",
+      "http": {
+        "method": "GET",
+        "path": "/api/settings/defaults"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "settings.get_defaults"
+      ]
+    },
+    {
+      "rpc": "settings.defaults.update",
+      "service": "settings.defaults",
+      "operation": "update",
+      "http": {
+        "method": "PUT",
+        "path": "/api/settings/defaults"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "settings.update_defaults"
+      ]
+    },
+    {
+      "rpc": "settings.embedding.list",
+      "service": "settings.embedding",
+      "operation": "list",
+      "http": {
+        "method": "GET",
+        "path": "/api/settings/embedding"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "settings.get_embedding_settings"
+      ]
+    },
+    {
+      "rpc": "settings.embedding.update",
+      "service": "settings.embedding",
+      "operation": "update",
+      "http": {
+        "method": "PUT",
+        "path": "/api/settings/embedding"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "settings.update_embedding_settings"
+      ]
+    },
+    {
+      "rpc": "settings.embedding.test",
+      "service": "settings.embedding",
+      "operation": "test",
+      "http": {
+        "method": "POST",
+        "path": "/api/settings/embedding/test"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "settings.test_embedding_settings"
+      ]
+    },
+    {
+      "rpc": "settings.interaction-profiles.list",
+      "service": "settings.interaction-profiles",
+      "operation": "list",
+      "http": {
+        "method": "GET",
+        "path": "/api/settings/interaction-profiles"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "settings.list_interaction_profiles"
+      ]
+    },
+    {
+      "rpc": "settings.interaction-profiles.create",
+      "service": "settings.interaction-profiles",
+      "operation": "create",
+      "http": {
+        "method": "POST",
+        "path": "/api/settings/interaction-profiles"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "settings.create_interaction_profile"
+      ]
+    },
+    {
+      "rpc": "settings.interaction-profiles.delete",
+      "service": "settings.interaction-profiles",
+      "operation": "delete",
+      "http": {
+        "method": "DELETE",
+        "path": "/api/settings/interaction-profiles/{profile_id}"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "settings.delete_interaction_profile"
+      ]
+    },
+    {
+      "rpc": "settings.interaction-profiles.update",
+      "service": "settings.interaction-profiles",
+      "operation": "update",
+      "http": {
+        "method": "PUT",
+        "path": "/api/settings/interaction-profiles/{profile_id}"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "settings.update_interaction_profile"
+      ]
+    },
+    {
+      "rpc": "settings.interaction-recordings.get",
+      "service": "settings.interaction-recordings",
+      "operation": "get",
+      "http": {
+        "method": "GET",
+        "path": "/api/settings/interaction-recordings/{recording_id}"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "settings.get_interaction_recording"
+      ]
+    },
+    {
+      "rpc": "settings.local.list",
+      "service": "settings.local",
+      "operation": "list",
+      "http": {
+        "method": "GET",
+        "path": "/api/settings/local"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "settings.get_local_settings"
+      ]
+    },
+    {
+      "rpc": "settings.local.update",
+      "service": "settings.local",
+      "operation": "update",
+      "http": {
+        "method": "PUT",
+        "path": "/api/settings/local"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "settings.update_local_settings"
+      ]
+    },
+    {
+      "rpc": "settings.local.pick-folder.create",
+      "service": "settings.local.pick-folder",
+      "operation": "create",
+      "http": {
+        "method": "POST",
+        "path": "/api/settings/local/pick-folder"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "settings.pick_local_folder"
+      ]
+    },
+    {
+      "rpc": "settings.mcp-presets.list",
+      "service": "settings.mcp-presets",
+      "operation": "list",
+      "http": {
+        "method": "GET",
+        "path": "/api/settings/mcp-presets"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "settings.list_mcp_presets"
+      ]
+    },
+    {
+      "rpc": "settings.mcp-presets.install",
+      "service": "settings.mcp-presets",
+      "operation": "install",
+      "http": {
+        "method": "POST",
+        "path": "/api/settings/mcp-presets/{preset_id}/install"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "settings.install_mcp_preset"
+      ]
+    },
+    {
+      "rpc": "settings.mcp-servers.list",
+      "service": "settings.mcp-servers",
+      "operation": "list",
+      "http": {
+        "method": "GET",
+        "path": "/api/settings/mcp-servers"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "settings.list_mcp_servers"
+      ]
+    },
+    {
+      "rpc": "settings.mcp-servers.create",
+      "service": "settings.mcp-servers",
+      "operation": "create",
+      "http": {
+        "method": "POST",
+        "path": "/api/settings/mcp-servers"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "settings.create_mcp_server"
+      ]
+    },
+    {
+      "rpc": "settings.mcp-servers.delete",
+      "service": "settings.mcp-servers",
+      "operation": "delete",
+      "http": {
+        "method": "DELETE",
+        "path": "/api/settings/mcp-servers/{server_id}"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "settings.delete_mcp_server"
+      ]
+    },
+    {
+      "rpc": "settings.mcp-servers.update",
+      "service": "settings.mcp-servers",
+      "operation": "update",
+      "http": {
+        "method": "PUT",
+        "path": "/api/settings/mcp-servers/{server_id}"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "settings.update_mcp_server"
+      ]
+    },
+    {
+      "rpc": "settings.mcp-servers.discover",
+      "service": "settings.mcp-servers",
+      "operation": "discover",
+      "http": {
+        "method": "POST",
+        "path": "/api/settings/mcp-servers/{server_id}/discover"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "settings.discover_mcp_tools"
+      ]
+    },
+    {
+      "rpc": "settings.mcp-servers.duplicate",
+      "service": "settings.mcp-servers",
+      "operation": "duplicate",
+      "http": {
+        "method": "POST",
+        "path": "/api/settings/mcp-servers/{server_id}/duplicate"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "settings.duplicate_mcp_server"
+      ]
+    },
+    {
+      "rpc": "settings.model-candidates.fetch",
+      "service": "settings.model-candidates",
+      "operation": "fetch",
+      "http": {
+        "method": "POST",
+        "path": "/api/settings/model-candidates/fetch"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "settings.fetch_model_candidates"
+      ]
+    },
+    {
+      "rpc": "settings.model-entries.delete",
+      "service": "settings.model-entries",
+      "operation": "delete",
+      "http": {
+        "method": "DELETE",
+        "path": "/api/settings/model-entries/{entry_id}"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "settings.delete_provider_model_entry"
+      ]
+    },
+    {
+      "rpc": "settings.model-entries.update",
+      "service": "settings.model-entries",
+      "operation": "update",
+      "http": {
+        "method": "PUT",
+        "path": "/api/settings/model-entries/{entry_id}"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "settings.update_provider_model_entry"
+      ]
+    },
+    {
+      "rpc": "settings.model-entries.set-default.create",
+      "service": "settings.model-entries.set-default",
+      "operation": "create",
+      "http": {
+        "method": "POST",
+        "path": "/api/settings/model-entries/{entry_id}/set-default"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "settings.set_default_provider_model_entry"
+      ]
+    },
+    {
+      "rpc": "settings.model-entries.test",
+      "service": "settings.model-entries",
+      "operation": "test",
+      "http": {
+        "method": "POST",
+        "path": "/api/settings/model-entries/{entry_id}/test"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "settings.test_provider_model_entry"
+      ]
+    },
+    {
+      "rpc": "settings.model-providers.list",
+      "service": "settings.model-providers",
+      "operation": "list",
+      "http": {
+        "method": "GET",
+        "path": "/api/settings/model-providers"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "settings.list_model_providers"
+      ]
+    },
+    {
+      "rpc": "settings.model-providers.create",
+      "service": "settings.model-providers",
+      "operation": "create",
+      "http": {
+        "method": "POST",
+        "path": "/api/settings/model-providers"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "settings.create_model_provider"
+      ]
+    },
+    {
+      "rpc": "settings.model-providers.delete",
+      "service": "settings.model-providers",
+      "operation": "delete",
+      "http": {
+        "method": "DELETE",
+        "path": "/api/settings/model-providers/{provider_id}"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "settings.delete_model_provider"
+      ]
+    },
+    {
+      "rpc": "settings.model-providers.update",
+      "service": "settings.model-providers",
+      "operation": "update",
+      "http": {
+        "method": "PUT",
+        "path": "/api/settings/model-providers/{provider_id}"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "settings.update_model_provider"
+      ]
+    },
+    {
+      "rpc": "settings.model-providers.detect",
+      "service": "settings.model-providers",
+      "operation": "detect",
+      "http": {
+        "method": "POST",
+        "path": "/api/settings/model-providers/{provider_id}/detect"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "settings.detect_model_provider"
+      ]
+    },
+    {
+      "rpc": "settings.model-providers.models.list",
+      "service": "settings.model-providers.models",
+      "operation": "list",
+      "http": {
+        "method": "GET",
+        "path": "/api/settings/model-providers/{provider_id}/models"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "settings.list_provider_models"
+      ]
+    },
+    {
+      "rpc": "settings.model-providers.models.create",
+      "service": "settings.model-providers.models",
+      "operation": "create",
+      "http": {
+        "method": "POST",
+        "path": "/api/settings/model-providers/{provider_id}/models"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "settings.add_provider_models"
+      ]
+    },
+    {
+      "rpc": "settings.model-providers.models.fetch",
+      "service": "settings.model-providers.models",
+      "operation": "fetch",
+      "http": {
+        "method": "POST",
+        "path": "/api/settings/model-providers/{provider_id}/models/fetch"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "settings.fetch_provider_models"
+      ]
+    },
+    {
+      "rpc": "settings.model-providers.set-default.create",
+      "service": "settings.model-providers.set-default",
+      "operation": "create",
+      "http": {
+        "method": "POST",
+        "path": "/api/settings/model-providers/{provider_id}/set-default"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "settings.set_default_model_provider"
+      ]
+    },
+    {
+      "rpc": "settings.model-providers.test",
+      "service": "settings.model-providers",
+      "operation": "test",
+      "http": {
+        "method": "POST",
+        "path": "/api/settings/model-providers/{provider_id}/test"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "settings.test_model_provider"
+      ]
+    },
+    {
+      "rpc": "settings.otp-credentials.list",
+      "service": "settings.otp-credentials",
+      "operation": "list",
+      "http": {
+        "method": "GET",
+        "path": "/api/settings/otp-credentials"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "otp.list_otp_credentials"
+      ]
+    },
+    {
+      "rpc": "settings.otp-credentials.create",
+      "service": "settings.otp-credentials",
+      "operation": "create",
+      "http": {
+        "method": "POST",
+        "path": "/api/settings/otp-credentials"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "otp.create_otp_credential"
+      ]
+    },
+    {
+      "rpc": "settings.otp-credentials.export-backup.create",
+      "service": "settings.otp-credentials.export-backup",
+      "operation": "create",
+      "http": {
+        "method": "POST",
+        "path": "/api/settings/otp-credentials/export-backup"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "otp.export_otp_backup"
+      ]
+    },
+    {
+      "rpc": "settings.otp-credentials.import",
+      "service": "settings.otp-credentials",
+      "operation": "import",
+      "http": {
+        "method": "POST",
+        "path": "/api/settings/otp-credentials/import"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "otp.import_otp_credentials"
+      ]
+    },
+    {
+      "rpc": "settings.otp-credentials.import-backup.create",
+      "service": "settings.otp-credentials.import-backup",
+      "operation": "create",
+      "http": {
+        "method": "POST",
+        "path": "/api/settings/otp-credentials/import-backup"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "otp.import_otp_backup"
+      ]
+    },
+    {
+      "rpc": "settings.otp-credentials.delete",
+      "service": "settings.otp-credentials",
+      "operation": "delete",
+      "http": {
+        "method": "DELETE",
+        "path": "/api/settings/otp-credentials/{credential_id}"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "otp.delete_otp_credential"
+      ]
+    },
+    {
+      "rpc": "settings.otp-credentials.update",
+      "service": "settings.otp-credentials",
+      "operation": "update",
+      "http": {
+        "method": "PUT",
+        "path": "/api/settings/otp-credentials/{credential_id}"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "otp.update_otp_credential"
+      ]
+    },
+    {
+      "rpc": "settings.otp-credentials.code.list",
+      "service": "settings.otp-credentials.code",
+      "operation": "list",
+      "http": {
+        "method": "GET",
+        "path": "/api/settings/otp-credentials/{credential_id}/code"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "otp.get_otp_code"
+      ]
+    },
+    {
+      "rpc": "settings.otp-credentials.uri.list",
+      "service": "settings.otp-credentials.uri",
+      "operation": "list",
+      "http": {
+        "method": "GET",
+        "path": "/api/settings/otp-credentials/{credential_id}/uri"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "otp.export_otp_uri"
+      ]
+    },
+    {
+      "rpc": "settings.servers.list",
+      "service": "settings.servers",
+      "operation": "list",
+      "http": {
+        "method": "GET",
+        "path": "/api/settings/servers"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "settings.list_server_targets"
+      ]
+    },
+    {
+      "rpc": "settings.servers.create",
+      "service": "settings.servers",
+      "operation": "create",
+      "http": {
+        "method": "POST",
+        "path": "/api/settings/servers"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "settings.create_server_target"
+      ]
+    },
+    {
+      "rpc": "settings.servers.test-all.create",
+      "service": "settings.servers.test-all",
+      "operation": "create",
+      "http": {
+        "method": "POST",
+        "path": "/api/settings/servers/test-all"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "settings.test_all_server_targets"
+      ]
+    },
+    {
+      "rpc": "settings.servers.delete",
+      "service": "settings.servers",
+      "operation": "delete",
+      "http": {
+        "method": "DELETE",
+        "path": "/api/settings/servers/{target_id}"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "settings.delete_server_target"
+      ]
+    },
+    {
+      "rpc": "settings.servers.update",
+      "service": "settings.servers",
+      "operation": "update",
+      "http": {
+        "method": "PUT",
+        "path": "/api/settings/servers/{target_id}"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "settings.update_server_target"
+      ]
+    },
+    {
+      "rpc": "settings.servers.connect",
+      "service": "settings.servers",
+      "operation": "connect",
+      "http": {
+        "method": "POST",
+        "path": "/api/settings/servers/{target_id}/connect"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "settings.connect_server_target"
+      ]
+    },
+    {
+      "rpc": "settings.servers.recordings.create",
+      "service": "settings.servers.recordings",
+      "operation": "create",
+      "http": {
+        "method": "POST",
+        "path": "/api/settings/servers/{target_id}/recordings"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "settings.start_interaction_recording"
+      ]
+    },
+    {
+      "rpc": "settings.servers.test",
+      "service": "settings.servers",
+      "operation": "test",
+      "http": {
+        "method": "POST",
+        "path": "/api/settings/servers/{target_id}/test"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "settings.test_server_target"
+      ]
+    },
+    {
+      "rpc": "settings.ssh-config.hosts.list",
+      "service": "settings.ssh-config.hosts",
+      "operation": "list",
+      "http": {
+        "method": "GET",
+        "path": "/api/settings/ssh-config/hosts"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "settings.list_ssh_config_hosts"
+      ]
+    },
+    {
+      "rpc": "settings.ssh-config.import",
+      "service": "settings.ssh-config",
+      "operation": "import",
+      "http": {
+        "method": "POST",
+        "path": "/api/settings/ssh-config/import"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "settings.import_ssh_config_hosts"
+      ]
+    },
+    {
+      "rpc": "settings.status.list",
+      "service": "settings.status",
+      "operation": "list",
+      "http": {
+        "method": "GET",
+        "path": "/api/settings/status"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "settings.settings_status"
+      ]
+    },
+    {
+      "rpc": "skill-presets.list",
+      "service": "skill-presets",
+      "operation": "list",
+      "http": {
+        "method": "GET",
+        "path": "/api/skill-presets"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "knowledge.list_skill_presets"
+      ]
+    },
+    {
+      "rpc": "skill-presets.install",
+      "service": "skill-presets",
+      "operation": "install",
+      "http": {
+        "method": "POST",
+        "path": "/api/skill-presets/{preset_id}/install"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "knowledge.install_skill_preset"
+      ]
+    },
+    {
+      "rpc": "tools.catalog.list",
+      "service": "tools.catalog",
+      "operation": "list",
+      "http": {
+        "method": "GET",
+        "path": "/api/tools/catalog"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "settings.get_tool_catalog"
+      ]
+    },
+    {
+      "rpc": "usage.alerts.list",
+      "service": "usage.alerts",
+      "operation": "list",
+      "http": {
+        "method": "GET",
+        "path": "/api/usage/alerts"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "knowledge.usage_alerts"
+      ]
+    },
+    {
+      "rpc": "usage.summary.list",
+      "service": "usage.summary",
+      "operation": "list",
+      "http": {
+        "method": "GET",
+        "path": "/api/usage/summary"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "knowledge.usage_summary"
+      ]
+    },
+    {
+      "rpc": "workspaces.list",
+      "service": "workspaces",
+      "operation": "list",
+      "http": {
+        "method": "GET",
+        "path": "/api/workspaces"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "workspaces.list_workspaces"
+      ]
+    },
+    {
+      "rpc": "workspaces.create",
+      "service": "workspaces",
+      "operation": "create",
+      "http": {
+        "method": "POST",
+        "path": "/api/workspaces"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "workspaces.create_workspace"
+      ]
+    },
+    {
+      "rpc": "workspaces.browse.list",
+      "service": "workspaces.browse",
+      "operation": "list",
+      "http": {
+        "method": "GET",
+        "path": "/api/workspaces/browse"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "workspaces.browse_folders"
+      ]
+    },
+    {
+      "rpc": "workspaces.browse-native.create",
+      "service": "workspaces.browse-native",
+      "operation": "create",
+      "http": {
+        "method": "POST",
+        "path": "/api/workspaces/browse-native"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "workspaces.browse_native_folders"
+      ]
+    },
+    {
+      "rpc": "workspaces.reorder.create",
+      "service": "workspaces.reorder",
+      "operation": "create",
+      "http": {
+        "method": "POST",
+        "path": "/api/workspaces/reorder"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "workspaces.reorder_workspaces"
+      ]
+    },
+    {
+      "rpc": "workspaces.delete",
+      "service": "workspaces",
+      "operation": "delete",
+      "http": {
+        "method": "DELETE",
+        "path": "/api/workspaces/{workspace_id}"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "workspaces.archive_workspace"
+      ]
+    },
+    {
+      "rpc": "workspaces.update",
+      "service": "workspaces",
+      "operation": "update",
+      "http": {
+        "method": "PUT",
+        "path": "/api/workspaces/{workspace_id}"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "workspaces.update_workspace"
+      ]
+    },
+    {
+      "rpc": "workspaces.context.search.create",
+      "service": "workspaces.context.search",
+      "operation": "create",
+      "http": {
+        "method": "POST",
+        "path": "/api/workspaces/{workspace_id}/context/search"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "memory.search_project_context"
+      ]
+    },
+    {
+      "rpc": "workspaces.memories.list",
+      "service": "workspaces.memories",
+      "operation": "list",
+      "http": {
+        "method": "GET",
+        "path": "/api/workspaces/{workspace_id}/memories"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "memory.list_memories"
+      ]
+    },
+    {
+      "rpc": "workspaces.memories.create",
+      "service": "workspaces.memories",
+      "operation": "create",
+      "http": {
+        "method": "POST",
+        "path": "/api/workspaces/{workspace_id}/memories"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "memory.create_memory"
+      ]
+    },
+    {
+      "rpc": "workspaces.memories.confirm",
+      "service": "workspaces.memories",
+      "operation": "confirm",
+      "http": {
+        "method": "POST",
+        "path": "/api/workspaces/{workspace_id}/memories/{memory_id}/confirm"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "memory.confirm_memory_endpoint"
+      ]
+    },
+    {
+      "rpc": "workspaces.memories.forget",
+      "service": "workspaces.memories",
+      "operation": "forget",
+      "http": {
+        "method": "POST",
+        "path": "/api/workspaces/{workspace_id}/memories/{memory_id}/forget"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "memory.forget_memory_endpoint"
+      ]
+    },
+    {
+      "rpc": "workspaces.memory-status.list",
+      "service": "workspaces.memory-status",
+      "operation": "list",
+      "http": {
+        "method": "GET",
+        "path": "/api/workspaces/{workspace_id}/memory-status"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "memory.memory_status"
+      ]
+    },
+    {
+      "rpc": "workspaces.restore",
+      "service": "workspaces",
+      "operation": "restore",
+      "http": {
+        "method": "POST",
+        "path": "/api/workspaces/{workspace_id}/restore"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "workspaces.restore_workspace"
+      ]
+    }
+  ]
+}

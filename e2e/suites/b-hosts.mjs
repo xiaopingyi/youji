@@ -13,7 +13,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { api } from '../lib/api.mjs';
-import { BACKEND, PYTHON } from '../lib/harness.mjs';
+import { NODE_BIN, ROOT } from '../lib/harness.mjs';
+
+/* 被控端固定使用 Node 实现；需要先跑 node 的 build:backend 生成 dist/agent-client.mjs。 */
+const AGENT_CLIENT = {
+  file: NODE_BIN,
+  args: [path.join(ROOT, 'node/dist/agent-client.mjs')],
+  cwd: ROOT,
+};
 import { waitFor } from '../lib/util.mjs';
 
 function uniqueTitle(prefix) {
@@ -64,9 +71,9 @@ async function setupAgentEndpoint(ctx, alias) {
   const logPath = path.join(ctx.baseDir, `agent-${endpoint.id}.log`);
   const log = fs.openSync(logPath, 'a');
   const child = spawn(
-    PYTHON,
+    AGENT_CLIENT.file,
     [
-      '-m', 'ops_agent.agent_client',
+      ...AGENT_CLIENT.args,
       '--server', `http://127.0.0.1:${ctx.backendPort}`,
       '--enrollment-token', endpoint.enrollment_token,
       '--state-dir', stateDir,
@@ -74,7 +81,7 @@ async function setupAgentEndpoint(ctx, alias) {
       '--heartbeat-seconds', '10',
     ],
     {
-      cwd: BACKEND,
+      cwd: AGENT_CLIENT.cwd,
       env: {
         ...process.env,
         NO_PROXY: 'localhost,127.0.0.1',

@@ -60,7 +60,7 @@ export function EmbeddingSettings() {
         message.success(
           data.enabled
             ? '语义检索已启用，下一条消息生效'
-            : '已改为关键词检索，知识库与工具检索继续可用',
+            : '已改为关键词检索，知识库、项目记忆与工具检索继续可用',
         )
       }
     } catch (error) {
@@ -109,7 +109,7 @@ export function EmbeddingSettings() {
     <SettingsPanel
       icon={<DatabaseOutlined />}
       title="语义检索（可选）"
-      description="用于知识库文档和工具目录的语义召回。关闭时自动使用关键词检索，不影响对话模型。"
+      description="用于知识库文档、项目记忆和工具目录的语义召回。关闭时自动使用关键词检索，不影响对话模型。"
       extra={
         <SettingsStatusBadge
           ok={Boolean(info?.configured)}
@@ -142,7 +142,7 @@ export function EmbeddingSettings() {
             <SettingsRow
               icon={<DeploymentUnitOutlined />}
               title="嵌入模型"
-              description="更换后旧向量需要重建。"
+              description="更换后知识库与项目记忆的旧向量都需要重建。"
               control={
                 <Input
                   aria-label="嵌入模型"

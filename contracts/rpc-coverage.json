@@ -1,0 +1,2727 @@
+{
+  "generated_at": "2026-11-17T10:02:25.217Z",
+  "total": 301,
+  "summary": {
+    "auto": 234,
+    "manual": 61,
+    "stream": 1,
+    "binary": 5
+  },
+  "available": {
+    "auto": 234,
+    "manual": 61,
+    "stream": 1,
+    "binary": 5
+  },
+  "methods": [
+    {
+      "rpc": "agent.enroll",
+      "kind": "manual",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/agent/enroll"
+      }
+    },
+    {
+      "rpc": "agent.heartbeat",
+      "kind": "manual",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/agent/heartbeat"
+      }
+    },
+    {
+      "rpc": "agent.jobs.claim",
+      "kind": "manual",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/agent/jobs/claim"
+      }
+    },
+    {
+      "rpc": "agent.jobs.get",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/agent/jobs/{job_id}"
+      }
+    },
+    {
+      "rpc": "agent.jobs.data.list",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/agent/jobs/{job_id}/data"
+      }
+    },
+    {
+      "rpc": "agent.jobs.output.create",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/agent/jobs/{job_id}/output"
+      }
+    },
+    {
+      "rpc": "agent.jobs.progress.create",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/agent/jobs/{job_id}/progress"
+      }
+    },
+    {
+      "rpc": "agent.jobs.result.create",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/agent/jobs/{job_id}/result"
+      }
+    },
+    {
+      "rpc": "agent.jobs.upload.list",
+      "kind": "binary",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/agent/jobs/{job_id}/upload"
+      }
+    },
+    {
+      "rpc": "agent.me.list",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/agent/me"
+      }
+    },
+    {
+      "rpc": "agent.refresh",
+      "kind": "manual",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/agent/refresh"
+      }
+    },
+    {
+      "rpc": "agents.list",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/agents"
+      }
+    },
+    {
+      "rpc": "agents.create",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/agents"
+      }
+    },
+    {
+      "rpc": "agents.delete",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "DELETE",
+        "path": "/api/agents/{agent_id}"
+      }
+    },
+    {
+      "rpc": "agents.update",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "PUT",
+        "path": "/api/agents/{agent_id}"
+      }
+    },
+    {
+      "rpc": "agents.publish",
+      "kind": "manual",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/agents/{agent_id}/publish"
+      }
+    },
+    {
+      "rpc": "agents.versions.list",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/agents/{agent_id}/versions"
+      }
+    },
+    {
+      "rpc": "approvals.decision.create",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/approvals/{approval_id}/decision"
+      }
+    },
+    {
+      "rpc": "attachments.delete",
+      "kind": "binary",
+      "available": true,
+      "http": {
+        "method": "DELETE",
+        "path": "/api/attachments/{attachment_id}"
+      }
+    },
+    {
+      "rpc": "attachments.download.list",
+      "kind": "binary",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/attachments/{attachment_id}/download"
+      }
+    },
+    {
+      "rpc": "audit-logs.list",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/audit-logs"
+      }
+    },
+    {
+      "rpc": "audit-logs.export",
+      "kind": "manual",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/audit-logs/export"
+      }
+    },
+    {
+      "rpc": "audit-logs.get",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/audit-logs/{audit_id}"
+      }
+    },
+    {
+      "rpc": "config-plans.list",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/config-plans"
+      }
+    },
+    {
+      "rpc": "config-plans.get",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/config-plans/{plan_id}"
+      }
+    },
+    {
+      "rpc": "config-plans.secrets.create",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/config-plans/{plan_id}/secrets"
+      }
+    },
+    {
+      "rpc": "context-refs.get",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/context-refs/{ref_id}"
+      }
+    },
+    {
+      "rpc": "evaluations.list",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/evaluations"
+      }
+    },
+    {
+      "rpc": "evaluations.get",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/evaluations/{eval_run_id}"
+      }
+    },
+    {
+      "rpc": "extensions.list",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/extensions"
+      }
+    },
+    {
+      "rpc": "file-checkpoints.diff.list",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/file-checkpoints/{checkpoint_id}/diff"
+      }
+    },
+    {
+      "rpc": "file-checkpoints.restore",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/file-checkpoints/{checkpoint_id}/restore"
+      }
+    },
+    {
+      "rpc": "knowledge.documents.list",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/knowledge/documents"
+      }
+    },
+    {
+      "rpc": "knowledge.documents.create",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/knowledge/documents"
+      }
+    },
+    {
+      "rpc": "knowledge.documents.delete",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "DELETE",
+        "path": "/api/knowledge/documents/{document_id}"
+      }
+    },
+    {
+      "rpc": "knowledge.search.create",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/knowledge/search"
+      }
+    },
+    {
+      "rpc": "library.list",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/library"
+      }
+    },
+    {
+      "rpc": "library.create",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/library"
+      }
+    },
+    {
+      "rpc": "library.delete",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "DELETE",
+        "path": "/api/library/{item_id}"
+      }
+    },
+    {
+      "rpc": "library.update",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "PUT",
+        "path": "/api/library/{item_id}"
+      }
+    },
+    {
+      "rpc": "library.publish",
+      "kind": "manual",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/library/{item_id}/publish"
+      }
+    },
+    {
+      "rpc": "library.versions.list",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/library/{item_id}/versions"
+      }
+    },
+    {
+      "rpc": "models.list",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/models"
+      }
+    },
+    {
+      "rpc": "needs-me.list",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/needs-me"
+      }
+    },
+    {
+      "rpc": "notifications.channels.list",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/notifications/channels"
+      }
+    },
+    {
+      "rpc": "notifications.channels.create",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/notifications/channels"
+      }
+    },
+    {
+      "rpc": "notifications.channels.delete",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "DELETE",
+        "path": "/api/notifications/channels/{channel_id}"
+      }
+    },
+    {
+      "rpc": "notifications.channels.update",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "PUT",
+        "path": "/api/notifications/channels/{channel_id}"
+      }
+    },
+    {
+      "rpc": "notifications.channels.test",
+      "kind": "manual",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/notifications/channels/{channel_id}/test"
+      }
+    },
+    {
+      "rpc": "notifications.deliveries.list",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/notifications/deliveries"
+      }
+    },
+    {
+      "rpc": "notifications.deliveries.retry",
+      "kind": "manual",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/notifications/deliveries/{delivery_id}/retry"
+      }
+    },
+    {
+      "rpc": "notifications.routes.list",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/notifications/routes"
+      }
+    },
+    {
+      "rpc": "notifications.routes.create",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/notifications/routes"
+      }
+    },
+    {
+      "rpc": "notifications.routes.delete",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "DELETE",
+        "path": "/api/notifications/routes/{route_id}"
+      }
+    },
+    {
+      "rpc": "notifications.routes.update",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "PATCH",
+        "path": "/api/notifications/routes/{route_id}"
+      }
+    },
+    {
+      "rpc": "ops.actions.create",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/ops/actions"
+      }
+    },
+    {
+      "rpc": "ops.actions.execute",
+      "kind": "manual",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/ops/actions/{approval_id}/execute"
+      }
+    },
+    {
+      "rpc": "ops.agent-endpoints.list",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/ops/agent-endpoints"
+      }
+    },
+    {
+      "rpc": "ops.agent-endpoints.create",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/ops/agent-endpoints"
+      }
+    },
+    {
+      "rpc": "ops.agent-endpoints.delete",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "DELETE",
+        "path": "/api/ops/agent-endpoints/{endpoint_id}"
+      }
+    },
+    {
+      "rpc": "ops.agent-endpoints.get",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/ops/agent-endpoints/{endpoint_id}"
+      }
+    },
+    {
+      "rpc": "ops.agent-endpoints.update",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "PATCH",
+        "path": "/api/ops/agent-endpoints/{endpoint_id}"
+      }
+    },
+    {
+      "rpc": "ops.agent-endpoints.jobs.list",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/ops/agent-endpoints/{endpoint_id}/jobs"
+      }
+    },
+    {
+      "rpc": "ops.agent-endpoints.rotate.create",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/ops/agent-endpoints/{endpoint_id}/rotate"
+      }
+    },
+    {
+      "rpc": "ops.alert-escalations.list",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/ops/alert-escalations"
+      }
+    },
+    {
+      "rpc": "ops.alert-escalations.create",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/ops/alert-escalations"
+      }
+    },
+    {
+      "rpc": "ops.alert-escalations.delete",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "DELETE",
+        "path": "/api/ops/alert-escalations/{rule_id}"
+      }
+    },
+    {
+      "rpc": "ops.alert-escalations.update",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "PATCH",
+        "path": "/api/ops/alert-escalations/{rule_id}"
+      }
+    },
+    {
+      "rpc": "ops.alert-rules.list",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/ops/alert-rules"
+      }
+    },
+    {
+      "rpc": "ops.alert-rules.create",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/ops/alert-rules"
+      }
+    },
+    {
+      "rpc": "ops.alert-rules.export",
+      "kind": "manual",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/ops/alert-rules/export"
+      }
+    },
+    {
+      "rpc": "ops.alert-rules.import",
+      "kind": "manual",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/ops/alert-rules/import"
+      }
+    },
+    {
+      "rpc": "ops.alert-rules.reset",
+      "kind": "manual",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/ops/alert-rules/reset"
+      }
+    },
+    {
+      "rpc": "ops.alert-rules.delete",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "DELETE",
+        "path": "/api/ops/alert-rules/{rule_id}"
+      }
+    },
+    {
+      "rpc": "ops.alert-rules.update",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "PATCH",
+        "path": "/api/ops/alert-rules/{rule_id}"
+      }
+    },
+    {
+      "rpc": "ops.alerts.get",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/ops/alerts/{alert_id}"
+      }
+    },
+    {
+      "rpc": "ops.alerts.ack",
+      "kind": "manual",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/ops/alerts/{alert_id}/ack"
+      }
+    },
+    {
+      "rpc": "ops.alerts.workflow.create",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/ops/alerts/{alert_id}/workflow"
+      }
+    },
+    {
+      "rpc": "ops.auto-remediation.list",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/ops/auto-remediation"
+      }
+    },
+    {
+      "rpc": "ops.auto-remediation.create",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/ops/auto-remediation"
+      }
+    },
+    {
+      "rpc": "ops.auto-remediation.delete",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "DELETE",
+        "path": "/api/ops/auto-remediation/{policy_id}"
+      }
+    },
+    {
+      "rpc": "ops.auto-remediation.get",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/ops/auto-remediation/{policy_id}"
+      }
+    },
+    {
+      "rpc": "ops.auto-remediation.update",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "PATCH",
+        "path": "/api/ops/auto-remediation/{policy_id}"
+      }
+    },
+    {
+      "rpc": "ops.auto-remediation.reset",
+      "kind": "manual",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/ops/auto-remediation/{policy_id}/reset"
+      }
+    },
+    {
+      "rpc": "ops.backup-rules.list",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/ops/backup-rules"
+      }
+    },
+    {
+      "rpc": "ops.backup-rules.create",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/ops/backup-rules"
+      }
+    },
+    {
+      "rpc": "ops.backup-rules.delete",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "DELETE",
+        "path": "/api/ops/backup-rules/{rule_id}"
+      }
+    },
+    {
+      "rpc": "ops.backup-rules.update",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "PATCH",
+        "path": "/api/ops/backup-rules/{rule_id}"
+      }
+    },
+    {
+      "rpc": "ops.backups.list",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/ops/backups"
+      }
+    },
+    {
+      "rpc": "ops.backups.cleanup-plan.list",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/ops/backups/cleanup-plan"
+      }
+    },
+    {
+      "rpc": "ops.backups.get",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/ops/backups/{backup_id}"
+      }
+    },
+    {
+      "rpc": "ops.backups.diff.list",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/ops/backups/{backup_id}/diff"
+      }
+    },
+    {
+      "rpc": "ops.backups.pin.create",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/ops/backups/{backup_id}/pin"
+      }
+    },
+    {
+      "rpc": "ops.changes.list",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/ops/changes"
+      }
+    },
+    {
+      "rpc": "ops.changes.create",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/ops/changes"
+      }
+    },
+    {
+      "rpc": "ops.changes.batch.create",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/ops/changes/batch"
+      }
+    },
+    {
+      "rpc": "ops.changes.delete",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "DELETE",
+        "path": "/api/ops/changes/{change_id}"
+      }
+    },
+    {
+      "rpc": "ops.changes.get",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/ops/changes/{change_id}"
+      }
+    },
+    {
+      "rpc": "ops.changes.update",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "PATCH",
+        "path": "/api/ops/changes/{change_id}"
+      }
+    },
+    {
+      "rpc": "ops.changes.cancel",
+      "kind": "manual",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/ops/changes/{change_id}/cancel"
+      }
+    },
+    {
+      "rpc": "ops.changes.execute",
+      "kind": "manual",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/ops/changes/{change_id}/execute"
+      }
+    },
+    {
+      "rpc": "ops.changes.rollback",
+      "kind": "manual",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/ops/changes/{change_id}/rollback"
+      }
+    },
+    {
+      "rpc": "ops.changes.rollback.execute",
+      "kind": "manual",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/ops/changes/{change_id}/rollback/execute"
+      }
+    },
+    {
+      "rpc": "ops.changes.submit",
+      "kind": "manual",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/ops/changes/{change_id}/submit"
+      }
+    },
+    {
+      "rpc": "ops.check-rules.list",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/ops/check-rules"
+      }
+    },
+    {
+      "rpc": "ops.check-rules.create",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/ops/check-rules"
+      }
+    },
+    {
+      "rpc": "ops.check-rules.export",
+      "kind": "manual",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/ops/check-rules/export"
+      }
+    },
+    {
+      "rpc": "ops.check-rules.import",
+      "kind": "manual",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/ops/check-rules/import"
+      }
+    },
+    {
+      "rpc": "ops.check-rules.reset",
+      "kind": "manual",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/ops/check-rules/reset"
+      }
+    },
+    {
+      "rpc": "ops.check-rules.delete",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "DELETE",
+        "path": "/api/ops/check-rules/{rule_id}"
+      }
+    },
+    {
+      "rpc": "ops.check-rules.update",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "PATCH",
+        "path": "/api/ops/check-rules/{rule_id}"
+      }
+    },
+    {
+      "rpc": "ops.data-sources.list",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/ops/data-sources"
+      }
+    },
+    {
+      "rpc": "ops.data-sources.create",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/ops/data-sources"
+      }
+    },
+    {
+      "rpc": "ops.data-sources.delete",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "DELETE",
+        "path": "/api/ops/data-sources/{source_id}"
+      }
+    },
+    {
+      "rpc": "ops.data-sources.get",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/ops/data-sources/{source_id}"
+      }
+    },
+    {
+      "rpc": "ops.data-sources.update",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "PATCH",
+        "path": "/api/ops/data-sources/{source_id}"
+      }
+    },
+    {
+      "rpc": "ops.data-sources.executions.list",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/ops/data-sources/{source_id}/executions"
+      }
+    },
+    {
+      "rpc": "ops.data-sources.metrics.list",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/ops/data-sources/{source_id}/metrics"
+      }
+    },
+    {
+      "rpc": "ops.data-sources.query.create",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/ops/data-sources/{source_id}/query"
+      }
+    },
+    {
+      "rpc": "ops.data-sources.test",
+      "kind": "manual",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/ops/data-sources/{source_id}/test"
+      }
+    },
+    {
+      "rpc": "ops.finding-exceptions.list",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/ops/finding-exceptions"
+      }
+    },
+    {
+      "rpc": "ops.finding-exceptions.delete",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "DELETE",
+        "path": "/api/ops/finding-exceptions/{exception_id}"
+      }
+    },
+    {
+      "rpc": "ops.findings.get",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/ops/findings/{finding_id}"
+      }
+    },
+    {
+      "rpc": "ops.findings.exception.create",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/ops/findings/{finding_id}/exception"
+      }
+    },
+    {
+      "rpc": "ops.findings.workflow.create",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/ops/findings/{finding_id}/workflow"
+      }
+    },
+    {
+      "rpc": "ops.jobs.list",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/ops/jobs"
+      }
+    },
+    {
+      "rpc": "ops.jobs.get",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/ops/jobs/{job_id}"
+      }
+    },
+    {
+      "rpc": "ops.monitor-sources.list",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/ops/monitor-sources"
+      }
+    },
+    {
+      "rpc": "ops.monitor-sources.create",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/ops/monitor-sources"
+      }
+    },
+    {
+      "rpc": "ops.monitor-sources.delete",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "DELETE",
+        "path": "/api/ops/monitor-sources/{source_id}"
+      }
+    },
+    {
+      "rpc": "ops.monitor-sources.update",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "PATCH",
+        "path": "/api/ops/monitor-sources/{source_id}"
+      }
+    },
+    {
+      "rpc": "ops.monitor-sources.sync.create",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/ops/monitor-sources/{source_id}/sync"
+      }
+    },
+    {
+      "rpc": "ops.monitor-sources.test",
+      "kind": "manual",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/ops/monitor-sources/{source_id}/test"
+      }
+    },
+    {
+      "rpc": "ops.projects.capacity.list",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/ops/projects/{workspace_id}/capacity"
+      }
+    },
+    {
+      "rpc": "ops.projects.capacity.export",
+      "kind": "manual",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/ops/projects/{workspace_id}/capacity/export"
+      }
+    },
+    {
+      "rpc": "ops.projects.check-coverage.list",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/ops/projects/{workspace_id}/check-coverage"
+      }
+    },
+    {
+      "rpc": "ops.projects.check-scan.create",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/ops/projects/{workspace_id}/check-scan"
+      }
+    },
+    {
+      "rpc": "ops.projects.data-source-metrics.list",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/ops/projects/{workspace_id}/data-source-metrics"
+      }
+    },
+    {
+      "rpc": "ops.projects.findings.list",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/ops/projects/{workspace_id}/findings"
+      }
+    },
+    {
+      "rpc": "ops.projects.metrics.list",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/ops/projects/{workspace_id}/metrics"
+      }
+    },
+    {
+      "rpc": "ops.projects.monitoring.list",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/ops/projects/{workspace_id}/monitoring"
+      }
+    },
+    {
+      "rpc": "ops.projects.monitoring.escalate",
+      "kind": "manual",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/ops/projects/{workspace_id}/monitoring/escalate"
+      }
+    },
+    {
+      "rpc": "ops.projects.monitoring.sample",
+      "kind": "manual",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/ops/projects/{workspace_id}/monitoring/sample"
+      }
+    },
+    {
+      "rpc": "ops.projects.reports.list",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/ops/projects/{workspace_id}/reports"
+      }
+    },
+    {
+      "rpc": "ops.projects.reports.export",
+      "kind": "manual",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/ops/projects/{workspace_id}/reports/export"
+      }
+    },
+    {
+      "rpc": "ops.projects.resources.list",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/ops/projects/{workspace_id}/resources"
+      }
+    },
+    {
+      "rpc": "ops.projects.resources.create",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/ops/projects/{workspace_id}/resources"
+      }
+    },
+    {
+      "rpc": "ops.projects.resources.delete",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "DELETE",
+        "path": "/api/ops/projects/{workspace_id}/resources/{server_id}"
+      }
+    },
+    {
+      "rpc": "ops.projects.scan.create",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/ops/projects/{workspace_id}/scan"
+      }
+    },
+    {
+      "rpc": "ops.projects.wiki.list",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/ops/projects/{workspace_id}/wiki/pages"
+      }
+    },
+    {
+      "rpc": "ops.projects.wiki.refresh",
+      "kind": "manual",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/ops/projects/{workspace_id}/wiki/refresh"
+      }
+    },
+    {
+      "rpc": "ops.runs.artifacts.list",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/ops/runs/{run_id}/artifacts"
+      }
+    },
+    {
+      "rpc": "ops.wiki.pages.get",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/ops/wiki/pages/{page_id}"
+      }
+    },
+    {
+      "rpc": "ops.wiki.pages.list",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/ops/wiki/pages/{page_id}/export"
+      }
+    },
+    {
+      "rpc": "ops.wiki.pages.update",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "PUT",
+        "path": "/api/ops/wiki/pages/{page_id}/note"
+      }
+    },
+    {
+      "rpc": "ops.wiki.pages.versions.get",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/ops/wiki/pages/{page_id}/versions/{version}"
+      }
+    },
+    {
+      "rpc": "ops.wiki.pages.create",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/ops/wiki/pages/{page_id}/versions/{version}/pin"
+      }
+    },
+    {
+      "rpc": "ops.wiki.pages.rollback",
+      "kind": "manual",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/ops/wiki/pages/{page_id}/versions/{version}/rollback"
+      }
+    },
+    {
+      "rpc": "ops.wiki.search.list",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/ops/wiki/search"
+      }
+    },
+    {
+      "rpc": "runs.active.list",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/runs/active"
+      }
+    },
+    {
+      "rpc": "runs.get",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/runs/{run_id}"
+      }
+    },
+    {
+      "rpc": "runs.approvals.list",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/runs/{run_id}/approvals"
+      }
+    },
+    {
+      "rpc": "runs.cancel",
+      "kind": "manual",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/runs/{run_id}/cancel"
+      }
+    },
+    {
+      "rpc": "runs.client-tools.list",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/runs/{run_id}/client-tools"
+      }
+    },
+    {
+      "rpc": "runs.client-tools.result.create",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/runs/{run_id}/client-tools/{call_id}/result"
+      }
+    },
+    {
+      "rpc": "runs.events",
+      "kind": "stream",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/runs/{run_id}/events"
+      }
+    },
+    {
+      "rpc": "runs.events.history",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/runs/{run_id}/events/history"
+      }
+    },
+    {
+      "rpc": "runs.interject",
+      "kind": "manual",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/runs/{run_id}/interject"
+      }
+    },
+    {
+      "rpc": "runs.move",
+      "kind": "manual",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/runs/{run_id}/move"
+      }
+    },
+    {
+      "rpc": "runs.question.update",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "PATCH",
+        "path": "/api/runs/{run_id}/question"
+      }
+    },
+    {
+      "rpc": "runs.queued.delete",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "DELETE",
+        "path": "/api/runs/{run_id}/queued"
+      }
+    },
+    {
+      "rpc": "scheduled-tasks.list",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/scheduled-tasks"
+      }
+    },
+    {
+      "rpc": "scheduled-tasks.create",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/scheduled-tasks"
+      }
+    },
+    {
+      "rpc": "scheduled-tasks.delete",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "DELETE",
+        "path": "/api/scheduled-tasks/{task_id}"
+      }
+    },
+    {
+      "rpc": "scheduled-tasks.update",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "PUT",
+        "path": "/api/scheduled-tasks/{task_id}"
+      }
+    },
+    {
+      "rpc": "scheduled-tasks.run",
+      "kind": "manual",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/scheduled-tasks/{task_id}/run"
+      }
+    },
+    {
+      "rpc": "scheduled-tasks.runs.list",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/scheduled-tasks/{task_id}/runs"
+      }
+    },
+    {
+      "rpc": "sessions.list",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/sessions"
+      }
+    },
+    {
+      "rpc": "sessions.create",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/sessions"
+      }
+    },
+    {
+      "rpc": "sessions.delete",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "DELETE",
+        "path": "/api/sessions/{session_id}"
+      }
+    },
+    {
+      "rpc": "sessions.update",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "PATCH",
+        "path": "/api/sessions/{session_id}"
+      }
+    },
+    {
+      "rpc": "sessions.attachments.list",
+      "kind": "binary",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/sessions/{session_id}/attachments"
+      }
+    },
+    {
+      "rpc": "sessions.attachments.create",
+      "kind": "binary",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/sessions/{session_id}/attachments"
+      }
+    },
+    {
+      "rpc": "sessions.branch",
+      "kind": "manual",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/sessions/{session_id}/branch"
+      }
+    },
+    {
+      "rpc": "sessions.context.list",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/sessions/{session_id}/context"
+      }
+    },
+    {
+      "rpc": "sessions.context.compact",
+      "kind": "manual",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/sessions/{session_id}/context/compact"
+      }
+    },
+    {
+      "rpc": "sessions.export",
+      "kind": "manual",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/sessions/{session_id}/export"
+      }
+    },
+    {
+      "rpc": "sessions.file-checkpoints.list",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/sessions/{session_id}/file-checkpoints"
+      }
+    },
+    {
+      "rpc": "sessions.leases.list",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/sessions/{session_id}/leases"
+      }
+    },
+    {
+      "rpc": "sessions.leases.delete",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "DELETE",
+        "path": "/api/sessions/{session_id}/leases/{lease_id}"
+      }
+    },
+    {
+      "rpc": "sessions.messages.list",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/sessions/{session_id}/messages"
+      }
+    },
+    {
+      "rpc": "sessions.messages.edit",
+      "kind": "manual",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/sessions/{session_id}/messages/{message_id}/edit"
+      }
+    },
+    {
+      "rpc": "sessions.messages.feedback.delete",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "DELETE",
+        "path": "/api/sessions/{session_id}/messages/{message_id}/feedback"
+      }
+    },
+    {
+      "rpc": "sessions.messages.feedback.update",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "PUT",
+        "path": "/api/sessions/{session_id}/messages/{message_id}/feedback"
+      }
+    },
+    {
+      "rpc": "sessions.read",
+      "kind": "manual",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/sessions/{session_id}/read"
+      }
+    },
+    {
+      "rpc": "sessions.runs.list",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/sessions/{session_id}/runs"
+      }
+    },
+    {
+      "rpc": "sessions.runs.create",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/sessions/{session_id}/runs"
+      }
+    },
+    {
+      "rpc": "sessions.snapshot.list",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/sessions/{session_id}/snapshot"
+      }
+    },
+    {
+      "rpc": "sessions.stop",
+      "kind": "manual",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/sessions/{session_id}/stop"
+      }
+    },
+    {
+      "rpc": "sessions.task-state.list",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/sessions/{session_id}/task-state"
+      }
+    },
+    {
+      "rpc": "sessions.task-state.rebuild",
+      "kind": "manual",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/sessions/{session_id}/task-state/rebuild"
+      }
+    },
+    {
+      "rpc": "settings.access-nodes.list",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/settings/access-nodes"
+      }
+    },
+    {
+      "rpc": "settings.access-nodes.create",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/settings/access-nodes"
+      }
+    },
+    {
+      "rpc": "settings.access-nodes.delete",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "DELETE",
+        "path": "/api/settings/access-nodes/{node_id}"
+      }
+    },
+    {
+      "rpc": "settings.access-nodes.update",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "PUT",
+        "path": "/api/settings/access-nodes/{node_id}"
+      }
+    },
+    {
+      "rpc": "settings.command-policy.list",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/settings/command-policy"
+      }
+    },
+    {
+      "rpc": "settings.command-policy.enforcement.update",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "PATCH",
+        "path": "/api/settings/command-policy/enforcement"
+      }
+    },
+    {
+      "rpc": "settings.command-policy.observability.list",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/settings/command-policy/observability"
+      }
+    },
+    {
+      "rpc": "settings.command-policy.rules.create",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/settings/command-policy/rules"
+      }
+    },
+    {
+      "rpc": "settings.command-policy.rules.delete",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "DELETE",
+        "path": "/api/settings/command-policy/rules/{rule_id}"
+      }
+    },
+    {
+      "rpc": "settings.command-policy.rules.update",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "PATCH",
+        "path": "/api/settings/command-policy/rules/{rule_id}"
+      }
+    },
+    {
+      "rpc": "settings.command-policy.rules.toggle",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/settings/command-policy/rules/{rule_id}/toggle"
+      }
+    },
+    {
+      "rpc": "settings.command-policy.test",
+      "kind": "manual",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/settings/command-policy/test"
+      }
+    },
+    {
+      "rpc": "settings.connection-groups.list",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/settings/connection-groups"
+      }
+    },
+    {
+      "rpc": "settings.connection-groups.delete.create",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/settings/connection-groups/delete"
+      }
+    },
+    {
+      "rpc": "settings.connection-groups.rename.create",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/settings/connection-groups/rename"
+      }
+    },
+    {
+      "rpc": "settings.connections.list",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/settings/connections"
+      }
+    },
+    {
+      "rpc": "settings.connections.create",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/settings/connections"
+      }
+    },
+    {
+      "rpc": "settings.connections.delete",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "DELETE",
+        "path": "/api/settings/connections/{link_id}"
+      }
+    },
+    {
+      "rpc": "settings.connections.update",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "PUT",
+        "path": "/api/settings/connections/{link_id}"
+      }
+    },
+    {
+      "rpc": "settings.connections.test",
+      "kind": "manual",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/settings/connections/{link_id}/test"
+      }
+    },
+    {
+      "rpc": "settings.custom-tools.list",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/settings/custom-tools"
+      }
+    },
+    {
+      "rpc": "settings.custom-tools.create",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/settings/custom-tools"
+      }
+    },
+    {
+      "rpc": "settings.custom-tools.delete",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "DELETE",
+        "path": "/api/settings/custom-tools/{tool_id}"
+      }
+    },
+    {
+      "rpc": "settings.custom-tools.update",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "PUT",
+        "path": "/api/settings/custom-tools/{tool_id}"
+      }
+    },
+    {
+      "rpc": "settings.custom-tools.test",
+      "kind": "manual",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/settings/custom-tools/{tool_id}/test"
+      }
+    },
+    {
+      "rpc": "settings.defaults.list",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/settings/defaults"
+      }
+    },
+    {
+      "rpc": "settings.defaults.update",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "PUT",
+        "path": "/api/settings/defaults"
+      }
+    },
+    {
+      "rpc": "settings.embedding.list",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/settings/embedding"
+      }
+    },
+    {
+      "rpc": "settings.embedding.update",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "PUT",
+        "path": "/api/settings/embedding"
+      }
+    },
+    {
+      "rpc": "settings.embedding.test",
+      "kind": "manual",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/settings/embedding/test"
+      }
+    },
+    {
+      "rpc": "settings.interaction-profiles.list",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/settings/interaction-profiles"
+      }
+    },
+    {
+      "rpc": "settings.interaction-profiles.create",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/settings/interaction-profiles"
+      }
+    },
+    {
+      "rpc": "settings.interaction-profiles.delete",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "DELETE",
+        "path": "/api/settings/interaction-profiles/{profile_id}"
+      }
+    },
+    {
+      "rpc": "settings.interaction-profiles.update",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "PUT",
+        "path": "/api/settings/interaction-profiles/{profile_id}"
+      }
+    },
+    {
+      "rpc": "settings.interaction-recordings.get",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/settings/interaction-recordings/{recording_id}"
+      }
+    },
+    {
+      "rpc": "settings.local.list",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/settings/local"
+      }
+    },
+    {
+      "rpc": "settings.local.update",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "PUT",
+        "path": "/api/settings/local"
+      }
+    },
+    {
+      "rpc": "settings.local.pick-folder.create",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/settings/local/pick-folder"
+      }
+    },
+    {
+      "rpc": "settings.mcp-presets.list",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/settings/mcp-presets"
+      }
+    },
+    {
+      "rpc": "settings.mcp-presets.install",
+      "kind": "manual",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/settings/mcp-presets/{preset_id}/install"
+      }
+    },
+    {
+      "rpc": "settings.mcp-servers.list",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/settings/mcp-servers"
+      }
+    },
+    {
+      "rpc": "settings.mcp-servers.create",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/settings/mcp-servers"
+      }
+    },
+    {
+      "rpc": "settings.mcp-servers.delete",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "DELETE",
+        "path": "/api/settings/mcp-servers/{server_id}"
+      }
+    },
+    {
+      "rpc": "settings.mcp-servers.update",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "PUT",
+        "path": "/api/settings/mcp-servers/{server_id}"
+      }
+    },
+    {
+      "rpc": "settings.mcp-servers.discover",
+      "kind": "manual",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/settings/mcp-servers/{server_id}/discover"
+      }
+    },
+    {
+      "rpc": "settings.mcp-servers.duplicate",
+      "kind": "manual",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/settings/mcp-servers/{server_id}/duplicate"
+      }
+    },
+    {
+      "rpc": "settings.model-candidates.fetch",
+      "kind": "manual",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/settings/model-candidates/fetch"
+      }
+    },
+    {
+      "rpc": "settings.model-entries.delete",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "DELETE",
+        "path": "/api/settings/model-entries/{entry_id}"
+      }
+    },
+    {
+      "rpc": "settings.model-entries.update",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "PUT",
+        "path": "/api/settings/model-entries/{entry_id}"
+      }
+    },
+    {
+      "rpc": "settings.model-entries.set-default.create",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/settings/model-entries/{entry_id}/set-default"
+      }
+    },
+    {
+      "rpc": "settings.model-entries.test",
+      "kind": "manual",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/settings/model-entries/{entry_id}/test"
+      }
+    },
+    {
+      "rpc": "settings.model-providers.list",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/settings/model-providers"
+      }
+    },
+    {
+      "rpc": "settings.model-providers.create",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/settings/model-providers"
+      }
+    },
+    {
+      "rpc": "settings.model-providers.delete",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "DELETE",
+        "path": "/api/settings/model-providers/{provider_id}"
+      }
+    },
+    {
+      "rpc": "settings.model-providers.update",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "PUT",
+        "path": "/api/settings/model-providers/{provider_id}"
+      }
+    },
+    {
+      "rpc": "settings.model-providers.detect",
+      "kind": "manual",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/settings/model-providers/{provider_id}/detect"
+      }
+    },
+    {
+      "rpc": "settings.model-providers.models.list",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/settings/model-providers/{provider_id}/models"
+      }
+    },
+    {
+      "rpc": "settings.model-providers.models.create",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/settings/model-providers/{provider_id}/models"
+      }
+    },
+    {
+      "rpc": "settings.model-providers.models.fetch",
+      "kind": "manual",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/settings/model-providers/{provider_id}/models/fetch"
+      }
+    },
+    {
+      "rpc": "settings.model-providers.set-default.create",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/settings/model-providers/{provider_id}/set-default"
+      }
+    },
+    {
+      "rpc": "settings.model-providers.test",
+      "kind": "manual",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/settings/model-providers/{provider_id}/test"
+      }
+    },
+    {
+      "rpc": "settings.otp-credentials.list",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/settings/otp-credentials"
+      }
+    },
+    {
+      "rpc": "settings.otp-credentials.create",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/settings/otp-credentials"
+      }
+    },
+    {
+      "rpc": "settings.otp-credentials.export-backup.create",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/settings/otp-credentials/export-backup"
+      }
+    },
+    {
+      "rpc": "settings.otp-credentials.import",
+      "kind": "manual",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/settings/otp-credentials/import"
+      }
+    },
+    {
+      "rpc": "settings.otp-credentials.import-backup.create",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/settings/otp-credentials/import-backup"
+      }
+    },
+    {
+      "rpc": "settings.otp-credentials.delete",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "DELETE",
+        "path": "/api/settings/otp-credentials/{credential_id}"
+      }
+    },
+    {
+      "rpc": "settings.otp-credentials.update",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "PUT",
+        "path": "/api/settings/otp-credentials/{credential_id}"
+      }
+    },
+    {
+      "rpc": "settings.otp-credentials.code.list",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/settings/otp-credentials/{credential_id}/code"
+      }
+    },
+    {
+      "rpc": "settings.otp-credentials.uri.list",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/settings/otp-credentials/{credential_id}/uri"
+      }
+    },
+    {
+      "rpc": "settings.servers.list",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/settings/servers"
+      }
+    },
+    {
+      "rpc": "settings.servers.create",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/settings/servers"
+      }
+    },
+    {
+      "rpc": "settings.servers.test-all.create",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/settings/servers/test-all"
+      }
+    },
+    {
+      "rpc": "settings.servers.delete",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "DELETE",
+        "path": "/api/settings/servers/{target_id}"
+      }
+    },
+    {
+      "rpc": "settings.servers.update",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "PUT",
+        "path": "/api/settings/servers/{target_id}"
+      }
+    },
+    {
+      "rpc": "settings.servers.connect",
+      "kind": "manual",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/settings/servers/{target_id}/connect"
+      }
+    },
+    {
+      "rpc": "settings.servers.recordings.create",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/settings/servers/{target_id}/recordings"
+      }
+    },
+    {
+      "rpc": "settings.servers.test",
+      "kind": "manual",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/settings/servers/{target_id}/test"
+      }
+    },
+    {
+      "rpc": "settings.ssh-config.hosts.list",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/settings/ssh-config/hosts"
+      }
+    },
+    {
+      "rpc": "settings.ssh-config.import",
+      "kind": "manual",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/settings/ssh-config/import"
+      }
+    },
+    {
+      "rpc": "settings.status.list",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/settings/status"
+      }
+    },
+    {
+      "rpc": "skill-presets.list",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/skill-presets"
+      }
+    },
+    {
+      "rpc": "skill-presets.install",
+      "kind": "manual",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/skill-presets/{preset_id}/install"
+      }
+    },
+    {
+      "rpc": "tools.catalog.list",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/tools/catalog"
+      }
+    },
+    {
+      "rpc": "usage.alerts.list",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/usage/alerts"
+      }
+    },
+    {
+      "rpc": "usage.summary.list",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/usage/summary"
+      }
+    },
+    {
+      "rpc": "workspaces.list",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/workspaces"
+      }
+    },
+    {
+      "rpc": "workspaces.create",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/workspaces"
+      }
+    },
+    {
+      "rpc": "workspaces.browse.list",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/workspaces/browse"
+      }
+    },
+    {
+      "rpc": "workspaces.browse-native.create",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/workspaces/browse-native"
+      }
+    },
+    {
+      "rpc": "workspaces.reorder.create",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/workspaces/reorder"
+      }
+    },
+    {
+      "rpc": "workspaces.delete",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "DELETE",
+        "path": "/api/workspaces/{workspace_id}"
+      }
+    },
+    {
+      "rpc": "workspaces.update",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "PUT",
+        "path": "/api/workspaces/{workspace_id}"
+      }
+    },
+    {
+      "rpc": "workspaces.context.search.create",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/workspaces/{workspace_id}/context/search"
+      }
+    },
+    {
+      "rpc": "workspaces.memories.list",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/workspaces/{workspace_id}/memories"
+      }
+    },
+    {
+      "rpc": "workspaces.memories.create",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/workspaces/{workspace_id}/memories"
+      }
+    },
+    {
+      "rpc": "workspaces.memories.confirm",
+      "kind": "manual",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/workspaces/{workspace_id}/memories/{memory_id}/confirm"
+      }
+    },
+    {
+      "rpc": "workspaces.memories.forget",
+      "kind": "manual",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/workspaces/{workspace_id}/memories/{memory_id}/forget"
+      }
+    },
+    {
+      "rpc": "workspaces.memory-status.list",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "GET",
+        "path": "/api/workspaces/{workspace_id}/memory-status"
+      }
+    },
+    {
+      "rpc": "workspaces.restore",
+      "kind": "auto",
+      "available": true,
+      "http": {
+        "method": "POST",
+        "path": "/api/workspaces/{workspace_id}/restore"
+      }
+    }
+  ]
+}

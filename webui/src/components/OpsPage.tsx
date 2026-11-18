@@ -4,14 +4,17 @@ import {
   lazy,
   useCallback,
   useEffect,
+  useMemo,
   useState,
   type ReactNode,
 } from 'react'
 import {
   Button,
+  Drawer,
   Empty,
   Modal,
   Popconfirm,
+  Segmented,
   Select,
   Space,
   Spin,
@@ -21,12 +24,8 @@ import {
   message,
 } from 'antd'
 import {
-  ApiOutlined,
   BookOutlined,
   CloudServerOutlined,
-  DatabaseOutlined,
-  FileTextOutlined,
-  HddOutlined,
   LineChartOutlined,
   MenuUnfoldOutlined,
   ReloadOutlined,
@@ -34,15 +33,14 @@ import {
   ScheduleOutlined,
   SettingOutlined,
   SwapOutlined,
-  ThunderboltOutlined,
 } from '@ant-design/icons'
 
 import { fetchText } from './ops/shared'
+import { composeServerMarkdown, isServerSectionCategory, sortServerSections } from './wiki-sections'
 
 const loadWikiSection = () => import('./WikiDocsPanel')
 const loadDataSourceSection = () => import('./DataSourceSection')
 const loadChangeSection = () => import('./ChangeSection')
-const loadRemediationSection = () => import('./RemediationSection')
 const loadAgentSection = () => import('./AgentSection')
 const loadChecksSection = () => import('./ops/ChecksSection')
 const loadMonitoringSection = () => import('./ops/MonitoringSection')
@@ -61,11 +59,6 @@ const DataSourceSection = lazy(() =>
 )
 const ChangeSection = lazy(() =>
   loadChangeSection().then((module) => ({ default: module.ChangeSection })),
-)
-const RemediationSection = lazy(() =>
-  loadRemediationSection().then((module) => ({
-    default: module.RemediationSection,
-  })),
 )
 const AgentSection = lazy(() =>
   loadAgentSection().then((module) => ({ default: module.AgentSection })),
@@ -126,13 +119,8 @@ const SECTION_PRELOAD: Partial<Record<OpsSection, () => Promise<unknown>>> = {
   wiki: loadWikiSection,
   monitoring: loadMonitoringSection,
   checks: loadChecksSection,
-  reports: loadReportsSection,
   changes: loadChangeSection,
-  'auto-remediation': loadRemediationSection,
-  'data-sources': loadDataSourceSection,
-  agent: loadAgentSection,
   jobs: loadJobsSection,
-  backups: loadBackupsSection,
 }
 
 interface OpsNavItem {
@@ -145,30 +133,25 @@ interface OpsNavItem {
 
 const OPS_NAV: Array<{ title: string; items: OpsNavItem[] }> = [
   {
-    title: '资产',
+    title: '主要',
     items: [
       {
         key: 'servers',
         label: '服务器',
         icon: <CloudServerOutlined />,
-        hint: '工作区纳管的主机，以及还没纳入的主机',
+        hint: '主机、数据库与被控端；健康状态一览',
       },
       {
         key: 'wiki',
         label: 'Wiki',
         icon: <BookOutlined />,
-        hint: '按主机沉淀的运维档案与历史变更',
+        hint: '按主机沉淀的运维档案',
       },
-    ],
-  },
-  {
-    title: '观测',
-    items: [
       {
         key: 'monitoring',
         label: '监控',
         icon: <LineChartOutlined />,
-        hint: 'CPU/内存/磁盘的采样与告警',
+        hint: '采样、告警、趋势与报表',
       },
       {
         key: 'checks',
@@ -177,50 +160,10 @@ const OPS_NAV: Array<{ title: string; items: OpsNavItem[] }> = [
         hint: '安全基线与故障征兆的规则检查',
       },
       {
-        key: 'reports',
-        label: '报表',
-        icon: <FileTextOutlined />,
-        hint: '按周期的运行报告与容量预测',
-      },
-    ],
-  },
-  {
-    title: '处置',
-    items: [
-      {
         key: 'changes',
-        label: '变更',
+        label: '变更与回滚',
         icon: <SwapOutlined />,
-        hint: '经审批执行的命令与配置改动',
-      },
-      {
-        key: 'auto-remediation',
-        label: '自动处置',
-        icon: <ThunderboltOutlined />,
-        hint: '告警触发后的自动修复策略',
-      },
-      {
-        key: 'backups',
-        label: '备份版本',
-        icon: <HddOutlined />,
-        hint: '文件备份、版本对比与回滚',
-      },
-    ],
-  },
-  {
-    title: '接入',
-    items: [
-      {
-        key: 'data-sources',
-        label: '数据源',
-        icon: <DatabaseOutlined />,
-        hint: 'Prometheus / Zabbix 等外部监控接入',
-      },
-      {
-        key: 'agent',
-        label: 'Agent 接入',
-        icon: <ApiOutlined />,
-        hint: '供外部系统调用的 Agent 接口',
+        hint: '文件备份、变更记录与回滚',
       },
     ],
   },
@@ -277,8 +220,14 @@ export function OpsPage({
   const [pages, setPages] = useState<OpsWikiPageInfo[]>([])
   const [selectedPage, setSelectedPage] = useState<string | null>(null)
   const [pageDetail, setPageDetail] = useState<OpsWikiPageDetail | null>(null)
+  const [serverSections, setServerSections] = useState<OpsWikiPageDetail[]>([])
+  const [detailNonce, setDetailNonce] = useState(0)
   const [note, setNote] = useState('')
   const [jobs, setJobs] = useState<OpsJobInfo[]>([])
+  const [jobsDrawerOpen, setJobsDrawerOpen] = useState(false)
+  const [serverTab, setServerTab] = useState<'hosts' | 'databases' | 'agent'>('hosts')
+  const [monitoringView, setMonitoringView] = useState<'overview' | 'reports'>('overview')
+  const [changeView, setChangeView] = useState<'changes' | 'backups'>('changes')
   const [monitoringSummary, setMonitoringSummary] = useState<{
     alerts: number
     critical: boolean
@@ -289,11 +238,10 @@ export function OpsPage({
   }, [workspaceId])
   const [wikiSearch, setWikiSearch] = useState('')
   const [wikiResults, setWikiResults] = useState<OpsWikiPageInfo[] | null>(null)
-  const [versionOpen, setVersionOpen] = useState(false)
+  const [versionPage, setVersionPage] = useState<OpsWikiPageDetail | null>(null)
   const [versionContent, setVersionContent] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   const [jobLoading, setJobLoading] = useState(false)
-  const [aiGenerating, setAiGenerating] = useState(false)
 
   useEffect(() => {
     if (!open) return
@@ -337,25 +285,52 @@ export function OpsPage({
 
 
 
+  /* 服务器页由同一台机器的八类页面拼成；只取兄弟页 ID，避免列表刷新时重置未保存的备注 */
+  const sectionKey = useMemo(() => {
+    const selected = pages.find((item) => item.id === selectedPage)
+    if (!selected || selected.scope_type !== 'server' || !isServerSectionCategory(selected.category)) {
+      return ''
+    }
+    return pages
+      .filter(
+        (item) =>
+          item.scope_type === 'server' &&
+          item.scope_id === selected.scope_id &&
+          item.id !== selected.id &&
+          isServerSectionCategory(item.category),
+      )
+      .map((item) => item.id)
+      .sort()
+      .join(',')
+  }, [pages, selectedPage])
+
   useEffect(() => {
     if (!selectedPage) {
       setPageDetail(null)
+      setServerSections([])
       return
     }
     let alive = true
-    api
-      .getWikiPage(selectedPage)
-      .then((detail) => {
-        if (alive) {
-          setPageDetail(detail)
-          setNote(detail.note_md || '')
-        }
+    const siblingIds = sectionKey ? sectionKey.split(',') : []
+    Promise.all([
+      api.getWikiPage(selectedPage),
+      Promise.all(siblingIds.map((id) => api.getWikiPage(id))),
+    ])
+      .then(([detail, siblings]) => {
+        if (!alive) return
+        setPageDetail(detail)
+        setNote(detail.note_md || '')
+        setServerSections(
+          detail.scope_type === 'server' && isServerSectionCategory(detail.category)
+            ? sortServerSections([detail, ...siblings])
+            : [],
+        )
       })
       .catch((error) => message.error(`读取 Wiki 页面失败：${String(error)}`))
     return () => {
       alive = false
     }
-  }, [selectedPage])
+  }, [selectedPage, sectionKey, detailNonce])
 
   const submitScan = useCallback(
     async (serverId?: string) => {
@@ -368,7 +343,7 @@ export function OpsPage({
         })
         message.success('已提交只读采集任务')
         await loadWorkspace()
-        onSectionChange('jobs')
+        setJobsDrawerOpen(true)
       } catch (error) {
         message.error(`提交任务失败：${String(error)}`)
       } finally {
@@ -392,10 +367,7 @@ export function OpsPage({
     [onSectionChange],
   )
 
-  const openJobs = useCallback(
-    () => onSectionChange('jobs'),
-    [onSectionChange],
-  )
+  const openJobs = useCallback(() => setJobsDrawerOpen(true), [])
 
   const openWiki = useCallback(
     () => onSectionChange('wiki'),
@@ -414,57 +386,6 @@ export function OpsPage({
       setMonitoringSummary(summary),
     [],
   )
-
-  const generateAiManual = () => {
-    if (!workspaceId) return
-    Modal.confirm({
-      title: '生成 AI 运维手册？',
-      content:
-        '将调用当前默认模型，基于已采集事实生成项目级和每台服务器的 AI 手册。内容会标注证据与推断，并消耗模型额度。',
-      okText: '开始生成',
-      cancelText: '取消',
-      onOk: async () => {
-        setAiGenerating(true)
-        try {
-          const job = await api.generateAiWiki(workspaceId, { servers: [] })
-          message.success('已提交 AI 手册生成任务')
-          let finished = false
-          for (let attempt = 0; attempt < 60; attempt += 1) {
-            await new Promise((resolve) => window.setTimeout(resolve, 3000))
-            try {
-              const jobs = await api.listJobs(workspaceId, 20)
-              const current = jobs.find((item) => item.id === job.id)
-              if (
-                current &&
-                ['succeeded', 'partial', 'failed'].includes(current.status)
-              ) {
-                finished = true
-                if (current.status === 'failed') {
-                  message.error(`AI 手册生成失败：${current.error || '未知错误'}`)
-                } else if (current.status === 'partial') {
-                  message.warning('AI 手册部分生成完成，请在任务页查看失败项')
-                } else {
-                  message.success('AI 运维手册已生成')
-                }
-                break
-              }
-            } catch {
-              // 单次轮询失败不影响生成任务，继续等待
-            }
-          }
-          if (!finished) {
-            message.info('AI 手册仍在生成，稍后可在任务页查看结果')
-          }
-          await loadWorkspace()
-        } catch (error) {
-          message.error(`提交 AI 手册任务失败：${String(error)}`)
-        } finally {
-          setAiGenerating(false)
-        }
-      },
-    })
-  }
-
 
   const saveNote = async () => {
     if (!pageDetail) return
@@ -494,14 +415,16 @@ export function OpsPage({
   const exportWiki = async () => {
     if (!pageDetail) return
     try {
-      const content = await fetchText(
-        `/api/ops/wiki/pages/${encodeURIComponent(pageDetail.id)}/export`,
-      )
+      const serverView = serverSections.length > 0
+      const content = serverView
+        ? composeServerMarkdown(pageDetail.scope_id, serverSections, pageDetail.note_md || '')
+        : await fetchText(`/api/ops/wiki/pages/${encodeURIComponent(pageDetail.id)}/export`)
+      const title = serverView ? pageDetail.scope_id : pageDetail.title
       const blob = new Blob([content], { type: 'text/markdown;charset=utf-8' })
       const url = URL.createObjectURL(blob)
       const link = document.createElement('a')
       link.href = url
-      link.download = `${pageDetail.title.replace(/[\\/:*?"<>|]/g, ' ')}.md`
+      link.download = `${title.replace(/[\\/:*?"<>|]/g, ' ')}.md`
       link.click()
       URL.revokeObjectURL(url)
     } catch (error) {
@@ -509,19 +432,25 @@ export function OpsPage({
     }
   }
 
-  const reloadPageDetail = async () => {
-    if (!pageDetail) return
+  const openVersions = async (pageId: string) => {
     try {
-      setPageDetail(await api.getWikiPage(pageDetail.id))
+      setVersionContent(null)
+      setVersionPage(await api.getWikiPage(pageId))
     } catch (error) {
-      message.error(`刷新 Wiki 页面失败：${String(error)}`)
+      message.error(`读取版本历史失败：${String(error)}`)
     }
   }
 
+  const reloadVersionPage = async () => {
+    if (!versionPage) return
+    setVersionPage(await api.getWikiPage(versionPage.id))
+    setDetailNonce((value) => value + 1)
+  }
+
   const viewVersion = async (version: number) => {
-    if (!pageDetail) return
+    if (!versionPage) return
     try {
-      const detail = await api.getWikiVersion(pageDetail.id, version)
+      const detail = await api.getWikiVersion(versionPage.id, version)
       setVersionContent(detail.content_md)
     } catch (error) {
       message.error(`读取版本失败：${String(error)}`)
@@ -529,12 +458,12 @@ export function OpsPage({
   }
 
   const rollbackVersion = async (version: number) => {
-    if (!pageDetail) return
+    if (!versionPage) return
     try {
-      await api.rollbackWikiVersion(pageDetail.id, version)
+      await api.rollbackWikiVersion(versionPage.id, version)
       message.success(`已恢复到 v${version}`)
       setVersionContent(null)
-      await reloadPageDetail()
+      await reloadVersionPage()
       await loadWorkspace()
     } catch (error) {
       message.error(`恢复版本失败：${String(error)}`)
@@ -542,10 +471,10 @@ export function OpsPage({
   }
 
   const pinVersion = async (version: number, pinned: boolean) => {
-    if (!pageDetail) return
+    if (!versionPage) return
     try {
-      await api.pinWikiVersion(pageDetail.id, version, pinned)
-      await reloadPageDetail()
+      await api.pinWikiVersion(versionPage.id, version, pinned)
+      await reloadVersionPage()
     } catch (error) {
       message.error(`更新版本 pin 失败：${String(error)}`)
     }
@@ -560,11 +489,11 @@ export function OpsPage({
       resources={resources}
       selectedPageId={selectedPage}
       pageDetail={pageDetail}
+      serverSections={serverSections}
       note={note}
       searchValue={wikiSearch}
       searchResults={wikiResults}
       refreshing={loading}
-      aiGenerating={aiGenerating}
       onSearchValue={setWikiSearch}
       onSearch={() => void searchWiki()}
       onClearSearch={() => setWikiResults(null)}
@@ -572,9 +501,8 @@ export function OpsPage({
       onNoteChange={setNote}
       onSaveNote={() => void saveNote()}
       onExport={() => void exportWiki()}
-      onOpenVersions={() => setVersionOpen(true)}
+      onOpenVersions={(pageId) => void openVersions(pageId)}
       onReload={() => void loadWorkspace()}
-      onGenerateAi={generateAiManual}
     />
   )
 
@@ -588,28 +516,79 @@ export function OpsPage({
 
   const currentWorkspace = workspaces.find((item) => item.id === workspaceId)
 
+  /* 旧入口保留兼容，但统一落到合并后的五个页面。 */
+  const effectiveSection: OpsSection =
+    section === 'data-sources' || section === 'agent' || section === 'jobs'
+      ? 'servers'
+      : section === 'reports'
+        ? 'monitoring'
+        : section === 'backups' || section === 'auto-remediation'
+          ? 'changes'
+          : section
+
   const sectionContent: Record<OpsSection, ReactNode> = {
-    servers: (
-      <ServersSection
-        workspaceId={workspaceId}
-        resources={resources}
-        projects={projects}
-        onReload={refreshJobs}
-        onOpenJobs={openJobs}
-        onOpenWiki={openWiki}
-        onScan={scanServer}
-        onOpenConnections={onOpenConnections}
-      />
-    ),
+    servers: workspaceId ? (
+      <div className="ops-merged">
+        <div className="ops-subtabs">
+          <Segmented
+            value={serverTab}
+            onChange={(value) => setServerTab(value as 'hosts' | 'databases' | 'agent')}
+            options={[
+              { value: 'hosts', label: '主机' },
+              { value: 'databases', label: '数据库' },
+              { value: 'agent', label: '被控端' },
+            ]}
+          />
+        </div>
+        {serverTab === 'hosts' ? (
+          <ServersSection
+            workspaceId={workspaceId}
+            resources={resources}
+            projects={projects}
+            onReload={refreshJobs}
+            onOpenJobs={openJobs}
+            onOpenWiki={openWiki}
+            onScan={scanServer}
+            onOpenConnections={onOpenConnections}
+          />
+        ) : serverTab === 'databases' ? (
+          <DataSourceSection
+            workspaceId={workspaceId}
+            servers={resources.map((item) => item.resource_id)}
+          />
+        ) : (
+          <AgentSection
+            workspaceId={workspaceId}
+            servers={resources.map((item) => item.resource_id)}
+          />
+        )}
+      </div>
+    ) : null,
     wiki: wikiContent,
     monitoring: workspaceId ? (
-      <MonitoringSection
-        workspaceId={workspaceId}
-        resources={resources}
-        onOpenSession={onOpenSession}
-        onClose={onClose}
-        onSummaryChange={handleMonitoringSummary}
-      />
+      <div className="ops-merged">
+        <div className="ops-subtabs">
+          <Segmented
+            value={monitoringView}
+            onChange={(value) => setMonitoringView(value as 'overview' | 'reports')}
+            options={[
+              { value: 'overview', label: '实时监控' },
+              { value: 'reports', label: '报表' },
+            ]}
+          />
+        </div>
+        {monitoringView === 'overview' ? (
+          <MonitoringSection
+            workspaceId={workspaceId}
+            resources={resources}
+            onOpenSession={onOpenSession}
+            onClose={onClose}
+            onSummaryChange={handleMonitoringSummary}
+          />
+        ) : (
+          <ReportsSection workspaceId={workspaceId} />
+        )}
+      </div>
     ) : null,
     checks: workspaceId ? (
       <ChecksSection
@@ -618,34 +597,33 @@ export function OpsPage({
         onOpenServers={openServers}
       />
     ) : null,
-    reports: workspaceId ? <ReportsSection workspaceId={workspaceId} /> : null,
+    reports: null,
     changes: workspaceId ? (
-      <ChangeSection
-        workspaceId={workspaceId}
-        servers={resources.map((item) => item.resource_id)}
-      />
+      <div className="ops-merged">
+        <div className="ops-subtabs">
+          <Segmented
+            value={changeView}
+            onChange={(value) => setChangeView(value as 'changes' | 'backups')}
+            options={[
+              { value: 'changes', label: '变更记录' },
+              { value: 'backups', label: '文件备份' },
+            ]}
+          />
+        </div>
+        {changeView === 'changes' ? (
+          <ChangeSection
+            workspaceId={workspaceId}
+            servers={resources.map((item) => item.resource_id)}
+          />
+        ) : (
+          <BackupsSection workspaceId={workspaceId} resources={resources} />
+        )}
+      </div>
     ) : null,
-    'auto-remediation': workspaceId ? (
-      <RemediationSection
-        workspaceId={workspaceId}
-        servers={resources.map((item) => item.resource_id)}
-      />
-    ) : null,
-    backups: workspaceId ? (
-      <BackupsSection workspaceId={workspaceId} resources={resources} />
-    ) : null,
-    'data-sources': workspaceId ? (
-      <DataSourceSection
-        workspaceId={workspaceId}
-        servers={resources.map((item) => item.resource_id)}
-      />
-    ) : null,
-    agent: workspaceId ? (
-      <AgentSection
-        workspaceId={workspaceId}
-        servers={resources.map((item) => item.resource_id)}
-      />
-    ) : null,
+    'auto-remediation': null,
+    backups: null,
+    'data-sources': null,
+    agent: null,
     jobs: (
       <JobsSection
         jobs={jobs}
@@ -705,6 +683,14 @@ export function OpsPage({
             />
           </label>
           <span className="ops-head-divider" aria-hidden="true" />
+          <Button
+            type="text"
+            icon={<ScheduleOutlined />}
+            onClick={() => setJobsDrawerOpen(true)}
+            aria-label="后台任务"
+          >
+            任务{runningJobs > 0 ? ` · ${runningJobs}` : ''}
+          </Button>
           <Tooltip title="重新加载当前工作区数据">
             <Button
               type="text"
@@ -727,7 +713,7 @@ export function OpsPage({
               <span className="ops-tab-divider" aria-hidden="true" />
             )}
             {group.items.map((item) => {
-              const active = section === item.key
+              const active = effectiveSection === item.key
               /* 只在能给出确定数字的地方挂计数，拿不到数据时不显示 0 冒充结论 */
               const badge =
                 item.key === 'monitoring' && monitoringSummary
@@ -763,30 +749,10 @@ export function OpsPage({
             })}
           </Fragment>
         ))}
-        <span className="ops-tab-divider" aria-hidden="true" />
-        <button
-          type="button"
-          className={`ops-tab${section === 'jobs' ? ' is-active' : ''}`}
-          aria-current={section === 'jobs' ? 'page' : undefined}
-          title="采集、巡检、备份等后台任务的执行状态"
-          onMouseEnter={() => void SECTION_PRELOAD.jobs?.()}
-          onFocus={() => void SECTION_PRELOAD.jobs?.()}
-          onClick={() => onSectionChange('jobs')}
-        >
-          <span className="ops-tab-icon" aria-hidden="true">
-            <ScheduleOutlined />
-          </span>
-          <span className="ops-tab-label">任务</span>
-          {runningJobs > 0 ? (
-            <span className="ops-tab-badge is-warn" aria-label="进行中的任务">
-              {runningJobs}
-            </span>
-          ) : null}
-        </button>
       </nav>
       <div className="ops-page-body">
         <div
-          className={`ops-page-content${section === 'wiki' ? ' is-fill' : ''}`}
+          className={`ops-page-content${effectiveSection === 'wiki' ? ' is-fill' : ''}`}
         >
         {!workspaceId ? (
           <div className="ops-workspace-picker">
@@ -830,17 +796,17 @@ export function OpsPage({
                 </div>
               }
             >
-              {sectionContent[section]}
+              {sectionContent[effectiveSection]}
             </Suspense>
           </Spin>
         )}
         </div>
       </div>
       <Modal
-        title="Wiki 版本历史"
-        open={versionOpen}
+        title={versionPage ? `版本历史 · ${versionPage.title}` : '版本历史'}
+        open={versionPage !== null}
         onCancel={() => {
-          setVersionOpen(false)
+          setVersionPage(null)
           setVersionContent(null)
         }}
         footer={null}
@@ -849,7 +815,7 @@ export function OpsPage({
         <Table
           size="small"
           rowKey="version"
-          dataSource={pageDetail?.versions || []}
+          dataSource={versionPage?.versions || []}
           pagination={false}
           columns={[
             { title: '版本', dataIndex: 'version', width: 80 },
@@ -909,6 +875,20 @@ export function OpsPage({
           </pre>
         )}
       </Modal>
+      <Drawer
+        title="后台任务"
+        open={jobsDrawerOpen}
+        onClose={() => setJobsDrawerOpen(false)}
+        width={620}
+        destroyOnHidden
+      >
+        <JobsSection
+          jobs={jobs}
+          loading={jobLoading}
+          onRefresh={refreshJobs}
+          onScan={scanAll}
+        />
+      </Drawer>
     </div>
   )
 }

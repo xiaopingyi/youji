@@ -58,7 +58,6 @@ import {
   PlusOutlined,
   PushpinFilled,
   PushpinOutlined,
-  RightOutlined,
   RobotOutlined,
   ScheduleOutlined,
   SearchOutlined,
@@ -127,7 +126,6 @@ import {
 import { useTheme } from './app/useTheme'
 import { useThemeTokens } from './app/palettes'
 import {
-  KnowledgeDrawer,
   WorkshopPage,
   AutomationPage,
   ContextDrawer,
@@ -147,7 +145,7 @@ import {
   readFileAsBase64,
   MessageRowProps,
   MessageRow,
-  SUGGESTIONS,
+  WELCOME_TABS,
   sanitizeFilename,
   apiErrorMessage,
   sessionStatusTone,
@@ -162,6 +160,8 @@ import {
   storedNumber,
   OpsPage,
   preloadOpsPage,
+  KnowledgePage,
+  preloadKnowledgePage,
   Sider,
   Content,
 } from './app/shared'
@@ -311,6 +311,7 @@ export default function App() {
   const [chatSearchIndex, setChatSearchIndex] = useState(0)
   const [chatSearchMatches, setChatSearchMatches] = useState<ChatSearchMatch[]>([])
   const [searchActiveMessageId, setSearchActiveMessageId] = useState<number | null>(null)
+  const [welcomeTabKey, setWelcomeTabKey] = useState('inspect')
   const lastSearchQueryRef = useRef('')
   const searchJumpSeqRef = useRef(0)
 
@@ -318,6 +319,7 @@ export default function App() {
   useEffect(() => {
     const timer = window.setTimeout(() => {
       void preloadOpsPage()
+      void preloadKnowledgePage()
       void loadCommandPalette()
     }, 1200)
     return () => window.clearTimeout(timer)
@@ -341,8 +343,8 @@ export default function App() {
 
   const {
     handleUseExpert,
-    compactCurrentContext,
     applySuggestion,
+    compactCurrentContext,
     defaultEditor,
     defaultSftp,
     defaultTerminal,
@@ -379,6 +381,7 @@ export default function App() {
     setKnowledgeOpen,
     knowledgeTab,
     setKnowledgeTab,
+    knowledgeQuery,
     workshopOpen,
     setWorkshopOpen,
     automationOpen,
@@ -764,40 +767,50 @@ export default function App() {
                     </div>
   ) : null
 
+  const emptyConversation = messages.length === 0 && !hasSessionActivity
+  const welcomeTab = WELCOME_TABS.find((tab) => tab.key === welcomeTabKey) ?? WELCOME_TABS[0]
+
   const welcomeNode = (
                     <div className="welcome">
-                      <div className="welcome-eyebrow">YOUJI</div>
-                      <div className="welcome-mark" aria-hidden="true">
-                        <svg viewBox="0 0 64 64">
-                          <line x1="17" y1="45" x2="47" y2="19" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" opacity=".5" />
-                          <circle cx="17" cy="45" r="4" fill="currentColor" />
-                          <circle cx="32" cy="32" r="4" fill="currentColor" />
-                          <rect x="41.5" y="13.5" width="11" height="11" rx="2.5" fill="currentColor" />
-                        </svg>
-                      </div>
-                      <h1>今天需要检查什么？</h1>
+                      <h1>有迹，我帮你巡检排障</h1>
                       <p>
                         连接真实服务器、检索运维手册，写操作会在执行前请求你的审批。
                       </p>
-                      <div className="welcome-section-label">
-                        从这些任务开始
-                      </div>
-                      <div className="suggestion-grid">
-                        {SUGGESTIONS.map((item) => (
+                      <div className="welcome-tabs" role="tablist" aria-label="常用场景">
+                        {WELCOME_TABS.map((tab) => (
                           <button
-                            key={item.title}
+                            key={tab.key}
                             type="button"
-                            className="suggestion-card"
-                            onClick={() => applySuggestion(item.prompt)}
+                            role="tab"
+                            aria-selected={tab.key === welcomeTab.key}
+                            className={`welcome-tab${
+                              tab.key === welcomeTab.key ? ' is-active' : ''
+                            }`}
+                            onClick={() => setWelcomeTabKey(tab.key)}
                           >
-                            <span className="suggestion-icon">{item.icon}</span>
-                            <span className="suggestion-title">{item.title}</span>
-                            <span className="suggestion-desc">{item.description}</span>
+                            {tab.icon}
+                            <span>{tab.label}</span>
                           </button>
                         ))}
                       </div>
-                      <div className="welcome-footnote">
-                        Enter 发送 · Shift + Enter 换行 · 支持上传日志与配置文件
+                    </div>
+  )
+
+  const welcomeSuggestionsNode = (
+                    <div className="welcome-suggest-wrap">
+                      <div className="welcome-suggest" role="list">
+                        {welcomeTab.items.map((item) => (
+                          <button
+                            key={item.title}
+                            type="button"
+                            role="listitem"
+                            className="welcome-suggest-row"
+                            title={item.description}
+                            onClick={() => applySuggestion(item.prompt)}
+                          >
+                            <span className="welcome-suggest-title">{item.title}</span>
+                          </button>
+                        ))}
                       </div>
                     </div>
   )
@@ -1035,12 +1048,12 @@ export default function App() {
           colorBorderSecondary: themeSeed.borderSoft,
           colorFillTertiary: themeSeed.fillTertiary,
           controlHeight: 34,
-          fontSize: 14,
+          fontSize: 13,
           boxShadowSecondary: darkTheme
             ? '0 8px 24px rgba(0, 0, 0, 0.45)'
             : '0 8px 24px rgba(16, 24, 40, 0.08)',
           fontFamily:
-            '-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Microsoft YaHei", sans-serif',
+            '"Inter", -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Microsoft YaHei", sans-serif',
         },
         components: {
           Button: {
@@ -1096,6 +1109,7 @@ export default function App() {
             onChanged={() => void refreshSetupStatus()}
             onOpenKnowledge={() => {
               setSettingsOpen(false)
+              setKnowledgeTab('documents')
               setKnowledgeOpen(true)
             }}
           />
@@ -1121,7 +1135,29 @@ export default function App() {
               onPointerDown={(event) => startColumnResize(event, 'sidebar')}
             />
           )}
-          {opsOpen ? (
+          {knowledgeOpen ? (
+            <LazyBoundary>
+              <Suspense
+                fallback={
+                  <div className="page-loading">
+                    <Spin />
+                  </div>
+                }
+              >
+                <KnowledgePage
+                  open
+                  section={knowledgeTab}
+                  onSectionChange={setKnowledgeTab}
+                  onClose={() => setKnowledgeOpen(false)}
+                  workspaces={workspaces}
+                  defaultWorkspaceId={contextWorkspaceId}
+                  initialQuery={knowledgeQuery}
+                  sidebarCollapsed={sidebarCollapsed}
+                  onExpandSidebar={() => setSidebarCollapsed(false)}
+                />
+              </Suspense>
+            </LazyBoundary>
+          ) : opsOpen ? (
             <LazyBoundary>
               <Suspense
                 fallback={
@@ -1172,8 +1208,18 @@ export default function App() {
             </Suspense>
           ) : (
           <>
-          <header className="topbar">
+          <header className={`topbar${sidebarCollapsed ? ' is-collapsed' : ''}`}>
             <div className="topbar-left">
+              <button
+                type="button"
+                className="topbar-icon-button topbar-sidebar-toggle"
+                title={sidebarCollapsed ? '展开侧栏（⌘B）' : '收起侧栏（⌘B）'}
+                aria-label={sidebarCollapsed ? '展开侧栏' : '收起侧栏'}
+                aria-expanded={!sidebarCollapsed}
+                onClick={() => setSidebarCollapsed((value) => !value)}
+              >
+                {sidebarCollapsed ? <MenuUnfoldOutlined /> : <MenuFoldOutlined />}
+              </button>
               {/* 一枚 chip 承载全部语境：工作区图标 + 会话标题 + 运行状态点 + ··· 菜单。
                   服务器与权限在输入框工具栏，顶栏不再重复。 */}
               <div
@@ -1211,7 +1257,7 @@ export default function App() {
                           {
                             key: 'knowledge',
                             icon: <FileTextOutlined />,
-                            label: '项目知识库与记忆',
+                            label: '知识库与记忆',
                             disabled: !activeWorkspace,
                           },
                           {
@@ -1253,7 +1299,10 @@ export default function App() {
                     ],
                     onClick: ({ key }) => {
                       if (key === 'open') void launchExternal('open_workspace')
-                      else if (key === 'knowledge') setKnowledgeOpen(true)
+                      else if (key === 'knowledge') {
+                        setKnowledgeTab('memory')
+                        setKnowledgeOpen(true)
+                      }
                       else if (key === 'workspace') openWorkspaceModal(null)
                       else if (key === 'rename' && activeSession) startRename(activeSession)
                       else if (key === 'pin' && activeSession) void togglePin(activeSession)
@@ -1273,16 +1322,6 @@ export default function App() {
               </div>
             </div>
             <div className="topbar-actions">
-              <button
-                type="button"
-                className="topbar-icon-button topbar-sidebar-toggle"
-                title={sidebarCollapsed ? '展开侧栏（⌘B）' : '收起侧栏（⌘B）'}
-                aria-label={sidebarCollapsed ? '展开侧栏' : '收起侧栏'}
-                aria-expanded={!sidebarCollapsed}
-                onClick={() => setSidebarCollapsed((value) => !value)}
-              >
-                {sidebarCollapsed ? <MenuUnfoldOutlined /> : <MenuFoldOutlined />}
-              </button>
               <Dropdown
                 trigger={['click']}
                 placement="bottomRight"
@@ -1361,7 +1400,7 @@ export default function App() {
             className={`main ${showRunPanel ? 'with-run-panel' : ''}`}
             style={{ '--workbench-panel-width': `${panelWidth}px` } as CSSProperties}
           >
-            <div className="conversation-column">
+            <div className={`conversation-column${emptyConversation ? ' is-empty-conversation' : ''}`}>
               <div className="messages-viewport">
                 {paneSessionIds.length === 0 ? (
                   <div className="session-view">
@@ -1500,6 +1539,7 @@ export default function App() {
               )}
               </div>
               <ComposerArea c={c} />
+              {emptyConversation && welcomeSuggestionsNode}
             </div>
             {showRunPanel && (
               <>
@@ -1515,6 +1555,10 @@ export default function App() {
                   activeRun={inspectedRun}
                   events={inspectedEvents}
                   activeSessionId={activeSessionId}
+                  shareMemory={activeSession?.share_memory !== false}
+                  onToggleShareMemory={(value) =>
+                    void updateSessionSettings({ share_memory: value })
+                  }
                   leases={leases}
                   onRevokeLease={(leaseId) => void revokeLease(leaseId)}
                   searchOpen={resourceSearchOpen}

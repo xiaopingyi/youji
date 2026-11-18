@@ -8,11 +8,10 @@ import { createModelStub } from '../fixtures/model-stub.mjs';
 import { freePort, waitFor, delay } from './util.mjs';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-export const BACKEND = path.join(ROOT, 'backend');
 export const WEBUI = path.join(ROOT, 'webui');
-
-export const PYTHON =
-  process.env.E2E_PYTHON || path.join(BACKEND, '.venv/bin/python');
+export const NODE_ROOT = path.join(ROOT, 'node');
+export const NODE_BIN = process.env.OPS_AGENT_NODE_BIN || process.execPath;
+export const TSX = path.join(NODE_ROOT, 'node_modules', '.bin', 'tsx');
 const CHROME =
   process.env.CHROME_PATH ||
   '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
@@ -59,19 +58,37 @@ export async function startHarness({ realModel = false } = {}) {
 
   const backendLog = path.join(baseDir, 'backend.log');
   const backendOut = fs.openSync(backendLog, 'a');
-  const backend = spawn(PYTHON, ['-m', 'ops_agent', 'desktop', '--port', String(backendPort)], {
-    cwd: BACKEND,
-    env: {
-      ...process.env,
-      OPS_AGENT_DATA_DIR: dataDir,
-      OPS_AGENT_ENV_FILE: envFile,
-      OPS_AGENT_STORAGE: 'local',
-      OPS_AGENT_API_TOKEN: token,
-      NO_PROXY: 'localhost,127.0.0.1',
-      no_proxy: 'localhost,127.0.0.1',
-    },
-    stdio: ['ignore', backendOut, backendOut],
-  });
+  const backendEnv = {
+    ...process.env,
+    OPS_AGENT_DATA_DIR: dataDir,
+    OPS_AGENT_ENV_FILE: envFile,
+    OPS_AGENT_STORAGE: 'local',
+    OPS_AGENT_API_TOKEN: token,
+    // 用例脚本用同一模型桩；把记忆整理任务推迟，避免它消费后续用例的脚本。
+    OPS_AGENT_MEMORY_INTERVAL_MS: '3600000',
+    NO_PROXY: 'localhost,127.0.0.1',
+    no_proxy: 'localhost,127.0.0.1',
+  };
+  const spawnBackend = (port) => {
+    return spawn(
+      NODE_BIN,
+      [
+        TSX,
+        path.join(NODE_ROOT, 'packages/server/src/main.ts'),
+      ],
+      {
+        cwd: NODE_ROOT,
+        env: {
+          ...backendEnv,
+          OPS_AGENT_PORT: String(port),
+          OPS_AGENT_DB: path.join(dataDir, 'ops-agent.db'),
+          OPS_AGENT_SCHEMA: path.join(ROOT, 'contracts', 'schema.sql'),
+        },
+        stdio: ['ignore', backendOut, backendOut],
+      },
+    )
+  };
+  const backend = spawnBackend(backendPort);
 
   const api = {
     token,
@@ -149,6 +166,7 @@ export async function startHarness({ realModel = false } = {}) {
     token,
     stub,
     api,
+    backendKind: 'node',
     request,
     browser,
     page,
@@ -165,19 +183,19 @@ export async function startHarness({ realModel = false } = {}) {
         current.kill('SIGKILL');
         await waitFor(() => current.exitCode !== null || current.signalCode !== null, { timeout: 8000, label: '后端强制退出' });
       }
-      const next = spawn(PYTHON, ['-m', 'ops_agent', 'desktop', '--port', String(backendPort)], {
-        cwd: BACKEND,
-        env: {
-          ...process.env,
-          OPS_AGENT_DATA_DIR: dataDir,
-          OPS_AGENT_ENV_FILE: envFile,
-          OPS_AGENT_STORAGE: 'local',
-          OPS_AGENT_API_TOKEN: token,
-          NO_PROXY: 'localhost,127.0.0.1',
-          no_proxy: 'localhost,127.0.0.1',
+      // 等旧进程彻底释放端口，避免新进程 EADDRINUSE。
+      await waitFor(
+        async () => {
+          try {
+            await fetch(healthUrl, { headers: { Authorization: `Bearer ${token}` } });
+            return false;
+          } catch {
+            return true;
+          }
         },
-        stdio: ['ignore', backendOut, backendOut],
-      });
+        { timeout: 10000, label: '旧后端端口释放' },
+      );
+      const next = spawnBackend(backendPort);
       ctx.backendProcess = next;
       await waitFor(async () => {
         try {

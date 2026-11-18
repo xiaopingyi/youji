@@ -1,9 +1,12 @@
-import { Segmented, Slider, Tag } from 'antd'
+import { useState } from 'react'
+import { Segmented, Select, Slider, Tag } from 'antd'
 import {
   BgColorsOutlined,
   BorderOutlined,
   ColumnWidthOutlined,
   DesktopOutlined,
+  EnterOutlined,
+  FontColorsOutlined,
   FontSizeOutlined,
   GlobalOutlined,
   HighlightOutlined,
@@ -11,9 +14,16 @@ import {
 } from '@ant-design/icons'
 
 import {
+  CONTENT_FONT_METRICS,
   DISPLAY_PREF_LIMITS,
+  type DisplayPrefs,
   useDisplayPrefs,
 } from '../../app/displayPrefs'
+import {
+  getInputWhileRunning,
+  setInputWhileRunning,
+  type InputWhileRunning,
+} from '../../app/inputPrefs'
 import { PALETTES, type PaletteId } from '../../app/palettes'
 import type { ResolvedTheme, ThemeMode } from '../../app/useTheme'
 import { SettingsList, SettingsPanel, SettingsRow } from './shared'
@@ -91,6 +101,8 @@ export function AppearanceSection({
   onColorPaletteChange: (palette: PaletteId) => void
 }) {
   const { prefs, update } = useDisplayPrefs()
+  const [inputWhileRunning, setInputWhileRunningState] =
+    useState<InputWhileRunning>(getInputWhileRunning)
   return (
     <div className="settings-section-stack">
       <SettingsPanel
@@ -123,20 +135,43 @@ export function AppearanceSection({
           <SettingsRow
             icon={<FontSizeOutlined />}
             title="内容字号"
-            description="对话正文的字号"
+            description="对话正文和输入框的字号；行距随字号一起调整"
             control={
-              <div className="settings-slider">
-                <Slider
-                  min={DISPLAY_PREF_LIMITS.contentFontSize.min}
-                  max={DISPLAY_PREF_LIMITS.contentFontSize.max}
-                  step={DISPLAY_PREF_LIMITS.contentFontSize.step}
-                  value={prefs.contentFontSize}
-                  onChange={(value) => update({ contentFontSize: value })}
-                />
-                <span className="settings-row-value">
-                  {prefs.contentFontSize}px
-                </span>
-              </div>
+              <Segmented
+                value={prefs.contentFontSize}
+                onChange={(value) =>
+                  update({
+                    contentFontSize: value as DisplayPrefs['contentFontSize'],
+                  })
+                }
+                options={(
+                  Object.keys(CONTENT_FONT_METRICS) as Array<
+                    keyof typeof CONTENT_FONT_METRICS
+                  >
+                ).map((key) => ({
+                  value: key,
+                  label: CONTENT_FONT_METRICS[key].label,
+                }))}
+              />
+            }
+          />
+          <SettingsRow
+            icon={<FontColorsOutlined />}
+            title="字体风格"
+            description="对话内容使用无衬线或衬线字体"
+            control={
+              <Segmented
+                value={prefs.contentFontStyle}
+                onChange={(value) =>
+                  update({
+                    contentFontStyle: value as DisplayPrefs['contentFontStyle'],
+                  })
+                }
+                options={[
+                  { label: '无衬线', value: 'sans' },
+                  { label: '衬线', value: 'serif' },
+                ]}
+              />
             }
           />
           <SettingsRow
@@ -175,6 +210,26 @@ export function AppearanceSection({
                   {prefs.contentWidth}px
                 </span>
               </div>
+            }
+          />
+          <SettingsRow
+            icon={<EnterOutlined />}
+            title="运行中发送"
+            description="任务执行时按 Enter 的默认行为；⌘/Ctrl+Enter 始终直接插话。"
+            control={
+              <Select
+                aria-label="运行中发送"
+                value={inputWhileRunning}
+                style={{ width: 160 }}
+                options={[
+                  { value: 'queue', label: '排队等待' },
+                  { value: 'interject', label: '直接插话' },
+                ]}
+                onChange={(value: InputWhileRunning) => {
+                  setInputWhileRunningState(value)
+                  setInputWhileRunning(value)
+                }}
+              />
             }
           />
           <SettingsRow

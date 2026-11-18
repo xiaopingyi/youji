@@ -306,12 +306,9 @@ export function ConnectionsSettings({
       </div>
 
       {nodes.length === 0 && (
-        <Alert
-          type="info"
-          showIcon
-          message="先添加入口节点"
-          description="连接链路至少需要一个跳板机或堡垒机节点；添加后再回来组装链路。"
-        />
+        <Text type="secondary">
+          至少需要一个跳板机或堡垒机节点，先到「接入节点」添加后再回来组装链路。
+        </Text>
       )}
 
       {connections.length === 0 ? (
@@ -687,16 +684,11 @@ export function ConnectionsSettings({
                 </Form.Item>
               </div>
               {selectedTarget && (
-                <Alert
-                  type="info"
-                  showIcon
-                  message={`目标服务器凭据：${selectedTarget.alias}`}
-                  description={
-                    selectedTarget.has_password
-                      ? `会使用目标服务器的 SSH 用户 ${selectedTarget.ssh_user || '（未配置）'} 和已加密密码；不是堡垒机密码。`
-                      : '目标服务器还没有密码。如果堡垒机要求输入目标密码，请先在目标服务器里补充；如果使用 SSO，请清空“目标密码提示”。'
-                  }
-                />
+                <Text type="secondary">
+                  {selectedTarget.has_password
+                    ? `凭据来源：${selectedTarget.alias} · SSH 用户 ${selectedTarget.ssh_user || '（未配置）'} 与其已加密密码`
+                    : `凭据来源：${selectedTarget.alias} · 目标服务器还没有密码；需要输入目标密码时请先补充，SSO 场景请清空“目标密码提示”。`}
+                </Text>
               )}
             </Section>
           )}

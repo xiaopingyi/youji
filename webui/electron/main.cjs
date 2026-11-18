@@ -1,4 +1,15 @@
-const { app, BrowserWindow, Menu, dialog, shell, clipboard, ipcMain, session, screen } = require('electron')
+const {
+  app,
+  BrowserWindow,
+  Menu,
+  dialog,
+  shell,
+  clipboard,
+  ipcMain,
+  session,
+  screen,
+  utilityProcess,
+} = require('electron')
 const { spawn } = require('node:child_process')
 const fs = require('node:fs')
 const path = require('node:path')
@@ -42,9 +53,7 @@ const WINDOW_MIN_HEIGHT = 700
 // 窗口状态只影响本机界面，独立小文件保存：后端未启动或数据库重建时也能恢复。
 function readWindowState() {
   try {
-    const raw = JSON.parse(
-      fs.readFileSync(userDataPath(WINDOW_STATE_FILE), 'utf8'),
-    )
+    const raw = JSON.parse(fs.readFileSync(userDataPath(WINDOW_STATE_FILE), 'utf8'))
     const bounds = raw?.bounds
     if (!bounds) return {}
     const values = [bounds.x, bounds.y, bounds.width, bounds.height]
@@ -52,17 +61,22 @@ function readWindowState() {
     if (bounds.width < WINDOW_MIN_WIDTH || bounds.height < WINDOW_MIN_HEIGHT) {
       return {}
     }
-    const visible = screen.getAllDisplays().some((display) => {
-      const area = display.workArea
-      return (
-        bounds.x < area.x + area.width &&
-        bounds.x + bounds.width > area.x &&
-        bounds.y < area.y + area.height &&
-        bounds.y + bounds.height > area.y
-      )
+    // 夹到当前显示器工作区内：换显示器后旧 bounds 可能比屏幕还高，导致整页滚动。
+    const display = screen.getDisplayMatching({
+      x: Math.round(bounds.x),
+      y: Math.round(bounds.y),
+      width: Math.round(bounds.width),
+      height: Math.round(bounds.height),
     })
-    if (!visible) return {}
-    return { bounds, maximized: Boolean(raw.maximized) }
+    const area = display.workArea
+    const width = Math.min(Math.max(Math.round(bounds.width), WINDOW_MIN_WIDTH), area.width)
+    const height = Math.min(Math.max(Math.round(bounds.height), WINDOW_MIN_HEIGHT), area.height)
+    const x = Math.min(Math.max(Math.round(bounds.x), area.x), area.x + area.width - width)
+    const y = Math.min(Math.max(Math.round(bounds.y), area.y), area.y + area.height - height)
+    return {
+      bounds: { x, y, width, height },
+      maximized: Boolean(raw.maximized),
+    }
   } catch {
     return {}
   }
@@ -80,11 +94,7 @@ function writeWindowState(win) {
     const temporary = `${target}.${process.pid}.tmp`
     fs.writeFileSync(
       temporary,
-      JSON.stringify(
-        { bounds, maximized, updatedAt: new Date().toISOString() },
-        null,
-        2,
-      ),
+      JSON.stringify({ bounds, maximized, updatedAt: new Date().toISOString() }, null, 2),
       { mode: 0o600 },
     )
     fs.renameSync(temporary, target)
@@ -97,14 +107,6 @@ function envFilePath() {
   if (app.isPackaged) return userDataPath('.env')
   // 与后端共用同一个环境变量：开发/联调时可指向隔离配置
   return process.env.OPS_AGENT_ENV_FILE || path.join(repoRoot(), '.env')
-}
-
-function backendBinaryPath() {
-  if (app.isPackaged) {
-    return path.join(process.resourcesPath, 'backend', 'ops-agent-backend')
-  }
-  const venv = process.platform === 'win32' ? 'Scripts/ops-agent.exe' : 'bin/ops-agent'
-  return path.join(repoRoot(), 'backend', '.venv', venv)
 }
 
 function backendCwd() {
@@ -137,7 +139,7 @@ async function isBackendHealthy() {
 // 后端把 token 落在数据目录；.env 里显式配置时优先使用
 function readApiToken() {
   const configured = readEnvValue(envFilePath(), 'OPS_AGENT_API_TOKEN')
-  // .env 里可能带引号，python-dotenv 会去掉，这里保持一致
+  // .env 里可能带引号，读取时统一去掉
   if (configured) return configured.replace(/^['"]|['"]$/g, '')
   try {
     const token = fs.readFileSync(userDataPath('api-token'), 'utf8').trim()
@@ -182,30 +184,238 @@ function readEnvValue(file, key) {
   return null
 }
 
-function startBackend(envFile) {
-  const binary = backendBinaryPath()
-  if (!fs.existsSync(binary)) {
-    return { ok: false, reason: `找不到后端程序：${binary}` }
+// Node 后端的 utilityProcess 句柄与 RPC 桥状态。设计为“有 utilityProcess 就走
+// MessagePort，没有就退回本地 HTTP”，两条路径共用同一进程与同一数据库。
+let backendUtility = null
+let rpcPort = null
+let rpcSeq = 0
+const rpcPending = new Map()
+// 订阅 id → 拥有它的 webContents；另按 webContents 记录其订阅 id，窗口销毁时统一取消
+const rpcStreams = new Map()
+const rpcStreamOwners = new Map()
+
+// OPS_AGENT_TRANSPORT=http 时强制关闭 RPC 路径（回退验证用），完全不使用 rpcPort
+function rpcTransportDisabled() {
+  return (process.env.OPS_AGENT_TRANSPORT || '').trim().toLowerCase() === 'http'
+}
+
+function rpcAvailable() {
+  return Boolean(rpcPort) && !rpcTransportDisabled()
+}
+
+// 后端退出时不能挂起：所有 pending 以 unavailable 结束，渲染进程据此回退 HTTP
+function failRpcPending(message) {
+  for (const [id, pending] of rpcPending) {
+    rpcPending.delete(id)
+    clearTimeout(pending.timer)
+    pending.resolve({
+      ok: false,
+      error: { code: 'unavailable', message, status: 503 },
+    })
   }
+  for (const [id, target] of rpcStreams) {
+    if (target && !target.isDestroyed()) target.send('ops-agent:rpc-end', id)
+  }
+  rpcStreams.clear()
+  rpcStreamOwners.clear()
+}
+
+function trackStreamOwner(sender, streamId) {
+  if (!sender || sender.isDestroyed()) return
+  let entry = rpcStreamOwners.get(sender.id)
+  if (!entry) {
+    entry = { sender, ids: new Set() }
+    entry.onDestroyed = () => {
+      sender.removeListener('destroyed', entry.onDestroyed)
+      for (const id of entry.ids) void cancelRpcStream(id)
+      rpcStreamOwners.delete(sender.id)
+    }
+    rpcStreamOwners.set(sender.id, entry)
+    sender.once('destroyed', entry.onDestroyed)
+  }
+  entry.ids.add(streamId)
+}
+
+function forgetStream(id) {
+  const streamId = String(id)
+  rpcStreams.delete(streamId)
+  for (const entry of rpcStreamOwners.values()) entry.ids.delete(streamId)
+}
+
+function cancelRpcStream(id) {
+  const streamId = String(id)
+  forgetStream(streamId)
+  if (!rpcAvailable()) return null
+  return rpcRequest({ type: 'rpc-cancel', id: streamId })
+}
+
+function setupRpcPort(port) {
+  rpcPort = port
+  port.on('message', (message) => {
+    if (rpcTransportDisabled()) return
+    // utilityProcess 的 'message' 直接给载荷；MessagePortMain 包了一层 { data }。
+    const data = message && typeof message === 'object' && 'type' in message ? message : message?.data
+    if (!data || typeof data !== 'object') return
+    if (data.type === 'rpc-result') {
+      const key = String(data.id)
+      const pending = rpcPending.get(key)
+      if (!pending) return
+      rpcPending.delete(key)
+      clearTimeout(pending.timer)
+      pending.resolve(data)
+      return
+    }
+    if (data.type === 'rpc-event') {
+      const target = rpcStreams.get(String(data.id))
+      if (target && !target.isDestroyed()) target.send('ops-agent:rpc-event', data.id, data.event)
+      return
+    }
+    if (data.type === 'rpc-end') {
+      const key = String(data.id)
+      const target = rpcStreams.get(key)
+      rpcStreams.delete(key)
+      for (const entry of rpcStreamOwners.values()) entry.ids.delete(key)
+      if (target && !target.isDestroyed()) target.send('ops-agent:rpc-end', data.id)
+    }
+  })
+  port.start?.()
+}
+
+function rpcRequest(message, timeoutMs = 60000) {
+  if (!rpcAvailable()) return null
+  // 订阅的 id 由调用方预分配（stream-<n>），必须原样发给后端才能把 rpc-event 路由回窗口
+  const id = message.id ?? ++rpcSeq
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      rpcPending.delete(String(id))
+      reject(new Error('RPC 请求超时'))
+    }, timeoutMs)
+    rpcPending.set(String(id), { resolve, reject, timer })
+    rpcPort.postMessage({ ...message, id })
+  })
+}
+
+async function httpRpc(method, payload) {
+  const token = readApiToken()
+  const response = await fetch(`${API_ORIGIN}/api/rpc`, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      ...(token ? { authorization: `Bearer ${token}` } : {}),
+    },
+    body: JSON.stringify({ method, payload: payload ?? {} }),
+  })
+  return response.json()
+}
+
+function nodeBackendCommand() {
+  if (app.isPackaged) {
+    return {
+      file: process.execPath,
+      args: [path.join(process.resourcesPath, 'node-backend', 'server.mjs')],
+      // ELECTRON_RUN_AS_NODE 只能给 spawn 回退用；utilityProcess 的 Helper
+      // 带上它会被当成纯 Node 启动，拒绝 Chromium 参数后退出。
+      env: {},
+      cwd: app.getPath('userData'),
+    }
+  }
+  const nvmNode = path.join(
+    process.env.HOME || '',
+    '.nvm/versions/node/v22.21.1/bin/node',
+  )
+  const nodeBin =
+    process.env.OPS_AGENT_NODE_BIN ||
+    (process.platform !== 'win32' && fs.existsSync(nvmNode) ? nvmNode : 'node')
+  const tsx = path.join(
+    repoRoot(),
+    'node',
+    'node_modules',
+    '.bin',
+    process.platform === 'win32' ? 'tsx.cmd' : 'tsx',
+  )
+  return {
+    file: nodeBin,
+    args: [tsx, path.join(repoRoot(), 'node', 'packages', 'server', 'src', 'main.ts')],
+    env: {},
+    cwd: path.join(repoRoot(), 'node'),
+  }
+}
+
+function startBackend(envFile) {
+  const command = nodeBackendCommand()
+  if (command.file.startsWith('/') && !fs.existsSync(command.file)) {
+    return {
+      ok: false,
+      reason: `找不到 Node 后端入口：${command.file}`,
+    }
+  }
+  const file = command.file
+  const args = command.args
+  const commandEnv = command.env
+  const cwd = command.cwd
   const configuredStorage = readEnvValue(envFile, 'OPS_AGENT_STORAGE')
   // 打包版默认本地 SQLite；用户可在 .env 里显式改成 postgres
   const storage = app.isPackaged ? configuredStorage || 'local' : configuredStorage
   backendExited = false
-  backendLog = fs.createWriteStream(userDataPath('backend.log'), { flags: 'a' })
+  backendLog = fs.createWriteStream(userDataPath('backend.log'), {
+    flags: 'a',
+  })
   const logStream = backendLog
   const writeLog = (chunk) => {
     if (!logStream.writableEnded) logStream.write(chunk)
   }
-  writeLog(`\n===== ${new Date().toISOString()} starting backend =====\n`)
-  backendProcess = spawn(binary, ['desktop', '--port', String(API_PORT)], {
-    cwd: backendCwd(),
-    env: {
-      ...process.env,
-      OPS_AGENT_ENV_FILE: envFile || '',
-      OPS_AGENT_DATA_DIR: app.getPath('userData'),
-      ...(storage ? { OPS_AGENT_STORAGE: storage } : {}),
-      PYTHONUNBUFFERED: '1',
-    },
+  writeLog(
+    `\n===== ${new Date().toISOString()} starting node backend =====\n`,
+  )
+  // 只有按 Electron ABI 重编过的后端目录才能交给 utilityProcess；
+  // 开发态直接跑 node/dist 会因 better-sqlite3 ABI 不匹配而崩溃，退回 spawn 系统 Node。
+  const bundledEntry = app.isPackaged
+    ? path.join(process.resourcesPath, 'node-backend', 'server.mjs')
+    : path.join(app.getAppPath(), '.node-backend', 'server.mjs')
+  const schemaPath = fs.existsSync(bundledEntry)
+    ? path.join(path.dirname(bundledEntry), 'schema.sql')
+    : path.join(repoRoot(), 'contracts', 'schema.sql')
+  const backendEnv = {
+    ...process.env,
+    ...commandEnv,
+    OPS_AGENT_ENV_FILE: envFile || '',
+    OPS_AGENT_DATA_DIR: app.getPath('userData'),
+    OPS_AGENT_DB: userDataPath('ops-agent.db'),
+    OPS_AGENT_PORT: String(API_PORT),
+    OPS_AGENT_SCHEMA: schemaPath,
+    ...(storage ? { OPS_AGENT_STORAGE: storage } : {}),
+    PYTHONUNBUFFERED: '1',
+  }
+  // Node 模式优先 utilityProcess：渲染进程的 RPC 请求经 MessagePort 直达
+  // 同一进程内的 gateway；没有重编产物时退回 spawn + HTTP。
+  if (utilityProcess && fs.existsSync(bundledEntry)) {
+    backendUtility = utilityProcess.fork(bundledEntry, [], {
+      cwd,
+      env: backendEnv,
+      stdio: 'pipe',
+    })
+    backendUtility.stdout?.on('data', writeLog)
+    backendUtility.stderr?.on('data', writeLog)
+    backendUtility.on('message', () => {})
+    backendUtility.on('exit', (code) => {
+      backendExited = true
+      writeLog(`utility backend exited: code=${code} at ${new Date().toISOString()}\n`)
+      fs.appendFileSync(
+        userDataPath('desktop.log'),
+        `utility backend exited code=${code} at ${new Date().toISOString()}\n`,
+      )
+      if (!logStream.writableEnded) logStream.end()
+      backendUtility = null
+      rpcPort = null
+      failRpcPending('后端已退出')
+    })
+    // 强制 HTTP 回退时不接管 MessagePort，rpcPort 保持 null
+    if (!rpcTransportDisabled()) setupRpcPort(backendUtility)
+    return { ok: true }
+  }
+  backendProcess = spawn(file, args, {
+    cwd,
+    env: app.isPackaged ? { ...backendEnv, ELECTRON_RUN_AS_NODE: '1' } : backendEnv,
     stdio: ['ignore', 'pipe', 'pipe'],
   })
   backendProcess.stdout.on('data', writeLog)
@@ -253,7 +463,7 @@ async function ensureBackend() {
       type: 'error',
       title: '后端未就绪',
       message: started.reason,
-      detail: '请先构建后端 sidecar：cd backend && ./packaging/build.sh',
+      detail: '请先构建 Node 后端：cd node && npm run build:backend',
     })
     return false
   }
@@ -287,6 +497,13 @@ function createWindow(sessionId = null) {
     minWidth: WINDOW_MIN_WIDTH,
     minHeight: WINDOW_MIN_HEIGHT,
     title: 'YOUJI',
+    // macOS 用自绘顶栏承载会话标题与操作，隐藏原生标题栏（Qoder 式）。
+    ...(process.platform === 'darwin'
+      ? {
+          titleBarStyle: 'hiddenInset',
+          trafficLightPosition: { x: 18, y: 11 },
+        }
+      : {}),
     show: false,
     backgroundColor: '#f7f8f5',
     webPreferences: {
@@ -298,6 +515,17 @@ function createWindow(sessionId = null) {
   })
   windows.add(win)
   if (!mainWindow || mainWindow.isDestroyed()) mainWindow = win
+  win.webContents.on('did-start-navigation', (_event, url, _inPlace, isMainFrame) => {
+    if (!isMainFrame) return
+    try {
+      fs.appendFileSync(
+        userDataPath('desktop.log'),
+        `navigate ${url} at ${new Date().toISOString()}\n`,
+      )
+    } catch {
+      // 诊断日志失败不影响导航
+    }
+  })
 
   void win.loadFile(path.join(__dirname, 'loading.html'))
   win.once('ready-to-show', () => {
@@ -492,6 +720,79 @@ if (!gotSingleInstanceLock) {
       openSessionWindow(sessionId),
     )
     ipcMain.handle('ops-agent:api-token', () => readApiToken())
+    // RPC 优先：utilityProcess 可用时经 MessagePort 直达 gateway；
+    // 否则退回本地 /api/rpc（Python 后端或未构建 dist 的开发模式）。
+    ipcMain.handle('ops-agent:rpc-invoke', async (_event, method, payload) => {
+      // 原生目录选择必须由主进程弹窗；Node 后端无法自行打开系统对话框。
+      if (method === 'settings.local.pick-folder') {
+        const parent = BrowserWindow.getFocusedWindow() || mainWindow
+        try {
+          const result = await dialog.showOpenDialog(parent, {
+            title: '选择授权目录',
+            properties: ['openDirectory', 'createDirectory'],
+          })
+          if (result.canceled || !result.filePaths.length) {
+            return {
+              ok: false,
+              error: { code: 'unavailable', message: '系统文件夹选择被取消', status: 503 },
+            }
+          }
+          return { ok: true, result: { paths: result.filePaths } }
+        } catch (error) {
+          return {
+            ok: false,
+            error: {
+              code: 'unavailable',
+              message: `无法打开系统文件夹选择：${error instanceof Error ? error.message : String(error)}`,
+              status: 503,
+            },
+          }
+        }
+      }
+      const direct = rpcRequest({
+        type: 'rpc',
+        method,
+        payload: payload ?? {},
+      })
+      if (direct) return direct
+      return httpRpc(method, payload)
+    })
+    ipcMain.handle('ops-agent:rpc-subscribe', async (event, method, payload) => {
+      if (!rpcAvailable()) {
+        return {
+          ok: false,
+          error: {
+            code: 'unavailable',
+            message: '流式订阅需要 MessagePort 后端',
+            status: 503,
+          },
+        }
+      }
+      const id = `stream-${++rpcSeq}`
+      rpcStreams.set(id, event.sender)
+      trackStreamOwner(event.sender, id)
+      try {
+        const response = await rpcRequest({
+          type: 'rpc-subscribe',
+          id,
+          method,
+          payload: payload ?? {},
+        })
+        if (!response || response.ok === false) forgetStream(id)
+        return { ...response, id }
+      } catch (error) {
+        forgetStream(id)
+        return {
+          ok: false,
+          id,
+          error: { code: 'unavailable', message: String(error?.message ?? '订阅失败'), status: 503 },
+        }
+      }
+    })
+    ipcMain.handle('ops-agent:rpc-cancel', async (_event, id) => {
+      const result = await cancelRpcStream(id)
+      return result ?? { ok: false }
+    })
     updater.registerIpc()
     updater.init()
     const first = createWindow()
@@ -511,9 +812,20 @@ if (!gotSingleInstanceLock) {
 }
 
 app.on('before-quit', () => {
+  try {
+    fs.appendFileSync(userDataPath('desktop.log'), `before-quit at ${new Date().toISOString()}\n`)
+  } catch {
+    // 诊断日志写不进去不影响退出
+  }
   if (backendProcess && !backendProcess.killed) {
     backendProcess.kill('SIGTERM')
   }
+  if (backendUtility) {
+    backendUtility.kill()
+    backendUtility = null
+    rpcPort = null
+  }
+  failRpcPending('后端已退出')
 })
 
 app.on('window-all-closed', () => {

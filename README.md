@@ -29,32 +29,49 @@
 | 中断与恢复 | 停止会终止在途进程并写入 cancelled；重启时未完成运行标记为中断 |
 | 主机接入 | SSH 密钥、密码、ssh-agent、ProxyJump 跳板、兼容 tssh 的堡垒机、Agent 端点 |
 | 项目知识 | 工作区服务器清单、项目 Wiki、MCP 工具目录、专家与技能 |
+| 记忆内核 | 独立 `memory.db`；短期/长期记忆、trigram FTS、向量、来源准入、Markdown 镜像、租户/ACL 字段 |
 | 桌面端 | Electron 桌面壳，内嵌后端进程；提供 macOS 与 Windows 打包脚本 |
 
 ## 架构
 
-五层结构：界面层（React / Electron）→ 接入层（FastAPI / SSE）→ 运行时（LangGraph / 策略 / 审批）→ 工具层（SSH / Shell / MCP）→ 存储层（SQLite WAL / SecretBox）。
+五层结构：界面层（React / Electron）→ 接入层（Fastify / REST + RPC / SSE）→ 运行时（Agent 循环 / 策略 / 审批）→ 工具层（SSH / Shell / MCP）→ 存储层（SQLite WAL / SecretBox）。
 
 一次运行的时序、事件类型与回放细节见 [架构设计](https://xiaopingyi.github.io/remote-ops-agent/architecture.html)；权限模型与威胁边界见 [安全与权限](https://xiaopingyi.github.io/remote-ops-agent/security.html)。
 
 ```text
 webui/    React + Vite + Electron 界面与桌面壳
-backend/  FastAPI 接入、LangGraph 运行时、工具与 SQLite 仓储
+node/     Fastify 接入、RPC manifest、Agent 运行时、工具与 SQLite 仓储
 e2e/      Playwright 端到端、真实模型验收、官网 SEO 检查
 docs/     静态产品站（GitHub Pages 源目录）
 deploy/   部署说明（仅 SQLite 单进程）
 design/   设计稿与 OG 封面生成脚本
 ```
 
+### 记忆内核（Memory Core）
+
+记忆已从业务库拆到独立 `memory.db`：短期任务总结只存摘要与 transcript 指针，长期记忆按 revision 追加，支持 trigram 中文检索、向量召回、来源等级准入、质量/时效、操作日志、人工冲突队列与 Markdown 镜像。运行时先召回新内核，未命中再回退旧记忆表；旧接口返回原字段并附加质量/来源/时效字段。
+
+- 设计与迁移：`docs/memory-core-architecture.md`、`docs/memory-migration-plan.md`
+- Schema：`docs/memory-schema-v1.sql`、`docs/memory-schema-v2.sql`
+- 语义 v2（auto_extract/completeness/timeliness）：`docs/memory-semantic-v2.md`
+- 运行与回滚：`docs/memory-core-runbook.md`
+- 实现状态与限制：`docs/memory-core-implementation-status.md`
+- API/RPC/UI 兼容报告：`docs/memory-api-compat.md`
+- Qoder × YOUJI Playwright 对照：`docs/memory-qoder-playwright-comparison.md`
+- 迁移命令：`cd node && tsx scripts/memory-migrate.mjs --source .data/ops-agent.db --target .data/memory.db --dry-run`
+- 性能基线：`cd node && tsx scripts/memory-bench.mjs --count 10000 --queries 100`
+- 备份/校验/恢复：`tsx scripts/memory-backup.mjs ...`
+- 基线/双读差异/召回对比/健康快照：`memory-baseline.mjs`、`memory-diff.mjs`、`memory-recall-diff.mjs`、`memory-health.mjs`
+
 ## 快速开始
 
-前置：Python 3.11+、uv、Node.js 20+、一个 OpenAI 兼容或 Anthropic Messages 模型服务。
+前置：Node.js 22+（better-sqlite3 原生模块）、一个 OpenAI 兼容或 Anthropic Messages 模型服务；E2E 另需系统 Chrome。
 
 ```bash
 git clone https://github.com/xiaopingyi/remote-ops-agent.git
 cd remote-ops-agent
 
-cd backend && uv sync
+cd node && npm install
 cd ../webui && npm install
 
 # 复制根目录 .env.example 为 .env，填写模型 Base URL / API Key / 模型名
@@ -69,8 +86,9 @@ cd webui && npm run dev:web
 ## 测试与验收
 
 ```bash
-# 后端用例（当前 pytest 收集 927 项）
-cd backend && .venv/bin/python -m pytest -q
+# 后端门禁：typecheck + 全量用例 + 路由契约覆盖
+cd node && npm run typecheck && npm test
+cd node && npm run coverage:routes
 
 # 浏览器端到端：A 用户旅程 / B 主机 / C 失败注入 / D 容量 / E 功能 / F 打包
 node e2e/run.mjs --suite a
@@ -80,11 +98,11 @@ node e2e/run.mjs --suite b   # 需要 e2e/config/hosts.env 中的测试主机
 E2E_BASE_URL=... E2E_API_KEY=... E2E_MODEL=... node e2e/real-acceptance.mjs
 
 # 官网渲染与 SEO 检查（先启动静态服务）
-python3 -m http.server 5180 --directory docs
+npx serve docs -l 5180
 node e2e/site-check.mjs
 ```
 
-2026-11 的基线：A–F 六套件 41 项通过、12 项因外部环境缺失显式跳过；真实模型验收 4/4（流式、审批写入、停止打断、重启恢复）。
+2026-11 的基线：A 套件 13 项全部通过（含审批过期重新发起、停止后继续保留已执行步骤、长消息折叠、长命令摘要对齐、记忆自动召回与记忆面板）；A–F 历史基线为 41 项通过、12 项因外部环境缺失显式跳过；真实模型验收 4/4（流式、审批写入、停止打断、重启恢复）。
 
 ## 文档站与收录
 
@@ -140,6 +158,10 @@ npx electron-builder --mac zip --arm64 \
 - 写工具带 `always_ask` 元数据，批准范围与命令原文一同落库。
 - MCP 工具启用后直接进入模型工具列表；开启「信任只读注解」后，自称只读的工具免审批，写工具仍需审批。注解由 Server 自报，只对可信 Server 开启。
 - 本机文件访问默认无授权目录；访问未授权目录会先弹审批：可选“本次任务”或“始终允许”；始终允许会把目录写回设置页授权列表，可随时撤销。会话绑定工作区时，工作区文件夹自动作为读+写根目录；上传仍需单独授权。授权目录可细分读/写/上传，敏感目录始终拒绝，写与上传需审批，上传校验大小并返回 sha256。
+- 只读网页访问使用 `web_fetch` / `web_search` / `web_images`，默认自动放行；只允许 http/https，禁止本机、内网和云元数据地址，并限制重定向、响应大小与超时。访问网页不要用 `workspace_shell` 执行 curl/wget，避免误触发 Shell 审批。
+- 审批过期不要求停止任务：过期卡片可“重新发起审批”，沿用原调用与参数；继续任务时会把已完成的工具调用和结果作为真实 tool 消息注入上下文，避免重复执行已经完成的步骤。
+- 停止会话会同时作废仍在等待的审批（`system:stop`），避免批准一个不会恢复运行的操作；运行已停止后，审批接口会直接拒绝决策。
+- 运行结束（含失败/取消）自动沉淀任务总结、环境、坑与决策；运行开始及每 6 次工具调用自动召回最相关记忆与历史片段，审批恢复优先沿用中断前的完整消息。详见 [docs/agent-memory-report.md](docs/agent-memory-report.md)；新内核见 [docs/memory-core-implementation-status.md](docs/memory-core-implementation-status.md)。
 - 失败或中断的上传任务默认保留 7 天用于续传，到期后清理远端临时文件与任务记录（`OPS_AGENT_UPLOAD_JOB_RETENTION_DAYS`）；主机不可达时保留记录，下一轮维护重试。
 - 凭据加密存储、界面掩码、不写日志；主机密钥变化明确拒绝；认证失败不自动重试。
 - 单机版本没有多用户身份与 RBAC，审计粒度到会话与运行。

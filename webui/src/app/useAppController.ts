@@ -110,7 +110,6 @@ import {
 } from '../status'
 
 import {
-  KnowledgeDrawer,
   ContextDrawer,
   SettingsPage,
   EVENT_KINDS,
@@ -164,6 +163,7 @@ import {
   type KeepAliveSession,
 } from './sessionKeepAlive'
 import type { OpsSection } from '../components/OpsPage'
+import type { KnowledgeSection } from '../components/KnowledgePage'
 
 // 会话快照缓存：切回最近看过的会话时直接同步渲染，避免“清空 → 加载 → 补滚动”
 const SESSION_SNAPSHOT_LIMIT = 20
@@ -219,8 +219,8 @@ export function useAppController() {
   // 切换会话的请求态：点击后立刻盖住旧内容，避免短暂看到上一个会话
   const [sessionSwitching, setSessionSwitching] = useState(false)
   const [deciding, setDeciding] = useState<string | null>(null)
-  const [knowledgeOpen, setKnowledgeOpen] = useState(false)
-  const [knowledgeTab, setKnowledgeTab] = useState<'documents' | 'search' | 'memory'>('documents')
+  const [knowledgeOpen, setKnowledgeOpenState] = useState(false)
+  const [knowledgeTab, setKnowledgeTab] = useState<KnowledgeSection>('memory')
   const [knowledgeQuery, setKnowledgeQuery] = useState('')
   const [workshopOpen, setWorkshopOpen] = useState(false)
   const [workshopTab, setWorkshopTab] = useState<
@@ -245,9 +245,10 @@ export function useAppController() {
   const openOps = useCallback((section: OpsSection) => {
     setOpsSection(section)
     setOpsOpen(true)
-    /* 运维 / 自动化 / 专家·技能·MCP 三个整页视图互斥，同时只能有一个占据内容区 */
+    /* 运维 / 自动化 / 专家·技能·MCP / 知识四个整页视图互斥 */
     setWorkshopOpen(false)
     setAutomationOpen(false)
+    setKnowledgeOpenState(false)
   }, [])
   /* 对外暴露的 setter 在「打开」时顺手清掉其它整页视图，调用方无需感知互斥 */
   const setWorkshopOpenExclusive = useCallback((next: boolean) => {
@@ -255,12 +256,22 @@ export function useAppController() {
     if (next) {
       setOpsOpen(false)
       setAutomationOpen(false)
+      setKnowledgeOpenState(false)
     }
   }, [])
   const setAutomationOpenExclusive = useCallback((next: boolean) => {
     setAutomationOpen(next)
     if (next) {
       setOpsOpen(false)
+      setWorkshopOpen(false)
+      setKnowledgeOpenState(false)
+    }
+  }, [])
+  const setKnowledgeOpen = useCallback((next: boolean) => {
+    setKnowledgeOpenState(next)
+    if (next) {
+      setOpsOpen(false)
+      setAutomationOpen(false)
       setWorkshopOpen(false)
     }
   }, [])
@@ -741,6 +752,7 @@ export function useAppController() {
       setOpsOpen(false)
       setWorkshopOpen(false)
       setAutomationOpen(false)
+      setKnowledgeOpenState(false)
       setContextOpen(false)
       setSessionContext(null)
       setAttachments([])
@@ -1169,6 +1181,7 @@ export function useAppController() {
       rememberRoots = false,
       grantDirectory = false,
       alwaysAllow = false,
+      silent = false,
     ): Promise<'ok' | 'stale' | 'error'> => {
       setDeciding(approvalId)
       try {
@@ -1185,11 +1198,13 @@ export function useAppController() {
             `本次访问已允许，但保存“始终允许”失败：${decided.always_allow_error}`,
           )
         }
+        // 决策接口已同步会话状态，立即刷新侧栏，不等 4s 轮询
+        void refreshSessions()
         if (activeSessionId) void loadLeases(activeSessionId)
         return 'ok'
       } catch (error) {
         console.error(error)
-        message.error(`审批提交失败：${apiErrorMessage(error)}`)
+        if (!silent) message.error(`审批提交失败：${apiErrorMessage(error)}`)
         // 404/409 说明审批已被处理、过期或服务端已不存在，卡片不能再点
         const text = String(error)
         const stale =

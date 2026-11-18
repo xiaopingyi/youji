@@ -105,7 +105,6 @@ import {
 import { useAppController, type AppController } from './useAppController'
 import { WorkspaceModal } from '../components/WorkspaceModal'
 import {
-  KnowledgeDrawer,
   ContextDrawer,
   SettingsPage,
   EVENT_KINDS,
@@ -143,10 +142,6 @@ import {
 export function AppDrawers({ c }: { c: AppController }) {
   const {
     activeSessionId,
-    knowledgeOpen,
-    setKnowledgeOpen,
-    knowledgeTab,
-    knowledgeQuery,
     workspaceOpen,
     setWorkspaceOpen,
     workspaceEditingId,
@@ -163,22 +158,6 @@ export function AppDrawers({ c }: { c: AppController }) {
   } = c
   return (
         <Suspense fallback={null}>
-          {knowledgeOpen && (
-            <KnowledgeDrawer
-              open
-              onClose={() => setKnowledgeOpen(false)}
-              workspaces={workspaces}
-              defaultWorkspaceId={contextWorkspaceId}
-              defaultTab={knowledgeTab}
-              initialQuery={knowledgeQuery}
-              activeSessionId={activeSessionId}
-              activeSessionWorkspaceId={activeSession?.workspace_id ?? null}
-              activeSessionShareMemory={activeSession?.share_memory}
-              onToggleShareMemory={(value) =>
-                void updateSessionSettings({ share_memory: value })
-              }
-            />
-          )}
           {contextOpen && activeSessionId && (
             <ContextDrawer
               open

@@ -31,6 +31,7 @@ import {
   SunOutlined,
   BgColorsOutlined,
   ColumnWidthOutlined,
+  FontColorsOutlined,
   FontSizeOutlined,
   HighlightOutlined,
   MenuOutlined,
@@ -113,7 +114,6 @@ import { navEntries } from '../extensions/registry'
 import { useExtensionsController } from './useExtensionsController'
 import { useAppController, type AppController } from './useAppController'
 import {
-  KnowledgeDrawer,
   ContextDrawer,
   SettingsPage,
   EVENT_KINDS,
@@ -159,11 +159,15 @@ interface SideNavItem {
 }
 
 const CONTENT_FONT_OPTIONS = [
-  { label: '小', value: 13 },
-  { label: '标准', value: 15 },
-  { label: '大', value: 17 },
-  { label: '特大', value: 19 },
-]
+  { label: '小 13px', value: 'small' },
+  { label: '中 14px', value: 'medium' },
+  { label: '大 16px', value: 'large' },
+] as const
+
+const CONTENT_FONT_STYLE_OPTIONS = [
+  { label: '无衬线', value: 'sans' },
+  { label: '衬线', value: 'serif' },
+] as const
 
 const MENU_FONT_OPTIONS = [
   { label: '小', value: 12 },
@@ -736,6 +740,13 @@ export function SessionSidebar({
       active: workshopOpen,
       open: () => setWorkshopOpen(true),
     },
+    {
+      key: 'knowledge',
+      label: '知识·记忆',
+      icon: <BookOutlined />,
+      active: knowledgeOpen,
+      open: () => setKnowledgeOpen(true),
+    },
   ]
   /* 领域包自带的导航项：已被上面覆盖的不重复放，其余追加，保证扩展入口不丢 */
   const coreNavSections = new Set(['connections', 'policy'])
@@ -1089,8 +1100,19 @@ export function SessionSidebar({
                             label: '内容字号',
                             children: CONTENT_FONT_OPTIONS.map((option) => ({
                               key: `content-font-${option.value}`,
-                              label: `${option.label} ${option.value}px${
+                              label: `${option.label}${
                                 prefs.contentFontSize === option.value ? '  ✓' : ''
+                              }`,
+                            })),
+                          },
+                          {
+                            key: 'content-font-style',
+                            icon: <FontColorsOutlined />,
+                            label: '字体风格',
+                            children: CONTENT_FONT_STYLE_OPTIONS.map((option) => ({
+                              key: `content-font-style-${option.value}`,
+                              label: `${option.label}${
+                                prefs.contentFontStyle === option.value ? '  ✓' : ''
                               }`,
                             })),
                           },
@@ -1134,9 +1156,18 @@ export function SessionSidebar({
                           setUtilMenuOpen(false)
                         }
                       }
-                      if (key.startsWith('content-font-')) {
-                        const value = Number(key.slice('content-font-'.length))
-                        if (Number.isFinite(value)) {
+                      if (key.startsWith('content-font-style-')) {
+                        const value = key.slice('content-font-style-'.length)
+                        if (value === 'sans' || value === 'serif') {
+                          update({ contentFontStyle: value })
+                        }
+                      } else if (key.startsWith('content-font-')) {
+                        const value = key.slice('content-font-'.length)
+                        if (
+                          value === 'small' ||
+                          value === 'medium' ||
+                          value === 'large'
+                        ) {
                           update({ contentFontSize: value })
                         }
                       }

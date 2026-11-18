@@ -7,11 +7,9 @@
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import path from 'node:path';
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
-
 import { api } from '../lib/api.mjs';
-import { ROOT, PYTHON } from '../lib/harness.mjs';
+import { createRequire } from 'node:module';
+import { NODE_ROOT, ROOT } from '../lib/harness.mjs';
 import { seedSession } from '../lib/seed.mjs';
 import { waitFor } from '../lib/util.mjs';
 import {
@@ -20,8 +18,6 @@ import {
   sendMessage,
   waitText,
 } from '../lib/ui.mjs';
-
-const execFileAsync = promisify(execFile);
 
 function uniqueTitle(prefix) {
   return `${prefix}-${Date.now().toString(36)}`;
@@ -462,22 +458,11 @@ export const cases = [
         [],
       );
       const dbPath = pathMod.join(ctx.baseDir, 'e2e-data-source.db');
-      await execFileAsync(
-        PYTHON,
-        [
-          '-c',
-          [
-            'import sqlite3, sys',
-            'con = sqlite3.connect(sys.argv[1])',
-            "con.execute('CREATE TABLE e2e_hosts (name TEXT, port INTEGER)')",
-            "con.execute(\"INSERT INTO e2e_hosts VALUES ('e2e-host', 22022)\")",
-            'con.commit()',
-            'con.close()',
-          ].join('\n'),
-          dbPath,
-        ],
-        { maxBuffer: 1024 * 1024 },
-      );
+      const Database = createRequire(`${NODE_ROOT}/package.json`)('better-sqlite3');
+      const seedDb = new Database(dbPath);
+      seedDb.exec('CREATE TABLE e2e_hosts (name TEXT, port INTEGER)');
+      seedDb.prepare('INSERT INTO e2e_hosts VALUES (?, ?)').run('e2e-host', 22022);
+      seedDb.close();
 
       const source = await api.createDataSource(ctx, {
         name: 'E2E SQLite',
@@ -500,21 +485,10 @@ export const cases = [
         () => api.queryDataSource(ctx, source.id, "INSERT INTO e2e_hosts VALUES ('x', 1)"),
         (error) => error.status === 400,
       );
-      const db = await execFileAsync(
-        PYTHON,
-        [
-          '-c',
-          [
-            'import sqlite3, sys',
-            'con = sqlite3.connect(sys.argv[1])',
-            'print(con.execute("SELECT COUNT(*) FROM e2e_hosts").fetchone()[0])',
-            'con.close()',
-          ].join('\n'),
-          dbPath,
-        ],
-        { maxBuffer: 1024 * 1024 },
-      );
-      assert.equal(db.stdout.trim(), '1', '写语句真的落库了');
+      const readDb = new Database(dbPath, { readonly: true });
+      const rowCount = readDb.prepare('SELECT COUNT(*) AS n FROM e2e_hosts').get().n;
+      readDb.close();
+      assert.equal(rowCount, 1, '写语句真的落库了');
       fs.rmSync(dbPath, { force: true });
     },
   },

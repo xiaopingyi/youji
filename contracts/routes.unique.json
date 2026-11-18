@@ -1,0 +1,2109 @@
+[
+  {
+    "method": "POST",
+    "path": "/api/agent/enroll",
+    "handlers": [
+      "agent.enroll_endpoint"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/agent/heartbeat",
+    "handlers": [
+      "agent.heartbeat_endpoint"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/agent/jobs/claim",
+    "handlers": [
+      "agent.claim"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/agent/jobs/{job_id}",
+    "handlers": [
+      "agent.job_status_route"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/agent/jobs/{job_id}/data",
+    "handlers": [
+      "agent.upload_data_route"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/agent/jobs/{job_id}/output",
+    "handlers": [
+      "agent.append_job_output_route"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/agent/jobs/{job_id}/progress",
+    "handlers": [
+      "agent.upload_progress_route"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/agent/jobs/{job_id}/result",
+    "handlers": [
+      "agent.result"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/agent/jobs/{job_id}/upload",
+    "handlers": [
+      "agent.upload_manifest_route"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/agent/me",
+    "handlers": [
+      "agent.me"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/agent/refresh",
+    "handlers": [
+      "agent.refresh_endpoint"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/agents",
+    "handlers": [
+      "knowledge.list_agents"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/agents",
+    "handlers": [
+      "knowledge.create_agent"
+    ]
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/agents/{agent_id}",
+    "handlers": [
+      "knowledge.delete_agent"
+    ]
+  },
+  {
+    "method": "PUT",
+    "path": "/api/agents/{agent_id}",
+    "handlers": [
+      "knowledge.update_agent"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/agents/{agent_id}/publish",
+    "handlers": [
+      "knowledge.publish_agent"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/agents/{agent_id}/versions",
+    "handlers": [
+      "knowledge.list_agent_versions"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/approvals/{approval_id}/decision",
+    "handlers": [
+      "runs.decide_approval"
+    ]
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/attachments/{attachment_id}",
+    "handlers": [
+      "sessions.delete_attachment"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/attachments/{attachment_id}/download",
+    "handlers": [
+      "sessions.download_attachment"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/audit-logs",
+    "handlers": [
+      "audit.list_audit_logs"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/audit-logs/export",
+    "handlers": [
+      "audit.export_audit_logs"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/audit-logs/{audit_id}",
+    "handlers": [
+      "audit.get_audit_log"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/config-plans",
+    "handlers": [
+      "config_plans.list_config_plans"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/config-plans/{plan_id}",
+    "handlers": [
+      "config_plans.get_config_plan"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/config-plans/{plan_id}/secrets",
+    "handlers": [
+      "config_plans.save_config_plan_secrets"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/context-refs/{ref_id}",
+    "handlers": [
+      "sessions.get_context_ref"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/evaluations",
+    "handlers": [
+      "knowledge.list_evaluations"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/evaluations/{eval_run_id}",
+    "handlers": [
+      "knowledge.get_evaluation"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/extensions",
+    "handlers": [
+      "extensions.list_extensions"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/file-checkpoints/{checkpoint_id}/diff",
+    "handlers": [
+      "runs.get_file_checkpoint_diff"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/file-checkpoints/{checkpoint_id}/restore",
+    "handlers": [
+      "runs.restore_file_checkpoint"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/knowledge/documents",
+    "handlers": [
+      "knowledge.list_documents"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/knowledge/documents",
+    "handlers": [
+      "knowledge.create_document"
+    ]
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/knowledge/documents/{document_id}",
+    "handlers": [
+      "knowledge.delete_document"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/knowledge/search",
+    "handlers": [
+      "knowledge.search_knowledge_endpoint"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/library",
+    "handlers": [
+      "knowledge.list_library"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/library",
+    "handlers": [
+      "knowledge.create_library_item"
+    ]
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/library/{item_id}",
+    "handlers": [
+      "knowledge.delete_library_item"
+    ]
+  },
+  {
+    "method": "PUT",
+    "path": "/api/library/{item_id}",
+    "handlers": [
+      "knowledge.update_library_item"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/library/{item_id}/publish",
+    "handlers": [
+      "knowledge.publish_library_item"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/library/{item_id}/versions",
+    "handlers": [
+      "knowledge.list_library_versions"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/models",
+    "handlers": [
+      "settings.list_available_models"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/needs-me",
+    "handlers": [
+      "runs.list_needs_me"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/notifications/channels",
+    "handlers": [
+      "automation.list_channels"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/notifications/channels",
+    "handlers": [
+      "automation.create_channel"
+    ]
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/notifications/channels/{channel_id}",
+    "handlers": [
+      "automation.delete_channel"
+    ]
+  },
+  {
+    "method": "PUT",
+    "path": "/api/notifications/channels/{channel_id}",
+    "handlers": [
+      "automation.update_channel"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/notifications/channels/{channel_id}/test",
+    "handlers": [
+      "automation.test_channel"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/notifications/deliveries",
+    "handlers": [
+      "automation.list_deliveries"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/notifications/deliveries/{delivery_id}/retry",
+    "handlers": [
+      "automation.retry_delivery"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/notifications/routes",
+    "handlers": [
+      "automation.list_routes"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/notifications/routes",
+    "handlers": [
+      "automation.create_route"
+    ]
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/notifications/routes/{route_id}",
+    "handlers": [
+      "automation.delete_route"
+    ]
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/notifications/routes/{route_id}",
+    "handlers": [
+      "automation.update_route"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/ops/actions",
+    "handlers": [
+      "ops.request_ops_action"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/ops/actions/{approval_id}/execute",
+    "handlers": [
+      "ops.execute_ops_action"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/ops/agent-endpoints",
+    "handlers": [
+      "ops.list_agent_endpoint_records"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/ops/agent-endpoints",
+    "handlers": [
+      "ops.create_agent_endpoint_record"
+    ]
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/ops/agent-endpoints/{endpoint_id}",
+    "handlers": [
+      "ops.delete_agent_endpoint_record"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/ops/agent-endpoints/{endpoint_id}",
+    "handlers": [
+      "ops.get_agent_endpoint_record"
+    ]
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/ops/agent-endpoints/{endpoint_id}",
+    "handlers": [
+      "ops.update_agent_endpoint_record"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/ops/agent-endpoints/{endpoint_id}/jobs",
+    "handlers": [
+      "ops.list_agent_endpoint_jobs"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/ops/agent-endpoints/{endpoint_id}/rotate",
+    "handlers": [
+      "ops.rotate_agent_endpoint_record"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/ops/alert-escalations",
+    "handlers": [
+      "ops.list_alert_escalations"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/ops/alert-escalations",
+    "handlers": [
+      "ops.create_alert_escalation"
+    ]
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/ops/alert-escalations/{rule_id}",
+    "handlers": [
+      "ops.delete_alert_escalation"
+    ]
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/ops/alert-escalations/{rule_id}",
+    "handlers": [
+      "ops.update_alert_escalation"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/ops/alert-rules",
+    "handlers": [
+      "ops.list_alert_rules"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/ops/alert-rules",
+    "handlers": [
+      "ops.create_alert_rule"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/ops/alert-rules/export",
+    "handlers": [
+      "ops.export_alert_rules"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/ops/alert-rules/import",
+    "handlers": [
+      "ops.import_alert_rules"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/ops/alert-rules/reset",
+    "handlers": [
+      "ops.reset_alert_rules"
+    ]
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/ops/alert-rules/{rule_id}",
+    "handlers": [
+      "ops.delete_alert_rule"
+    ]
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/ops/alert-rules/{rule_id}",
+    "handlers": [
+      "ops.update_alert_rule"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/ops/alerts/{alert_id}",
+    "handlers": [
+      "ops.get_alert"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/ops/alerts/{alert_id}/ack",
+    "handlers": [
+      "ops.acknowledge_alert"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/ops/alerts/{alert_id}/workflow",
+    "handlers": [
+      "ops.update_alert_workflow"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/ops/auto-remediation",
+    "handlers": [
+      "ops.list_remediation_policies"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/ops/auto-remediation",
+    "handlers": [
+      "ops.create_remediation_policy_endpoint"
+    ]
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/ops/auto-remediation/{policy_id}",
+    "handlers": [
+      "ops.delete_remediation_policy_endpoint"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/ops/auto-remediation/{policy_id}",
+    "handlers": [
+      "ops.get_remediation_policy"
+    ]
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/ops/auto-remediation/{policy_id}",
+    "handlers": [
+      "ops.update_remediation_policy_endpoint"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/ops/auto-remediation/{policy_id}/reset",
+    "handlers": [
+      "ops.reset_remediation_policy_endpoint"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/ops/backup-rules",
+    "handlers": [
+      "ops.list_backup_rules"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/ops/backup-rules",
+    "handlers": [
+      "ops.create_backup_rule"
+    ]
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/ops/backup-rules/{rule_id}",
+    "handlers": [
+      "ops.delete_backup_rule"
+    ]
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/ops/backup-rules/{rule_id}",
+    "handlers": [
+      "ops.update_backup_rule"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/ops/backups",
+    "handlers": [
+      "ops.list_backups"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/ops/backups/cleanup-plan",
+    "handlers": [
+      "ops.cleanup_plan"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/ops/backups/{backup_id}",
+    "handlers": [
+      "ops.get_backup"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/ops/backups/{backup_id}/diff",
+    "handlers": [
+      "ops.backup_diff"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/ops/backups/{backup_id}/pin",
+    "handlers": [
+      "ops.pin_backup"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/ops/changes",
+    "handlers": [
+      "ops.list_changes"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/ops/changes",
+    "handlers": [
+      "ops.create_change"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/ops/changes/batch",
+    "handlers": [
+      "ops.create_batch_change"
+    ]
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/ops/changes/{change_id}",
+    "handlers": [
+      "ops.delete_change"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/ops/changes/{change_id}",
+    "handlers": [
+      "ops.get_change"
+    ]
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/ops/changes/{change_id}",
+    "handlers": [
+      "ops.update_change"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/ops/changes/{change_id}/cancel",
+    "handlers": [
+      "ops.cancel_change"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/ops/changes/{change_id}/execute",
+    "handlers": [
+      "ops.execute_change"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/ops/changes/{change_id}/rollback",
+    "handlers": [
+      "ops.request_rollback"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/ops/changes/{change_id}/rollback/execute",
+    "handlers": [
+      "ops.execute_rollback"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/ops/changes/{change_id}/submit",
+    "handlers": [
+      "ops.submit_change"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/ops/check-rules",
+    "handlers": [
+      "ops.list_check_rules"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/ops/check-rules",
+    "handlers": [
+      "ops.create_check_rule"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/ops/check-rules/export",
+    "handlers": [
+      "ops.export_check_rules"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/ops/check-rules/import",
+    "handlers": [
+      "ops.import_check_rules"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/ops/check-rules/reset",
+    "handlers": [
+      "ops.reset_check_rules"
+    ]
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/ops/check-rules/{rule_id}",
+    "handlers": [
+      "ops.delete_check_rule"
+    ]
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/ops/check-rules/{rule_id}",
+    "handlers": [
+      "ops.update_check_rule"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/ops/data-sources",
+    "handlers": [
+      "ops.list_data_sources"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/ops/data-sources",
+    "handlers": [
+      "ops.create_data_source"
+    ]
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/ops/data-sources/{source_id}",
+    "handlers": [
+      "ops.delete_data_source"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/ops/data-sources/{source_id}",
+    "handlers": [
+      "ops.get_data_source"
+    ]
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/ops/data-sources/{source_id}",
+    "handlers": [
+      "ops.update_data_source"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/ops/data-sources/{source_id}/executions",
+    "handlers": [
+      "ops.list_query_executions"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/ops/data-sources/{source_id}/metrics",
+    "handlers": [
+      "ops.data_source_metrics"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/ops/data-sources/{source_id}/query",
+    "handlers": [
+      "ops.query_data_source"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/ops/data-sources/{source_id}/test",
+    "handlers": [
+      "ops.test_data_source"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/ops/finding-exceptions",
+    "handlers": [
+      "ops.list_finding_exceptions"
+    ]
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/ops/finding-exceptions/{exception_id}",
+    "handlers": [
+      "ops.delete_finding_exception"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/ops/findings/{finding_id}",
+    "handlers": [
+      "ops.get_finding"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/ops/findings/{finding_id}/exception",
+    "handlers": [
+      "ops.create_finding_exception"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/ops/findings/{finding_id}/workflow",
+    "handlers": [
+      "ops.update_finding_workflow"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/ops/jobs",
+    "handlers": [
+      "ops.list_jobs"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/ops/jobs/{job_id}",
+    "handlers": [
+      "ops.get_job"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/ops/monitor-sources",
+    "handlers": [
+      "ops.list_monitor_sources"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/ops/monitor-sources",
+    "handlers": [
+      "ops.create_monitor_source"
+    ]
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/ops/monitor-sources/{source_id}",
+    "handlers": [
+      "ops.delete_monitor_source"
+    ]
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/ops/monitor-sources/{source_id}",
+    "handlers": [
+      "ops.update_monitor_source"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/ops/monitor-sources/{source_id}/sync",
+    "handlers": [
+      "ops.sync_monitor_source"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/ops/monitor-sources/{source_id}/test",
+    "handlers": [
+      "ops.test_monitor_source"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/ops/projects/{workspace_id}/capacity",
+    "handlers": [
+      "ops.get_capacity"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/ops/projects/{workspace_id}/capacity/export",
+    "handlers": [
+      "ops.export_capacity"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/ops/projects/{workspace_id}/check-coverage",
+    "handlers": [
+      "ops.check_coverage"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/ops/projects/{workspace_id}/check-scan",
+    "handlers": [
+      "ops.scan_checks"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/ops/projects/{workspace_id}/data-source-metrics",
+    "handlers": [
+      "ops.workspace_data_source_metrics"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/ops/projects/{workspace_id}/findings",
+    "handlers": [
+      "ops.list_findings"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/ops/projects/{workspace_id}/metrics",
+    "handlers": [
+      "ops.metric_trend"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/ops/projects/{workspace_id}/monitoring",
+    "handlers": [
+      "ops.get_monitoring"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/ops/projects/{workspace_id}/monitoring/escalate",
+    "handlers": [
+      "ops.escalate_project_alerts"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/ops/projects/{workspace_id}/monitoring/sample",
+    "handlers": [
+      "ops.sample_monitoring"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/ops/projects/{workspace_id}/reports",
+    "handlers": [
+      "ops.get_report"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/ops/projects/{workspace_id}/reports/export",
+    "handlers": [
+      "ops.export_report"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/ops/projects/{workspace_id}/resources",
+    "handlers": [
+      "ops.list_project_resources"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/ops/projects/{workspace_id}/resources",
+    "handlers": [
+      "ops.add_project_resource"
+    ]
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/ops/projects/{workspace_id}/resources/{server_id}",
+    "handlers": [
+      "ops.remove_project_resource"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/ops/projects/{workspace_id}/scan",
+    "handlers": [
+      "ops.scan_project"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/ops/projects/{workspace_id}/wiki/pages",
+    "handlers": [
+      "ops.list_wiki_pages"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/ops/projects/{workspace_id}/wiki/refresh",
+    "handlers": [
+      "ops.refresh_wiki"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/ops/runs/{run_id}/artifacts",
+    "handlers": [
+      "ops.run_artifacts"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/ops/wiki/pages/{page_id}",
+    "handlers": [
+      "ops.get_wiki_page"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/ops/wiki/pages/{page_id}/export",
+    "handlers": [
+      "ops.export_wiki_page"
+    ]
+  },
+  {
+    "method": "PUT",
+    "path": "/api/ops/wiki/pages/{page_id}/note",
+    "handlers": [
+      "ops.update_wiki_note"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/ops/wiki/pages/{page_id}/versions/{version}",
+    "handlers": [
+      "ops.get_wiki_version"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/ops/wiki/pages/{page_id}/versions/{version}/pin",
+    "handlers": [
+      "ops.pin_wiki_version"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/ops/wiki/pages/{page_id}/versions/{version}/rollback",
+    "handlers": [
+      "ops.rollback_wiki_version"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/ops/wiki/search",
+    "handlers": [
+      "ops.search_wiki"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/runs/active",
+    "handlers": [
+      "runs.list_active_runs"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/runs/{run_id}",
+    "handlers": [
+      "runs.get_run"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/runs/{run_id}/approvals",
+    "handlers": [
+      "runs.list_approvals"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/runs/{run_id}/cancel",
+    "handlers": [
+      "runs.cancel_run"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/runs/{run_id}/client-tools",
+    "handlers": [
+      "runs.list_client_tools"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/runs/{run_id}/client-tools/{call_id}/result",
+    "handlers": [
+      "runs.submit_client_tool_result"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/runs/{run_id}/events",
+    "handlers": [
+      "runs.stream_events"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/runs/{run_id}/events/history",
+    "handlers": [
+      "runs.event_history"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/runs/{run_id}/interject",
+    "handlers": [
+      "runs.interject_run"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/runs/{run_id}/move",
+    "handlers": [
+      "runs.move_queued_run"
+    ]
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/runs/{run_id}/question",
+    "handlers": [
+      "runs.update_queued_run_question"
+    ]
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/runs/{run_id}/queued",
+    "handlers": [
+      "runs.delete_queued_run"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/scheduled-tasks",
+    "handlers": [
+      "automation.list_tasks"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/scheduled-tasks",
+    "handlers": [
+      "automation.create_task"
+    ]
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/scheduled-tasks/{task_id}",
+    "handlers": [
+      "automation.delete_task"
+    ]
+  },
+  {
+    "method": "PUT",
+    "path": "/api/scheduled-tasks/{task_id}",
+    "handlers": [
+      "automation.update_task"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/scheduled-tasks/{task_id}/run",
+    "handlers": [
+      "automation.run_task_now"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/scheduled-tasks/{task_id}/runs",
+    "handlers": [
+      "automation.list_task_runs"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/sessions",
+    "handlers": [
+      "sessions.list_sessions"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/sessions",
+    "handlers": [
+      "sessions.create_session"
+    ]
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/sessions/{session_id}",
+    "handlers": [
+      "sessions.delete_session"
+    ]
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/sessions/{session_id}",
+    "handlers": [
+      "sessions.update_session"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/sessions/{session_id}/attachments",
+    "handlers": [
+      "sessions.list_attachments"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/sessions/{session_id}/attachments",
+    "handlers": [
+      "sessions.create_attachment"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/sessions/{session_id}/branch",
+    "handlers": [
+      "sessions.branch_session"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/sessions/{session_id}/context",
+    "handlers": [
+      "sessions.get_session_context"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/sessions/{session_id}/context/compact",
+    "handlers": [
+      "sessions.compact_context"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/sessions/{session_id}/export",
+    "handlers": [
+      "sessions.export_session"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/sessions/{session_id}/file-checkpoints",
+    "handlers": [
+      "runs.list_file_checkpoints"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/sessions/{session_id}/leases",
+    "handlers": [
+      "sessions.list_session_leases"
+    ]
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/sessions/{session_id}/leases/{lease_id}",
+    "handlers": [
+      "sessions.revoke_session_lease"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/sessions/{session_id}/messages",
+    "handlers": [
+      "sessions.list_messages"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/sessions/{session_id}/messages/{message_id}/edit",
+    "handlers": [
+      "sessions.edit_last_message"
+    ]
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/sessions/{session_id}/messages/{message_id}/feedback",
+    "handlers": [
+      "sessions.delete_message_feedback"
+    ]
+  },
+  {
+    "method": "PUT",
+    "path": "/api/sessions/{session_id}/messages/{message_id}/feedback",
+    "handlers": [
+      "sessions.upsert_message_feedback"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/sessions/{session_id}/read",
+    "handlers": [
+      "sessions.mark_session_read"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/sessions/{session_id}/runs",
+    "handlers": [
+      "runs.list_runs"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/sessions/{session_id}/runs",
+    "handlers": [
+      "runs.create_run"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/sessions/{session_id}/snapshot",
+    "handlers": [
+      "sessions.session_snapshot"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/sessions/{session_id}/stop",
+    "handlers": [
+      "runs.stop_session"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/sessions/{session_id}/task-state",
+    "handlers": [
+      "sessions.get_task_state"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/sessions/{session_id}/task-state/rebuild",
+    "handlers": [
+      "sessions.rebuild_session_task_state"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/settings/access-nodes",
+    "handlers": [
+      "settings.list_access_nodes"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/settings/access-nodes",
+    "handlers": [
+      "settings.create_access_node"
+    ]
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/settings/access-nodes/{node_id}",
+    "handlers": [
+      "settings.delete_access_node"
+    ]
+  },
+  {
+    "method": "PUT",
+    "path": "/api/settings/access-nodes/{node_id}",
+    "handlers": [
+      "settings.update_access_node"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/settings/command-policy",
+    "handlers": [
+      "settings.get_command_policy"
+    ]
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/settings/command-policy/enforcement",
+    "handlers": [
+      "settings.update_command_policy_enforcement"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/settings/command-policy/observability",
+    "handlers": [
+      "settings.get_command_policy_observability"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/settings/command-policy/rules",
+    "handlers": [
+      "settings.create_command_policy_rule"
+    ]
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/settings/command-policy/rules/{rule_id}",
+    "handlers": [
+      "settings.delete_command_policy_rule"
+    ]
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/settings/command-policy/rules/{rule_id}",
+    "handlers": [
+      "settings.update_command_policy_rule"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/settings/command-policy/rules/{rule_id}/toggle",
+    "handlers": [
+      "settings.toggle_command_policy_rule"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/settings/command-policy/test",
+    "handlers": [
+      "settings.test_command_policy"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/settings/connection-groups",
+    "handlers": [
+      "settings.list_connection_groups"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/settings/connection-groups/delete",
+    "handlers": [
+      "settings.delete_connection_group"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/settings/connection-groups/rename",
+    "handlers": [
+      "settings.rename_connection_group"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/settings/connections",
+    "handlers": [
+      "settings.list_connections"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/settings/connections",
+    "handlers": [
+      "settings.create_connection_link"
+    ]
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/settings/connections/{link_id}",
+    "handlers": [
+      "settings.delete_connection_link"
+    ]
+  },
+  {
+    "method": "PUT",
+    "path": "/api/settings/connections/{link_id}",
+    "handlers": [
+      "settings.update_connection_link"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/settings/connections/{link_id}/test",
+    "handlers": [
+      "settings.test_connection_link"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/settings/custom-tools",
+    "handlers": [
+      "settings.list_custom_tools"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/settings/custom-tools",
+    "handlers": [
+      "settings.create_custom_tool"
+    ]
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/settings/custom-tools/{tool_id}",
+    "handlers": [
+      "settings.delete_custom_tool"
+    ]
+  },
+  {
+    "method": "PUT",
+    "path": "/api/settings/custom-tools/{tool_id}",
+    "handlers": [
+      "settings.update_custom_tool"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/settings/custom-tools/{tool_id}/test",
+    "handlers": [
+      "settings.test_custom_tool"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/settings/defaults",
+    "handlers": [
+      "settings.get_defaults"
+    ]
+  },
+  {
+    "method": "PUT",
+    "path": "/api/settings/defaults",
+    "handlers": [
+      "settings.update_defaults"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/settings/embedding",
+    "handlers": [
+      "settings.get_embedding_settings"
+    ]
+  },
+  {
+    "method": "PUT",
+    "path": "/api/settings/embedding",
+    "handlers": [
+      "settings.update_embedding_settings"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/settings/embedding/test",
+    "handlers": [
+      "settings.test_embedding_settings"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/settings/interaction-profiles",
+    "handlers": [
+      "settings.list_interaction_profiles"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/settings/interaction-profiles",
+    "handlers": [
+      "settings.create_interaction_profile"
+    ]
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/settings/interaction-profiles/{profile_id}",
+    "handlers": [
+      "settings.delete_interaction_profile"
+    ]
+  },
+  {
+    "method": "PUT",
+    "path": "/api/settings/interaction-profiles/{profile_id}",
+    "handlers": [
+      "settings.update_interaction_profile"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/settings/interaction-recordings/{recording_id}",
+    "handlers": [
+      "settings.get_interaction_recording"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/settings/local",
+    "handlers": [
+      "settings.get_local_settings"
+    ]
+  },
+  {
+    "method": "PUT",
+    "path": "/api/settings/local",
+    "handlers": [
+      "settings.update_local_settings"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/settings/local/pick-folder",
+    "handlers": [
+      "settings.pick_local_folder"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/settings/mcp-presets",
+    "handlers": [
+      "settings.list_mcp_presets"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/settings/mcp-presets/{preset_id}/install",
+    "handlers": [
+      "settings.install_mcp_preset"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/settings/mcp-servers",
+    "handlers": [
+      "settings.list_mcp_servers"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/settings/mcp-servers",
+    "handlers": [
+      "settings.create_mcp_server"
+    ]
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/settings/mcp-servers/{server_id}",
+    "handlers": [
+      "settings.delete_mcp_server"
+    ]
+  },
+  {
+    "method": "PUT",
+    "path": "/api/settings/mcp-servers/{server_id}",
+    "handlers": [
+      "settings.update_mcp_server"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/settings/mcp-servers/{server_id}/discover",
+    "handlers": [
+      "settings.discover_mcp_tools"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/settings/mcp-servers/{server_id}/duplicate",
+    "handlers": [
+      "settings.duplicate_mcp_server"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/settings/model-candidates/fetch",
+    "handlers": [
+      "settings.fetch_model_candidates"
+    ]
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/settings/model-entries/{entry_id}",
+    "handlers": [
+      "settings.delete_provider_model_entry"
+    ]
+  },
+  {
+    "method": "PUT",
+    "path": "/api/settings/model-entries/{entry_id}",
+    "handlers": [
+      "settings.update_provider_model_entry"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/settings/model-entries/{entry_id}/set-default",
+    "handlers": [
+      "settings.set_default_provider_model_entry"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/settings/model-entries/{entry_id}/test",
+    "handlers": [
+      "settings.test_provider_model_entry"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/settings/model-providers",
+    "handlers": [
+      "settings.list_model_providers"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/settings/model-providers",
+    "handlers": [
+      "settings.create_model_provider"
+    ]
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/settings/model-providers/{provider_id}",
+    "handlers": [
+      "settings.delete_model_provider"
+    ]
+  },
+  {
+    "method": "PUT",
+    "path": "/api/settings/model-providers/{provider_id}",
+    "handlers": [
+      "settings.update_model_provider"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/settings/model-providers/{provider_id}/detect",
+    "handlers": [
+      "settings.detect_model_provider"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/settings/model-providers/{provider_id}/models",
+    "handlers": [
+      "settings.list_provider_models"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/settings/model-providers/{provider_id}/models",
+    "handlers": [
+      "settings.add_provider_models"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/settings/model-providers/{provider_id}/models/fetch",
+    "handlers": [
+      "settings.fetch_provider_models"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/settings/model-providers/{provider_id}/set-default",
+    "handlers": [
+      "settings.set_default_model_provider"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/settings/model-providers/{provider_id}/test",
+    "handlers": [
+      "settings.test_model_provider"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/settings/otp-credentials",
+    "handlers": [
+      "otp.list_otp_credentials"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/settings/otp-credentials",
+    "handlers": [
+      "otp.create_otp_credential"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/settings/otp-credentials/export-backup",
+    "handlers": [
+      "otp.export_otp_backup"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/settings/otp-credentials/import",
+    "handlers": [
+      "otp.import_otp_credentials"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/settings/otp-credentials/import-backup",
+    "handlers": [
+      "otp.import_otp_backup"
+    ]
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/settings/otp-credentials/{credential_id}",
+    "handlers": [
+      "otp.delete_otp_credential"
+    ]
+  },
+  {
+    "method": "PUT",
+    "path": "/api/settings/otp-credentials/{credential_id}",
+    "handlers": [
+      "otp.update_otp_credential"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/settings/otp-credentials/{credential_id}/code",
+    "handlers": [
+      "otp.get_otp_code"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/settings/otp-credentials/{credential_id}/uri",
+    "handlers": [
+      "otp.export_otp_uri"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/settings/servers",
+    "handlers": [
+      "settings.list_server_targets"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/settings/servers",
+    "handlers": [
+      "settings.create_server_target"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/settings/servers/test-all",
+    "handlers": [
+      "settings.test_all_server_targets"
+    ]
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/settings/servers/{target_id}",
+    "handlers": [
+      "settings.delete_server_target"
+    ]
+  },
+  {
+    "method": "PUT",
+    "path": "/api/settings/servers/{target_id}",
+    "handlers": [
+      "settings.update_server_target"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/settings/servers/{target_id}/connect",
+    "handlers": [
+      "settings.connect_server_target"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/settings/servers/{target_id}/recordings",
+    "handlers": [
+      "settings.start_interaction_recording"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/settings/servers/{target_id}/test",
+    "handlers": [
+      "settings.test_server_target"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/settings/ssh-config/hosts",
+    "handlers": [
+      "settings.list_ssh_config_hosts"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/settings/ssh-config/import",
+    "handlers": [
+      "settings.import_ssh_config_hosts"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/settings/status",
+    "handlers": [
+      "settings.settings_status"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/skill-presets",
+    "handlers": [
+      "knowledge.list_skill_presets"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/skill-presets/{preset_id}/install",
+    "handlers": [
+      "knowledge.install_skill_preset"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/tools/catalog",
+    "handlers": [
+      "settings.get_tool_catalog"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/usage/alerts",
+    "handlers": [
+      "knowledge.usage_alerts"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/usage/summary",
+    "handlers": [
+      "knowledge.usage_summary"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/workspaces",
+    "handlers": [
+      "workspaces.list_workspaces"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/workspaces",
+    "handlers": [
+      "workspaces.create_workspace"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/workspaces/browse",
+    "handlers": [
+      "workspaces.browse_folders"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/workspaces/browse-native",
+    "handlers": [
+      "workspaces.browse_native_folders"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/workspaces/reorder",
+    "handlers": [
+      "workspaces.reorder_workspaces"
+    ]
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/workspaces/{workspace_id}",
+    "handlers": [
+      "workspaces.archive_workspace"
+    ]
+  },
+  {
+    "method": "PUT",
+    "path": "/api/workspaces/{workspace_id}",
+    "handlers": [
+      "workspaces.update_workspace"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/workspaces/{workspace_id}/context/search",
+    "handlers": [
+      "memory.search_project_context"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/workspaces/{workspace_id}/memories",
+    "handlers": [
+      "memory.list_memories"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/workspaces/{workspace_id}/memories",
+    "handlers": [
+      "memory.create_memory"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/workspaces/{workspace_id}/memories/{memory_id}/confirm",
+    "handlers": [
+      "memory.confirm_memory_endpoint"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/workspaces/{workspace_id}/memories/{memory_id}/forget",
+    "handlers": [
+      "memory.forget_memory_endpoint"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/workspaces/{workspace_id}/memory-status",
+    "handlers": [
+      "memory.memory_status"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/workspaces/{workspace_id}/restore",
+    "handlers": [
+      "workspaces.restore_workspace"
+    ]
+  }
+]

@@ -464,11 +464,9 @@ export function RemediationSection({ workspaceId, servers }: Props) {
             <Input.TextArea autoSize={{ minRows: 3, maxRows: 6 }} />
           </Form.Item>
           {toolName === 'docker_container_action' && (
-            <Alert
-              type="info"
-              showIcon
-              message="容器动作只允许 restart；stop/remove 会被策略拒绝。"
-            />
+            <Typography.Text type="secondary" style={{ display: 'block', marginBottom: 16 }}>
+              容器动作只允许 restart；stop/remove 会被策略拒绝。
+            </Typography.Text>
           )}
           <Form.Item
             name="rollbackToolName"

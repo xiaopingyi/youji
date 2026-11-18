@@ -94,6 +94,7 @@ type DecideHandler = (
   rememberRoots?: boolean,
   grantDirectory?: boolean,
   alwaysAllow?: boolean,
+  silent?: boolean,
 ) => Promise<DecideOutcome> | void
 
 interface TimelineProps {
@@ -206,6 +207,14 @@ function EventBody({ event }: { event: RunEventInfo }) {
           {payload.method === 'llm' ? '模型摘要' : '确定性摘要'}；原文仍保留在会话事件中
         </div>
       )
+    case 'limit_reached': {
+      return (
+        <div className="event-title">
+          <Tag color="orange">回合上限</Tag>
+          已达到模型回合上限，已基于已完成步骤生成总结
+        </div>
+      )
+    }
     case 'budget_exceeded': {
       const reasons = Array.isArray(payload.reasons)
         ? payload.reasons.map((item) => String(item))
@@ -421,6 +430,7 @@ export function ApprovalCard({
     : Number.NaN
   const [open, setOpen] = useState(false)
   const [stale, setStale] = useState(false)
+  const [reopened, setReopened] = useState(false)
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
     if (!Number.isFinite(expiresAt) || decided) return
@@ -474,6 +484,8 @@ export function ApprovalCard({
         advisory?: boolean
         risk?: string
         risk_raw?: string
+        intent?: string
+        why_approval?: string
         summary?: string
         categories?: string[]
         evidence?: string[]
@@ -513,15 +525,37 @@ export function ApprovalCard({
       : argsValue && typeof argsValue === 'object'
         ? String((argsValue as Record<string, unknown>).command ?? '')
         : ''
+  const eventTool = String(payload.tool_name ?? payload.tool ?? payload.name ?? '')
+  const planCommands =
+    eventTool === 'propose_command_plan' &&
+    argsValue &&
+    typeof argsValue === 'object' &&
+    Array.isArray((argsValue as Record<string, unknown>).commands)
+      ? ((argsValue as Record<string, unknown>).commands as unknown[])
+          .filter(
+            (item): item is Record<string, unknown> =>
+              Boolean(item) && typeof item === 'object',
+          )
+          .slice(0, 30)
+          .map((item) => ({
+            tool: String(item.tool ?? ''),
+            host: String(item.host ?? ''),
+            command: String(item.command ?? ''),
+            path: String(item.path ?? ''),
+            purpose: String(item.purpose ?? ''),
+          }))
+      : []
   return (
     <div className={`approval-card ${payload.dangerous ? 'approval-card-danger' : ''}`}>
       <div className="approval-head">
         <Tag color={payload.dangerous ? 'red' : policyAsk ? 'geekblue' : 'warning'}>
           {payload.dangerous
             ? '灾难性命令二次确认'
-            : policyAsk
-              ? '命令策略审批'
-              : '需要审批'}
+            : planCommands.length
+              ? '执行计划审批'
+              : policyAsk
+                ? '命令策略审批'
+                : '需要审批'}
         </Tag>
         {approvalRiskLevel ? (
           <Tag color={approvalRisk.color}>
@@ -546,12 +580,47 @@ export function ApprovalCard({
           {open ? '收起' : '查看命令'}
         </Button>
       </div>
-      {commandText || payload.summary ? (
+      {riskReview && (riskReview.intent || riskReview.summary) ? (
+        <div className="approval-intent">
+          <div className="approval-intent-text">
+            {riskReview.intent || riskReview.summary}
+          </div>
+          {riskReview.why_approval ? (
+            <div className="approval-intent-why">
+              为什么要确认：{riskReview.why_approval}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+      {commandText || (payload.summary && !riskReview?.intent) ? (
         <div
           className="approval-command"
           title={commandText || String(payload.summary ?? '')}
         >
           {oneLine(commandText || payload.summary, 110)}
+        </div>
+      ) : null}
+      {planCommands.length ? (
+        <div className="approval-plan">
+          <Text type="secondary" style={{ fontSize: 12 }}>
+            批准后本运行内清单命令自动放行；清单外或命令不一致时仍需单独审批。
+          </Text>
+          <div className="approval-plan-list">
+            {planCommands.map((item, index) => (
+              <div className="approval-plan-item" key={`${item.tool}-${index}`}>
+                <span className="approval-plan-index">{index + 1}</span>
+                <div className="approval-plan-body">
+                  <div className="approval-plan-purpose">
+                    {item.purpose || item.command || item.path}
+                  </div>
+                  <code className="approval-plan-cmd">
+                    {item.tool}
+                    {item.host ? ` @${item.host}` : ''} · {item.command || item.path}
+                  </code>
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
       ) : null}
       {open ? (
@@ -597,7 +666,7 @@ export function ApprovalCard({
                     : 'AI 风险审查不可用，请人工核对'}
                 </small>
               </div>
-              {riskReview.summary ? (
+              {riskReview.summary && !riskReview.intent ? (
                 <p className="approval-risk-summary">{riskReview.summary}</p>
               ) : null}
               {riskReview.categories?.length ? (
@@ -659,14 +728,38 @@ export function ApprovalCard({
       {decided ? null : stale ? (
         <div className="approval-actions">
           <Text type="secondary" style={{ fontSize: 12 }}>
-            审批已失效（可能已被处理、已过期或服务已重启），请停止当前任务后重新发起
+            审批已失效（已处理、已过期或任务已停止）。继续任务后会基于已有结果重新发起审批
           </Text>
         </div>
       ) : expired ? (
         <div className="approval-actions">
           <Text type="secondary" style={{ fontSize: 12 }}>
-            审批已过期，任务无法继续，请停止当前任务后重新发起
+            {reopened
+              ? '已重新发起审批，请在新的审批卡中处理'
+              : '审批已过期，可重新发起，不需要停止任务'}
           </Text>
+          {!reopened ? (
+            <Button
+              size="small"
+              onClick={() => {
+                void api
+                  .reopenApproval(approvalId)
+                  .then(() => {
+                    setReopened(true)
+                    message.success('已重新发起审批')
+                  })
+                  .catch((error: unknown) => {
+                    message.error(
+                      `重新发起失败：${
+                        error instanceof Error ? error.message : String(error)
+                      }`,
+                    )
+                  })
+              }}
+            >
+              重新发起审批
+            </Button>
+          ) : null}
         </div>
       ) : (
         <div className="approval-actions">
@@ -679,7 +772,11 @@ export function ApprovalCard({
               disabled={othersDeciding}
               onClick={() => void submit('approved', 0, rememberRoots)}
             >
-              {localGrantTool ? '允许并授权本任务目录' : '仅本次批准'}
+              {planCommands.length
+                ? '批准并按计划执行'
+                : localGrantTool
+                  ? '允许并授权本任务目录'
+                  : '仅本次批准'}
             </Button>
             {localGrantTool ? (
               <Button
@@ -788,6 +885,13 @@ function traceSummary(event: RunEventInfo): TraceSummary {
         meta: oneLine(payload.message),
         expandable: true,
         defaultOpen: true,
+      }
+    case 'limit_reached':
+      return {
+        title: '回合上限，已总结',
+        meta: `已完成 ${String(payload.steps ?? '')} 步`,
+        expandable: false,
+        defaultOpen: false,
       }
     case 'budget_exceeded':
       return {

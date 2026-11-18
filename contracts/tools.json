@@ -1,0 +1,1743 @@
+[
+  {
+    "name": "check_disk_usage",
+    "description": "检查目标服务器根分区的磁盘使用率（只读）。",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "host": {
+          "type": "string",
+          "description": "目标主机别名（必须在授权列表内）"
+        }
+      },
+      "required": [
+        "host"
+      ]
+    },
+    "domain": "server",
+    "tags": [
+      "disk",
+      "readonly"
+    ],
+    "file": "backend/src/ops_agent/tools.py"
+  },
+  {
+    "name": "check_service_status",
+    "description": "检查目标服务器上某个 systemd 服务的运行状态（只读）。",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "host": {
+          "type": "string",
+          "description": "目标主机别名（必须在授权列表内）"
+        },
+        "service": {
+          "type": "string",
+          "description": "systemd 服务名，例如 nginx"
+        }
+      },
+      "required": [
+        "host",
+        "service"
+      ]
+    },
+    "domain": "service",
+    "tags": [
+      "service",
+      "readonly"
+    ],
+    "file": "backend/src/ops_agent/tools.py"
+  },
+  {
+    "name": "check_subagent",
+    "description": "查询当前运行派发的后台子任务状态和最终答复。只用于 dispatch_subagent(background=true) 返回的 child_run_id。",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "run_id": {
+          "type": "string",
+          "description": "派发时返回的 child_run_id"
+        }
+      },
+      "required": [
+        "run_id"
+      ]
+    },
+    "source": "builtin",
+    "domain": "agent",
+    "tags": [
+      "agent",
+      "delegate",
+      "readonly"
+    ],
+    "file": "backend/src/core/tools/registry.py"
+  },
+  {
+    "name": "client__echo",
+    "description": "客户端回显工具：由桌面/网页客户端执行，把 text 原样返回。用于验证客户端工具协议，不访问服务器。",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string",
+          "description": "要回显的文本"
+        }
+      },
+      "required": [
+        "text"
+      ]
+    },
+    "source": "client",
+    "domain": "client",
+    "tags": [
+      "client",
+      "readonly"
+    ],
+    "executor": "client",
+    "file": "backend/src/core/tools/registry.py"
+  },
+  {
+    "name": "client__local_time",
+    "description": "客户端本地时间工具：由桌面/网页客户端返回其当前时间，用于验证客户端执行链路。",
+    "parameters": {
+      "type": "object",
+      "properties": {}
+    },
+    "source": "client",
+    "domain": "client",
+    "tags": [
+      "client",
+      "readonly"
+    ],
+    "executor": "client",
+    "file": "backend/src/core/tools/registry.py"
+  },
+  {
+    "name": "complete_goal",
+    "description": "目标模式专用：当目标已经满足验收标准时调用，停止自动续跑并记录完成证据。不要在目标未完成或仍有阻塞时调用。",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "summary": {
+          "type": "string",
+          "description": "目标已完成的简要说明"
+        },
+        "evidence": {
+          "type": "string",
+          "description": "验证证据，例如测试结果、命令输出摘要"
+        }
+      },
+      "required": [
+        "summary"
+      ]
+    },
+    "domain": "meta",
+    "tags": [
+      "meta",
+      "goal",
+      "readonly"
+    ],
+    "file": "backend/src/core/tools/registry.py"
+  },
+  {
+    "name": "config_apply",
+    "description": "执行一个已生成且用户已确认的配置计划。必须提供 config_plan 返回的 plan_id。该工具始终需要人工审批；计划缺少密钥或存在冲突时不会执行。",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "plan_id": {
+          "type": "string"
+        },
+        "summary": {
+          "type": "string",
+          "description": "计划摘要，用于审批卡片展示"
+        }
+      },
+      "required": [
+        "plan_id"
+      ]
+    },
+    "read_only": false,
+    "destructive": false,
+    "domain": "config",
+    "tags": [
+      "config",
+      "provision",
+      "approval"
+    ],
+    "file": "backend/src/ops_agent/config_tools.py"
+  },
+  {
+    "name": "config_list",
+    "description": "查询当前 Agent 的配置对象：工作区、服务器、接入节点（跳板/堡垒机）、连接链路、交互流程、OTP 凭据和分组。只读，不返回密码或 OTP 种子。新建配置前先用它检查是否已存在、复用已有对象。",
+    "parameters": "{'type': 'object', 'properties': {'kind': {'type': 'string', 'enum': list(_KINDS)}, 'query': {'type': 'string', 'description': '按名称/别名/地址过滤'}}, 'required': ['kind']}",
+    "read_only": true,
+    "domain": "config",
+    "tags": [
+      "config",
+      "readonly",
+      "workspace",
+      "server",
+      "jump",
+      "bastion"
+    ],
+    "file": "backend/src/ops_agent/config_tools.py"
+  },
+  {
+    "name": "config_plan",
+    "description": "把自然语言配置需求整理成结构化计划（草稿），不写配置。先调用 config_list 检查已有对象；缺少的字段在结果 missing 中返回，冲突在 conflicts 中返回；需要密码时只返回 secret_requests，绝对不要在聊天里索取或接收密码。计划生成后请把标题、步骤、缺失/冲突/密钥需求展示给用户，等待用户确认后再调用 config_apply。",
+    "parameters": "{'type': 'object', 'properties': {'title': {'type': 'string', 'description': '计划标题'}, 'operations': operations_schema, 'test': {'type': 'boolean', 'description': '为新建服务器追加连接测试步骤，默认 true'}, 'scan': {'type': 'boolean', 'description': '保留字段；v1 不自动扫描'}, 'workspace_id': {'type': 'string', 'description': '计划关联的工作区 ID（可选）'}}, 'required': ['title', 'operations']}",
+    "read_only": true,
+    "domain": "config",
+    "tags": [
+      "config",
+      "plan",
+      "workspace",
+      "server",
+      "jump",
+      "bastion"
+    ],
+    "file": "backend/src/ops_agent/config_tools.py"
+  },
+  {
+    "name": "dispatch_subagent",
+    "description": "把一个独立任务派给已发布的子智能体执行。子智能体使用自己的提示词、工具集和模型，不继承当前对话历史。background=true 时立即返回 child_run_id，子任务独立执行，之后用 check_subagent 查询结果；background=false 时等待并返回最终答复。",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "agent_id": {
+          "type": "string",
+          "description": "已发布智能体的 ID"
+        },
+        "task": {
+          "type": "string",
+          "description": "完整、独立的任务描述，子智能体只能看到这段文字"
+        },
+        "background": {
+          "type": "boolean",
+          "description": "是否后台执行；默认 false（等待结果）"
+        }
+      },
+      "required": [
+        "agent_id",
+        "task"
+      ]
+    },
+    "source": "builtin",
+    "domain": "agent",
+    "tags": [
+      "agent",
+      "delegate",
+      "readonly"
+    ],
+    "file": "backend/src/core/tools/registry.py"
+  },
+  {
+    "name": "docker_container_action",
+    "description": "对 Docker 容器执行 start/stop/restart/remove（写操作，需要审批）。",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "host": {
+          "type": "string",
+          "description": "目标主机别名"
+        },
+        "container": {
+          "type": "string",
+          "description": "容器名或 ID"
+        },
+        "action": {
+          "type": "string",
+          "enum": [
+            "start",
+            "stop",
+            "restart",
+            "remove"
+          ],
+          "description": "容器操作"
+        }
+      },
+      "required": [
+        "host",
+        "container",
+        "action"
+      ]
+    },
+    "read_only": false,
+    "destructive": true,
+    "domain": "container",
+    "tags": [
+      "docker",
+      "container",
+      "write"
+    ],
+    "file": "backend/src/ops_agent/container_tools.py"
+  },
+  {
+    "name": "docker_logs",
+    "description": "读取指定 Docker 容器日志（只读）。",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "host": {
+          "type": "string",
+          "description": "目标主机别名"
+        },
+        "container": {
+          "type": "string",
+          "description": "容器名或 ID"
+        },
+        "lines": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 500,
+          "description": "日志行数，默认 200"
+        },
+        "timestamps": {
+          "type": "boolean",
+          "description": "是否显示时间戳"
+        }
+      },
+      "required": [
+        "host",
+        "container"
+      ]
+    },
+    "domain": "container",
+    "tags": [
+      "docker",
+      "logs",
+      "readonly"
+    ],
+    "file": "backend/src/ops_agent/container_tools.py"
+  },
+  {
+    "name": "docker_ps",
+    "description": "列出目标主机上的 Docker 容器（只读）。",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "host": {
+          "type": "string",
+          "description": "目标主机别名"
+        },
+        "all": {
+          "type": "boolean",
+          "description": "是否包含已停止容器"
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200,
+          "description": "最多返回容器数，默认 50"
+        }
+      },
+      "required": [
+        "host"
+      ]
+    },
+    "domain": "container",
+    "tags": [
+      "docker",
+      "container",
+      "readonly"
+    ],
+    "file": "backend/src/ops_agent/container_tools.py"
+  },
+  {
+    "name": "file_backup_cleanup",
+    "description": "按保留策略清理过期备份版本；只删除清理计划中的未 pin 版本。",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "host": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "workspace_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "host",
+        "path"
+      ]
+    },
+    "read_only": false,
+    "destructive": true,
+    "domain": "file",
+    "tags": [
+      "file",
+      "cleanup"
+    ],
+    "file": "backend/src/ops_agent/ops_toolkit.py"
+  },
+  {
+    "name": "file_backup_cleanup_plan",
+    "description": "列出可清理的备份版本，不删除任何文件。",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "host": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "workspace_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "host",
+        "path"
+      ]
+    },
+    "domain": "file",
+    "tags": [
+      "file",
+      "readonly"
+    ],
+    "file": "backend/src/ops_agent/ops_toolkit.py"
+  },
+  {
+    "name": "file_backup_create",
+    "description": "按规则为远程文件创建备份；jar 等制品默认同目录备份。",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "host": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "workspace_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "host",
+        "path"
+      ]
+    },
+    "read_only": false,
+    "domain": "file",
+    "tags": [
+      "file",
+      "backup"
+    ],
+    "file": "backend/src/ops_agent/ops_toolkit.py"
+  },
+  {
+    "name": "file_backup_delete",
+    "description": "删除一个未 pin 的备份版本；需要人工确认。",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "host": {
+          "type": "string"
+        },
+        "backup_id": {
+          "type": "string"
+        },
+        "workspace_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "host",
+        "backup_id"
+      ]
+    },
+    "read_only": false,
+    "destructive": true,
+    "domain": "file",
+    "tags": [
+      "file",
+      "cleanup"
+    ],
+    "file": "backend/src/ops_agent/ops_toolkit.py"
+  },
+  {
+    "name": "file_backup_diff",
+    "description": "对比备份与当前文件；文本显示 diff，制品显示哈希/大小。",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "host": {
+          "type": "string"
+        },
+        "backup_id": {
+          "type": "string"
+        },
+        "workspace_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "host",
+        "backup_id"
+      ]
+    },
+    "domain": "file",
+    "tags": [
+      "file",
+      "readonly"
+    ],
+    "file": "backend/src/ops_agent/ops_toolkit.py"
+  },
+  {
+    "name": "file_backup_list",
+    "description": "列出某个远程文件的历史备份版本。",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "host": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "workspace_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "host",
+        "path"
+      ]
+    },
+    "domain": "file",
+    "tags": [
+      "file",
+      "readonly"
+    ],
+    "file": "backend/src/ops_agent/ops_toolkit.py"
+  },
+  {
+    "name": "file_backup_restore",
+    "description": "恢复指定备份版本；恢复前会再次备份当前文件。",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "host": {
+          "type": "string"
+        },
+        "backup_id": {
+          "type": "string"
+        },
+        "workspace_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "host",
+        "backup_id"
+      ]
+    },
+    "read_only": false,
+    "destructive": true,
+    "domain": "file",
+    "tags": [
+      "file",
+      "restore"
+    ],
+    "file": "backend/src/ops_agent/ops_toolkit.py"
+  },
+  {
+    "name": "k8s_delete_pod",
+    "description": "删除 Kubernetes Pod（写操作，需要审批）。",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "host": {
+          "type": "string",
+          "description": "执行 kubectl 的主机别名"
+        },
+        "pod": {
+          "type": "string",
+          "description": "Pod 名称"
+        },
+        "namespace": {
+          "type": "string",
+          "description": "命名空间，默认 default"
+        }
+      },
+      "required": [
+        "host",
+        "pod"
+      ]
+    },
+    "read_only": false,
+    "destructive": true,
+    "domain": "kubernetes",
+    "tags": [
+      "k8s",
+      "pod",
+      "write",
+      "destructive"
+    ],
+    "file": "backend/src/ops_agent/container_tools.py"
+  },
+  {
+    "name": "k8s_get",
+    "description": "查询 Kubernetes 资源（只读），支持 pods/deployments/services/nodes/events。",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "host": {
+          "type": "string",
+          "description": "执行 kubectl 的主机别名"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "pods",
+            "deployments",
+            "services",
+            "nodes",
+            "events",
+            "namespaces"
+          ],
+          "description": "资源类型，默认 pods"
+        },
+        "namespace": {
+          "type": "string",
+          "description": "命名空间，默认 default；集群级资源忽略"
+        },
+        "name": {
+          "type": "string",
+          "description": "可选，单个资源名"
+        },
+        "label_selector": {
+          "type": "string",
+          "description": "可选，标签选择器，例如 app=web"
+        }
+      },
+      "required": [
+        "host"
+      ]
+    },
+    "domain": "kubernetes",
+    "tags": [
+      "k8s",
+      "kubernetes",
+      "readonly"
+    ],
+    "file": "backend/src/ops_agent/container_tools.py"
+  },
+  {
+    "name": "k8s_logs",
+    "description": "读取 Kubernetes Pod 日志（只读）。",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "host": {
+          "type": "string",
+          "description": "执行 kubectl 的主机别名"
+        },
+        "pod": {
+          "type": "string",
+          "description": "Pod 名称"
+        },
+        "namespace": {
+          "type": "string",
+          "description": "命名空间，默认 default"
+        },
+        "container": {
+          "type": "string",
+          "description": "可选，Pod 内的容器名"
+        },
+        "lines": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000,
+          "description": "日志行数，默认 200"
+        },
+        "previous": {
+          "type": "boolean",
+          "description": "是否读取上一次实例的日志"
+        }
+      },
+      "required": [
+        "host",
+        "pod"
+      ]
+    },
+    "domain": "kubernetes",
+    "tags": [
+      "k8s",
+      "logs",
+      "readonly"
+    ],
+    "file": "backend/src/ops_agent/container_tools.py"
+  },
+  {
+    "name": "k8s_rollout",
+    "description": "重启或扩缩 Kubernetes Deployment（写操作，需要审批）。",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "host": {
+          "type": "string",
+          "description": "执行 kubectl 的主机别名"
+        },
+        "deployment": {
+          "type": "string",
+          "description": "Deployment 名称"
+        },
+        "namespace": {
+          "type": "string",
+          "description": "命名空间，默认 default"
+        },
+        "action": {
+          "type": "string",
+          "enum": [
+            "restart",
+            "scale"
+          ],
+          "description": "restart 或 scale"
+        },
+        "replicas": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100,
+          "description": "scale 时的副本数"
+        }
+      },
+      "required": [
+        "host",
+        "deployment",
+        "action"
+      ]
+    },
+    "read_only": false,
+    "domain": "kubernetes",
+    "tags": [
+      "k8s",
+      "deployment",
+      "write"
+    ],
+    "file": "backend/src/ops_agent/container_tools.py"
+  },
+  {
+    "name": "list_running_services",
+    "description": "列出目标服务器上正在运行的 systemd 服务（只读），最多返回 80 行。",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "host": {
+          "type": "string",
+          "description": "目标主机别名（必须在授权列表内）"
+        }
+      },
+      "required": [
+        "host"
+      ]
+    },
+    "domain": "service",
+    "tags": [
+      "service",
+      "readonly",
+      "list"
+    ],
+    "file": "backend/src/ops_agent/tools.py"
+  },
+  {
+    "name": "local_list",
+    "description": "列出已授权本地目录中的文件。路径必须是绝对路径，且位于设置页“本地资源”授权的读目录内；敏感目录始终不可访问。",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "绝对路径"
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 300,
+          "description": "最多返回条数，默认 100"
+        }
+      },
+      "required": [
+        "path"
+      ]
+    },
+    "domain": "local",
+    "tags": [
+      "local",
+      "files",
+      "readonly"
+    ],
+    "file": "backend/src/ops_agent/local_tools.py"
+  },
+  {
+    "name": "local_read",
+    "description": "读取已授权本地目录中的文本文件，受读取大小上限约束；二进制文件请使用上传工具。",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "绝对路径"
+        },
+        "max_bytes": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "读取上限，默认使用设置值"
+        }
+      },
+      "required": [
+        "path"
+      ]
+    },
+    "domain": "local",
+    "tags": [
+      "local",
+      "files",
+      "readonly"
+    ],
+    "file": "backend/src/ops_agent/local_tools.py"
+  },
+  {
+    "name": "local_write",
+    "description": "写入已授权本地目录中的文本文件，需要人工审批；仅支持 overwrite 或 append，敏感目录与符号链接拒绝写入。",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "绝对路径"
+        },
+        "content": {
+          "type": "string",
+          "description": "文本内容"
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "overwrite",
+            "append"
+          ],
+          "description": "覆盖或追加，默认 overwrite"
+        },
+        "create_dirs": {
+          "type": "boolean",
+          "description": "父目录不存在时是否创建，默认 true"
+        }
+      },
+      "required": [
+        "path",
+        "content"
+      ]
+    },
+    "domain": "local",
+    "tags": [
+      "local",
+      "files",
+      "write"
+    ],
+    "read_only": false,
+    "file": "backend/src/ops_agent/local_tools.py"
+  },
+  {
+    "name": "propose_batch_change",
+    "description": "把多主机部署/更新整理成变更计划（草稿），本身不执行任何远端操作。用于需要在一组服务器上串行执行同一操作的场景：每台服务器生成一个执行步骤，可选一个只读核验步骤和一个回滚步骤。计划会出现在运维控制台的变更页，由用户检查、提交并逐台审批后才执行。生成前必须先与用户确认目标服务器、执行命令、核验与回滚方式。",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "workspace_id": {
+          "type": "string",
+          "description": "项目 ID；省略时使用当前会话绑定项目"
+        },
+        "title": {
+          "type": "string",
+          "description": "变更标题"
+        },
+        "tool_name": {
+          "type": "string",
+          "description": "执行工具，例如 run_shell / restart_service / docker_container_action / k8s_rollout / remote_file_write"
+        },
+        "servers": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "description": "目标服务器别名，顺序即执行顺序，重复项会去重"
+        },
+        "arguments": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "执行工具参数；host 会按每台服务器自动填充"
+        },
+        "summary": {
+          "type": "string",
+          "description": "变更说明"
+        },
+        "impact": {
+          "type": "string",
+          "description": "预计影响"
+        },
+        "verify_tool_name": {
+          "type": "string",
+          "description": "可选只读核验工具，例如 check_service_status / check_disk_usage / run_command"
+        },
+        "verify_arguments": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "核验参数；host 自动填充"
+        },
+        "rollback_tool_name": {
+          "type": "string",
+          "description": "可选回滚工具"
+        },
+        "rollback_arguments": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "回滚参数；host 自动填充"
+        }
+      },
+      "required": [
+        "title",
+        "tool_name",
+        "servers",
+        "arguments"
+      ]
+    },
+    "read_only": false,
+    "destructive": false,
+    "domain": "change",
+    "tags": [
+      "ops",
+      "change",
+      "plan"
+    ],
+    "file": "backend/src/ops_agent/ops_toolkit.py"
+  },
+  {
+    "name": "read_context_ref",
+    "description": "按 ref 读取被折叠/存档的工具结果原文，可分页。当上下文中的工具结果只显示预览或折叠提示时使用。",
+    "parameters": "{'type': 'object', 'properties': {'ref': {'type': 'string', 'description': '上下文引用编号，例如 ctx_...'}, 'offset': {'type': 'integer', 'minimum': 0, 'description': '起始字符位置，默认 0'}, 'max_chars': {'type': 'integer', 'minimum': 500, 'maximum': MAX_RETURN_CHARS, 'description': '本次最多返回字符数，默认 6000'}}, 'required': ['ref']}",
+    "source": "builtin",
+    "domain": "context",
+    "tags": [
+      "context",
+      "history",
+      "readonly"
+    ],
+    "file": "backend/src/core/context_tools.py"
+  },
+  {
+    "name": "read_context_source",
+    "description": "按来源 ID 读取项目资料的完整内容：历史事件、项目记忆版本或知识库块。当 search_project_context 只返回片段时使用。只读操作。",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "source_type": {
+          "type": "string",
+          "enum": [
+            "history",
+            "memory",
+            "knowledge"
+          ]
+        },
+        "source_id": {
+          "type": "string",
+          "description": "事件/记忆/知识块 ID"
+        },
+        "revision_id": {
+          "type": "string",
+          "description": "记忆版本 ID；省略时读取当前版本"
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "max_chars": {
+          "type": "integer",
+          "minimum": 500,
+          "maximum": 8000
+        }
+      },
+      "required": [
+        "source_type",
+        "source_id"
+      ]
+    },
+    "source": "builtin",
+    "domain": "context",
+    "tags": [
+      "context",
+      "memory",
+      "readonly"
+    ],
+    "file": "backend/src/core/project_memory.py"
+  },
+  {
+    "name": "remote_file_delete",
+    "description": "删除远程文件；删除前自动备份。",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "host": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "workspace_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "host",
+        "path"
+      ]
+    },
+    "read_only": false,
+    "destructive": true,
+    "domain": "file",
+    "tags": [
+      "file",
+      "delete"
+    ],
+    "file": "backend/src/ops_agent/ops_toolkit.py"
+  },
+  {
+    "name": "remote_file_read",
+    "description": "读取远程文本文件（直连 SFTP，最多 1MB）。",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "host": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "max_bytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000
+        }
+      },
+      "required": [
+        "host",
+        "path"
+      ]
+    },
+    "domain": "file",
+    "tags": [
+      "file",
+      "readonly"
+    ],
+    "file": "backend/src/ops_agent/ops_toolkit.py"
+  },
+  {
+    "name": "remote_file_stat",
+    "description": "查看远程文件大小、权限、修改时间和类型。",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "host": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "host",
+        "path"
+      ]
+    },
+    "domain": "file",
+    "tags": [
+      "file",
+      "readonly"
+    ],
+    "file": "backend/src/ops_agent/ops_toolkit.py"
+  },
+  {
+    "name": "remote_file_write",
+    "description": "原子写入远程文本文件；写入前自动备份当前文件。",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "host": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "content": {
+          "type": "string"
+        },
+        "workspace_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "host",
+        "path",
+        "content"
+      ]
+    },
+    "read_only": false,
+    "destructive": true,
+    "domain": "file",
+    "tags": [
+      "file",
+      "write"
+    ],
+    "file": "backend/src/ops_agent/ops_toolkit.py"
+  },
+  {
+    "name": "restart_service",
+    "description": "重启目标服务器上的某个 systemd 服务（写操作，需要人工审批）。仅能操作授权列表内的服务。",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "host": {
+          "type": "string",
+          "description": "目标主机别名（必须在授权列表内）"
+        },
+        "service": {
+          "type": "string",
+          "description": "systemd 服务名，必须在可重启授权列表内"
+        }
+      },
+      "required": [
+        "host",
+        "service"
+      ]
+    },
+    "domain": "service",
+    "tags": [
+      "service",
+      "write",
+      "destructive"
+    ],
+    "read_only": false,
+    "destructive": true,
+    "file": "backend/src/ops_agent/tools.py"
+  },
+  {
+    "name": "run_command",
+    "description": "在目标服务器执行受控只读命令。允许 docker ps/inspect/logs/stats、find、grep、tail/head/cat/ls/stat/du/wc、systemctl status/cat/show、journalctl、ss/ps/df/free/uptime/ip。禁止引号外的管道、重定向、命令串联和写操作；路径应在该服务器的可读目录内，目录外会进入人工审批。适合定位容器/服务单元、查找并读取业务日志。",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "host": {
+          "type": "string",
+          "description": "目标主机别名（必须在授权列表内）"
+        },
+        "command": {
+          "type": "string",
+          "description": "单条只读命令，例如 docker logs --tail 200 embykeeper；find /opt -maxdepth 3 -name '*.log'；grep -n '签到' /opt/embykeeper/logs/app.log"
+        },
+        "timeout_seconds": {
+          "type": "integer",
+          "minimum": 5,
+          "maximum": 60,
+          "description": "命令超时秒数，默认 25"
+        },
+        "max_output_chars": {
+          "type": "integer",
+          "minimum": 1000,
+          "maximum": 20000,
+          "description": "最多返回字符数，默认 12000"
+        }
+      },
+      "required": [
+        "host",
+        "command"
+      ]
+    },
+    "domain": "diagnostic",
+    "tags": [
+      "command",
+      "diagnostic",
+      "readonly"
+    ],
+    "file": "backend/src/ops_agent/tools.py"
+  },
+  {
+    "name": "run_diagnostic",
+    "description": "在目标服务器上运行预置的只读诊断模板：内存、负载、inode、进程 TOP、失败服务、监听端口、网络接口、时间同步、最近错误、服务日志、OOM 事件。",
+    "parameters": "{'type': 'object', 'properties': {'host': {'type': 'string', 'description': '目标主机别名（必须在授权列表内）'}, 'check': {'type': 'string', 'enum': sorted(_DIAGNOSTIC_COMMANDS), 'description': '诊断项'}, 'service': {'type': 'string', 'description': '仅 service_logs 需要的 systemd 服务名'}, 'lines': {'type': 'integer', 'minimum': 1, 'maximum': 200, 'description': '日志或进程行数，默认 40'}, 'timeout_seconds': {'type': 'integer', 'minimum': DIAGNOSTIC_MIN_TIMEOUT_SECONDS, 'maximum': DIAGNOSTIC_MAX_TIMEOUT_SECONDS, 'description': '命令超时秒数。默认按诊断项取值：journalctl 类 40s，systemctl 类 30s，其余 15-20s'}}, 'required': ['host', 'check']}",
+    "domain": "diagnostic",
+    "tags": [
+      "diagnostic",
+      "readonly"
+    ],
+    "file": "backend/src/ops_agent/tools.py"
+  },
+  {
+    "name": "run_shell",
+    "description": "完全访问模式的通用 Shell：在授权主机执行任意命令，支持管道、重定向、后台服务操作和 sudo -n。命令会先经过安全策略：灾难性命令（如 rm -rf /、格式化磁盘、关机）直接拒绝，命中用户规则时拒绝或请求确认。同一运行内会复用一条远端 shell（tssh 兼容主机会过一次堡垒机菜单后保持，常驻 Agent 端点使用被控端持久会话）：环境变量、工作目录和 shell 变量都会保留，不必每条命令都写 cd 或重新 export/激活虚拟环境；超时或会话退出后会自动重建。一条命令里可以组合多个互不依赖的检查（管道、重定向、&& 或小脚本）。不要使用交互式命令；sudo 需要主机为当前 SSH 用户配置 NOPASSWD。",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "host": {
+          "type": "string",
+          "description": "目标主机别名（必须在授权列表内）"
+        },
+        "command": {
+          "type": "string",
+          "description": "任意 Shell 命令，支持管道和重定向，例如 sudo -n systemctl restart nginx 或 apt-get update && apt-get install -y htop"
+        },
+        "cwd": {
+          "type": "string",
+          "description": "要切换到的目录；省略则沿用当前目录"
+        },
+        "timeout_seconds": {
+          "type": "integer",
+          "minimum": 5,
+          "maximum": 300,
+          "description": "命令超时秒数，默认 60"
+        },
+        "max_output_chars": {
+          "type": "integer",
+          "minimum": 1000,
+          "maximum": 200000,
+          "description": "最多返回字符数，默认 20000"
+        }
+      },
+      "required": [
+        "host",
+        "command"
+      ]
+    },
+    "source": "builtin",
+    "domain": "shell",
+    "tags": [
+      "shell",
+      "write",
+      "destructive"
+    ],
+    "read_only": false,
+    "destructive": true,
+    "required_mode": "full",
+    "file": "backend/src/ops_agent/tools.py"
+  },
+  {
+    "name": "search_knowledge",
+    "description": "检索运维知识库（运维手册、历史工单等），返回带出处的文档片段。当前工作区的文档与全局文档会一起检索。只读操作。",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "query": {
+          "type": "string",
+          "description": "检索问题或关键词"
+        },
+        "top_k": {
+          "type": "integer",
+          "description": "返回条数（1-10，默认 5）"
+        }
+      },
+      "required": [
+        "query"
+      ]
+    },
+    "domain": "knowledge",
+    "tags": [
+      "rag",
+      "readonly"
+    ],
+    "file": "backend/src/core/tools/registry.py"
+  },
+  {
+    "name": "search_project_context",
+    "description": "检索当前项目的共享资料：项目记忆、知识库文档和同项目其他会话的历史。当当前上下文缺少项目配置、历史决定或旧会话细节时使用。只读操作。",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "query": {
+          "type": "string",
+          "description": "检索问题或关键词"
+        },
+        "types": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "memory",
+              "knowledge",
+              "history"
+            ]
+          },
+          "description": "限定检索类型，默认全部"
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10,
+          "description": "最多返回几条，默认 6"
+        }
+      },
+      "required": [
+        "query"
+      ]
+    },
+    "source": "builtin",
+    "domain": "context",
+    "tags": [
+      "context",
+      "memory",
+      "rag",
+      "readonly"
+    ],
+    "file": "backend/src/core/project_memory.py"
+  },
+  {
+    "name": "search_session_history",
+    "description": "按关键词检索本会话较早的用户问题、回答和工具结果。当压缩摘要信息不足、需要找回之前排查细节时使用。",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "query": {
+          "type": "string",
+          "description": "检索关键词"
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10,
+          "description": "返回条数，默认 5"
+        }
+      },
+      "required": [
+        "query"
+      ]
+    },
+    "source": "builtin",
+    "domain": "context",
+    "tags": [
+      "context",
+      "history",
+      "search",
+      "readonly"
+    ],
+    "file": "backend/src/core/context_tools.py"
+  },
+  {
+    "name": "search_tools",
+    "description": "按关键词检索工具目录（内置、MCP、自定义工具）。当现有工具不够用时先调用它；匹配到的工具会在下一轮加入可用列表。",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "query": {
+          "type": "string",
+          "description": "能力关键词，例如 磁盘、日志、echo"
+        },
+        "top_k": {
+          "type": "integer",
+          "description": "最多返回几个工具（1-10）",
+          "minimum": 1,
+          "maximum": 10
+        }
+      },
+      "required": [
+        "query"
+      ]
+    },
+    "source": "builtin",
+    "domain": "meta",
+    "tags": [
+      "meta",
+      "search"
+    ],
+    "file": "backend/src/core/tool_catalog.py"
+  },
+  {
+    "name": "search_wiki",
+    "description": "检索本项目的运维 Wiki（项目信息、架构与接入、各服务器运维手册）。回答主机状态、服务与端口、部署、Nginx、存储、安全、备份等问题前应先检索 Wiki；Wiki 里已有的事实不要重复上机采集。只读操作。本工具返回摘要与 page_id；需要完整内容时用 wiki_read(page_id=...)。",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "query": {
+          "type": "string",
+          "description": "检索关键词，如服务名、主机名、端口"
+        },
+        "top_k": {
+          "type": "integer",
+          "description": "返回条数（1-10，默认 5）"
+        }
+      },
+      "required": [
+        "query"
+      ]
+    },
+    "domain": "knowledge",
+    "tags": [
+      "wiki",
+      "readonly"
+    ],
+    "file": "backend/src/ops_agent/tools.py"
+  },
+  {
+    "name": "update_plan",
+    "description": "更新当前任务的待办清单，仅用于复杂任务。跨主机、多检查维度或多阶段写操作的任务开始时先列出 3-6 个可验证步骤；执行中把当前步骤设为 in_progress、完成后设为 completed，同一时间最多一个 in_progress。每次必须提交完整清单（全部步骤的最新状态），不是只提交变化项。单次查询、单条命令不要调用。",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "properties": {
+              "title": {
+                "type": "string",
+                "description": "一句可验证的步骤描述"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "pending",
+                  "in_progress",
+                  "completed"
+                ]
+              }
+            },
+            "required": [
+              "title",
+              "status"
+            ]
+          }
+        }
+      },
+      "required": [
+        "items"
+      ]
+    },
+    "domain": "meta",
+    "tags": [
+      "meta",
+      "plan",
+      "readonly"
+    ],
+    "file": "backend/src/core/tools/registry.py"
+  },
+  {
+    "name": "upload_to_server",
+    "description": "把已授权本地上传目录中的文件通过 SFTP 上传到服务器；远端路径必须位于服务器允许写入的根目录内。需要人工审批，上传后校验大小并返回 sha256。",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "host": {
+          "type": "string",
+          "description": "服务器别名"
+        },
+        "local_path": {
+          "type": "string",
+          "description": "本机绝对路径"
+        },
+        "remote_path": {
+          "type": "string",
+          "description": "远端绝对路径"
+        },
+        "timeout_seconds": {
+          "type": "integer",
+          "minimum": 5,
+          "maximum": 300,
+          "description": "超时秒数，默认 30"
+        }
+      },
+      "required": [
+        "host",
+        "local_path",
+        "remote_path"
+      ]
+    },
+    "destructive": true,
+    "domain": "local",
+    "tags": [
+      "local",
+      "upload",
+      "write"
+    ],
+    "read_only": false,
+    "file": "backend/src/ops_agent/local_tools.py"
+  },
+  {
+    "name": "wiki_note_add",
+    "description": "给 Wiki 页面添加人工备注；备注与采集事实分开。",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "page_id": {
+          "type": "string"
+        },
+        "content_md": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "page_id",
+        "content_md"
+      ]
+    },
+    "read_only": false,
+    "domain": "wiki",
+    "tags": [
+      "wiki",
+      "write",
+      "note"
+    ],
+    "file": "backend/src/ops_agent/ops_toolkit.py"
+  },
+  {
+    "name": "wiki_read",
+    "description": "读取 Wiki 页面完整原文；可传 page_id，或 server_id + category。search_wiki 只返回摘要，需要完整部署/重启/配置信息时调用本工具。在查询服务器之前，先用 search_wiki 检索，再用本工具读取完整内容。",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "page_id": {
+          "type": "string"
+        },
+        "workspace_id": {
+          "type": "string"
+        },
+        "server_id": {
+          "type": "string"
+        },
+        "category": {
+          "type": "string"
+        }
+      }
+    },
+    "domain": "wiki",
+    "tags": [
+      "wiki",
+      "readonly"
+    ],
+    "file": "backend/src/ops_agent/ops_toolkit.py"
+  },
+  {
+    "name": "wiki_refresh",
+    "description": "提交只读采集/刷新任务；不改服务器。",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "workspace_id": {
+          "type": "string"
+        },
+        "server_id": {
+          "type": "string"
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "quick",
+            "full"
+          ]
+        }
+      }
+    },
+    "domain": "wiki",
+    "tags": [
+      "wiki",
+      "readonly",
+      "job"
+    ],
+    "file": "backend/src/ops_agent/ops_toolkit.py"
+  },
+  {
+    "name": "workspace_list",
+    "description": "f'列出当前工作区中的文件和目录。{scope}'",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "目录，默认工作区根目录"
+        },
+        "depth": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3,
+          "description": "递归深度，默认 2"
+        },
+        "include_hidden": {
+          "type": "boolean",
+          "description": "是否包含隐藏文件，默认 false"
+        }
+      }
+    },
+    "source": "builtin",
+    "domain": "workspace",
+    "tags": [
+      "workspace",
+      "files",
+      "readonly"
+    ],
+    "file": "backend/src/agent_ext_workspace/tools.py"
+  },
+  {
+    "name": "workspace_read",
+    "description": "f'读取当前工作区中的文本文件，返回带行号的内容。{scope}不要读取或输出密钥文件中的敏感值。'",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "文件路径"
+        },
+        "start_line": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "起始行，默认 1"
+        },
+        "max_lines": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 500,
+          "description": "最多读取行数，默认 200"
+        }
+      },
+      "required": [
+        "path"
+      ]
+    },
+    "source": "builtin",
+    "domain": "workspace",
+    "tags": [
+      "workspace",
+      "files",
+      "readonly"
+    ],
+    "file": "backend/src/agent_ext_workspace/tools.py"
+  },
+  {
+    "name": "workspace_search",
+    "description": "f'在当前工作区文本文件中搜索内容，返回文件、行号和片段。{scope}'",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "query": {
+          "type": "string",
+          "description": "搜索关键词"
+        },
+        "path": {
+          "type": "string",
+          "description": "搜索目录，默认工作区根目录"
+        },
+        "glob": {
+          "type": "string",
+          "description": "文件名过滤，例如 *.py 或 *.log"
+        },
+        "max_results": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 50,
+          "description": "最多返回条数，默认 20"
+        }
+      },
+      "required": [
+        "query"
+      ]
+    },
+    "source": "builtin",
+    "domain": "workspace",
+    "tags": [
+      "workspace",
+      "files",
+      "search",
+      "readonly"
+    ],
+    "file": "backend/src/agent_ext_workspace/tools.py"
+  },
+  {
+    "name": "workspace_shell",
+    "description": "f'在本地工作区目录执行 Shell 命令。{scope}同一运行内复用同一个 shell：工作目录、环境变量和 shell 变量会跨命令保留，不必每次重复 cd。互不依赖的检查尽量合并到一条命令里。命令始终需要人工审批；它可能访问工作区之外的本地文件，请谨慎使用。需要多步修改同一脚本/配置时，先读取确认，再一次把全部修改、重启和验证写进同一条命令（一个脚本/heredoc），避免拆成多次调用导致反复审批。'",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "command": {
+          "type": "string",
+          "description": "Shell 命令"
+        },
+        "cwd": {
+          "type": "string",
+          "description": "要切换到的目录；省略或 . 表示沿用当前目录"
+        },
+        "timeout_seconds": {
+          "type": "integer",
+          "minimum": 5,
+          "maximum": 120,
+          "description": "超时秒数，默认 30"
+        },
+        "max_output_chars": {
+          "type": "integer",
+          "minimum": 1000,
+          "maximum": 50000,
+          "description": "最多返回字符数，默认 12000"
+        }
+      },
+      "required": [
+        "command"
+      ]
+    },
+    "destructive": true,
+    "source": "builtin",
+    "domain": "workspace",
+    "tags": [
+      "workspace",
+      "shell",
+      "write",
+      "destructive"
+    ],
+    "read_only": false,
+    "file": "backend/src/agent_ext_workspace/tools.py"
+  },
+  {
+    "name": "workspace_write",
+    "description": "f'在当前工作区写入文本文件（覆盖或追加）。{scope}写操作默认需要人工审批。'",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "文件路径"
+        },
+        "content": {
+          "type": "string",
+          "description": "要写入的文本内容"
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "overwrite",
+            "append"
+          ],
+          "description": "覆盖或追加，默认 overwrite"
+        },
+        "create_dirs": {
+          "type": "boolean",
+          "description": "父目录不存在时是否创建，默认 true"
+        }
+      },
+      "required": [
+        "path",
+        "content"
+      ]
+    },
+    "source": "builtin",
+    "domain": "workspace",
+    "tags": [
+      "workspace",
+      "files",
+      "write"
+    ],
+    "read_only": false,
+    "file": "backend/src/agent_ext_workspace/tools.py"
+  }
+]

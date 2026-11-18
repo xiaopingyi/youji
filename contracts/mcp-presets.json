@@ -1,0 +1,918 @@
+[
+  {
+    "id": "oracle-oci",
+    "title": "Oracle Cloud（OCI）",
+    "name": "oracle-oci",
+    "category": "云服务",
+    "description": "通过 OCI SDK 管理计算、网络、存储、身份等云资源，权限跟随本机 OCI 配置。",
+    "command": "uvx",
+    "args": [
+      "oracle.oci-cloud-mcp-server@latest"
+    ],
+    "fields": [
+      {
+        "key": "OCI_CONFIG_PROFILE",
+        "label": "OCI 配置名",
+        "target": "env",
+        "secret": false,
+        "placeholder": "DEFAULT",
+        "help": "~/.oci/config 中的 profile 名；留空使用 DEFAULT。会话过期需重新 oci session authenticate。",
+        "kind": "text",
+        "required": false
+      }
+    ],
+    "approval_mode": "always",
+    "allowed_tools": [],
+    "trust_readonly_annotations": false,
+    "timeout_seconds": 90,
+    "homepage": "https://github.com/oracle/mcp",
+    "notes": "需要 OCI CLI 与 ~/.oci/config；操作权限等于该 profile。Oracle 标注为参考实现，非生产级。",
+    "runtime_available": true,
+    "runtime_hint": ""
+  },
+  {
+    "id": "aliyun-oss",
+    "title": "阿里云 OSS",
+    "name": "aliyun-oss",
+    "category": "云服务",
+    "description": "查询与操作阿里云对象存储：列 Bucket、看用量、上传/删除对象。",
+    "command": "npx",
+    "args": [
+      "alibabacloud-oss-mcp-server"
+    ],
+    "fields": [
+      {
+        "key": "OSS_ACCESS_KEY_ID",
+        "label": "AccessKey ID",
+        "target": "env",
+        "secret": false,
+        "placeholder": "LTAI...",
+        "help": "",
+        "kind": "text",
+        "required": true
+      },
+      {
+        "key": "OSS_ACCESS_KEY_SECRET",
+        "label": "AccessKey Secret",
+        "target": "env",
+        "secret": true,
+        "placeholder": "AccessKey Secret",
+        "help": "建议使用只读或限定 Bucket 的 RAM 子账号。",
+        "kind": "text",
+        "required": true
+      },
+      {
+        "key": "OSS_REGION",
+        "label": "地域",
+        "target": "env",
+        "secret": false,
+        "placeholder": "oss-cn-hangzhou",
+        "help": "",
+        "kind": "text",
+        "required": true
+      }
+    ],
+    "approval_mode": "always",
+    "allowed_tools": [],
+    "trust_readonly_annotations": false,
+    "timeout_seconds": 60,
+    "homepage": "https://github.com/aliyun/alibabacloud-oss-mcp-server",
+    "notes": "阿里云官方；AK 权限很大，建议 RAM 子账号并限制到具体 Bucket。",
+    "runtime_available": true,
+    "runtime_hint": ""
+  },
+  {
+    "id": "tencent-cls",
+    "title": "腾讯云日志（CLS）",
+    "name": "tencent-cls",
+    "category": "云服务",
+    "description": "检索腾讯云 CLS 日志、查询指标与告警，适合线上排障。",
+    "command": "npx",
+    "args": [
+      "-y",
+      "cls-mcp-server@latest"
+    ],
+    "fields": [
+      {
+        "key": "TENCENTCLOUD_SECRET_ID",
+        "label": "SecretId",
+        "target": "env",
+        "secret": false,
+        "placeholder": "AKID...",
+        "help": "",
+        "kind": "text",
+        "required": true
+      },
+      {
+        "key": "TENCENTCLOUD_SECRET_KEY",
+        "label": "SecretKey",
+        "target": "env",
+        "secret": true,
+        "placeholder": "SecretKey",
+        "help": "建议使用只读 CLS 权限的子账号密钥。",
+        "kind": "text",
+        "required": true
+      },
+      {
+        "key": "TENCENTCLOUD_REGION",
+        "label": "地域",
+        "target": "env",
+        "secret": false,
+        "placeholder": "ap-guangzhou",
+        "help": "",
+        "kind": "text",
+        "required": false
+      }
+    ],
+    "approval_mode": "always",
+    "allowed_tools": [],
+    "trust_readonly_annotations": false,
+    "timeout_seconds": 60,
+    "homepage": "https://github.com/Tencent/cls-mcp-server",
+    "notes": "腾讯云官方。工具未声明只读，全部需要审批。",
+    "runtime_available": true,
+    "runtime_hint": ""
+  },
+  {
+    "id": "aws-api",
+    "title": "AWS",
+    "name": "aws",
+    "category": "云服务",
+    "description": "通过 AWS CLI 调用云 API，覆盖 EC2、S3、IAM、CloudWatch 等服务。",
+    "command": "uvx",
+    "args": [
+      "--from",
+      "awslabs.aws-api-mcp-server",
+      "awslabs.aws-api-mcp-server"
+    ],
+    "fields": [
+      {
+        "key": "AWS_REGION",
+        "label": "默认地域",
+        "target": "env",
+        "secret": false,
+        "placeholder": "us-east-1",
+        "help": "",
+        "kind": "text",
+        "required": false
+      }
+    ],
+    "approval_mode": "always",
+    "allowed_tools": [],
+    "trust_readonly_annotations": false,
+    "timeout_seconds": 90,
+    "homepage": "https://github.com/awslabs/mcp",
+    "notes": "AWS 官方。凭据读取本机 ~/.aws；call_aws 等价于本机 CLI，务必使用最小权限凭据。",
+    "runtime_available": true,
+    "runtime_hint": ""
+  },
+  {
+    "id": "azure",
+    "title": "Azure",
+    "name": "azure",
+    "category": "云服务",
+    "description": "按服务分组管理 Azure 资源：AKS、App Service、存储、角色权限等。",
+    "command": "npx",
+    "args": [
+      "-y",
+      "@azure/mcp@latest",
+      "server",
+      "start"
+    ],
+    "fields": [],
+    "approval_mode": "always",
+    "allowed_tools": [],
+    "trust_readonly_annotations": false,
+    "timeout_seconds": 90,
+    "homepage": "https://github.com/Azure/azure-mcp",
+    "notes": "微软官方。需先在本机执行 az login 或配置服务主体；工具较多（实测 71 个）。",
+    "runtime_available": true,
+    "runtime_hint": ""
+  },
+  {
+    "id": "kubernetes",
+    "title": "Kubernetes",
+    "name": "kubernetes",
+    "category": "容器与编排",
+    "description": "查看 K8s 集群：Pod、Deployment、日志、事件，默认禁止破坏性工具。",
+    "command": "npx",
+    "args": [
+      "-y",
+      "mcp-server-kubernetes"
+    ],
+    "fields": [
+      {
+        "key": "KUBECONFIG",
+        "label": "kubeconfig 路径",
+        "target": "env",
+        "secret": false,
+        "placeholder": "~/.kube/config",
+        "help": "留空使用默认 kubeconfig。",
+        "kind": "text",
+        "required": false
+      }
+    ],
+    "approval_mode": "auto",
+    "allowed_tools": [],
+    "trust_readonly_annotations": false,
+    "timeout_seconds": 60,
+    "homepage": "https://github.com/Flux159/mcp-server-kubernetes",
+    "notes": "已用 ALLOW_ONLY_NON_DESTRUCTIVE_TOOLS 限制为只读；工具未审核只读声明，调用仍需审批。",
+    "runtime_available": true,
+    "runtime_hint": ""
+  },
+  {
+    "id": "docker",
+    "title": "Docker",
+    "name": "docker",
+    "category": "容器与编排",
+    "description": "管理本机 Docker：容器列表、日志、启停、镜像与 Compose 栈。",
+    "command": "uvx",
+    "args": [
+      "--from",
+      "mcp-server-docker",
+      "mcp-server-docker"
+    ],
+    "fields": [
+      {
+        "key": "DOCKER_HOST",
+        "label": "Docker 地址",
+        "target": "env",
+        "secret": false,
+        "placeholder": "unix:///var/run/docker.sock",
+        "help": "",
+        "kind": "text",
+        "required": false
+      }
+    ],
+    "approval_mode": "always",
+    "allowed_tools": [],
+    "trust_readonly_annotations": false,
+    "timeout_seconds": 60,
+    "homepage": "https://github.com/ckreiling/mcp-server-docker",
+    "notes": "能启停容器、删除卷，全部工具需要审批。",
+    "runtime_available": true,
+    "runtime_hint": ""
+  },
+  {
+    "id": "argocd",
+    "title": "Argo CD",
+    "name": "argocd",
+    "category": "容器与编排",
+    "description": "查询 Argo CD 应用的同步状态、健康度、历史与差异，默认只读。",
+    "command": "docker",
+    "args": [
+      "run",
+      "-i",
+      "--rm",
+      "-e",
+      "ARGOCD_BASE_URL",
+      "-e",
+      "ARGOCD_API_TOKEN",
+      "-e",
+      "MCP_READ_ONLY",
+      "argoprojlabs/mcp-for-argocd"
+    ],
+    "fields": [
+      {
+        "key": "ARGOCD_BASE_URL",
+        "label": "Argo CD 地址",
+        "target": "env",
+        "secret": false,
+        "placeholder": "https://argocd.example.com",
+        "help": "",
+        "kind": "text",
+        "required": true
+      },
+      {
+        "key": "ARGOCD_API_TOKEN",
+        "label": "API Token",
+        "target": "env",
+        "secret": true,
+        "placeholder": "Argo CD 账号 Token",
+        "help": "",
+        "kind": "text",
+        "required": true
+      }
+    ],
+    "approval_mode": "auto",
+    "allowed_tools": [],
+    "trust_readonly_annotations": false,
+    "timeout_seconds": 60,
+    "homepage": "https://github.com/argoproj-labs/mcp-for-argocd",
+    "requires_docker": true,
+    "notes": "已通过 MCP_READ_ONLY=true 限制为只读；首次运行需拉取镜像。",
+    "runtime_available": true,
+    "runtime_hint": ""
+  },
+  {
+    "id": "terraform",
+    "title": "Terraform",
+    "name": "terraform",
+    "category": "容器与编排",
+    "description": "查询 Terraform Registry 的 Provider、模块与文档，辅助编写和校验配置。",
+    "command": "docker",
+    "args": [
+      "run",
+      "-i",
+      "--rm",
+      "-e",
+      "TFE_TOKEN",
+      "hashicorp/terraform-mcp-server"
+    ],
+    "fields": [
+      {
+        "key": "TFE_TOKEN",
+        "label": "Terraform Cloud Token",
+        "target": "env",
+        "secret": true,
+        "placeholder": "可选，仅访问私有 Registry 时需要",
+        "help": "",
+        "kind": "text",
+        "required": false
+      }
+    ],
+    "approval_mode": "always",
+    "allowed_tools": [],
+    "trust_readonly_annotations": false,
+    "timeout_seconds": 60,
+    "homepage": "https://github.com/hashicorp/terraform-mcp-server",
+    "requires_docker": true,
+    "notes": "HashiCorp 官方；只提供 Registry 与文档查询，不执行 apply。首次运行需拉取镜像。",
+    "runtime_available": true,
+    "runtime_hint": ""
+  },
+  {
+    "id": "prometheus",
+    "title": "Prometheus",
+    "name": "prometheus",
+    "category": "监控与告警",
+    "description": "执行 PromQL 即时/范围查询，查看指标元数据与抓取目标状态。",
+    "command": "uvx",
+    "args": [
+      "--from",
+      "prometheus-mcp-server",
+      "prometheus-mcp-server"
+    ],
+    "fields": [
+      {
+        "key": "PROMETHEUS_URL",
+        "label": "Prometheus 地址",
+        "target": "env",
+        "secret": false,
+        "placeholder": "http://localhost:9090",
+        "help": "",
+        "kind": "text",
+        "required": true
+      }
+    ],
+    "approval_mode": "auto",
+    "allowed_tools": [
+      "health_check",
+      "execute_query",
+      "execute_range_query",
+      "list_metrics",
+      "get_metric_metadata",
+      "get_targets"
+    ],
+    "trust_readonly_annotations": true,
+    "timeout_seconds": 60,
+    "homepage": "https://github.com/pab1it0/prometheus-mcp-server",
+    "notes": "六个查询类工具均声明只读，已审核并免审批。",
+    "runtime_available": true,
+    "runtime_hint": ""
+  },
+  {
+    "id": "grafana",
+    "title": "Grafana",
+    "name": "grafana",
+    "category": "监控与告警",
+    "description": "查询 Grafana 面板、数据源、告警规则与日志，辅助定位问题。",
+    "command": "docker",
+    "args": [
+      "run",
+      "-i",
+      "--rm",
+      "-e",
+      "GRAFANA_URL",
+      "-e",
+      "GRAFANA_SERVICE_ACCOUNT_TOKEN",
+      "grafana/mcp-grafana",
+      "-t",
+      "stdio"
+    ],
+    "fields": [
+      {
+        "key": "GRAFANA_URL",
+        "label": "Grafana 地址",
+        "target": "env",
+        "secret": false,
+        "placeholder": "http://localhost:3000",
+        "help": "",
+        "kind": "text",
+        "required": true
+      },
+      {
+        "key": "GRAFANA_SERVICE_ACCOUNT_TOKEN",
+        "label": "Service Account Token",
+        "target": "env",
+        "secret": true,
+        "placeholder": "glsa_...",
+        "help": "",
+        "kind": "text",
+        "required": true
+      }
+    ],
+    "approval_mode": "auto",
+    "allowed_tools": [],
+    "trust_readonly_annotations": false,
+    "timeout_seconds": 60,
+    "homepage": "https://github.com/grafana/mcp-grafana",
+    "requires_docker": true,
+    "notes": "Grafana 官方；工具未审核只读声明，调用需要审批。首次运行需拉取镜像。",
+    "runtime_available": true,
+    "runtime_hint": ""
+  },
+  {
+    "id": "pagerduty",
+    "title": "PagerDuty",
+    "name": "pagerduty",
+    "category": "监控与告警",
+    "description": "查询值班表、事件与告警，辅助线上事件响应。",
+    "command": "uvx",
+    "args": [
+      "--from",
+      "pagerduty-mcp",
+      "pagerduty-mcp"
+    ],
+    "fields": [
+      {
+        "key": "PAGERDUTY_USER_API_KEY",
+        "label": "User API Key",
+        "target": "env",
+        "secret": true,
+        "placeholder": "u+...",
+        "help": "",
+        "kind": "text",
+        "required": true
+      }
+    ],
+    "approval_mode": "always",
+    "allowed_tools": [],
+    "trust_readonly_annotations": false,
+    "timeout_seconds": 60,
+    "homepage": "https://github.com/PagerDuty/pagerduty-mcp-server",
+    "notes": "PagerDuty 官方。能创建/确认事件，全部工具需要审批。",
+    "runtime_available": true,
+    "runtime_hint": ""
+  },
+  {
+    "id": "postgres",
+    "title": "PostgreSQL",
+    "name": "postgres",
+    "category": "数据库",
+    "description": "只读排查 PostgreSQL：表结构、索引、执行计划与慢查询分析。",
+    "command": "docker",
+    "args": [
+      "run",
+      "-i",
+      "--rm",
+      "-e",
+      "DATABASE_URI",
+      "crystaldba/postgres-mcp",
+      "--access-mode=restricted"
+    ],
+    "fields": [
+      {
+        "key": "DATABASE_URI",
+        "label": "连接串",
+        "target": "env",
+        "secret": true,
+        "placeholder": "postgresql://user:pass@host:5432/db",
+        "help": "包含密码，会加密保存；建议使用只读数据库账号。",
+        "kind": "text",
+        "required": true
+      }
+    ],
+    "approval_mode": "auto",
+    "allowed_tools": [],
+    "trust_readonly_annotations": false,
+    "timeout_seconds": 60,
+    "homepage": "https://github.com/crystaldba/postgres-mcp",
+    "requires_docker": true,
+    "notes": "以 restricted（只读）模式启动；工具未审核只读声明，调用需要审批。首次运行需拉取镜像。",
+    "runtime_available": true,
+    "runtime_hint": ""
+  },
+  {
+    "id": "mysql",
+    "title": "MySQL",
+    "name": "mysql",
+    "category": "数据库",
+    "description": "查看 MySQL 表结构、采样数据并执行 SQL，读类工具可免审批。",
+    "command": "uvx",
+    "args": [
+      "--from",
+      "mysql-mcp-server",
+      "mysql_mcp_server"
+    ],
+    "fields": [
+      {
+        "key": "MYSQL_HOST",
+        "label": "主机",
+        "target": "env",
+        "secret": false,
+        "placeholder": "127.0.0.1",
+        "help": "",
+        "kind": "text",
+        "required": true
+      },
+      {
+        "key": "MYSQL_PORT",
+        "label": "端口",
+        "target": "env",
+        "secret": false,
+        "placeholder": "3306",
+        "help": "",
+        "kind": "text",
+        "required": false
+      },
+      {
+        "key": "MYSQL_USER",
+        "label": "用户名",
+        "target": "env",
+        "secret": false,
+        "placeholder": "readonly",
+        "help": "",
+        "kind": "text",
+        "required": true
+      },
+      {
+        "key": "MYSQL_PASSWORD",
+        "label": "密码",
+        "target": "env",
+        "secret": true,
+        "placeholder": "密码",
+        "help": "",
+        "kind": "text",
+        "required": true
+      },
+      {
+        "key": "MYSQL_DATABASE",
+        "label": "数据库",
+        "target": "env",
+        "secret": false,
+        "placeholder": "app",
+        "help": "",
+        "kind": "text",
+        "required": true
+      }
+    ],
+    "approval_mode": "auto",
+    "allowed_tools": [
+      "get_schema_info",
+      "get_table_sample",
+      "execute_sql"
+    ],
+    "trust_readonly_annotations": true,
+    "timeout_seconds": 60,
+    "homepage": "https://github.com/designcomputer/mysql_mcp_server",
+    "notes": "查看结构与采样免审批；execute_sql 仍需要审批。",
+    "runtime_available": true,
+    "runtime_hint": ""
+  },
+  {
+    "id": "redis",
+    "title": "Redis",
+    "name": "redis",
+    "category": "数据库",
+    "description": "查看与操作 Redis：键、哈希、列表、JSON 与向量，共 53 个工具。",
+    "command": "uvx",
+    "args": [
+      "--from",
+      "redis-mcp-server",
+      "redis-mcp-server"
+    ],
+    "fields": [
+      {
+        "key": "REDIS_HOST",
+        "label": "主机",
+        "target": "env",
+        "secret": false,
+        "placeholder": "127.0.0.1",
+        "help": "",
+        "kind": "text",
+        "required": false
+      },
+      {
+        "key": "REDIS_PORT",
+        "label": "端口",
+        "target": "env",
+        "secret": false,
+        "placeholder": "6379",
+        "help": "",
+        "kind": "text",
+        "required": false
+      },
+      {
+        "key": "REDIS_PASSWORD",
+        "label": "密码",
+        "target": "env",
+        "secret": true,
+        "placeholder": "无密码可留空",
+        "help": "",
+        "kind": "text",
+        "required": false
+      }
+    ],
+    "approval_mode": "always",
+    "allowed_tools": [],
+    "trust_readonly_annotations": false,
+    "timeout_seconds": 60,
+    "homepage": "https://github.com/redis/mcp-redis",
+    "notes": "包含 set/del 等写操作，全部工具需要审批。",
+    "runtime_available": true,
+    "runtime_hint": ""
+  },
+  {
+    "id": "oracle-sqlcl",
+    "title": "Oracle 数据库（SQLcl）",
+    "name": "oracle-db",
+    "category": "数据库",
+    "description": "用 SQLcl 内置 MCP 连接 Oracle 数据库，执行 SQL/PLSQL 并分析结果。",
+    "command": "sql",
+    "args": [
+      "-mcp"
+    ],
+    "fields": [],
+    "approval_mode": "always",
+    "allowed_tools": [],
+    "trust_readonly_annotations": false,
+    "timeout_seconds": 90,
+    "homepage": "https://docs.oracle.com/en/database/oracle/sql-developer-vscode/25.3/sqdnx/starting-and-managing-sqlcl-mcp-server.html",
+    "notes": "需要本机安装 Oracle SQLcl 25.2+（sql 命令）；连接信息在 SQLcl 里保存。能执行写 SQL，全部需要审批。",
+    "runtime_available": false,
+    "runtime_hint": "未找到 sql，请先安装 Oracle SQLcl"
+  },
+  {
+    "id": "elasticsearch",
+    "title": "Elasticsearch",
+    "name": "elasticsearch",
+    "category": "数据库",
+    "description": "查看索引、映射、分片并检索文档，用于日志与搜索排障。",
+    "command": "npx",
+    "args": [
+      "-y",
+      "@elastic/mcp-server-elasticsearch"
+    ],
+    "fields": [
+      {
+        "key": "ES_URL",
+        "label": "Elasticsearch 地址",
+        "target": "env",
+        "secret": false,
+        "placeholder": "http://localhost:9200",
+        "help": "",
+        "kind": "text",
+        "required": true
+      },
+      {
+        "key": "ES_API_KEY",
+        "label": "API Key",
+        "target": "env",
+        "secret": true,
+        "placeholder": "Base64 API Key（也可用 ES_USERNAME/ES_PASSWORD）",
+        "help": "",
+        "kind": "text",
+        "required": true
+      }
+    ],
+    "approval_mode": "always",
+    "allowed_tools": [],
+    "trust_readonly_annotations": false,
+    "timeout_seconds": 60,
+    "homepage": "https://github.com/elastic/mcp-server-elasticsearch",
+    "notes": "Elastic 官方；工具未声明只读，全部需要审批。",
+    "runtime_available": true,
+    "runtime_hint": ""
+  },
+  {
+    "id": "gitlab",
+    "title": "GitLab",
+    "name": "gitlab",
+    "category": "开发协作",
+    "description": "查询项目、代码、提交、MR 与 Issue；默认只开放读类工具。",
+    "command": "npx",
+    "args": [
+      "-y",
+      "@zereight/mcp-gitlab"
+    ],
+    "fields": [
+      {
+        "key": "GITLAB_API_URL",
+        "label": "GitLab API 地址",
+        "target": "env",
+        "secret": false,
+        "placeholder": "https://gitlab.com/api/v4",
+        "help": "",
+        "kind": "text",
+        "required": true
+      },
+      {
+        "key": "GITLAB_PERSONAL_ACCESS_TOKEN",
+        "label": "Personal Access Token",
+        "target": "env",
+        "secret": true,
+        "placeholder": "glpat-...",
+        "help": "",
+        "kind": "text",
+        "required": true
+      }
+    ],
+    "approval_mode": "auto",
+    "allowed_tools": [
+      "discover_tools",
+      "health_check",
+      "get_file_blame",
+      "get_commit_diff",
+      "get_commit",
+      "list_commits",
+      "whoami",
+      "list_merge_requests",
+      "get_repository_tree",
+      "list_labels",
+      "list_project_members",
+      "list_projects",
+      "get_project",
+      "list_issue_discussions",
+      "get_issue",
+      "my_issues",
+      "list_issues",
+      "get_merge_request_notes",
+      "get_merge_request_note",
+      "get_merge_request_discussion",
+      "mr_discussions",
+      "get_merge_request_file_diff",
+      "list_merge_request_diffs",
+      "list_merge_request_changed_files",
+      "get_merge_request_diffs",
+      "get_merge_request",
+      "list_branches",
+      "get_branch",
+      "get_file_contents",
+      "search_repositories",
+      "get_merge_request_approval_state"
+    ],
+    "trust_readonly_annotations": true,
+    "timeout_seconds": 60,
+    "homepage": "https://github.com/zereight/gitlab-mcp",
+    "notes": "默认只开放 31 个读类工具且免审批；需要创建 MR/Issue 时，在已安装里编辑允许工具。",
+    "runtime_available": true,
+    "runtime_hint": ""
+  },
+  {
+    "id": "email",
+    "title": "QQ 邮箱",
+    "name": "email",
+    "category": "个人效率",
+    "description": "通过 IMAP/SMTP 检索、阅读和发送 QQ 邮件，使用邮箱授权码登录。",
+    "command": "npx",
+    "args": [
+      "--yes",
+      "--package=mcp-mail-server@2.1.2",
+      "mcp-mail-server"
+    ],
+    "fields": [
+      {
+        "key": "EMAIL_USER",
+        "label": "邮箱地址",
+        "target": "env",
+        "secret": false,
+        "placeholder": "123456@qq.com",
+        "help": "",
+        "kind": "text",
+        "required": true
+      },
+      {
+        "key": "EMAIL_PASS",
+        "label": "授权码",
+        "target": "env",
+        "secret": true,
+        "placeholder": "16 位授权码",
+        "help": "QQ 邮箱：设置 → 账号 → 开启 IMAP/SMTP 服务后生成，不是 QQ 密码。",
+        "kind": "text",
+        "required": true
+      }
+    ],
+    "approval_mode": "always",
+    "allowed_tools": [
+      "check_connection",
+      "list_mailboxes",
+      "search_messages",
+      "get_message",
+      "get_messages",
+      "send_email",
+      "reply_to_email"
+    ],
+    "trust_readonly_annotations": false,
+    "timeout_seconds": 60,
+    "homepage": "https://github.com/yunfeizhu/mcp-mail-server",
+    "notes": "全部工具需要审批；不开放删除、移动邮件或本地附件读写。需要 Node.js 22.13 或更高版本。",
+    "runtime_available": true,
+    "runtime_hint": ""
+  },
+  {
+    "id": "obsidian",
+    "title": "Obsidian 笔记库",
+    "name": "obsidian",
+    "category": "个人效率",
+    "description": "直接读写 Obsidian 笔记库目录中的 Markdown 笔记，无需安装插件、无需打开 Obsidian。",
+    "command": "npx",
+    "args": [
+      "-y",
+      "@modelcontextprotocol/server-filesystem@2.0.0",
+      "{vault_path}"
+    ],
+    "fields": [
+      {
+        "key": "vault_path",
+        "label": "笔记库目录",
+        "target": "arg",
+        "secret": false,
+        "placeholder": "/Users/me/Documents/MyVault",
+        "help": "Server 只能访问该目录及其子目录。",
+        "kind": "directory",
+        "required": true,
+        "suggestions": [
+          "/Users/yixiaoping/Documents/极空间"
+        ]
+      }
+    ],
+    "approval_mode": "auto",
+    "allowed_tools": [
+      "list_allowed_directories",
+      "list_directory",
+      "directory_tree",
+      "search_files",
+      "get_file_info",
+      "read_text_file",
+      "read_multiple_files",
+      "write_file",
+      "edit_file",
+      "create_directory"
+    ],
+    "trust_readonly_annotations": true,
+    "timeout_seconds": 60,
+    "homepage": "https://github.com/modelcontextprotocol/servers/tree/main/src/filesystem",
+    "notes": "读取类工具免审批；写入、编辑、新建目录需要审批。",
+    "runtime_available": true,
+    "runtime_hint": ""
+  },
+  {
+    "id": "cloudflare-api",
+    "title": "Cloudflare API",
+    "name": "cloudflare",
+    "category": "云服务",
+    "description": "通过 Cloudflare 官方远程 MCP 管理账户资源：Workers、DNS、R2、D1、KV、安全与网络配置等。",
+    "command": "npx",
+    "args": [
+      "-y",
+      "mcp-remote",
+      "https://mcp.cloudflare.com/mcp"
+    ],
+    "fields": [],
+    "approval_mode": "always",
+    "allowed_tools": [],
+    "trust_readonly_annotations": false,
+    "timeout_seconds": 60,
+    "homepage": "https://developers.cloudflare.com/agents/model-context-protocol/cloudflare/servers-for-cloudflare/",
+    "notes": "本机 MCP 客户端走 stdio，这里用 mcp-remote 桥接 Cloudflare 的 Streamable HTTP 端点。首次使用需先在终端执行 `npx -y mcp-remote https://mcp.cloudflare.com/mcp` 完成浏览器 OAuth，凭证缓存在 ~/.mcp-auth，之后应用内可直接启动；所有工具调用需审批。",
+    "runtime_available": true,
+    "runtime_hint": ""
+  },
+  {
+    "id": "cloudflare-docs",
+    "title": "Cloudflare 文档",
+    "name": "cloudflare-docs",
+    "category": "云服务",
+    "description": "检索 Cloudflare 官方文档与最佳实践（无需登录）：Workers、DNS、R2、D1、安全与网络配置等。",
+    "command": "npx",
+    "args": [
+      "-y",
+      "mcp-remote",
+      "https://docs.mcp.cloudflare.com/mcp"
+    ],
+    "fields": [],
+    "approval_mode": "auto",
+    "allowed_tools": [
+      "search_cloudflare_documentation",
+      "migrate_pages_to_workers_guide"
+    ],
+    "trust_readonly_annotations": true,
+    "timeout_seconds": 60,
+    "homepage": "https://developers.cloudflare.com/agents/model-context-protocol/cloudflare/servers-for-cloudflare/",
+    "notes": "无需登录的官方文档 MCP。首次启动时 npx 会下载 mcp-remote，初始化可能稍慢；若第一次显示启动失败，稍等一分钟会自动重试。",
+    "runtime_available": true,
+    "runtime_hint": ""
+  }
+]

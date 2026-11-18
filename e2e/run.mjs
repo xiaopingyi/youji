@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* E2E 入口：node e2e/run.mjs --suite a [--batch P0] [--case A1] [--real-model] [--keep-data] */
+/* E2E 入口：node e2e/run.mjs --suite a|q [--batch P0] [--case A1] [--real-model] [--keep-data] */
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -15,6 +15,7 @@ const SUITES = {
   d: () => import('./suites/d-scale.mjs'),
   e: () => import('./suites/e-features.mjs'),
   f: () => import('./suites/f-packaging.mjs'),
+  q: () => import('./suites/q-qoder-compare.mjs'),
 };
 
 function parseArgs(argv) {

@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
-  Alert,
   Button,
   Input,
   Modal,
   Popconfirm,
   Spin,
+  Switch,
   Tag,
   message,
   type InputRef,
@@ -20,6 +20,7 @@ import {
   LoadingOutlined,
   ReadOutlined,
   SearchOutlined,
+  WarningOutlined,
 } from '@ant-design/icons'
 
 import {
@@ -36,6 +37,7 @@ import {
   type TaskStateItem,
   type WorkspaceInfo,
 } from '../api'
+import type { KnowledgeSection } from './KnowledgePage'
 
 const ARTIFACT_TYPES: Record<string, string> = {
   file: '文件',
@@ -54,11 +56,13 @@ interface WorkbenchPanelProps {
   activeRun: RunInfo | null
   events: RunEventInfo[]
   activeSessionId: string | null
+  shareMemory: boolean
+  onToggleShareMemory: (value: boolean) => void
   leases: LeaseInfo[]
   onRevokeLease: (leaseId: string) => void
   searchOpen: boolean
   onSearchClose: () => void
-  onOpenKnowledge: (tab?: 'documents' | 'search' | 'memory') => void
+  onOpenKnowledge: (tab?: KnowledgeSection) => void
   onExport: () => void
   onClose: () => void
 }
@@ -87,6 +91,8 @@ export function WorkbenchPanel({
   activeRun,
   events,
   activeSessionId,
+  shareMemory,
+  onToggleShareMemory,
   leases,
   onRevokeLease,
   searchOpen,
@@ -97,6 +103,7 @@ export function WorkbenchPanel({
 }: WorkbenchPanelProps) {
   const [taskState, setTaskState] = useState<TaskStateInfo | null>(null)
   const [taskError, setTaskError] = useState('')
+  const [errorOpen, setErrorOpen] = useState(false)
   const [documents, setDocuments] = useState<DocumentInfo[]>([])
   const [memories, setMemories] = useState<MemoryInfo[]>([])
   const [loadingProject, setLoadingProject] = useState(false)
@@ -436,7 +443,26 @@ export function WorkbenchPanel({
           </div>
         )}
 
-        {taskError && <Alert type="error" showIcon message={taskError} />}
+        {taskError && (
+          <div className={`workbench-issue${errorOpen ? ' is-open' : ''}`}>
+            <button
+              type="button"
+              className="workbench-issue-line"
+              onClick={() => setErrorOpen((value) => !value)}
+            >
+              <WarningOutlined />
+              <span className="workbench-issue-label">
+                {taskError.split('：')[0] || '资料读取异常'}
+              </span>
+              <span className="workbench-issue-more">
+                {errorOpen ? '收起' : '详情'}
+              </span>
+            </button>
+            {errorOpen && (
+              <div className="workbench-issue-detail">{taskError}</div>
+            )}
+          </div>
+        )}
 
         {!activeSessionId ? (
           <div className="workbench-empty">选择一个任务后查看资料</div>
@@ -650,6 +676,14 @@ export function WorkbenchPanel({
                 </div>
               )}
 
+              <div className="workbench-share-memory">
+                <Switch
+                  size="small"
+                  checked={shareMemory}
+                  onChange={onToggleShareMemory}
+                />
+                <span>本会话参与项目记忆</span>
+              </div>
               <div className="workbench-subsection">
                 <div className="workbench-subhead">
                   <span><BookOutlined /> 项目知识</span>

@@ -76,7 +76,6 @@ const ACTION_LABELS: Record<string, string> = {
   'session.stopped': '会话停止',
   'audit.exported': '审计导出',
   'run.budget_exceeded': '预算中断',
-  'tool_policy.updated': '命令策略更新',
   'config.create': '配置新增',
   'config.update': '配置更新',
   'config.delete': '配置删除',

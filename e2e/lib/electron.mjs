@@ -48,9 +48,13 @@ export async function waitPortFree(timeout = 15000) {
   );
 }
 
+let desktopSeq = 0;
+
 export function prepareElectronConfig(ctx) {
   const base = path.join(ctx.baseDir, 'electron');
-  const userData = path.join(base, 'user-data');
+  // 每次启动独立数据目录：避免上一个用例退出不干净时 single-instance 锁把新实例顶掉。
+  desktopSeq += 1;
+  const userData = path.join(base, `user-data-${desktopSeq}`);
   fs.mkdirSync(userData, { recursive: true });
   const stubPort = ctx.stub.server.address().port;
   const envFile = path.join(base, 'electron.env');

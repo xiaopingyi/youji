@@ -6,6 +6,7 @@ import {
   Suspense,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -31,6 +32,7 @@ import {
   ArrowDownOutlined,
   BarChartOutlined,
   BookOutlined,
+  BugOutlined,
   CloseOutlined,
   CloudServerOutlined,
   CodeOutlined,
@@ -105,11 +107,13 @@ import {
   formatTime,
 } from '../status'
 
-export const KnowledgeDrawer = lazy(() =>
-  import('../components/KnowledgeDrawer').then((module) => ({
-    default: module.KnowledgeDrawer,
+const loadKnowledgePage = () => import('../components/KnowledgePage')
+export const KnowledgePage = lazy(() =>
+  loadKnowledgePage().then((module) => ({
+    default: module.KnowledgePage,
   })),
 )
+export const preloadKnowledgePage = loadKnowledgePage
 export const WorkshopPage = lazy(() =>
   import('../components/WorkshopPage').then((module) => ({
     default: module.WorkshopPage,
@@ -163,6 +167,7 @@ export const EVENT_KINDS = [
   'context_compacting',
   'context_compacted',
   'budget_exceeded',
+  'limit_reached',
   'user_injection',
 ]
 
@@ -319,6 +324,43 @@ export const MessageRow = memo(function MessageRow({
   const [negativeOpen, setNegativeOpen] = useState(false)
   const [negativeReasons, setNegativeReasons] = useState<string[]>([])
   const [negativeComment, setNegativeComment] = useState('')
+  const [contentExpanded, setContentExpanded] = useState(false)
+  const [contentOverflowing, setContentOverflowing] = useState(
+    () => !isAssistant && item.content.length > 400,
+  )
+  const contentRef = useRef<HTMLDivElement | null>(null)
+  const clampUserContent = !isAssistant && !editing
+
+  useEffect(() => {
+    setContentExpanded(false)
+    setContentOverflowing(!isAssistant && item.content.length > 400)
+  }, [item.id, isAssistant])
+
+  // 搜索命中或跳转到这条消息时直接展开，避免把要看的片段折在下面。
+  useEffect(() => {
+    if (located || searchHit) setContentExpanded(true)
+  }, [located, searchHit])
+
+  useLayoutEffect(() => {
+    if (!clampUserContent || contentExpanded) return
+    const element = contentRef.current
+    if (!element) return
+    const measure = () => {
+      // 未折叠时 clientHeight 等于全文高度，不能用来判断溢出；
+      // 直接拿全文高度和「四行 + 上下内边距」的折叠阈值比较。
+      const style = getComputedStyle(element)
+      const lineHeight = Number.parseFloat(style.lineHeight) || 24
+      const padding =
+        (Number.parseFloat(style.paddingTop) || 0) +
+        (Number.parseFloat(style.paddingBottom) || 0)
+      setContentOverflowing(element.scrollHeight > lineHeight * 4 + padding + 2)
+    }
+    measure()
+    // 开发模式下样式可能晚于首次 layout effect 注入，等尺寸稳定后再量一次。
+    const observer = new ResizeObserver(measure)
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [item.content, contentExpanded, clampUserContent])
 
   useEffect(() => {
     setNegativeReasons(item.feedback?.reasons ?? [])
@@ -475,9 +517,14 @@ export const MessageRow = memo(function MessageRow({
           </div>
         ) : (
           <div
+            ref={clampUserContent ? contentRef : undefined}
             className={`message-content ${
               isAssistant ? 'markdown-body' : ''
-            } ${editable ? 'is-editable' : ''}`}
+            } ${editable ? 'is-editable' : ''}${
+              clampUserContent && contentOverflowing && !contentExpanded
+                ? ' is-clamped'
+                : ''
+            }`}
             onClick={editable ? onStartEdit : undefined}
           >
             {isAssistant ? (
@@ -490,6 +537,35 @@ export const MessageRow = memo(function MessageRow({
             )}
           </div>
         )}
+        {clampUserContent && contentOverflowing ? (
+          <button
+            type="button"
+            className="message-expand"
+            aria-expanded={contentExpanded}
+            onClick={() => {
+              if (contentExpanded) {
+                setContentExpanded(false)
+                return
+              }
+              setContentExpanded(true)
+              // 展开后消息向上撑高；跟随底部/虚拟列表会重新定位，分几拍把开头拉回视口。
+              const reveal = () => {
+                const element = contentRef.current
+                const scroller = element?.closest('.messages-scroll') as HTMLElement | null
+                if (!element || !scroller) return
+                const delta =
+                  element.getBoundingClientRect().top -
+                  scroller.getBoundingClientRect().top
+                if (delta < 0) scroller.scrollTop += delta - 12
+              }
+              requestAnimationFrame(reveal)
+              window.setTimeout(reveal, 80)
+              window.setTimeout(reveal, 240)
+            }}
+          >
+            {contentExpanded ? '收起' : '展开全文'}
+          </button>
+        ) : null}
         {item.attachments?.length ? (
           <div className="message-attachments">
             {item.attachments.map((attachment) => (
@@ -644,6 +720,69 @@ export const SUGGESTIONS = [
   },
 ]
 
+export const WELCOME_TABS = [
+  {
+    key: 'inspect',
+    label: '巡检',
+    icon: <SafetyCertificateOutlined />,
+    items: SUGGESTIONS,
+  },
+  {
+    key: 'triage',
+    label: '排障',
+    icon: <BugOutlined />,
+    items: [
+      {
+        title: '服务起不来',
+        description: '看 systemd 状态和最近报错日志',
+        prompt: '帮我排查 xinjiapo 上 nginx 启动失败的原因，先看状态和最近日志',
+      },
+      {
+        title: '端口被占用',
+        description: '找出占用进程并判断能否释放',
+        prompt: '看看 xinjiapo 上 8080 端口被哪个进程占用，以及这个进程是否必须保留',
+      },
+      {
+        title: '磁盘写满',
+        description: '按目录定位大文件与可清理项',
+        prompt: '检查 xinjiapo 的磁盘使用率，找出占用最大的目录并给出清理建议',
+      },
+      {
+        title: '证书异常',
+        description: '检查过期时间与域名匹配',
+        prompt: '检查 xinjiapo 上 HTTPS 证书的过期时间和域名匹配情况',
+      },
+    ],
+  },
+  {
+    key: 'change',
+    label: '变更',
+    icon: <SwapOutlined />,
+    items: [
+      {
+        title: '重启服务',
+        description: '执行前确认，完成后自动验证',
+        prompt: '重启 ops-agent-demo.service，并在执行后验证运行状态',
+      },
+      {
+        title: '更新配置',
+        description: '改动前备份，逐条审批',
+        prompt: '把 xinjiapo 上 nginx 的 worker_processes 调整为 4，改前先备份配置',
+      },
+      {
+        title: '清理旧日志',
+        description: '按保留天数删除过期日志',
+        prompt: '清理 xinjiapo 上超过 30 天的应用日志，先列出将被删除的文件',
+      },
+      {
+        title: '检索运维手册',
+        description: '从知识库中查找步骤',
+        prompt: '根据知识库告诉我服务重启后如何做回归验证',
+      },
+    ],
+  },
+]
+
 export function sanitizeFilename(value: string): string {
   return value.replace(/[\\/:*?"<>|]/g, ' ').replace(/\s+/g, ' ').trim() || '运维会话'
 }
@@ -663,8 +802,8 @@ export function sessionStatusTone(status: string | null): string {
   return 'muted'
 }
 
-export const MIN_COMPOSER_HEIGHT = 52
-export const DEFAULT_COMPOSER_HEIGHT = 60
+export const MIN_COMPOSER_HEIGHT = 68
+export const DEFAULT_COMPOSER_HEIGHT = 96
 export const MAX_COMPOSER_HEIGHT = 300
 export const SCROLL_BOTTOM_THRESHOLD = 48
 export const MIN_SIDEBAR_WIDTH = 200

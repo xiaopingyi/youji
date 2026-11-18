@@ -48,6 +48,7 @@ interface InlineRunProcessProps {  run: RunInfo
     rememberRoots?: boolean,
     grantDirectory?: boolean,
     alwaysAllow?: boolean,
+    silent?: boolean,
   ) => Promise<'ok' | 'stale' | 'error'> | void
   onContinue: (compact: boolean) => void
   onOpenBudgetSettings: () => void
@@ -96,6 +97,53 @@ interface InlineInjectionMarker {
   key: string
   afterGroup: number
   sourceRunIds: string[]
+}
+
+const BATCH_APPROVAL_MAX = 5
+const BATCH_BLOCKED_TOOLS = new Set(['workspace_shell', 'run_shell', 'run_command'])
+const RISK_RANK: Record<string, number> = {
+  none: 0,
+  low: 1,
+  medium: 2,
+  high: 3,
+  critical: 4,
+}
+
+function batchApprovalEligibility(pending: RunEventInfo[]): {
+  eligible: boolean
+  reason: string
+} {
+  if (pending.length < 2) return { eligible: false, reason: '当前只有一项待审批' }
+  if (pending.length > BATCH_APPROVAL_MAX) {
+    return {
+      eligible: false,
+      reason: `待审批 ${pending.length} 项，超过批量上限 ${BATCH_APPROVAL_MAX} 项`,
+    }
+  }
+  const hosts = new Set<string>()
+  for (const event of pending) {
+    const payload = event.payload
+    const tool = String(payload.tool ?? payload.name ?? '')
+    if (BATCH_BLOCKED_TOOLS.has(tool)) {
+      return { eligible: false, reason: '包含 Shell 命令，需要逐条确认' }
+    }
+    if (payload.dangerous === true) {
+      return { eligible: false, reason: '包含危险操作，需要逐条确认' }
+    }
+    const level = String(payload.risk_level ?? '').toLowerCase()
+    if (!(level in RISK_RANK) || RISK_RANK[level] > RISK_RANK.medium) {
+      return { eligible: false, reason: '包含高风险或未知风险操作，需要逐条确认' }
+    }
+    const args =
+      payload.arguments && typeof payload.arguments === 'object'
+        ? (payload.arguments as Record<string, unknown>)
+        : {}
+    hosts.add(String(args.host ?? '').trim() || 'local')
+  }
+  if (hosts.size > 1) {
+    return { eligible: false, reason: '涉及多台主机，需要逐条确认' }
+  }
+  return { eligible: true, reason: '' }
 }
 
 function groupEvents(events: RunEventInfo[]): {
@@ -154,14 +202,15 @@ function groupEvents(events: RunEventInfo[]): {
     }
     if (event.kind !== 'tool_call' && event.kind !== 'tool_result') continue
     if (String(event.payload.name || '') === UPDATE_PLAN_TOOL) continue
-    if (!current) {
-      if (pending) {
-        current = createGroup(`think-${pending.seq}`, pending.seq)
-        current.thinking = pending.content
-        pending = null
-      } else {
-        current = createGroup(`legacy-${event.seq}`, event.seq)
-      }
+    // 上一批工具已结束、模型又产生新的思考后，新的工具调用必须另起一段；
+    // 否则整个运行的所有工具都会挂到第一段里。
+    if (!current || pending) {
+      current = createGroup(
+        pending ? `think-${pending.seq}` : `tool-${event.seq}`,
+        pending?.seq ?? event.seq,
+      )
+      current.thinking = pending?.content ?? ''
+      pending = null
       groups.push(current)
     }
     if (event.kind === 'tool_call') current.calls.push(event)
@@ -275,11 +324,25 @@ export function InlineRunProcess({ run, events, deciding, continuing, canContinu
     const finishedAt = run.finished_at ? Date.parse(run.finished_at) : Date.now()
     const elapsed = Number.isFinite(startedAt) ? Math.max(0, Math.round((finishedAt - startedAt) / 1000)) : 0
     const decided = new Map(events.filter((event) => event.kind === 'approval_decided').map((event) => [String(event.payload.approval_id), String(event.payload.decision)]))
-    const pending = events.filter((event) => event.kind === 'approval_required' && !decided.has(String(event.payload.approval_id)))
+    // 重新发起审批会为同一 approval_id 追加新事件：只保留最新一条，避免过期卡与有效卡并排。
+    const latestApprovals = new Map<string, RunEventInfo>()
+    for (const event of events) {
+      if (event.kind !== 'approval_required') continue
+      const approvalId = String(event.payload.approval_id ?? '')
+      if (approvalId) latestApprovals.set(approvalId, event)
+    }
+    const pending = [...latestApprovals.entries()]
+      .filter(([approvalId]) => !decided.has(approvalId))
+      .map(([, event]) => event)
     const incomplete = events.some((event) => event.kind === 'answer_incomplete')
     const errorEvent = [...events].reverse().find((event) => event.kind === 'error')
     return { calls, results, failures, usage, budget, elapsed, pending, incomplete, errorEvent }
   }, [events, run.finished_at, run.started_at])
+
+  const batchEligibility = useMemo(
+    () => batchApprovalEligibility(summary.pending),
+    [summary.pending],
+  )
 
   const { groups, injections } = useMemo(() => groupEvents(events), [events])
 
@@ -778,31 +841,40 @@ export function InlineRunProcess({ run, events, deciding, continuing, canContinu
       {running && summary.pending.length > 1 ? (
         <div className="inline-approval-batch">
           <span>{summary.pending.length} 项待审批</span>
+          {!batchEligibility.eligible ? (
+            <small className="inline-approval-batch-hint">
+              {batchEligibility.reason}
+            </small>
+          ) : null}
           <div className="inline-approval-batch-actions">
-            <Button
-              size="small"
-              type="primary"
-              loading={batchDeciding === 'approved'}
-              disabled={batchDeciding !== null}
-              onClick={() => {
-                setBatchDeciding('approved')
-                void (async () => {
-                  try {
-                    for (const event of summary.pending) {
-                      const approvalId = String(event.payload.approval_id ?? '')
-                      if (!approvalId) continue
-                      await Promise.resolve(
-                        onDecide(approvalId, 'approved', 0),
-                      )
+            {batchEligibility.eligible ? (
+              <Button
+                size="small"
+                type="primary"
+                loading={batchDeciding === 'approved'}
+                disabled={batchDeciding !== null}
+                onClick={() => {
+                  if (!batchEligibility.eligible) return
+                  setBatchDeciding('approved')
+                  void (async () => {
+                    try {
+                      for (const event of summary.pending) {
+                        const approvalId = String(event.payload.approval_id ?? '')
+                        if (!approvalId) continue
+                        // 批处理里兄弟审批可能已被恢复流程作废，静默跳过，不打断整批。
+                        await Promise.resolve(
+                          onDecide(approvalId, 'approved', 0, false, false, false, true),
+                        ).catch(() => undefined)
+                      }
+                    } finally {
+                      setBatchDeciding(null)
                     }
-                  } finally {
-                    setBatchDeciding(null)
-                  }
-                })()
-              }}
-            >
-              全部批准
-            </Button>
+                  })()
+                }}
+              >
+                全部批准
+              </Button>
+            ) : null}
             <Button
               size="small"
               loading={batchDeciding === 'rejected'}
@@ -814,7 +886,9 @@ export function InlineRunProcess({ run, events, deciding, continuing, canContinu
                     for (const event of summary.pending) {
                       const approvalId = String(event.payload.approval_id ?? '')
                       if (!approvalId) continue
-                      await Promise.resolve(onDecide(approvalId, 'rejected'))
+                      await Promise.resolve(
+                        onDecide(approvalId, 'rejected', 0, false, false, false, true),
+                      ).catch(() => undefined)
                     }
                   } finally {
                     setBatchDeciding(null)

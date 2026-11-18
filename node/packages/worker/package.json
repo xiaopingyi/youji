@@ -1,0 +1,6 @@
+{
+  "name": "@ops-agent/worker",
+  "private": true,
+  "type": "module",
+  "main": "src/index.ts"
+}

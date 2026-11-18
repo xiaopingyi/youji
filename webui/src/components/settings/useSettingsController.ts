@@ -509,10 +509,8 @@ export function useSettingsController(props: SettingsPageProps) {
         default_provider_id:
           values.default_provider_id || defaults?.default_provider_id || undefined,
         default_max_iterations: Number(
-          values.default_max_iterations ?? defaults?.default_max_iterations ?? 12,
+          values.default_max_iterations ?? defaults?.default_max_iterations ?? 100,
         ),
-        default_knowledge_scope:
-          values.default_knowledge_scope ?? defaults?.default_knowledge_scope ?? 'public',
         default_system_prompt: systemPrompt,
         approval_ttl_minutes: Number(
           values.approval_ttl_minutes ?? defaults?.approval_ttl_minutes ?? 30,

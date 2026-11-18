@@ -14,15 +14,14 @@
     "preview": "vite preview",
     "desktop": "npm run build && electron .",
     "desktop:dev": "ELECTRON_START_URL=http://localhost:5174 electron .",
-    "backend:bundle": "cd ../backend && ./packaging/build.sh",
-    "backend:bundle:win": "cd ../backend && powershell -ExecutionPolicy Bypass -File ./packaging/build.ps1",
-    "sign:backend": "bash scripts/sign-backend.sh",
     "bootstrap:env": "bash scripts/make-bootstrap-env.sh",
-    "dist:app": "npm run build && npm run backend:bundle && npm run sign:backend && npm run bootstrap:env && electron-builder --mac dir --arm64",
-    "dist:zip": "npm run build && npm run backend:bundle && npm run sign:backend && npm run bootstrap:env && electron-builder --mac zip --arm64",
+    "dist:app": "npm run build && npm run node:bundle && npm run stage:backend && npm run bootstrap:env && electron-builder --mac dir --arm64",
+    "dist:zip": "npm run build && npm run node:bundle && npm run stage:backend && npm run bootstrap:env && electron-builder --mac zip --arm64",
     "dist:dmg": "npm run dist:app && ./scripts/make-dmg.sh",
     "dist:mac": "npm run dist:dmg",
-    "dist:win": "npm run build && npm run backend:bundle:win && npm run bootstrap:env && electron-builder --win nsis --x64"
+    "dist:win": "npm run build && npm run node:bundle && npm run stage:backend && npm run bootstrap:env && electron-builder --win nsis --x64",
+    "node:bundle": "cd ../node && npm run build:backend",
+    "stage:backend": "node scripts/stage-node-backend.mjs"
   },
   "dependencies": {
     "@ant-design/icons": "^6.3.4",
@@ -62,16 +61,17 @@
     ],
     "extraResources": [
       {
-        "from": "../backend/dist/ops-agent-backend",
-        "to": "backend"
-      },
-      {
         "from": "build/bootstrap.env",
         "to": "config/.env"
+      },
+      {
+        "from": ".node-backend",
+        "to": "node-backend"
       }
     ],
     "asar": true,
     "electronDist": "node_modules/electron/dist",
+    "afterPack": "scripts/after-pack.cjs",
     "afterSign": "scripts/notarize.cjs",
     "mac": {
       "category": "public.app-category.developer-tools",
@@ -93,10 +93,7 @@
       "hardenedRuntime": true,
       "gatekeeperAssess": false,
       "entitlements": "build/entitlements.mac.plist",
-      "entitlementsInherit": "build/entitlements.mac.plist",
-      "binaries": [
-        "Contents/Resources/backend/ops-agent-backend"
-      ]
+      "entitlementsInherit": "build/entitlements.mac.plist"
     },
     "dmg": {
       "title": "YOUJI ${version}",

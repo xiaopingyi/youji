@@ -1,12 +1,12 @@
 import { memo, useCallback, useEffect, useState } from 'react'
 import {
-  Alert,
   Button,
   Dropdown,
   Empty,
   Form,
   Modal,
   Space,
+  Switch,
   Table,
   Tag,
   Tooltip,
@@ -27,6 +27,7 @@ import {
   type OpsMetricTrend,
   type OpsMonitorSourceInfo,
   type OpsMonitoringInfo,
+  type OpsMonitoringSettings,
   type OpsResourceInfo,
   type OpsServerMonitoring,
 } from '../../api'
@@ -88,6 +89,9 @@ export const MonitoringSection = memo(function MonitoringSection({
   const [escChannels, setEscChannels] = useState<NotificationChannelInfo[]>([])
   const [savingEscalation, setSavingEscalation] = useState(false)
   const [monitoring, setMonitoring] = useState<OpsMonitoringInfo | null>(null)
+  const [monitoringSettings, setMonitoringSettings] =
+    useState<OpsMonitoringSettings | null>(null)
+  const [monitoringToggleLoading, setMonitoringToggleLoading] = useState(false)
   const [monitoringLoading, setMonitoringLoading] = useState(false)
   const [alertDetail, setAlertDetail] = useState<OpsAlertDetail | null>(null)
   const [alertDetailOpen, setAlertDetailOpen] = useState(false)
@@ -109,20 +113,67 @@ export const MonitoringSection = memo(function MonitoringSection({
   const [ruleImporting, setRuleImporting] = useState(false)
   const [ruleForm] = Form.useForm()
 
-  const loadMonitoring = useCallback(async () => {
+  const loadMonitoring = useCallback(async (options?: { silent?: boolean }) => {
     if (!workspaceId) {
       setMonitoring(null)
-      return
+      return null
     }
-    setMonitoringLoading(true)
+    if (!options?.silent) setMonitoringLoading(true)
     try {
-      setMonitoring(await api.getMonitoring(workspaceId))
+      const [info, settingsInfo] = await Promise.all([
+        api.getMonitoring(workspaceId),
+        api.getMonitoringSettings(),
+      ])
+      setMonitoring(info)
+      setMonitoringSettings(settingsInfo)
+      return info
     } catch (error) {
-      message.error(`加载监控失败：${String(error)}`)
+      if (!options?.silent) message.error(`加载监控失败：${String(error)}`)
+      return null
     } finally {
-      setMonitoringLoading(false)
+      if (!options?.silent) setMonitoringLoading(false)
     }
   }, [workspaceId])
+
+  const toggleAutoMonitoring = async (enabled: boolean) => {
+    const lastBefore =
+      monitoring?.servers
+        .map((item) => item.last_sample_at)
+        .filter(Boolean)
+        .sort()
+        .at(-1) ?? null
+    setMonitoringToggleLoading(true)
+    try {
+      const settingsInfo = await api.updateMonitoringSettings(enabled)
+      setMonitoringSettings(settingsInfo)
+      message.success(
+        enabled
+          ? `已开启自动采样，每 ${settingsInfo.interval_seconds} 秒采样一次`
+          : '已关闭自动采样',
+      )
+      await loadMonitoring({ silent: true })
+      if (enabled) {
+        // 首轮要逐个项目跑 SSH，十几秒到几十秒不等；出现新样本就提前结束。
+        void (async () => {
+          for (let attempt = 0; attempt < 8; attempt += 1) {
+            await new Promise((resolve) => window.setTimeout(resolve, 5000))
+            const info = await loadMonitoring({ silent: true })
+            const lastAfter =
+              info?.servers
+                .map((item) => item.last_sample_at)
+                .filter(Boolean)
+                .sort()
+                .at(-1) ?? null
+            if (lastAfter && lastAfter !== lastBefore) return
+          }
+        })()
+      }
+    } catch (error) {
+      message.error(`切换自动采样失败：${String(error)}`)
+    } finally {
+      setMonitoringToggleLoading(false)
+    }
+  }
 
   useEffect(() => {
     void loadMonitoring()
@@ -311,6 +362,10 @@ export const MonitoringSection = memo(function MonitoringSection({
       setEscalations([])
     }
   }, [workspaceId])
+
+  useEffect(() => {
+    void loadEscalations()
+  }, [loadEscalations])
 
   const openEscalations = async () => {
     resetEscalationForm()
@@ -669,21 +724,12 @@ export const MonitoringSection = memo(function MonitoringSection({
         <Empty className="ops-empty-card" description="暂无监控数据" />
       ) : (
         <>
-          {!monitoring.enabled && (
-            <Alert
-              type="warning"
-              showIcon
-              message="监控采样未启用"
-              description="在 .env 设置 OPS_AGENT_MONITORING_ENABLED=1 后重启 Worker。"
-            />
-          )}
           {/* 工具条：左侧只留「现在要做什么」，四个配置入口收进一个「配置」下拉。
               原来六个按钮平铺，主操作（立即采样）反而被挤到内容区标题行上，
               和这排配置按钮分离，视线要跳两次。 */}
           <div className="ops-toolbar">
             <Button
               type="primary"
-              disabled={!monitoring.enabled}
               loading={monitoringLoading}
               onClick={() => void sampleMonitoring()}
             >
@@ -701,53 +747,41 @@ export const MonitoringSection = memo(function MonitoringSection({
               trigger={['click']}
               menu={{
                 items: [
-                  { key: 'rules', label: '告警规则' },
-                  { key: 'sources', label: '数据源' },
-                  { key: 'escalations', label: '升级规则' },
-                  { key: 'check', label: '立即检查升级' },
                   {
-                    key: 'thresholds',
-                    label: '查看阈值',
-                    disabled: !monitoring.rules.length,
+                    key: 'auto',
+                    label: (
+                      <span className="ops-menu-switch">
+                        {monitoringSettings?.env_enabled
+                          ? '自动采样（环境变量强制开启）'
+                          : '自动采样'}
+                        <Switch
+                          size="small"
+                          checked={monitoringSettings?.enabled ?? monitoring.enabled}
+                          disabled={Boolean(monitoringSettings?.env_enabled)}
+                          loading={monitoringToggleLoading}
+                          onClick={(_checked, event) => event.stopPropagation()}
+                          onChange={(checked) => void toggleAutoMonitoring(checked)}
+                        />
+                      </span>
+                    ),
                   },
+                  { type: 'divider' },
+                  { key: 'rules', label: '告警规则与阈值' },
+                  { key: 'sources', label: '外部监控源' },
+                  ...(escChannels.length > 0
+                    ? [{ key: 'escalations', label: '升级规则' }]
+                    : []),
                 ],
                 onClick: ({ key }) => {
-                  if (key === 'rules') openRules()
+                  if (key === 'auto') {
+                    if (!monitoringSettings?.env_enabled) {
+                      void toggleAutoMonitoring(
+                        !(monitoringSettings?.enabled ?? monitoring.enabled),
+                      )
+                    }
+                  } else if (key === 'rules') openRules()
                   else if (key === 'sources') void openSources()
                   else if (key === 'escalations') void openEscalations()
-                  else if (key === 'check') void escalateNow()
-                  else if (key === 'thresholds') {
-                    Modal.info({
-                      title: '当前告警阈值',
-                      width: 560,
-                      content: (
-                        <div className="ops-fact-list" style={{ marginTop: 10 }}>
-                          {monitoring.rules.length ? (
-                            monitoring.rules.map((rule) => (
-                              <div className="ops-fact-row" key={rule.id}>
-                                <span className="ops-fact-label">
-                                  {rule.enabled ? '' : '已停用'}
-                                </span>
-                                <span className="ops-fact-value">
-                                  {rule.name}
-                                  <span className="ops-cell-mono">
-                                    {' '}
-                                    {rule.threshold}
-                                    {rule.metric.endsWith('.percent') ? '%' : ''} ×{' '}
-                                    {rule.consecutive}
-                                  </span>
-                                </span>
-                              </div>
-                            ))
-                          ) : (
-                            <div className="ops-fact-row">
-                              <span className="ops-fact-value">未配置阈值</span>
-                            </div>
-                          )}
-                        </div>
-                      ),
-                    })
-                  }
                 },
               }}
             >

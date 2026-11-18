@@ -1,0 +1,364 @@
+import { cleanupExpiredContextRefs } from '@ops-agent/core-agent'
+import {
+  configureMemoryRuntime,
+  createNotificationService,
+  createRemoteAgentTools,
+  createRemoteToolExecutor,
+  monitoringIntervalSeconds,
+  notifyRunFinished,
+  opsMonitoringEnabled,
+  runBackupAutoCleanup,
+  runCheckScan,
+  sampleAllProjects,
+} from '@ops-agent/core-app'
+import {
+  applySchema,
+  clearDanglingModelReferences,
+  countTables,
+  migrateCommandPolicyGroups,
+  migrateMemoryMetadata,
+  migrateMemorySearch,
+  migrateOpsMonitoring,
+  migrateRetiredFeatures,
+  migrateSessionSettings,
+  migrateWikiVersionStructuredColumns,
+  openDatabase,
+  readSchemaFile,
+  resetStaleMemoryJobs,
+} from '@ops-agent/core-db'
+import {
+  buildRunRuntime,
+  loadMcpTools,
+  processMemoryEmbeddingJobs,
+  processMemoryJobs,
+  runtimeBudget,
+  startApprovalSweeper,
+  startScheduler,
+  startStaleRunWatchdog,
+  startWorker,
+  type WorkerHandle,
+} from '@ops-agent/worker'
+import { resolve } from 'node:path'
+
+import { buildApp } from './app'
+import { seedBuiltinExperts } from '@ops-agent/core-app'
+
+import {
+  applyEnvFile,
+  backfillApprovalDecidedEvents,
+  bootstrapModelProvider,
+  bootstrapSeeds,
+  recoverInterruptedRuns,
+} from './bootstrap'
+import { startParentPortRpc } from './rpc-parent-port'
+import { resolveStorageTarget } from './storage'
+import { decryptSecret, encryptSecret } from './secret-box'
+
+// 入口刻意不使用顶层 await：esbuild 打包后 bundle 里仍有 pino/ssh2 的
+// __dirname 引用，同时出现顶层 await 时 Node 会拒绝判断模块格式。
+async function main(): Promise<void> {
+  applyEnvFile()
+  const port = Number(process.env.OPS_AGENT_PORT ?? 8787)
+  const host = process.env.OPS_AGENT_HOST ?? '127.0.0.1'
+  const databasePath = resolveStorageTarget(process.env, {
+    defaultPath: resolve(process.cwd(), '.data/ops-agent.db'),
+  }).databasePath
+  const schemaPath =
+    process.env.OPS_AGENT_SCHEMA ?? resolve(process.cwd(), '..', 'contracts', 'schema.sql')
+
+  const { sqlite, db } = openDatabase(databasePath)
+  let memoryRuntime: ReturnType<typeof configureMemoryRuntime> | null = null
+  try {
+    memoryRuntime = configureMemoryRuntime({ databasePath })
+    memoryRuntime.core.queueMissingEmbeddings(memoryRuntime.ctx, 200)
+  } catch (error) {
+    console.warn('[memory] 独立 memory.db 初始化失败，暂时只使用旧记忆表', error)
+  }
+  if (countTables(sqlite) === 0) {
+    applySchema(sqlite, readSchemaFile(schemaPath))
+  }
+  const migrated = migrateSessionSettings(sqlite)
+  if (migrated.length > 0) {
+    console.log(`[db] 会话设置列已补齐：${migrated.join(', ')}`)
+  }
+  const monitoringMigrated = migrateOpsMonitoring(sqlite)
+  if (monitoringMigrated.length > 0) {
+    console.log(`[db] 监控开关列已补齐：${monitoringMigrated.join(', ')}`)
+  }
+  const wikiVersionMigrated = migrateWikiVersionStructuredColumns(sqlite)
+  if (wikiVersionMigrated.length > 0) {
+    console.log(`[db] Wiki 版本结构化列已补齐：${wikiVersionMigrated.join(', ')}`)
+  }
+  const policyGroupMigrated = migrateCommandPolicyGroups(sqlite)
+  if (policyGroupMigrated.length > 0) {
+    console.log(`[db] 命令规则组列已补齐：${policyGroupMigrated.join(', ')}`)
+  }
+  const memoryMigrated = migrateMemoryMetadata(sqlite)
+  if (memoryMigrated.length > 0) {
+    console.log(`[db] 记忆元数据列已补齐：${memoryMigrated.join(', ')}`)
+  }
+  const memoryIndexed = migrateMemorySearch(sqlite)
+  if (memoryIndexed > 0) {
+    console.log(`[db] 记忆全文索引已重建：${memoryIndexed} 条`)
+  }
+  const retired = migrateRetiredFeatures(sqlite)
+  if (retired.length > 0) {
+    console.log(`[db] 已清理下线功能：${retired.join(', ')}`)
+  }
+  clearDanglingModelReferences(db)
+
+  const app = buildApp({ db, logger: true })
+  seedBuiltinExperts(db)
+  bootstrapSeeds(db)
+  const recovered = recoverInterruptedRuns(db)
+  if (recovered > 0) app.log.warn({ recovered }, '已标记重启前的进行中运行')
+  const backfilled = backfillApprovalDecidedEvents(db)
+  if (backfilled > 0) app.log.info({ backfilled }, '已补记历史审批决策事件')
+  const bootstrapped = bootstrapModelProvider(db, { encrypt: encryptSecret })
+  if (bootstrapped.created) {
+    app.log.info(
+      { provider: bootstrapped.providerId, model: bootstrapped.model },
+      '已从环境变量创建默认模型 provider',
+    )
+  }
+
+  let worker: WorkerHandle | null = null
+  let approvalSweeper: WorkerHandle | null = null
+  let scheduler: WorkerHandle | null = null
+  let watchdog: WorkerHandle | null = null
+  let retryTimer: NodeJS.Timeout | null = null
+  let memoryTimer: NodeJS.Timeout | null = null
+  let memoryEmbeddingTimer: NodeJS.Timeout | null = null
+  let backupCleanupTimer: NodeJS.Timeout | null = null
+  let contextCleanupTimer: NodeJS.Timeout | null = null
+  let monitoringTimer: NodeJS.Timeout | null = null
+  let memoryBusy = false
+  const notifications = createNotificationService(db, { decrypt: decryptSecret })
+  const remoteExecutor = createRemoteToolExecutor({
+    db,
+    encrypt: encryptSecret,
+    decrypt: decryptSecret,
+  })
+  const remoteTools = createRemoteAgentTools(remoteExecutor)
+  if (process.env.OPS_AGENT_WORKER !== '0') {
+    try {
+      const budget = runtimeBudget(db)
+      const runtime = buildRunRuntime({
+        db,
+        decrypt: decryptSecret,
+        systemPrompt: process.env.OPS_AGENT_SYSTEM_PROMPT,
+        // 内置诊断/容器工具也走服务器配置表：别名、端口、用户和密码/OTP 认证
+        // 都由 remoteExecutor 解析，避免直接把别名交给系统 ssh。
+        exec: async (host, command) => {
+          const result = await remoteExecutor.exec(host, command)
+          return { stdout: result.stdout, stderr: result.stderr, code: result.code ?? -1 }
+        },
+        maxSteps: budget.maxSteps,
+        maxTotalTokens: budget.maxTotalTokens,
+        remoteTools,
+        mcpTools: () => loadMcpTools(db),
+        scanWorkspace: (input) => runCheckScan(db, remoteExecutor, input),
+        ...(memoryRuntime ? { memory: memoryRuntime } : {}),
+      })
+      worker = startWorker({
+        db,
+        execute: runtime.execute,
+        concurrency: Number(process.env.OPS_AGENT_WORKER_CONCURRENCY ?? 2),
+        onError: (error, run) => {
+          app.log.error({ error, run }, '运行执行失败')
+        },
+        onRunFinished: async (runId) => {
+          await notifyRunFinished(db, notifications, runId).catch((error) => {
+            app.log.warn({ error, runId }, '运行结束通知发送失败')
+          })
+        },
+      })
+      approvalSweeper = startApprovalSweeper({
+        db,
+        resume: runtime.resume,
+        intervalMs: 5000,
+        onError: (error, approvalId) => {
+          app.log.error({ error, approvalId }, '审批恢复失败')
+        },
+      })
+      scheduler = startScheduler({
+        db,
+        intervalMs: 15_000,
+        onError: (error) => {
+          app.log.error({ error }, '定时任务扫描失败')
+        },
+      })
+      // 每 5s 轮询一次开关：从关闭切到打开时无需重启，首次采样尽快执行。
+      const monitoringIntervalMs = monitoringIntervalSeconds() * 1000
+      const monitoringCooldownMinutes =
+        Number(process.env.OPS_AGENT_MONITORING_NOTIFICATION_COOLDOWN_MINUTES ?? 30) || 30
+      let monitoringBusy = false
+      let monitoringDue = true
+      let monitoringLastAt = 0
+      const tickMonitoring = (): void => {
+        if (monitoringBusy) return
+        if (!opsMonitoringEnabled(db)) {
+          monitoringDue = true
+          return
+        }
+        if (!monitoringDue && Date.now() - monitoringLastAt < monitoringIntervalMs) return
+        monitoringBusy = true
+        monitoringDue = false
+        monitoringLastAt = Date.now()
+        void sampleAllProjects(db, remoteExecutor, {
+          notifications,
+          cooldownMinutes: monitoringCooldownMinutes,
+        })
+          .then((result) => {
+            if (result.servers || result.errors.length) {
+              app.log.info(
+                {
+                  projects: result.projects,
+                  servers: result.servers,
+                  samples: result.sample_count,
+                  transitions: result.transitions,
+                  errors: result.errors.length,
+                },
+                '监控采样完成',
+              )
+            }
+          })
+          .catch((error) => app.log.warn({ error }, '监控采样失败'))
+          .finally(() => {
+            monitoringBusy = false
+          })
+      }
+      monitoringTimer = setInterval(tickMonitoring, 5_000)
+      monitoringTimer.unref?.()
+      tickMonitoring()
+      // 失败投递按 60s 起的指数退避自动重试，最多 5 次。
+      retryTimer = setInterval(() => {
+        void notifications
+          .retryPending()
+          .then((count) => {
+            if (count > 0) app.log.info({ count }, '通知投递已重试')
+          })
+          .catch((error) => app.log.warn({ error }, '通知重试失败'))
+      }, 30_000)
+      retryTimer.unref?.()
+      watchdog = startStaleRunWatchdog({
+        db,
+        staleSeconds: Number(process.env.OPS_AGENT_RUN_STALL_SECONDS ?? 600) || 600,
+        onError: (error) => app.log.warn({ error }, '卡死运行检查失败'),
+      })
+      resetStaleMemoryJobs(db)
+      const memoryIntervalMs =
+        Number(process.env.OPS_AGENT_MEMORY_INTERVAL_MS ?? 30_000) || 30_000
+      memoryTimer = setInterval(() => {
+        if (memoryBusy) return
+        memoryBusy = true
+        try {
+          memoryRuntime?.core.resetStaleTasks(30)
+        } catch {
+          // 任务重置失败不阻塞旧记忆任务
+        }
+        void processMemoryJobs({
+          db,
+          model: runtime.model,
+          ...(memoryRuntime ? { memory: memoryRuntime } : {}),
+        })
+          .catch((error) => app.log.warn({ error }, '项目记忆整理失败'))
+          .finally(() => {
+            memoryBusy = false
+          })
+      }, memoryIntervalMs)
+      memoryTimer.unref?.()
+      if (memoryRuntime) {
+        memoryEmbeddingTimer = setInterval(() => {
+          if (memoryBusy) return
+          void processMemoryEmbeddingJobs({ db, memory: memoryRuntime })
+            .catch((error) => app.log.warn({ error }, '记忆向量回填失败'))
+        }, 60_000)
+        memoryEmbeddingTimer.unref?.()
+      }
+      if (/^(1|true|yes|on)$/i.test(process.env.OPS_AGENT_BACKUP_AUTO_CLEANUP ?? '')) {
+        const intervalHours = Math.max(
+          1,
+          Number(process.env.OPS_AGENT_BACKUP_AUTO_CLEANUP_INTERVAL_HOURS ?? 24) || 24,
+        )
+        let lastBucket = -1
+        const tick = (): void => {
+          const bucket = Math.floor(Date.now() / (intervalHours * 3_600_000))
+          if (bucket === lastBucket) return
+          lastBucket = bucket
+          void runBackupAutoCleanup(db, remoteTools)
+            .then((result) => {
+              if (result.cleaned + result.failed > 0) {
+                app.log.info(result, '备份自动清理完成')
+              }
+            })
+            .catch((error) => app.log.warn({ error }, '备份自动清理失败'))
+        }
+        tick()
+        backupCleanupTimer = setInterval(tick, 3_600_000)
+        backupCleanupTimer.unref?.()
+      }
+      const cleanupContext = (): void => {
+        try {
+          const removed = cleanupExpiredContextRefs(db)
+          if (removed > 0) app.log.info({ removed }, '已清理过期上下文引用')
+        } catch (error) {
+          app.log.warn({ error }, '清理上下文引用失败')
+        }
+      }
+      cleanupContext()
+      contextCleanupTimer = setInterval(cleanupContext, 3_600_000)
+      contextCleanupTimer.unref?.()
+      app.log.info('Node worker 已启动')
+    } catch (error) {
+      app.log.warn({ error }, 'Node worker 未启动：模型或配置缺失')
+    }
+  }
+
+  const shutdown = async () => {
+    // 重启场景下不等待长工具执行完：最多 2 秒后强制退出，避免端口占用。
+    if (retryTimer) clearInterval(retryTimer)
+    if (memoryTimer) clearInterval(memoryTimer)
+    if (memoryEmbeddingTimer) clearInterval(memoryEmbeddingTimer)
+    if (backupCleanupTimer) clearInterval(backupCleanupTimer)
+    if (contextCleanupTimer) clearInterval(contextCleanupTimer)
+    if (monitoringTimer) clearInterval(monitoringTimer)
+    const stopWorker = Promise.all([
+      approvalSweeper?.stop(),
+      scheduler?.stop(),
+      watchdog?.stop(),
+      worker?.stop(),
+    ])
+    await Promise.race([stopWorker, new Promise((resolve) => setTimeout(resolve, 2000))])
+    await remoteExecutor.close().catch(() => undefined)
+    await app.close().catch(() => undefined)
+    try {
+      sqlite.close()
+    } catch {
+      // 已关闭时忽略。
+    }
+    process.exit(0)
+  }
+
+  process.on('SIGINT', shutdown)
+  process.on('SIGTERM', shutdown)
+
+  const parentPort = (
+    process as unknown as { parentPort?: Parameters<typeof startParentPortRpc>[0] }
+  ).parentPort
+  if (parentPort) {
+    startParentPortRpc(parentPort, db)
+    app.log.info('MessagePort RPC 已启用')
+  }
+
+  if ((process.env.OPS_AGENT_API ?? '1') !== '0') {
+    await app.listen({ port, host })
+  } else {
+    app.log.info('API 已关闭（worker-only 模式）')
+  }
+}
+
+main().catch((error) => {
+  console.error(error)
+  process.exit(1)
+})

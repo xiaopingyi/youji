@@ -130,7 +130,6 @@ import { groupResourceOptions, resourcePicker } from '../extensions/registry'
 import { useExtensionsController } from './useExtensionsController'
 import { useAppController, type AppController } from './useAppController'
 import {
-  KnowledgeDrawer,
   ContextDrawer,
   SettingsPage,
   EVENT_KINDS,
@@ -147,7 +146,6 @@ import {
   readFileAsBase64,
   MessageRowProps,
   MessageRow,
-  SUGGESTIONS,
   sanitizeFilename,
   apiErrorMessage,
   sessionStatusTone,

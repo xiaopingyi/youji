@@ -126,8 +126,13 @@ export const api = {
     const deadline = Date.now() + timeout;
     let last = null;
     while (Date.now() < deadline) {
-      last = await api.getRun(ctx, runId);
-      if (statuses.includes(last.status)) return last;
+      try {
+        last = await api.getRun(ctx, runId);
+      } catch (error) {
+        // 后端重启后 keep-alive 连接会短暂失效，属于可重试的网络错误。
+        if (error?.name !== 'TypeError' || !String(error.message).includes('fetch')) throw error;
+      }
+      if (last && statuses.includes(last.status)) return last;
       await new Promise((resolve) => setTimeout(resolve, 200));
     }
     throw new Error(`运行 ${runId} 未进入 ${statuses.join('/')}（当前 ${last?.status}）`);

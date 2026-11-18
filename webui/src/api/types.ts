@@ -346,6 +346,7 @@ export interface LeaseOption {
 export interface LeaseInfo {
   id: string
   session_id: string
+  session_title?: string
   run_id: string | null
   approval_id: string | null
   tool_name: string
@@ -353,7 +354,7 @@ export interface LeaseInfo {
   host: string | null
   resource: string | null
   label: string
-  digest: string
+  digest?: string
   created_by: string
   created_at: string | null
   expires_at: string | null
@@ -395,6 +396,31 @@ export interface DocumentInfo {
   created_at: string | null
 }
 
+export interface DocumentDetailInfo extends DocumentInfo {
+  content: string
+}
+
+export interface MemoryIntentTarget {
+  id: string
+  environment: string | null
+  entity: string
+  predicate: string
+  content: string
+  status?: string
+}
+
+export interface MemoryIntentResult {
+  status: 'applied' | 'preview' | 'clarify'
+  action?: 'add' | 'update' | 'delete'
+  summary?: string
+  reason?: string | null
+  question?: string
+  targets?: MemoryIntentTarget[]
+  applied?: string[]
+  scope?: 'project' | 'global'
+  target?: MemoryIntentTarget
+}
+
 export interface MemoryRevisionInfo {
   id: string
   revision_no: number
@@ -417,22 +443,106 @@ export interface MemoryInfo {
   id: string
   workspace_id: string
   kind: string
+  title: string | null
   entity: string
   predicate: string
   environment_alias: string | null
+  usage_scenario: string[]
+  keywords: string[]
+  source: string | null
+  last_used_at: string | null
   status: 'active' | 'conflict' | 'forgotten' | string
   content: string
   revision_id: string | null
   revision_no: number | null
   updated_at: string | null
+  memory_core_id?: string
+  category?: string
+  quality_score?: number | null
+  timeliness?: string | null
+  timeliness_time?: string | null
+  retention_score?: number | null
+  source_level?: string | null
+  needs_verification?: boolean
   revisions: MemoryRevisionInfo[]
   sources: MemorySourceInfo[]
+}
+
+export interface ShortTermMemoryInfo {
+  id: string
+  scope_id: string
+  session_ref: string | null
+  run_ref: string | null
+  category: string
+  title: string
+  digest: string
+  summary: Record<string, string>
+  completeness: number
+  completeness_state?: 'completed' | 'partial' | 'failed' | 'unknown'
+  keywords: string[]
+  transcript_ref: string | null
+  transcript_start_ref: string | null
+  transcript_end_ref: string | null
+  event_start: number | null
+  event_end: number | null
+  task_started_at: string | null
+  task_finished_at: string | null
+  status: string
+  created_at: string
+  updated_at: string
 }
 
 export interface MemoryListInfo {
   workspace_id: string
   status_counts: Record<string, number>
   items: MemoryInfo[]
+}
+
+export interface MemoryCoreStatsInfo {
+  workspace_id: string
+  stats: {
+    scopes: number
+    shortTerm: number
+    longTermActive: number
+    longTermConflict: number
+    longTermForgotten: number
+    revisions: number
+    longTermFtsRows: number
+    shortTermFtsRows: number
+    longTermVectors: number
+    shortTermVectors: number
+    pendingVectors: number
+    operationLogs: number
+    evaluations: number
+    openReviews: number
+    pendingOutbox: number
+  }
+  coverage: {
+    longTerm: { total: number; fts: number; vectors: number; pendingEmbeddings: number }
+    shortTerm: { total: number; fts: number; vectors: number }
+    dimensions: Record<string, number>
+    models: Record<string, number>
+  }
+  quota: { maxMemories: number; maxMirrorBytes: number; maxVectors: number; reflectPerHour: number }
+}
+
+export interface MemoryMirrorStatusInfo {
+  workspace_id: string
+  status: {
+    total: number
+    synced: number
+    conflicts: number
+    missing: number
+    tombstones: number
+    lastSyncedAt: string | null
+  }
+  items: Array<{
+    memory_id: string
+    path: string
+    direction: string
+    conflict_state: string
+    last_synced_at: string | null
+  }>
 }
 
 export interface MemoryStatusInfo {
@@ -1212,7 +1322,6 @@ export interface OtpImportResult {
 export interface SettingsDefaults {
   default_provider_id: string | null
   default_max_iterations: number
-  default_knowledge_scope: 'public' | 'restricted'
   default_system_prompt: string | null
   approval_ttl_minutes: number
   context_max_tokens: number
@@ -1238,6 +1347,7 @@ export interface CommandPolicyMatcher {
   kinds?: string[]
   namespaces?: string[]
   names?: string[]
+  command_regex?: string[]
 }
 
 export interface CommandPolicyRuleInfo {
@@ -1250,6 +1360,8 @@ export interface CommandPolicyRuleInfo {
   host_scope: { aliases?: string[] }
   matcher: CommandPolicyMatcher
   matcher_version: number
+  group_id?: string | null
+  group_name?: string | null
   reason: string
   version: number
   created_by: string
@@ -1267,6 +1379,38 @@ export interface CommandPolicyRulePayload {
   reason: string
 }
 
+export interface CommandPolicyDraftRule {
+  name: string
+  effect: 'deny'
+  tools: string[]
+  matcher: CommandPolicyMatcher
+  reason: string
+  host_scope: { aliases?: string[] }
+}
+
+export interface CommandPolicyDraft {
+  summary: string
+  questions: string[]
+  rules: CommandPolicyDraftRule[]
+  warnings: string[]
+  model: string
+}
+
+export interface CommandPolicyPreviewCommand {
+  command: string
+  source: 'sample' | 'recent'
+  decision: 'allow' | 'ask' | 'deny' | 'invalid'
+  matched_rules: string[]
+  reason: string
+}
+
+export interface CommandPolicyPreview {
+  commands: CommandPolicyPreviewCommand[]
+  rules: Array<{ name: string; matched: number; examples: string[] }>
+  sampled: number
+  warnings: string[]
+}
+
 export interface CommandPolicySystemRule {
   code: string
   effect: 'deny' | 'ask'
@@ -1282,33 +1426,6 @@ export interface CommandPolicyPayload {
   parser_version: string
   system_rules: CommandPolicySystemRule[]
   rules: CommandPolicyRuleInfo[]
-}
-
-export interface ToolPolicyInfo {
-  tool_name: string
-  label: string
-  group: string
-  description: string
-  configured: boolean
-  effect: 'direct' | 'ask' | 'deny' | null
-  risk_threshold: 'none' | 'low' | 'medium' | 'high' | 'critical' | null
-  enabled: boolean
-  note: string | null
-}
-
-export interface ToolPolicyPayload {
-  revision: number
-  effects: { value: 'direct' | 'ask' | 'deny'; label: string }[]
-  risk_levels: ('none' | 'low' | 'medium' | 'high' | 'critical')[]
-  default_risk_threshold: 'none' | 'low' | 'medium' | 'high' | 'critical'
-  tools: ToolPolicyInfo[]
-}
-
-export interface ToolPolicyUpdatePayload {
-  effect: 'direct' | 'ask' | 'deny'
-  risk_threshold?: 'none' | 'low' | 'medium' | 'high' | 'critical' | null
-  enabled?: boolean
-  note?: string | null
 }
 
 export interface CommandPolicyMatchedRule {

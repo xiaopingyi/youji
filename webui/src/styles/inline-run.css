@@ -32,13 +32,22 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 6px 12px;
   margin: 6px 0 4px;
   padding: 6px 10px;
   border-radius: var(--radius-md);
   background: var(--warning-soft);
   color: var(--warning-text);
   font-size: var(--text-sm);
+}
+
+.inline-approval-batch-hint {
+  flex: 1 1 100%;
+  color: var(--warning-text);
+  font-size: 12px;
+  line-height: 1.4;
+  opacity: 0.9;
 }
 
 .inline-approval-batch-actions {
@@ -65,6 +74,7 @@
 }
 
 .inline-run-active-detail {
+  flex: 1 1 auto;
   min-width: 0;
   color: var(--text-muted);
   font-weight: 400;
@@ -122,9 +132,11 @@
 }
 
 .inline-run-title small {
+  flex: none;
   color: var(--text-muted);
   font-size: 12px;
   font-weight: 400;
+  white-space: nowrap;
 }
 
 /* 状态只用文字色表达，不做填充标签 */
@@ -362,7 +374,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--text-muted);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: var(--text-sm);
   line-height: 18px;
 }
@@ -410,7 +422,7 @@
   max-height: 160px;
   overflow: auto;
   color: var(--text-muted);
-  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-family: var(--font-mono);
   font-size: 12px;
   line-height: 1.55;
   white-space: pre-wrap;
@@ -611,8 +623,8 @@
 
 .ask-user-question-text {
   color: var(--text);
-  font-size: var(--chat-font-size, 15px);
-  line-height: 1.7;
+  font-size: var(--chat-font-size, 14px);
+  line-height: var(--chat-line-height, 24px);
 }
 
 .ask-user-question-options {
@@ -754,8 +766,8 @@
 .run-step-output {
   margin: 2px 0 14px;
   color: var(--text);
-  font-size: var(--chat-font-size, 15px);
-  line-height: 1.8;
+  font-size: var(--chat-font-size, 14px);
+  line-height: var(--chat-line-height, 24px);
 }
 
 .run-step-output > :first-child {

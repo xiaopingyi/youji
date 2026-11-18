@@ -107,6 +107,12 @@ export function useComposerSendController({
     setRuns((prev) => [tempRun, ...prev])
     setAttachments([])
     let run: RunInfo
+    const waitingApproval = runs.find(
+      (item) => item.session_id === sessionId && item.status === 'waiting_approval',
+    )
+    if (waitingApproval) {
+      message.info('当前任务正在等待审批，这条消息会排队；请先批准或拒绝审批。')
+    }
     try {
       run = await api.createRun(
         sessionId,

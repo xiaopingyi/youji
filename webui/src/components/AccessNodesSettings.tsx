@@ -1,6 +1,5 @@
 import { useState, type ReactNode } from 'react'
 import {
-  Alert,
   Button,
   Form,
   Input,
@@ -414,7 +413,7 @@ export function AccessNodesSettings({
               <Form.Item
                 name="config_alias"
                 label="SSH 配置别名"
-                extra="填写后复用本机 ~/.ssh/config 的地址、用户和端口，可不再填写下面的连接字段"
+                extra="填写后复用本机 ~/.ssh/config 的地址、用户和端口，可不再填写下面的连接字段；如果堡垒机菜单还要单独输入登录密码，请把认证方式改为“密码”并填写"
               >
                 <Input
                   placeholder="例如 tokyo"
@@ -498,20 +497,12 @@ export function AccessNodesSettings({
                 </Form.Item>
               )}
             </div>
-            {configAlias && (
-              <Alert
-                type="info"
-                showIcon
-                message="SSH 认证从本机配置读取"
-                description="密钥、用户和端口以 SSH 配置为准；如果堡垒机菜单还需要单独输入登录密码，请选择“密码”并填写。"
-              />
-            )}
           </Section>
 
           {kind === 'bastion' && (
             <Section
               title="堡垒机流程"
-              description="MFA 菜单和动态口令属于堡垒机节点；资源选择与下游凭据在连接链路中配置。"
+              description="MFA 菜单和动态口令属于堡垒机节点；资源选择与下游账户/密码在连接链路中配置，不放在节点上。"
             >
               <div className="settings-form-grid">
                 <Form.Item name="otp_credential_id" label="关联动态口令">
@@ -546,12 +537,6 @@ export function AccessNodesSettings({
                   <Input placeholder="1" />
                 </Form.Item>
               </div>
-              <Alert
-                type="info"
-                showIcon
-                message="下游资源账户与密码不在节点上"
-                description="在连接链路里选择资源并填写目标账户/密码提示，避免把堡垒机凭据和服务器凭据混在一起。"
-              />
             </Section>
           )}
 

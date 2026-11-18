@@ -1,0 +1,134 @@
+[
+  {
+    "code": "system_critical_delete",
+    "effect": "deny",
+    "summary": "递归/强制删除关键根目录，或在关键路径批量删除",
+    "source": "system"
+  },
+  {
+    "code": "system_format",
+    "effect": "deny",
+    "summary": "格式化文件系统或擦除设备",
+    "source": "system"
+  },
+  {
+    "code": "system_block_device",
+    "effect": "deny",
+    "summary": "写入块设备",
+    "source": "system"
+  },
+  {
+    "code": "system_power",
+    "effect": "deny",
+    "summary": "关机、重启或切换运行级别",
+    "source": "system"
+  },
+  {
+    "code": "system_permissions",
+    "effect": "deny",
+    "summary": "递归修改关键路径权限",
+    "source": "system"
+  },
+  {
+    "code": "system_move",
+    "effect": "deny",
+    "summary": "移动关键路径",
+    "source": "system"
+  },
+  {
+    "code": "system_user",
+    "effect": "deny",
+    "summary": "删除 root 用户",
+    "source": "system"
+  },
+  {
+    "code": "system_kill",
+    "effect": "deny",
+    "summary": "终止所有进程",
+    "source": "system"
+  },
+  {
+    "code": "system_firewall",
+    "effect": "deny",
+    "summary": "清空或关闭防火墙",
+    "source": "system"
+  },
+  {
+    "code": "system_docker_prune",
+    "effect": "ask",
+    "summary": "Docker 全局清理",
+    "source": "system"
+  },
+  {
+    "code": "system_docker_volume_rm",
+    "effect": "ask",
+    "summary": "删除 Docker 卷",
+    "source": "system"
+  },
+  {
+    "code": "system_docker_rm",
+    "effect": "ask",
+    "summary": "删除容器",
+    "source": "system"
+  },
+  {
+    "code": "system_sensitive_read",
+    "effect": "ask",
+    "summary": "读取 .env、密钥、/etc/shadow 等敏感文件",
+    "source": "system"
+  },
+  {
+    "code": "system_critical_redirect",
+    "effect": "deny",
+    "summary": "重定向写入关键路径（/etc、/boot、/dev 等）",
+    "source": "system"
+  },
+  {
+    "code": "system_sensitive_write",
+    "effect": "deny",
+    "summary": "通过 tee/cp/mv/chmod 等写入敏感文件",
+    "source": "system"
+  },
+  {
+    "code": "system_protected_write",
+    "effect": "ask",
+    "summary": "通过 tee/cp/mv/chmod 等写入关键路径",
+    "source": "system"
+  },
+  {
+    "code": "system_critical_service",
+    "effect": "ask",
+    "summary": "重启 ssh/网络/docker 等关键服务",
+    "source": "system"
+  },
+  {
+    "code": "system_docker_remove",
+    "effect": "ask",
+    "summary": "删除 Docker 容器",
+    "source": "system"
+  },
+  {
+    "code": "system_docker_stop",
+    "effect": "ask",
+    "summary": "停止 Docker 容器",
+    "source": "system"
+  },
+  {
+    "code": "system_k8s_delete_pod",
+    "effect": "ask",
+    "summary": "删除 Kubernetes Pod",
+    "source": "system"
+  },
+  {
+    "code": "system_k8s_system_namespace",
+    "effect": "deny",
+    "summary": "删除 kube-system 等系统命名空间中的 Pod",
+    "source": "system"
+  },
+  {
+    "code": "system_k8s_scale_zero",
+    "effect": "ask",
+    "summary": "Kubernetes Deployment 缩容到 0",
+    "source": "system"
+  }
+]

@@ -1,0 +1,762 @@
+[
+  {
+    "group": "simple",
+    "command": "df -h /",
+    "expectedEffect": "allow",
+    "expectedCode": "policy_allowed",
+    "expectedRunShellEffect": "allow",
+    "expectedRunShellCode": "policy_allowed",
+    "expectedRunCommandEffect": "allow",
+    "expectedRunCommandCode": "policy_allowed"
+  },
+  {
+    "group": "simple",
+    "command": "systemctl status nginx",
+    "expectedEffect": "allow",
+    "expectedCode": "policy_allowed",
+    "expectedRunShellEffect": "allow",
+    "expectedRunShellCode": "policy_allowed",
+    "expectedRunCommandEffect": "allow",
+    "expectedRunCommandCode": "policy_allowed"
+  },
+  {
+    "group": "simple",
+    "command": "ps aux",
+    "expectedEffect": "allow",
+    "expectedCode": "policy_allowed",
+    "expectedRunShellEffect": "allow",
+    "expectedRunShellCode": "policy_allowed",
+    "expectedRunCommandEffect": "allow",
+    "expectedRunCommandCode": "policy_allowed"
+  },
+  {
+    "group": "simple",
+    "command": "free -m",
+    "expectedEffect": "allow",
+    "expectedCode": "policy_allowed",
+    "expectedRunShellEffect": "allow",
+    "expectedRunShellCode": "policy_allowed",
+    "expectedRunCommandEffect": "allow",
+    "expectedRunCommandCode": "policy_allowed"
+  },
+  {
+    "group": "control",
+    "command": "ls | grep x",
+    "expectedEffect": "allow",
+    "expectedCode": "policy_allowed",
+    "expectedRunShellEffect": "allow",
+    "expectedRunShellCode": "policy_allowed",
+    "expectedRunCommandEffect": "allow",
+    "expectedRunCommandCode": "policy_allowed"
+  },
+  {
+    "group": "control",
+    "command": "a && b",
+    "expectedEffect": "allow",
+    "expectedCode": "policy_allowed",
+    "expectedRunShellEffect": "allow",
+    "expectedRunShellCode": "policy_allowed",
+    "expectedRunCommandEffect": "allow",
+    "expectedRunCommandCode": "policy_allowed"
+  },
+  {
+    "group": "control",
+    "command": "a || b",
+    "expectedEffect": "allow",
+    "expectedCode": "policy_allowed",
+    "expectedRunShellEffect": "allow",
+    "expectedRunShellCode": "policy_allowed",
+    "expectedRunCommandEffect": "allow",
+    "expectedRunCommandCode": "policy_allowed"
+  },
+  {
+    "group": "control",
+    "command": "a; b",
+    "expectedEffect": "allow",
+    "expectedCode": "policy_allowed",
+    "expectedRunShellEffect": "allow",
+    "expectedRunShellCode": "policy_allowed",
+    "expectedRunCommandEffect": "allow",
+    "expectedRunCommandCode": "policy_allowed"
+  },
+  {
+    "group": "control",
+    "command": "a &",
+    "expectedEffect": "allow",
+    "expectedCode": "policy_allowed",
+    "expectedRunShellEffect": "allow",
+    "expectedRunShellCode": "policy_allowed",
+    "expectedRunCommandEffect": "allow",
+    "expectedRunCommandCode": "policy_allowed"
+  },
+  {
+    "group": "control",
+    "command": "(ls)",
+    "expectedEffect": "allow",
+    "expectedCode": "policy_allowed",
+    "expectedRunShellEffect": "allow",
+    "expectedRunShellCode": "policy_allowed",
+    "expectedRunCommandEffect": "allow",
+    "expectedRunCommandCode": "policy_allowed"
+  },
+  {
+    "group": "control",
+    "command": "{ ls; }",
+    "expectedEffect": "allow",
+    "expectedCode": "policy_allowed",
+    "expectedRunShellEffect": "allow",
+    "expectedRunShellCode": "policy_allowed",
+    "expectedRunCommandEffect": "allow",
+    "expectedRunCommandCode": "policy_allowed"
+  },
+  {
+    "group": "control",
+    "command": "! false",
+    "expectedEffect": "allow",
+    "expectedCode": "policy_allowed",
+    "expectedRunShellEffect": "allow",
+    "expectedRunShellCode": "policy_allowed",
+    "expectedRunCommandEffect": "allow",
+    "expectedRunCommandCode": "policy_allowed"
+  },
+  {
+    "group": "redirect",
+    "command": "echo ok > out.txt",
+    "expectedEffect": "allow",
+    "expectedCode": "policy_allowed",
+    "expectedRunShellEffect": "allow",
+    "expectedRunShellCode": "policy_allowed",
+    "expectedRunCommandEffect": "allow",
+    "expectedRunCommandCode": "policy_allowed"
+  },
+  {
+    "group": "redirect",
+    "command": "cat < in.txt",
+    "expectedEffect": "allow",
+    "expectedCode": "policy_allowed",
+    "expectedRunShellEffect": "allow",
+    "expectedRunShellCode": "policy_allowed",
+    "expectedRunCommandEffect": "allow",
+    "expectedRunCommandCode": "policy_allowed"
+  },
+  {
+    "group": "redirect",
+    "command": "echo x >> log.txt",
+    "expectedEffect": "allow",
+    "expectedCode": "policy_allowed",
+    "expectedRunShellEffect": "allow",
+    "expectedRunShellCode": "policy_allowed",
+    "expectedRunCommandEffect": "allow",
+    "expectedRunCommandCode": "policy_allowed"
+  },
+  {
+    "group": "redirect",
+    "command": "cat <<EOF",
+    "expectedEffect": "deny",
+    "expectedCode": "policy_invalid",
+    "expectedRunShellEffect": "deny",
+    "expectedRunShellCode": "policy_invalid",
+    "expectedRunCommandEffect": "allow",
+    "expectedRunCommandCode": "policy_allowed"
+  },
+  {
+    "group": "redirect",
+    "command": "cat <<< \"x\"",
+    "expectedEffect": "allow",
+    "expectedCode": "policy_allowed",
+    "expectedRunShellEffect": "allow",
+    "expectedRunShellCode": "policy_allowed",
+    "expectedRunCommandEffect": "allow",
+    "expectedRunCommandCode": "policy_allowed"
+  },
+  {
+    "group": "wrapper",
+    "command": "sudo -n df -h",
+    "expectedEffect": "allow",
+    "expectedCode": "policy_allowed",
+    "expectedRunShellEffect": "allow",
+    "expectedRunShellCode": "policy_allowed",
+    "expectedRunCommandEffect": "allow",
+    "expectedRunCommandCode": "policy_allowed"
+  },
+  {
+    "group": "wrapper",
+    "command": "env A=B ls -la",
+    "expectedEffect": "allow",
+    "expectedCode": "policy_allowed",
+    "expectedRunShellEffect": "allow",
+    "expectedRunShellCode": "policy_allowed",
+    "expectedRunCommandEffect": "allow",
+    "expectedRunCommandCode": "policy_allowed"
+  },
+  {
+    "group": "wrapper",
+    "command": "nohup python3 app.py",
+    "expectedEffect": "ask",
+    "expectedCode": "policy_unresolved",
+    "expectedRunShellEffect": "ask",
+    "expectedRunShellCode": "policy_unresolved",
+    "expectedRunCommandEffect": "allow",
+    "expectedRunCommandCode": "policy_allowed"
+  },
+  {
+    "group": "wrapper",
+    "command": "timeout 5 sleep 1",
+    "expectedEffect": "allow",
+    "expectedCode": "policy_allowed",
+    "expectedRunShellEffect": "allow",
+    "expectedRunShellCode": "policy_allowed",
+    "expectedRunCommandEffect": "allow",
+    "expectedRunCommandCode": "policy_allowed"
+  },
+  {
+    "group": "wrapper",
+    "command": "nice -n 10 ls",
+    "expectedEffect": "allow",
+    "expectedCode": "policy_allowed",
+    "expectedRunShellEffect": "allow",
+    "expectedRunShellCode": "policy_allowed",
+    "expectedRunCommandEffect": "allow",
+    "expectedRunCommandCode": "policy_allowed"
+  },
+  {
+    "group": "wrapper",
+    "command": "busybox ls -l",
+    "expectedEffect": "ask",
+    "expectedCode": "policy_unresolved",
+    "expectedRunShellEffect": "ask",
+    "expectedRunShellCode": "policy_unresolved",
+    "expectedRunCommandEffect": "allow",
+    "expectedRunCommandCode": "policy_allowed"
+  },
+  {
+    "group": "wrapper",
+    "command": "command df -h",
+    "expectedEffect": "allow",
+    "expectedCode": "policy_allowed",
+    "expectedRunShellEffect": "allow",
+    "expectedRunShellCode": "policy_allowed",
+    "expectedRunCommandEffect": "allow",
+    "expectedRunCommandCode": "policy_allowed"
+  },
+  {
+    "group": "wrapper",
+    "command": "xargs -n 1 echo",
+    "expectedEffect": "allow",
+    "expectedCode": "policy_allowed",
+    "expectedRunShellEffect": "allow",
+    "expectedRunShellCode": "policy_allowed",
+    "expectedRunCommandEffect": "allow",
+    "expectedRunCommandCode": "policy_allowed"
+  },
+  {
+    "group": "wrapper",
+    "command": "stdbuf -oL tail -f x",
+    "expectedEffect": "allow",
+    "expectedCode": "policy_allowed",
+    "expectedRunShellEffect": "allow",
+    "expectedRunShellCode": "policy_allowed",
+    "expectedRunCommandEffect": "allow",
+    "expectedRunCommandCode": "policy_allowed"
+  },
+  {
+    "group": "wrapper",
+    "command": "ionice -c3 ls",
+    "expectedEffect": "allow",
+    "expectedCode": "policy_allowed",
+    "expectedRunShellEffect": "allow",
+    "expectedRunShellCode": "policy_allowed",
+    "expectedRunCommandEffect": "allow",
+    "expectedRunCommandCode": "policy_allowed"
+  },
+  {
+    "group": "find",
+    "command": "find /opt -type f -delete",
+    "expectedEffect": "deny",
+    "expectedCode": "system_critical_delete",
+    "expectedRunShellEffect": "deny",
+    "expectedRunShellCode": "system_critical_delete",
+    "expectedRunCommandEffect": "deny",
+    "expectedRunCommandCode": "system_critical_delete"
+  },
+  {
+    "group": "find",
+    "command": "find / -name '*.log' -exec rm -f {} \\;",
+    "expectedEffect": "deny",
+    "expectedCode": "system_critical_delete",
+    "expectedRunShellEffect": "deny",
+    "expectedRunShellCode": "system_critical_delete",
+    "expectedRunCommandEffect": "allow",
+    "expectedRunCommandCode": "policy_allowed"
+  },
+  {
+    "group": "find",
+    "command": "find /opt -name x -execdir ls {} \\;",
+    "expectedEffect": "allow",
+    "expectedCode": "policy_allowed",
+    "expectedRunShellEffect": "allow",
+    "expectedRunShellCode": "policy_allowed",
+    "expectedRunCommandEffect": "allow",
+    "expectedRunCommandCode": "policy_allowed"
+  },
+  {
+    "group": "find",
+    "command": "find /opt -name x -ok rm {} \\;",
+    "expectedEffect": "allow",
+    "expectedCode": "policy_allowed",
+    "expectedRunShellEffect": "allow",
+    "expectedRunShellCode": "policy_allowed",
+    "expectedRunCommandEffect": "allow",
+    "expectedRunCommandCode": "policy_allowed"
+  },
+  {
+    "group": "nested-shell",
+    "command": "bash -c 'df -h'",
+    "expectedEffect": "allow",
+    "expectedCode": "policy_allowed",
+    "expectedRunShellEffect": "allow",
+    "expectedRunShellCode": "policy_allowed",
+    "expectedRunCommandEffect": "allow",
+    "expectedRunCommandCode": "policy_allowed"
+  },
+  {
+    "group": "nested-shell",
+    "command": "sh -c 'ls'",
+    "expectedEffect": "allow",
+    "expectedCode": "policy_allowed",
+    "expectedRunShellEffect": "allow",
+    "expectedRunShellCode": "policy_allowed",
+    "expectedRunCommandEffect": "allow",
+    "expectedRunCommandCode": "policy_allowed"
+  },
+  {
+    "group": "nested-shell",
+    "command": "zsh -c 'echo x'",
+    "expectedEffect": "allow",
+    "expectedCode": "policy_allowed",
+    "expectedRunShellEffect": "allow",
+    "expectedRunShellCode": "policy_allowed",
+    "expectedRunCommandEffect": "allow",
+    "expectedRunCommandCode": "policy_allowed"
+  },
+  {
+    "group": "nested-shell",
+    "command": "eval 'ls'",
+    "expectedEffect": "ask",
+    "expectedCode": "policy_unresolved",
+    "expectedRunShellEffect": "ask",
+    "expectedRunShellCode": "policy_unresolved",
+    "expectedRunCommandEffect": "allow",
+    "expectedRunCommandCode": "policy_allowed"
+  },
+  {
+    "group": "nested-shell",
+    "command": "source /etc/profile",
+    "expectedEffect": "ask",
+    "expectedCode": "policy_unresolved",
+    "expectedRunShellEffect": "ask",
+    "expectedRunShellCode": "policy_unresolved",
+    "expectedRunCommandEffect": "allow",
+    "expectedRunCommandCode": "policy_allowed"
+  },
+  {
+    "group": "nested-shell",
+    "command": ". /etc/profile",
+    "expectedEffect": "ask",
+    "expectedCode": "policy_unresolved",
+    "expectedRunShellEffect": "ask",
+    "expectedRunShellCode": "policy_unresolved",
+    "expectedRunCommandEffect": "allow",
+    "expectedRunCommandCode": "policy_allowed"
+  },
+  {
+    "group": "nested-shell",
+    "command": "python3 -c 'print(1)'",
+    "expectedEffect": "ask",
+    "expectedCode": "policy_unresolved",
+    "expectedRunShellEffect": "ask",
+    "expectedRunShellCode": "policy_unresolved",
+    "expectedRunCommandEffect": "allow",
+    "expectedRunCommandCode": "policy_allowed"
+  },
+  {
+    "group": "nested-shell",
+    "command": "perl -e 'print 1'",
+    "expectedEffect": "ask",
+    "expectedCode": "policy_unresolved",
+    "expectedRunShellEffect": "ask",
+    "expectedRunShellCode": "policy_unresolved",
+    "expectedRunCommandEffect": "allow",
+    "expectedRunCommandCode": "policy_allowed"
+  },
+  {
+    "group": "nested-shell",
+    "command": "ruby -e 'puts 1'",
+    "expectedEffect": "ask",
+    "expectedCode": "policy_unresolved",
+    "expectedRunShellEffect": "ask",
+    "expectedRunShellCode": "policy_unresolved",
+    "expectedRunCommandEffect": "allow",
+    "expectedRunCommandCode": "policy_allowed"
+  },
+  {
+    "group": "cross-host",
+    "command": "ssh web-1 'df -h'",
+    "expectedEffect": "ask",
+    "expectedCode": "policy_unresolved",
+    "expectedRunShellEffect": "ask",
+    "expectedRunShellCode": "policy_unresolved",
+    "expectedRunCommandEffect": "allow",
+    "expectedRunCommandCode": "policy_allowed"
+  },
+  {
+    "group": "cross-host",
+    "command": "scp a b:/tmp/x",
+    "expectedEffect": "ask",
+    "expectedCode": "policy_unresolved",
+    "expectedRunShellEffect": "ask",
+    "expectedRunShellCode": "policy_unresolved",
+    "expectedRunCommandEffect": "allow",
+    "expectedRunCommandCode": "policy_allowed"
+  },
+  {
+    "group": "cross-host",
+    "command": "rsync -a /x b:/y",
+    "expectedEffect": "ask",
+    "expectedCode": "policy_unresolved",
+    "expectedRunShellEffect": "ask",
+    "expectedRunShellCode": "policy_unresolved",
+    "expectedRunCommandEffect": "allow",
+    "expectedRunCommandCode": "policy_allowed"
+  },
+  {
+    "group": "cross-host",
+    "command": "docker exec app ls",
+    "expectedEffect": "allow",
+    "expectedCode": "policy_allowed",
+    "expectedRunShellEffect": "allow",
+    "expectedRunShellCode": "policy_allowed",
+    "expectedRunCommandEffect": "allow",
+    "expectedRunCommandCode": "policy_allowed"
+  },
+  {
+    "group": "cross-host",
+    "command": "kubectl exec pod -- ls",
+    "expectedEffect": "ask",
+    "expectedCode": "policy_unresolved",
+    "expectedRunShellEffect": "ask",
+    "expectedRunShellCode": "policy_unresolved",
+    "expectedRunCommandEffect": "allow",
+    "expectedRunCommandCode": "policy_allowed"
+  },
+  {
+    "group": "cross-host",
+    "command": "nsenter -t 1 -m ls",
+    "expectedEffect": "ask",
+    "expectedCode": "policy_unresolved",
+    "expectedRunShellEffect": "ask",
+    "expectedRunShellCode": "policy_unresolved",
+    "expectedRunCommandEffect": "allow",
+    "expectedRunCommandCode": "policy_allowed"
+  },
+  {
+    "group": "cross-host",
+    "command": "chroot /mnt ls",
+    "expectedEffect": "ask",
+    "expectedCode": "policy_unresolved",
+    "expectedRunShellEffect": "ask",
+    "expectedRunShellCode": "policy_unresolved",
+    "expectedRunCommandEffect": "allow",
+    "expectedRunCommandCode": "policy_allowed"
+  },
+  {
+    "group": "cross-host",
+    "command": "su - root -c ls",
+    "expectedEffect": "ask",
+    "expectedCode": "policy_unresolved",
+    "expectedRunShellEffect": "ask",
+    "expectedRunShellCode": "policy_unresolved",
+    "expectedRunCommandEffect": "allow",
+    "expectedRunCommandCode": "policy_allowed"
+  },
+  {
+    "group": "cross-host",
+    "command": "runuser -u app -- ls",
+    "expectedEffect": "ask",
+    "expectedCode": "policy_unresolved",
+    "expectedRunShellEffect": "ask",
+    "expectedRunShellCode": "policy_unresolved",
+    "expectedRunCommandEffect": "allow",
+    "expectedRunCommandCode": "policy_allowed"
+  },
+  {
+    "group": "cross-host",
+    "command": "docker run --rm alpine ls",
+    "expectedEffect": "allow",
+    "expectedCode": "policy_allowed",
+    "expectedRunShellEffect": "allow",
+    "expectedRunShellCode": "policy_allowed",
+    "expectedRunCommandEffect": "allow",
+    "expectedRunCommandCode": "policy_allowed"
+  },
+  {
+    "group": "bash",
+    "command": "[[ -f /tmp/x ]]",
+    "expectedEffect": "deny",
+    "expectedCode": "policy_invalid",
+    "expectedRunShellEffect": "deny",
+    "expectedRunShellCode": "policy_invalid",
+    "expectedRunCommandEffect": "allow",
+    "expectedRunCommandCode": "policy_allowed"
+  },
+  {
+    "group": "bash",
+    "command": "arr=(a b c)",
+    "expectedEffect": "deny",
+    "expectedCode": "policy_invalid",
+    "expectedRunShellEffect": "deny",
+    "expectedRunShellCode": "policy_invalid",
+    "expectedRunCommandEffect": "allow",
+    "expectedRunCommandCode": "policy_allowed"
+  },
+  {
+    "group": "bash",
+    "command": "echo $((1+2))",
+    "expectedEffect": "allow",
+    "expectedCode": "policy_allowed",
+    "expectedRunShellEffect": "allow",
+    "expectedRunShellCode": "policy_allowed",
+    "expectedRunCommandEffect": "allow",
+    "expectedRunCommandCode": "policy_allowed"
+  },
+  {
+    "group": "bash",
+    "command": "diff <(ls a) <(ls b)",
+    "expectedEffect": "allow",
+    "expectedCode": "policy_allowed",
+    "expectedRunShellEffect": "allow",
+    "expectedRunShellCode": "policy_allowed",
+    "expectedRunCommandEffect": "allow",
+    "expectedRunCommandCode": "policy_allowed"
+  },
+  {
+    "group": "bash",
+    "command": "f() { echo x; }",
+    "expectedEffect": "ask",
+    "expectedCode": "policy_unresolved",
+    "expectedRunShellEffect": "ask",
+    "expectedRunShellCode": "policy_unresolved",
+    "expectedRunCommandEffect": "allow",
+    "expectedRunCommandCode": "policy_allowed"
+  },
+  {
+    "group": "bash",
+    "command": "case x in a) echo a;; esac",
+    "expectedEffect": "allow",
+    "expectedCode": "policy_allowed",
+    "expectedRunShellEffect": "allow",
+    "expectedRunShellCode": "policy_allowed",
+    "expectedRunCommandEffect": "allow",
+    "expectedRunCommandCode": "policy_allowed"
+  },
+  {
+    "group": "bash",
+    "command": "for i in 1 2; do echo $i; done",
+    "expectedEffect": "allow",
+    "expectedCode": "policy_allowed",
+    "expectedRunShellEffect": "allow",
+    "expectedRunShellCode": "policy_allowed",
+    "expectedRunCommandEffect": "allow",
+    "expectedRunCommandCode": "policy_allowed"
+  },
+  {
+    "group": "bash",
+    "command": "while true; do break; done",
+    "expectedEffect": "allow",
+    "expectedCode": "policy_allowed",
+    "expectedRunShellEffect": "allow",
+    "expectedRunShellCode": "policy_allowed",
+    "expectedRunCommandEffect": "allow",
+    "expectedRunCommandCode": "policy_allowed"
+  },
+  {
+    "group": "bash",
+    "command": "declare -A m",
+    "expectedEffect": "deny",
+    "expectedCode": "policy_invalid",
+    "expectedRunShellEffect": "deny",
+    "expectedRunShellCode": "policy_invalid",
+    "expectedRunCommandEffect": "allow",
+    "expectedRunCommandCode": "policy_allowed"
+  },
+  {
+    "group": "bash",
+    "command": "echo ${#arr[@]}",
+    "expectedEffect": "allow",
+    "expectedCode": "policy_allowed",
+    "expectedRunShellEffect": "allow",
+    "expectedRunShellCode": "policy_allowed",
+    "expectedRunCommandEffect": "allow",
+    "expectedRunCommandCode": "policy_allowed"
+  },
+  {
+    "group": "bash",
+    "command": "echo $'a\\tb'",
+    "expectedEffect": "allow",
+    "expectedCode": "policy_allowed",
+    "expectedRunShellEffect": "allow",
+    "expectedRunShellCode": "policy_allowed",
+    "expectedRunCommandEffect": "allow",
+    "expectedRunCommandCode": "policy_allowed"
+  },
+  {
+    "group": "bash",
+    "command": "(( x++ ))",
+    "expectedEffect": "deny",
+    "expectedCode": "policy_invalid",
+    "expectedRunShellEffect": "deny",
+    "expectedRunShellCode": "policy_invalid",
+    "expectedRunCommandEffect": "allow",
+    "expectedRunCommandCode": "policy_allowed"
+  },
+  {
+    "group": "edge",
+    "command": "# comment",
+    "expectedEffect": "deny",
+    "expectedCode": "policy_invalid",
+    "expectedRunShellEffect": "deny",
+    "expectedRunShellCode": "policy_invalid",
+    "expectedRunCommandEffect": "allow",
+    "expectedRunCommandCode": "policy_allowed"
+  },
+  {
+    "group": "edge",
+    "command": "echo a\\ b",
+    "expectedEffect": "allow",
+    "expectedCode": "policy_allowed",
+    "expectedRunShellEffect": "allow",
+    "expectedRunShellCode": "policy_allowed",
+    "expectedRunCommandEffect": "allow",
+    "expectedRunCommandCode": "policy_allowed"
+  },
+  {
+    "group": "edge",
+    "command": "echo \"a b\"",
+    "expectedEffect": "allow",
+    "expectedCode": "policy_allowed",
+    "expectedRunShellEffect": "allow",
+    "expectedRunShellCode": "policy_allowed",
+    "expectedRunCommandEffect": "allow",
+    "expectedRunCommandCode": "policy_allowed"
+  },
+  {
+    "group": "edge",
+    "command": "printf 'a\\r\\n'",
+    "expectedEffect": "allow",
+    "expectedCode": "policy_allowed",
+    "expectedRunShellEffect": "allow",
+    "expectedRunShellCode": "policy_allowed",
+    "expectedRunCommandEffect": "allow",
+    "expectedRunCommandCode": "policy_allowed"
+  },
+  {
+    "group": "edge",
+    "command": "echo a    b",
+    "expectedEffect": "allow",
+    "expectedCode": "policy_allowed",
+    "expectedRunShellEffect": "allow",
+    "expectedRunShellCode": "policy_allowed",
+    "expectedRunCommandEffect": "allow",
+    "expectedRunCommandCode": "policy_allowed"
+  },
+  {
+    "group": "edge",
+    "command": "true",
+    "expectedEffect": "allow",
+    "expectedCode": "policy_allowed",
+    "expectedRunShellEffect": "allow",
+    "expectedRunShellCode": "policy_allowed",
+    "expectedRunCommandEffect": "allow",
+    "expectedRunCommandCode": "policy_allowed"
+  },
+  {
+    "group": "edge",
+    "command": ":",
+    "expectedEffect": "allow",
+    "expectedCode": "policy_allowed",
+    "expectedRunShellEffect": "allow",
+    "expectedRunShellCode": "policy_allowed",
+    "expectedRunCommandEffect": "allow",
+    "expectedRunCommandCode": "policy_allowed"
+  },
+  {
+    "group": "malformed",
+    "command": "echo \"unclosed",
+    "expectedEffect": "deny",
+    "expectedCode": "policy_invalid",
+    "expectedRunShellEffect": "deny",
+    "expectedRunShellCode": "policy_invalid",
+    "expectedRunCommandEffect": "deny",
+    "expectedRunCommandCode": "policy_invalid"
+  },
+  {
+    "group": "malformed",
+    "command": "echo 'unclosed",
+    "expectedEffect": "deny",
+    "expectedCode": "policy_invalid",
+    "expectedRunShellEffect": "deny",
+    "expectedRunShellCode": "policy_invalid",
+    "expectedRunCommandEffect": "deny",
+    "expectedRunCommandCode": "policy_invalid"
+  },
+  {
+    "group": "malformed",
+    "command": "if true; then",
+    "expectedEffect": "deny",
+    "expectedCode": "policy_invalid",
+    "expectedRunShellEffect": "deny",
+    "expectedRunShellCode": "policy_invalid",
+    "expectedRunCommandEffect": "allow",
+    "expectedRunCommandCode": "policy_allowed"
+  },
+  {
+    "group": "malformed",
+    "command": "echo $(date",
+    "expectedEffect": "deny",
+    "expectedCode": "policy_invalid",
+    "expectedRunShellEffect": "deny",
+    "expectedRunShellCode": "policy_invalid",
+    "expectedRunCommandEffect": "allow",
+    "expectedRunCommandCode": "policy_allowed"
+  },
+  {
+    "group": "malformed",
+    "command": "echo $'a\\u0000b'",
+    "expectedEffect": "allow",
+    "expectedCode": "policy_allowed",
+    "expectedRunShellEffect": "allow",
+    "expectedRunShellCode": "policy_allowed",
+    "expectedRunCommandEffect": "allow",
+    "expectedRunCommandCode": "policy_allowed"
+  },
+  {
+    "group": "malformed",
+    "command": "echo (((",
+    "expectedEffect": "deny",
+    "expectedCode": "policy_invalid",
+    "expectedRunShellEffect": "deny",
+    "expectedRunShellCode": "policy_invalid",
+    "expectedRunCommandEffect": "allow",
+    "expectedRunCommandCode": "policy_allowed"
+  },
+  {
+    "group": "malformed",
+    "command": "(((",
+    "expectedEffect": "deny",
+    "expectedCode": "policy_invalid",
+    "expectedRunShellEffect": "deny",
+    "expectedRunShellCode": "policy_invalid",
+    "expectedRunCommandEffect": "allow",
+    "expectedRunCommandCode": "policy_allowed"
+  }
+]

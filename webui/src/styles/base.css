@@ -1,10 +1,81 @@
 /* 基础布局、设置页与早期组件 */
 
+@font-face {
+  font-family: "Inter";
+  src: url("../assets/fonts/Inter-400.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Inter";
+  src: url("../assets/fonts/Inter-500.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Inter";
+  src: url("../assets/fonts/Inter-600.woff2") format("woff2");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "IBM Plex Mono";
+  src: url("../assets/fonts/IBMPlexMono-400.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "IBM Plex Mono";
+  src: url("../assets/fonts/IBMPlexMono-500.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "IBM Plex Mono";
+  src: url("../assets/fonts/IBMPlexMono-600.woff2") format("woff2");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Crimson Pro";
+  src: url("../assets/fonts/CrimsonPro-400.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Crimson Pro";
+  src: url("../assets/fonts/CrimsonPro-600.woff2") format("woff2");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+
 html,
 body,
 #root {
   height: 100%;
   margin: 0;
+}
+
+/* 桌面端页面本身不滚动：滚动只发生在消息区/侧栏等内部容器，
+   否则窗口尺寸变化时会出现整页滚动条和空白滚动区。 */
+html,
+body {
+  overflow: hidden;
 }
 
 .app {
@@ -559,8 +630,8 @@ body,
 .settings-panel-desc {
   margin-top: 3px;
   color: var(--text-desc);
-  font-size: 13px;
-  line-height: 1.6;
+  font-size: 12px;
+  line-height: 1.5;
 }
 
 .settings-panel-extra {
@@ -982,7 +1053,7 @@ body,
 }
 
 .settings-mono {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 13px;
 }
 
@@ -1147,15 +1218,15 @@ body,
 
 .settings-row-title {
   color: var(--text);
-  font-size: 14px;
-  font-weight: 600;
+  font-size: 13px;
+  font-weight: 500;
   line-height: 1.45;
 }
 
 .settings-row-desc {
   margin-top: 2px;
   color: var(--text-desc);
-  font-size: 14px;
+  font-size: 12px;
   line-height: 1.5;
 }
 
@@ -1194,7 +1265,7 @@ body,
 
 .settings-row-value.about-mono {
   color: var(--text-tertiary);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 12px;
   line-height: 1.6;
 }
@@ -1266,23 +1337,6 @@ body,
 
 .settings-switch-row .ant-form-item {
   margin-bottom: 0;
-}
-
-.settings-action-bar {
-  position: sticky;
-  bottom: -1px;
-  z-index: 5;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px 16px;
-  margin-top: 16px;
-  padding: 12px 16px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--surface);
-  box-shadow: 0 4px 14px rgba(16, 24, 40, 0.05);
 }
 
 .settings-action-hint {

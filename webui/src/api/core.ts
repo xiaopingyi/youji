@@ -1,5 +1,5 @@
 import { auditQuery, authFetch, request, withBase } from './client'
-import type { ActiveRunInfo, AgentInfo, AgentVersionInfo, ApprovalInfo, AttachmentInfo, AuditLogFilters, AuditLogInfo, AuditLogPage, AvailableModelInfo, ClientToolCallInfo, ContextCompactResult, ContextRefInfo, CustomToolInfo, CustomToolPayload, CustomToolTestResult, DocumentInfo, EmbeddingSettingsInfo, EmbeddingSettingsPayload, EmbeddingTestResult, EvalResultInfo, EvalRunInfo, FileCheckpointDiff, FileCheckpointInfo, KnowledgeHit, LeaseInfo, LibraryItemInfo, LibraryVersionInfo, LocalSettingsInfo, McpPresetInfo, McpServerInfo, McpServerPayload, McpToolInfo, MemoryInfo, MemoryListInfo, MemoryStatusInfo, MessageFeedbackInfo, MessageFeedbackInput, MessageInfo, ModelCandidatesFetchRequest, ModelProviderInfo, NeedsMeItem, ModelProviderPayload, NotificationChannelInfo, NotificationDeliveryInfo, NotificationRouteInfo, ProjectContextResult, ProviderModelFetchResult, ProviderModelInfo, ProviderModelPayload, ProviderModelTestResult, ProviderTestResult, RunEventInfo, RunInfo, ScheduledRunInfo, ScheduledTaskInfo, ScheduledTaskPayload, SessionContextInfo, SessionInfo, SessionSnapshotInfo, SettingsDefaults, SettingsStatus, SkillPresetInfo, TaskStateInfo, ToolCatalogInfo, UsageAlerts, UsageSummary } from './types'
+import type { ActiveRunInfo, AgentInfo, AgentVersionInfo, ApprovalInfo, AttachmentInfo, AuditLogFilters, AuditLogInfo, AuditLogPage, AvailableModelInfo, ClientToolCallInfo, ContextCompactResult, ContextRefInfo, CustomToolInfo, CustomToolPayload, CustomToolTestResult, DocumentDetailInfo, DocumentInfo, EmbeddingSettingsInfo, EmbeddingSettingsPayload, EmbeddingTestResult, EvalResultInfo, EvalRunInfo, FileCheckpointDiff, FileCheckpointInfo, KnowledgeHit, LeaseInfo, LibraryItemInfo, LibraryVersionInfo, LocalSettingsInfo, McpPresetInfo, McpServerInfo, McpServerPayload, McpToolInfo, MemoryCoreStatsInfo, MemoryInfo, MemoryIntentResult, MemoryListInfo, MemoryMirrorStatusInfo, MemoryStatusInfo, ShortTermMemoryInfo, MessageFeedbackInfo, MessageFeedbackInput, MessageInfo, ModelCandidatesFetchRequest, ModelProviderInfo, NeedsMeItem, ModelProviderPayload, NotificationChannelInfo, NotificationDeliveryInfo, NotificationRouteInfo, ProjectContextResult, ProviderModelFetchResult, ProviderModelInfo, ProviderModelPayload, ProviderModelTestResult, ProviderTestResult, RunEventInfo, RunInfo, ScheduledRunInfo, ScheduledTaskInfo, ScheduledTaskPayload, SessionContextInfo, SessionInfo, SessionSnapshotInfo, SettingsDefaults, SettingsStatus, SkillPresetInfo, TaskStateInfo, ToolCatalogInfo, UsageAlerts, UsageSummary } from './types'
 
 export const coreApi = {
     listSessionLeases: (sessionId: string) =>
@@ -202,6 +202,10 @@ export const coreApi = {
         body: JSON.stringify({ decision, lease_minutes: leaseMinutes, remember_roots: rememberRoots, grant_directory: grantDirectory, always_allow: alwaysAllow }),
       },
     ),
+    reopenApproval: (approvalId: string) =>
+    request<ApprovalInfo>(`/api/approvals/${approvalId}/reopen`, {
+      method: 'POST',
+    }),
     listClientTools: (runId: string) =>
     request<ClientToolCallInfo[]>(`/api/runs/${runId}/client-tools`),
     submitClientToolResult: (
@@ -224,6 +228,16 @@ export const coreApi = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+    getDocument: (documentId: string) =>
+    request<DocumentDetailInfo>(`/api/knowledge/documents/${documentId}`),
+    updateDocument: (
+      documentId: string,
+      payload: { title?: string; content?: string; visibility?: 'public' | 'restricted' },
+    ) =>
+    request<DocumentDetailInfo>(`/api/knowledge/documents/${documentId}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
     deleteDocument: (documentId: string) =>
     request<{ id: string; deleted: boolean }>(`/api/knowledge/documents/${documentId}`, {
       method: 'DELETE',
@@ -234,20 +248,62 @@ export const coreApi = {
       body: JSON.stringify({ query, top_k: topK, workspace_id: workspaceId || null }),
       signal,
     }),
-    listMemories: (workspaceId: string, status?: string) =>
-    request<MemoryListInfo>(
-      `/api/workspaces/${workspaceId}/memories${
-        status ? `?status=${encodeURIComponent(status)}` : ''
-      }`,
+    listMemories: (
+    workspaceId: string,
+    options: {
+      status?: string
+      kind?: string
+      environment?: string
+      query?: string
+      include_global?: boolean
+    } = {},
+  ) => {
+    const params = new URLSearchParams()
+    if (options.status) params.set('status', options.status)
+    if (options.kind) params.set('kind', options.kind)
+    if (options.environment) params.set('environment', options.environment)
+    if (options.query) params.set('query', options.query)
+    if (options.include_global) params.set('include_global', 'true')
+    const query = params.toString()
+    return request<MemoryListInfo>(
+      `/api/workspaces/${workspaceId}/memories${query ? `?${query}` : ''}`,
+    )
+  },
+    searchMemories: (workspaceId: string, query: string, limit = 8) =>
+    request<{ hits: MemoryInfo[] }>(
+      `/api/workspaces/${workspaceId}/memories/search?query=${encodeURIComponent(query)}&limit=${limit}`,
     ),
+    updateMemory: (
+    workspaceId: string,
+    memoryId: string,
+    payload: {
+      value: string
+      title?: string | null
+      kind?: string
+      usage_scenario?: string[]
+      keywords?: string[]
+      source?: string | null
+      timeliness?: string
+    },
+  ) =>
+    request<MemoryInfo>(`/api/workspaces/${workspaceId}/memories/${memoryId}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
     createMemory: (
     workspaceId: string,
     payload: {
-      content: string
-      kind?: 'fact' | 'preference' | 'decision'
+      content?: string
+      value?: string
+      kind?: string
+      title?: string | null
       entity?: string
       predicate?: string
       environment_alias?: string | null
+      usage_scenario?: string[]
+      keywords?: string[]
+      source?: string | null
+      timeliness?: string
     },
   ) =>
     request<{ workspace_id: string; outcome: string }>(
@@ -267,8 +323,39 @@ export const coreApi = {
       `/api/workspaces/${workspaceId}/memories/${memoryId}/forget`,
       { method: 'POST' },
     ),
+    resolveMemoryIntent: (payload: {
+      scope_id: string
+      text: string
+      confirm?: boolean
+      target_ids?: string[]
+    }) =>
+    request<MemoryIntentResult>('/api/memory/intent', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
     memoryStatus: (workspaceId: string) =>
     request<MemoryStatusInfo>(`/api/workspaces/${workspaceId}/memory-status`),
+    memoryCoreStats: (workspaceId: string) =>
+    request<MemoryCoreStatsInfo>(`/api/workspaces/${workspaceId}/memories/stats`),
+    memoryMirrorStatus: (workspaceId: string) =>
+    request<MemoryMirrorStatusInfo>(`/api/workspaces/${workspaceId}/memories/mirror`),
+    resolveMirrorConflict: (workspaceId: string, memoryId: string, choose: 'db' | 'md') =>
+    request<{ resolved: boolean; memory: MemoryInfo | null }>(
+      `/api/workspaces/${workspaceId}/memories/${memoryId}/mirror/resolve`,
+      { method: 'POST', body: JSON.stringify({ choose }) },
+    ),
+    listShortTermMemories: (
+    workspaceId: string,
+    options: { query?: string; limit?: number } = {},
+  ) => {
+    const params = new URLSearchParams()
+    if (options.query) params.set('query', options.query)
+    if (options.limit) params.set('limit', String(options.limit))
+    const suffix = params.toString() ? `?${params.toString()}` : ''
+    return request<{ workspace_id: string; items: ShortTermMemoryInfo[] }>(
+      `/api/workspaces/${workspaceId}/memories/short-term${suffix}`,
+    )
+  },
     searchProjectContext: (
     workspaceId: string,
     payload: {

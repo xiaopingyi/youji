@@ -150,7 +150,7 @@
 }
 
 .settings-list-main small.mono {
-  font-family: var(--font-mono, "SF Mono", Menlo, monospace);
+  font-family: var(--font-mono);
   font-size: 10.5px;
 }
 
@@ -318,7 +318,7 @@
 }
 
 .settings-kv-row b.mono {
-  font-family: var(--font-mono, "SF Mono", Menlo, monospace);
+  font-family: var(--font-mono);
   font-size: 11px;
 }
 
@@ -371,7 +371,7 @@
 .settings-detail-table .model-id {
   display: block;
   color: var(--text-muted);
-  font-family: var(--font-mono, "SF Mono", Menlo, monospace);
+  font-family: var(--font-mono);
   font-size: 10px;
   line-height: 15px;
 }
@@ -399,7 +399,7 @@
   border-radius: var(--radius-sm);
   background: var(--surface-soft);
   color: var(--text-secondary);
-  font-family: var(--font-mono, "SF Mono", Menlo, monospace);
+  font-family: var(--font-mono);
   font-size: 10.5px;
   white-space: nowrap;
 }

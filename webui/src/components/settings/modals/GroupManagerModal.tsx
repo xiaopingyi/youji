@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import {
-  Alert,
   Button,
   Checkbox,
   Dropdown,
@@ -149,12 +148,9 @@ export function GroupManagerModal({ c }: { c: SettingsController }) {
         destroyOnHidden
       >
         <Space direction="vertical" size={12} style={{ width: '100%' }}>
-          <Alert
-            type="info"
-            showIcon
-            message="分组只影响列表展示"
-            description="删除分组只会把相关对象改为未分组，不会删除服务器、接入节点、连接链路或动态口令。新分组可以在编辑任意对象时直接输入创建。"
-          />
+          <Text type="secondary">
+            分组只影响列表展示；删除分组只把相关对象改为未分组，不会删除服务器、接入节点、连接链路或动态口令。新分组可在编辑任意对象时直接输入创建。
+          </Text>
           {connectionGroups.length === 0 ? (
             <Empty
               image={Empty.PRESENTED_IMAGE_SIMPLE}

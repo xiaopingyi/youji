@@ -178,11 +178,9 @@ export function ConfigPlanCard({ content, onSendMessage }: ConfigPlanCardProps) 
         destroyOnClose
       >
         <Space direction="vertical" style={{ width: '100%' }} size={12}>
-          <Alert
-            type="info"
-            showIcon
-            message="密钥只提交给本机后端并加密保存，不会进入模型上下文或对话记录。"
-          />
+          <Typography.Text type="secondary">
+            密钥只提交给本机后端并加密保存，不进入模型上下文或对话记录。
+          </Typography.Text>
           {requests.map((request) => (
             <div key={request.key}>
               <Typography.Text>{request.label}</Typography.Text>

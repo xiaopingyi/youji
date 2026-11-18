@@ -1,5 +1,5 @@
 import { memo } from 'react'
-import { Alert, Button, Modal, Popconfirm, Space, Switch, Table, Tag, Typography } from 'antd'
+import { Button, Modal, Popconfirm, Space, Switch, Table, Tag, Typography } from 'antd'
 
 import type { OpsCheckRuleInfo } from '../../../api'
 import { checkSeverityColor } from '../shared'
@@ -40,12 +40,9 @@ export const RuleLibraryModal = memo(function RuleLibraryModal({
         width={1180}
       >
         <Space direction="vertical" size="middle" style={{ width: '100%' }}>
-          <Alert
-            type="info"
-            showIcon
-            message="内置规则可停用但不能删除；自定义规则按项目/服务器生效。"
-            description="巡检命令固定为只读模板，规则只决定如何解释输出。"
-          />
+          <Text type="secondary">
+            内置规则可停用但不能删除；自定义规则按项目/服务器生效，巡检命令固定为只读模板。
+          </Text>
           <Space wrap>
             <Button type="primary" onClick={onCreate}>
               新建规则

@@ -25,8 +25,18 @@ interface DesktopUpdateStatus {
 interface Window {
   opsDesktop?: {
     isDesktop: boolean
+    transport?: 'rpc' | 'http'
     openSessionWindow: (sessionId: string) => Promise<boolean>
     getApiToken?: () => Promise<string | null>
+    rpcInvoke?: (method: string, payload?: Record<string, unknown>) => Promise<unknown>
+    rpcSubscribe?: (
+      method: string,
+      payload?: Record<string, unknown>,
+    ) => Promise<{ ok: boolean; id?: string; error?: { code: string; message: string } }>
+    rpcCancel?: (subscriptionId: string) => Promise<unknown>
+    onRpcEvent?: (
+      callback: (subscriptionId: string, payload: unknown) => void,
+    ) => () => void
     updater?: {
       getStatus: () => Promise<DesktopUpdateStatus>
       check: () => Promise<DesktopUpdateStatus>

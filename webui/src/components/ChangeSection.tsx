@@ -680,13 +680,9 @@ export function ChangeSection({ workspaceId, servers }: Props) {
         width={680}
         destroyOnClose
       >
-        <Alert
-          type="info"
-          showIcon
-          message="每台服务器生成一组执行/核验/回滚步骤"
-          description="服务器顺序即执行顺序，重复别名只保留一次；执行阶段串行，第一台失败会停止后续服务器并如实显示部分成功。"
-          style={{ marginBottom: 12 }}
-        />
+        <Typography.Text type="secondary" style={{ display: 'block', marginBottom: 12 }}>
+          每台服务器生成一组执行/核验/回滚步骤；按服务器顺序串行执行，第一台失败会停止后续并如实显示部分成功。
+        </Typography.Text>
         <Form form={batchForm} layout="vertical">
           <Form.Item
             name="title"

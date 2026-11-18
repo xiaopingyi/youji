@@ -133,8 +133,8 @@
   border-radius: var(--radius-sm);
   background: var(--border-soft);
   color: var(--text);
-  /* 跟随正文内容字号缩放 */
-  font-size: 0.93em;
+  /* 跟随内容字号预设：小 12 / 中 13 / 大 14 */
+  font-size: var(--chat-code-size, 13px);
   padding: 2px 6px;
 }
 
@@ -211,8 +211,8 @@
 .markdown-body pre code {
   background: transparent;
   color: inherit;
-  font-size: 0.93em;
-  line-height: 1.65;
+  font-size: var(--chat-code-size, 13px);
+  line-height: 1.55;
 }
 
 .md-table-wrap {
@@ -292,7 +292,7 @@
   white-space: nowrap;
   font-size: 12px;
   color: var(--text-muted);
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--font-mono);
 }
 
 .trace-chevron {
@@ -344,8 +344,32 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--font-mono);
   font-size: 12px;
+  color: var(--text-muted);
+}
+
+/* 审批意图摘要：卡片默认可见，先告诉用户「要做什么、为什么要确认」 */
+.approval-intent {
+  margin-top: 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.approval-intent-text {
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--text);
+}
+
+.approval-intent-why {
+  font-size: 12px;
+  line-height: 1.5;
   color: var(--text-muted);
 }
 
@@ -356,6 +380,63 @@
 
 .approval-actions {
   margin-top: 8px;
+}
+
+/* 执行计划审批：一次展示清单，批准后本运行内精确放行 */
+.approval-plan {
+  margin-top: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.approval-plan-list {
+  max-height: 260px;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.approval-plan-item {
+  display: flex;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+
+.approval-plan-index {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--surface-soft);
+  color: var(--text-muted);
+  font-size: 11px;
+  line-height: 18px;
+  text-align: center;
+}
+
+.approval-plan-body {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.approval-plan-purpose {
+  font-size: 12px;
+  color: var(--text);
+}
+
+.approval-plan-cmd {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-muted);
+  white-space: pre-wrap;
+  word-break: break-all;
 }
 
 

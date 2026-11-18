@@ -1,5 +1,5 @@
 import { memo } from 'react'
-import { Alert, Button, Input, Modal, Popconfirm, Select, Space, Table, Tag, Typography } from 'antd'
+import { Button, Input, Modal, Popconfirm, Select, Space, Table, Tag, Typography } from 'antd'
 
 import type { OpsMonitorSourceInfo } from '../../../api'
 import { formatTime } from '../../../status'
@@ -70,12 +70,9 @@ export const SourcesModal = memo(function SourcesModal({
         width={1000}
       >
         <Space direction="vertical" size="middle" style={{ width: '100%' }}>
-          <Alert
-            type="info"
-            showIcon
-            message="拉取即时指标，写入与 SSH 采样同一套指标表"
-            description="Prometheus 使用 PromQL；Zabbix 使用 item key。实例/主机名会自动匹配服务器地址，匹配不到时用实例映射显式指定。同步后与 SSH 采样共用阈值、去重、通知与路由。"
-          />
+          <Text type="secondary">
+            拉取即时指标并写入与 SSH 采样同一套指标表：Prometheus 用 PromQL、Zabbix 用 item key；实例按服务器地址自动匹配，匹配不到时用实例映射指定。
+          </Text>
           <Space wrap>
             <Select
               style={{ width: 140 }}

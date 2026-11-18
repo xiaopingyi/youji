@@ -56,7 +56,10 @@
   --text-muted: #75767c;
   --text-faint: #a8a9ae;
 
-  /* ---- 字号刻度（正文 15，辅助 13/12，微型 11/10） ---- */
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco,
+    Consolas, monospace;
+
+  /* ---- 字号刻度（正文 13，辅助 12/11，微型 10） ---- */
   --text-2xs: 10px;
   --text-xs: 11px;
   --text-sm: 12px;
@@ -264,7 +267,7 @@ body {
   border-radius: var(--radius-sm);
   background: transparent !important;
   color: var(--text-secondary) !important;
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 500;
   box-shadow: none;
   transition: background 0.15s ease;
@@ -286,7 +289,7 @@ body {
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   background: var(--surface);
-  font-size: 14px;
+  font-size: 13px;
   box-shadow: none;
 }
 
@@ -335,7 +338,7 @@ body {
 }
 
 .session-title {
-  font-size: 1.08em;
+  font-size: 1em;
   font-weight: 400;
   line-height: 20px;
 }

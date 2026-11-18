@@ -8,7 +8,8 @@ import {
 } from 'react'
 
 import { api, type MessageInfo, type RunEventInfo, type RunInfo } from '../api'
-import { openSse, type SseHandle } from '../api/sse'
+import { openRunStream } from '../api/runStream'
+import type { SseHandle } from '../api/sse'
 import { ASK_USER_QUESTION_TOOL } from '../askQuestion'
 import { ACTIVE_STATUSES, TERMINAL_STATUSES } from '../status'
 import {
@@ -16,6 +17,7 @@ import {
   EVENT_KINDS,
   reportClientToolResult,
 } from './shared'
+import { getStreamText } from './streamStore'
 
 // 状态心跳、用量等穿插事件不切分思考段
 const THINKING_NEUTRAL_KINDS = new Set([
@@ -81,7 +83,7 @@ export function useRunStreamController({
     setThinkingText('')
     setBusy(ACTIVE_STATUSES.has(run.status))
     let stream: SseHandle | null = null
-    stream = openSse(api.eventsUrl(run.id), (event) => {
+    stream = openRunStream(run.id, (event) => {
       // 订阅已切换（换会话/换运行）后，旧连接的事件一律忽略
       if (!stream || esRef.current !== stream) return
       const kind = event.event
@@ -95,7 +97,8 @@ export function useRunStreamController({
         }
         if (kind === 'assistant_delta') {
           if (sameSession && !TERMINAL_STATUSES.has(run.status)) {
-            setStreamText(String(payload.content ?? ''))
+            // 增量是片段而不是全量快照：追加显示，否则暂停/审批时只剩最后几个字。
+            setStreamText(getStreamText() + String(payload.content ?? ''))
           }
           return
         }
@@ -152,6 +155,12 @@ export function useRunStreamController({
           return
         }
         const seq = Number(event.id) || 0
+        if (kind === 'tool_call') {
+          // 模型已经开始调用工具：上一步流出的结论已进入历史，不能继续挂在
+          // 底部盖在新审批/新工具行下面。
+          setStreamText('')
+          setThinkingText('')
+        }
         if (sameSession) {
           setEvents((prev) =>
             prev.some((item) => item.seq === seq)

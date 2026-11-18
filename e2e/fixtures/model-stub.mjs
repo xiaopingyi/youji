@@ -9,6 +9,7 @@
  *
  * 脚本步骤：
  *   {type:'text', content:'...'}                     最终回答
+ *   {thinking:'...'} / {thinking_chunks:[...]}       先流式输出思考（增量片段）
  *   {type:'tool_calls', calls:[{name, arguments}]}   同一轮发起一个或多个工具调用
  *   {type:'tool_call', name, arguments}              单工具调用的简写
  *   {type:'error', status:503, message:'...'}        返回 HTTP 错误
@@ -163,7 +164,16 @@ export function createModelStub() {
         tools: asText(messages[messages.length - 1]?.content).slice(0, 80),
         // 用例断言提示词/附件/压缩摘要是否进入上下文
         system: asText(messages[0]?.content).slice(0, 20000),
+        systems: messages
+          .filter((message) => message.role === 'system')
+          .map((message) => asText(message.content))
+          .join('\n---\n')
+          .slice(0, 24000),
         last: asText(messages[messages.length - 1]?.content).slice(0, 20000),
+        // 继续任务时断言上一轮工具结果是否作为结构化 tool 消息进入上下文
+        toolMessages: messages
+          .filter((message) => message.role === 'tool')
+          .map((message) => asText(message.content).slice(0, 200)),
       });
 
       if (step.type === 'delay') {
@@ -209,9 +219,16 @@ function respond(res, payload, step, state) {
 
   const stream = Boolean(payload.stream);
   const calls = step.calls || (step.type === 'tool_call' ? [{ name: step.name, arguments: step.arguments }] : []);
+  const thinkingChunks = Array.isArray(step.thinking_chunks)
+    ? step.thinking_chunks.map((item) => String(item))
+    : step.thinking
+      ? String(step.thinking).match(/[\s\S]{1,12}/g) || []
+      : [];
+  const thinkingFull = thinkingChunks.join('');
 
   if (!stream) {
     const message = { role: 'assistant', content: calls.length ? null : String(step.content || '') };
+    if (thinkingFull) message.reasoning_content = thinkingFull;
     if (calls.length) {
       message.tool_calls = calls.map((call, index) => ({
         id: `call_e2e_${state.cursor}_${index}`,
@@ -237,6 +254,9 @@ function respond(res, payload, step, state) {
     Connection: 'keep-alive',
   });
   chunk(res, baseChunk({ role: 'assistant', content: '' }));
+  for (const piece of thinkingChunks) {
+    chunk(res, baseChunk({ reasoning_content: piece }));
+  }
 
   if (calls.length) {
     calls.forEach((call, index) => {

@@ -346,7 +346,7 @@ export function DataSourceSection({ workspaceId, servers }: Props) {
           刷新
         </Button>
         <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
-          新建数据源
+          新建连接
         </Button>
         <span className="ops-toolbar-spacer" />
         <Button loading={overviewLoading} onClick={() => void openOverview()}>
@@ -355,12 +355,12 @@ export function DataSourceSection({ workspaceId, servers }: Props) {
       </div>
       <div className="ops-section">
         <div className="ops-section-head">
-          <span className="ops-section-title">数据源</span>
+          <span className="ops-section-title">数据库连接</span>
           <span className="ops-section-count">{sources.length}</span>
           <span className="ops-section-sub">只读查询，单次最多返回 200 行</span>
         </div>
       {sources.length === 0 ? (
-        <Empty className="ops-empty-card" description="当前项目还没有数据源" />
+        <Empty className="ops-empty-card" description="当前项目还没有数据库连接" />
       ) : (
         <Table<OpsDataSourceInfo>
           size="small"
@@ -447,7 +447,7 @@ export function DataSourceSection({ workspaceId, servers }: Props) {
       </div>
 
       <Modal
-        title={editing ? '编辑数据源' : '新建数据源'}
+        title={editing ? '编辑数据源' : '新建连接'}
         open={formOpen}
         onCancel={() => setFormOpen(false)}
         onOk={() => void submit()}

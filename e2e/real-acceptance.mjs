@@ -9,13 +9,15 @@
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { createDecipheriv } from 'node:crypto';
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { api } from './lib/api.mjs';
-import { BACKEND, PYTHON, startHarness } from './lib/harness.mjs';
+import { NODE_ROOT, startHarness } from './lib/harness.mjs';
 import { runCases } from './lib/report.mjs';
 import {
   clickStop,
@@ -35,17 +37,43 @@ const BASE_URL = 'https://tokenrhythm.studio/v1';
 const MODEL = process.env.E2E_REAL_MODEL || 'deepseek-v4.1-flash-1017';
 const HOST = process.env.E2E_HOST_KEY || 'xinjiapo';
 
+function readSettingsKey(file) {
+  const decoded = Buffer.from(fs.readFileSync(file, 'utf8').trim(), 'base64');
+  if (decoded.length !== 32) throw new Error(`settings.key 长度非法：${file}`);
+  return decoded;
+}
+
+function decryptSecret(payload, key) {
+  const raw = Buffer.from(payload, 'base64');
+  if (raw.length < 29) throw new Error('密文格式非法');
+  const decipher = createDecipheriv('aes-256-gcm', key, raw.subarray(0, 12));
+  decipher.setAuthTag(raw.subarray(12, 28));
+  return Buffer.concat([decipher.update(raw.subarray(28)), decipher.final()]).toString('utf8');
+}
+
 function loadProviderKey() {
-  const code = [
-    'import sqlite3, sys',
-    'from pathlib import Path',
-    'sys.path.insert(0, "src")',
-    'from core.secret_store import SecretBox',
-    `conn = sqlite3.connect("file:${path.join(DEV_DIR, 'ops-agent.db')}?mode=ro", uri=True)`,
-    `row = conn.execute("SELECT api_key_ciphertext FROM model_providers WHERE id='${PROVIDER_ID}'").fetchone()`,
-    `print(SecretBox(Path.home() / ".ops-agent" / "settings.key").decrypt(row[0]) or "")`,
-  ].join('\n');
-  return execFileSync(PYTHON, ['-c', code], { cwd: BACKEND, encoding: 'utf8' }).trim();
+  const Database = createRequire(`${NODE_ROOT}/package.json`)('better-sqlite3');
+  const db = new Database(path.join(DEV_DIR, 'ops-agent.db'), {
+    readonly: true,
+    fileMustExist: true,
+  });
+  const row = db
+    .prepare('SELECT api_key_ciphertext FROM model_providers WHERE id = ?')
+    .get(PROVIDER_ID);
+  db.close();
+  if (!row?.api_key_ciphertext) throw new Error('dev 库里没有该 provider 的密钥');
+  const candidates = [
+    path.join(DEV_DIR, 'settings.key'),
+    path.join(os.homedir(), '.ops-agent', 'settings.key'),
+  ];
+  for (const file of candidates) {
+    try {
+      return decryptSecret(row.api_key_ciphertext, readSettingsKey(file));
+    } catch {
+      // 换下一个候选密钥
+    }
+  }
+  throw new Error('无法用本地 settings.key 解密 provider 密钥');
 }
 
 function uniqueTitle(prefix) {

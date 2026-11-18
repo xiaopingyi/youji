@@ -160,12 +160,9 @@ export function SshImportModal({ c }: { c: SettingsController }) {
         forceRender
       >
         <Space direction="vertical" size={12} style={{ width: '100%' }}>
-          <Alert
-            type="info"
-            showIcon
-            message="读取本机 ~/.ssh/config（含 Include），不会读取私钥内容。"
-            description="相同的 Host、用户和端口会自动标为重复；代理跳转由 SSH 配置在连接时解析。"
-          />
+          <Text type="secondary">
+            读取本机 ~/.ssh/config（含 Include），不读取私钥内容；相同的 Host、用户和端口会标为重复。
+          </Text>
           <div className="ssh-import-toolbar">
             <Input
               value={sshImportGroup}

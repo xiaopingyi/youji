@@ -1,14 +1,34 @@
-FROM python:3.12-slim
+FROM node:22-bookworm-slim AS build
 
-COPY --from=ghcr.io/astral-sh/uv:0.5 /uv /usr/local/bin/uv
+WORKDIR /app
+# better-sqlite3 需要本机编译工具链
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends python3 make g++ \
+  && rm -rf /var/lib/apt/lists/*
 
-WORKDIR /app/backend
-ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy
+COPY node/package.json node/package-lock.json ./node/
+COPY node/tsconfig.json ./node/
+COPY node/packages ./node/packages
+COPY node/scripts ./node/scripts
+COPY contracts ./contracts
 
-COPY backend/pyproject.toml backend/uv.lock* ./
-COPY backend/src ./src
-RUN uv sync --frozen --no-dev || uv sync --no-dev
+WORKDIR /app/node
+RUN npm ci \
+  && npm run build:backend \
+  && npm prune --omit=dev
 
-ENV PATH="/app/backend/.venv/bin:$PATH"
+FROM node:22-bookworm-slim
+
+WORKDIR /app
+ENV NODE_ENV=production \
+    OPS_AGENT_STORAGE=local \
+    OPS_AGENT_DATA_DIR=/data \
+    OPS_AGENT_SCHEMA=/app/node/dist/schema.sql
+
+COPY --from=build /app/node/node_modules ./node/node_modules
+COPY --from=build /app/node/dist ./node/dist
+COPY --from=build /app/contracts ./contracts
+
+VOLUME ["/data"]
 EXPOSE 8787
-CMD ["ops-agent", "serve", "--port", "8787"]
+CMD ["node", "node/dist/server.mjs"]

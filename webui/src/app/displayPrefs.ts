@@ -1,20 +1,33 @@
-/* 显示偏好：内容字号、菜单字号、内容区宽度；保存在本机并实时生效。 */
+/* 显示偏好：内容字号、字体风格、菜单字号、内容区宽度；保存在本机并实时生效。 */
 import { useEffect, useState } from 'react'
 
+export type ContentFontSize = 'small' | 'medium' | 'large'
+export type ContentFontStyle = 'sans' | 'serif'
+
 export interface DisplayPrefs {
-  contentFontSize: number
+  contentFontSize: ContentFontSize
+  contentFontStyle: ContentFontStyle
   sidebarFontSize: number
   contentWidth: number
 }
 
+export const CONTENT_FONT_METRICS: Record<
+  ContentFontSize,
+  { size: number; lineHeight: number; codeSize: number; label: string }
+> = {
+  small: { size: 13, lineHeight: 24, codeSize: 12, label: '小' },
+  medium: { size: 14, lineHeight: 24, codeSize: 13, label: '中' },
+  large: { size: 16, lineHeight: 28, codeSize: 14, label: '大' },
+}
+
 export const DISPLAY_PREF_LIMITS = {
-  contentFontSize: { min: 13, max: 19, step: 1 },
   sidebarFontSize: { min: 12, max: 17, step: 1 },
   contentWidth: { min: 720, max: 1200, step: 20 },
 } as const
 
 export const DISPLAY_PREF_DEFAULTS: DisplayPrefs = {
-  contentFontSize: 15,
+  contentFontSize: 'medium',
+  contentFontStyle: 'sans',
   sidebarFontSize: 13,
   contentWidth: 950,
 }
@@ -26,18 +39,30 @@ function clamp(value: number, min: number, max: number) {
   return Math.min(max, Math.max(min, value))
 }
 
+function normalizeContentFontSize(value: unknown): ContentFontSize {
+  if (value === 'small' || value === 'medium' || value === 'large') return value
+  const numeric = Number(value)
+  if (Number.isFinite(numeric)) {
+    if (numeric >= 16) return 'large'
+    // 旧版本没有三档预设；13/14/15 都按 Qoder 的“中”处理。
+    return 'medium'
+  }
+  return DISPLAY_PREF_DEFAULTS.contentFontSize
+}
+
+function normalizeContentFontStyle(value: unknown): ContentFontStyle {
+  return value === 'serif' ? 'serif' : 'sans'
+}
+
 export function readDisplayPrefs(): DisplayPrefs {
   if (typeof window === 'undefined') return DISPLAY_PREF_DEFAULTS
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY)
     if (!raw) return DISPLAY_PREF_DEFAULTS
     const parsed = JSON.parse(raw) as Partial<DisplayPrefs>
-    return {
-      contentFontSize: clamp(
-        Number(parsed.contentFontSize) || DISPLAY_PREF_DEFAULTS.contentFontSize,
-        DISPLAY_PREF_LIMITS.contentFontSize.min,
-        DISPLAY_PREF_LIMITS.contentFontSize.max,
-      ),
+    const prefs: DisplayPrefs = {
+      contentFontSize: normalizeContentFontSize(parsed.contentFontSize),
+      contentFontStyle: normalizeContentFontStyle(parsed.contentFontStyle),
       sidebarFontSize: clamp(
         Number(parsed.sidebarFontSize) || DISPLAY_PREF_DEFAULTS.sidebarFontSize,
         DISPLAY_PREF_LIMITS.sidebarFontSize.min,
@@ -49,6 +74,7 @@ export function readDisplayPrefs(): DisplayPrefs {
         DISPLAY_PREF_LIMITS.contentWidth.max,
       ),
     }
+    return prefs
   } catch {
     return DISPLAY_PREF_DEFAULTS
   }
@@ -57,7 +83,11 @@ export function readDisplayPrefs(): DisplayPrefs {
 export function applyDisplayPrefs(prefs: DisplayPrefs) {
   if (typeof document === 'undefined') return
   const root = document.documentElement
-  root.style.setProperty('--chat-font-size', `${prefs.contentFontSize}px`)
+  const metrics = CONTENT_FONT_METRICS[prefs.contentFontSize]
+  root.dataset.fontStyle = prefs.contentFontStyle
+  root.style.setProperty('--chat-font-size', `${metrics.size}px`)
+  root.style.setProperty('--chat-line-height', `${metrics.lineHeight}px`)
+  root.style.setProperty('--chat-code-size', `${metrics.codeSize}px`)
   root.style.setProperty('--sidebar-font-size', `${prefs.sidebarFontSize}px`)
   root.style.setProperty('--chat-width', `${prefs.contentWidth}px`)
 }
