@@ -1,5 +1,5 @@
 import type { AgentTool, ToolExecution } from '@ops-agent/core-agent'
-import { listMcpServers, type OpsDatabase } from '@ops-agent/core-db'
+import { getSecret, listMcpServers, type OpsDatabase } from '@ops-agent/core-db'
 import { createMcpClient, createStdioTransport, type McpClient } from '@ops-agent/core-tools'
 
 /** 已启用 MCP Server 的工具注册表：stdio 客户端常驻，按限定名分发调用。 */
@@ -31,18 +31,23 @@ function withTimeout<T>(task: Promise<T>, ms: number, label: string): Promise<T>
   })
 }
 
-async function loadServer(server: {
-  id: string
-  name: string
-  command: string | null
-  args: unknown
-  allowedTools: unknown
-  trustReadonlyAnnotations: boolean | null
-  timeoutSeconds: number | null
-}): Promise<{ server: { name: string }; client: McpClient; tools: AgentTool[] }> {
+async function loadServer(
+  server: {
+    id: string
+    name: string
+    command: string | null
+    args: unknown
+    approvalMode: string | null
+    allowedTools: unknown
+    trustReadonlyAnnotations: boolean | null
+    timeoutSeconds: number | null
+  },
+  env: Record<string, string>,
+): Promise<{ server: { name: string }; client: McpClient; tools: AgentTool[] }> {
   const transport = createStdioTransport({
     command: server.command ?? '',
     args: (server.args as string[] | null) ?? [],
+    env,
   })
   const client = createMcpClient({
     serverName: server.name,
@@ -57,10 +62,13 @@ async function loadServer(server: {
       `MCP ${server.name} 工具列表`,
     )
     const allowed = new Set((server.allowedTools as string[] | null) ?? [])
+    const alwaysAsk = server.approvalMode === 'always'
     const tools: AgentTool[] = []
     for (const info of infos) {
       if (allowed.size > 0 && !allowed.has(info.originalName)) continue
-      const readOnly = info.readOnlyHint && server.trustReadonlyAnnotations !== false
+      // readOnlyHint 由第三方 Server 自报，只有用户显式信任该 Server 时才采信。
+      const readOnly =
+        !alwaysAsk && Boolean(info.readOnlyHint) && server.trustReadonlyAnnotations === true
       tools.push({
         name: info.name,
         description: info.description || `MCP ${server.name} / ${info.originalName}`,
@@ -68,7 +76,9 @@ async function loadServer(server: {
         read_only: readOnly,
         destructive: false,
         requires_approval: !readOnly,
+        ...(alwaysAsk ? { always_ask: true } : {}),
         executor: 'server',
+        source: 'mcp',
       })
     }
     return { server: { name: server.name }, client, tools }
@@ -78,7 +88,28 @@ async function loadServer(server: {
   }
 }
 
-export async function loadMcpTools(db: OpsDatabase): Promise<McpToolSet> {
+function serverEnv(
+  db: OpsDatabase,
+  serverId: string,
+  decrypt: ((ciphertext: string) => string) | undefined,
+): Record<string, string> {
+  const row = decrypt ? getSecret(db, `secret://mcp/${serverId}/env`) : null
+  if (!row || !decrypt) return {}
+  try {
+    const parsed = JSON.parse(decrypt(row.ciphertext)) as unknown
+    if (!parsed || typeof parsed !== 'object') return {}
+    return Object.fromEntries(
+      Object.entries(parsed as Record<string, unknown>).map(([key, value]) => [key, String(value)]),
+    )
+  } catch {
+    return {}
+  }
+}
+
+export async function loadMcpTools(
+  db: OpsDatabase,
+  options: { decrypt?: (ciphertext: string) => string } = {},
+): Promise<McpToolSet> {
   const clientsByServer = new Map<string, McpClient>()
   const tools: AgentTool[] = []
 
@@ -89,7 +120,9 @@ export async function loadMcpTools(db: OpsDatabase): Promise<McpToolSet> {
       server.command &&
       now - (failedAt.get(server.id) ?? 0) > FAILURE_COOLDOWN_MS,
   )
-  const loaded = await Promise.allSettled(servers.map((server) => loadServer(server)))
+  const loaded = await Promise.allSettled(
+    servers.map((server) => loadServer(server, serverEnv(db, server.id, options.decrypt))),
+  )
   loaded.forEach((result, index) => {
     if (result.status === 'fulfilled') {
       clientsByServer.set(result.value.server.name, result.value.client)

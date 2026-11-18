@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -115,6 +115,38 @@ describe('workspace tools', () => {
     const found = await executeWorkspaceTool('workspace_search', { query: 'search' }, root)
     expect(found).toContain('b.txt:1')
   })
+
+  it.skipIf(process.platform === 'win32')(
+    'workspace_shell 不继承无关环境变量，超时会结束派生的子进程',
+    async () => {
+      const { db, run } = setup()
+      const root = workspaceRoot(db, run.id)
+      mkdirSync(root, { recursive: true })
+      process.env.OPS_AGENT_TEST_LEAK = 'leaked'
+      try {
+        const output = await executeWorkspaceTool(
+          'workspace_shell',
+          { command: 'echo "leak=${OPS_AGENT_TEST_LEAK:-none}"' },
+          root,
+        )
+        expect(output).toContain('leak=none')
+      } finally {
+        delete process.env.OPS_AGENT_TEST_LEAK
+      }
+
+      const timedOut = await executeWorkspaceTool(
+        'workspace_shell',
+        { command: 'sleep 30 & echo $! > child.pid; wait', timeout_seconds: 1 },
+        root,
+      )
+      expect(timedOut).toContain('命令超时')
+      const pid = Number(
+        (await executeWorkspaceTool('workspace_read', { path: 'child.pid' }, root)).trim(),
+      )
+      await new Promise((resolveDelay) => setTimeout(resolveDelay, 100))
+      expect(() => process.kill(pid, 0)).toThrow()
+    },
+  )
 
   it('rejects paths outside the workspace', async () => {
     const { db, run } = setup()

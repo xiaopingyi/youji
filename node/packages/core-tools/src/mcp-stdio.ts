@@ -1,5 +1,6 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 
+import { childProcessEnv } from './child-env'
 import type { McpTransport } from './mcp'
 
 /**
@@ -24,7 +25,7 @@ export function createStdioTransport(options: StdioTransportOptions): StdioTrans
   try {
     child = spawn(options.command, options.args ?? [], {
       cwd: options.cwd,
-      env: { ...process.env, ...options.env },
+      env: childProcessEnv(options.env),
       stdio: ['pipe', 'pipe', 'pipe'],
     })
   } catch (error) {

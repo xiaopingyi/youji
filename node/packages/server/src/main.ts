@@ -156,7 +156,7 @@ async function main(): Promise<void> {
         maxSteps: budget.maxSteps,
         maxTotalTokens: budget.maxTotalTokens,
         remoteTools,
-        mcpTools: () => loadMcpTools(db),
+        mcpTools: () => loadMcpTools(db, { decrypt: decryptSecret }),
         scanWorkspace: (input) => runCheckScan(db, remoteExecutor, input),
         ...(memoryRuntime ? { memory: memoryRuntime } : {}),
       })

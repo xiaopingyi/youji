@@ -130,7 +130,7 @@ export function createMcpServer(db: OpsDatabase, input: McpServerInput): McpServ
       enabled: input.enabled ?? true,
       approvalMode: input.approvalMode ?? 'auto',
       allowedTools: input.allowedTools ?? [],
-      trustReadonlyAnnotations: input.trustReadonlyAnnotations ?? true,
+      trustReadonlyAnnotations: input.trustReadonlyAnnotations ?? false,
       timeoutSeconds: input.timeoutSeconds ?? 20,
       presetId: input.presetId ?? null,
       workspaceId: input.workspaceId ?? null,

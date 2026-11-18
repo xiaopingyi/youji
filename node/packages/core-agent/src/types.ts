@@ -47,6 +47,8 @@ export interface AgentTool {
   /** 显式覆盖“写工具默认每次审批”的判定；内部低风险写入可设 false。 */
   always_ask?: boolean
   executor?: 'server' | 'client'
+  /** 工具来源；mcp/custom_http 等第三方来源的返回内容视为不可信。 */
+  source?: 'builtin' | 'mcp' | 'custom_http'
 }
 
 export interface ToolExecution {

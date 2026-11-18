@@ -1633,7 +1633,7 @@ export function buildRunRuntime(options: RuntimeOptions): RunRuntime {
     const decision = evaluateToolCall(
       {
         name: tool.name,
-        source: 'builtin',
+        source: tool.source ?? 'builtin',
         read_only: tool.read_only ?? true,
         destructive: Boolean(tool.destructive),
         requires_approval: Boolean(tool.requires_approval),

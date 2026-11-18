@@ -76,7 +76,9 @@ export function loadCustomTools(
       read_only: Boolean(row.readOnly),
       destructive: !row.readOnly,
       requires_approval: row.approvalMode === 'always' || !row.readOnly,
+      ...(row.approvalMode === 'always' ? { always_ask: true } : {}),
       executor: 'server',
+      source: 'custom_http',
     })
   }
 

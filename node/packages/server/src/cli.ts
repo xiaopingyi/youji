@@ -229,7 +229,7 @@ async function runAsk(question: string, env: NodeJS.ProcessEnv): Promise<number>
       maxSteps: budget.maxSteps,
       maxTotalTokens: budget.maxTotalTokens,
       remoteTools: createRemoteAgentTools(remoteExecutor),
-      mcpTools: () => loadMcpTools(db),
+      mcpTools: () => loadMcpTools(db, { decrypt: decryptSecret }),
       scanWorkspace: (input) => runCheckScan(db, remoteExecutor, input),
     })
     const session = createSession(db, { title: 'CLI 提问', permissionMode: 'auto' })
@@ -282,7 +282,7 @@ async function runWorkerOnceMode(env: NodeJS.ProcessEnv): Promise<number> {
         maxSteps: budget.maxSteps,
         maxTotalTokens: budget.maxTotalTokens,
         remoteTools: createRemoteAgentTools(remoteExecutor),
-        mcpTools: () => loadMcpTools(db),
+        mcpTools: () => loadMcpTools(db, { decrypt: decryptSecret }),
         scanWorkspace: (input) => runCheckScan(db, remoteExecutor, input),
       })
     } catch (error) {
@@ -420,7 +420,7 @@ async function runEvalAgents(args: string[], env: NodeJS.ProcessEnv): Promise<nu
       maxSteps: budget.maxSteps,
       maxTotalTokens: budget.maxTotalTokens,
       remoteTools: createRemoteAgentTools(remoteExecutor),
-      mcpTools: () => loadMcpTools(db),
+      mcpTools: () => loadMcpTools(db, { decrypt: decryptSecret }),
       scanWorkspace: (input) => runCheckScan(db, remoteExecutor, input),
     })
     const evalRunId = `eval-${Date.now().toString(36)}`

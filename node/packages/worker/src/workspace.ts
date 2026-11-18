@@ -7,6 +7,7 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 
 import type { AgentTool } from '@ops-agent/core-agent'
 import { getRun, getSession, getWorkspace, type OpsDatabase } from '@ops-agent/core-db'
+import { childProcessEnv } from '@ops-agent/core-tools'
 
 /** 本机工作区工具：workspace_shell/read/list/write/search。 */
 
@@ -187,15 +188,26 @@ async function runShell(
     const shell = isWindows ? process.env.ComSpec || 'cmd.exe' : '/bin/sh'
     const child = spawn(shell, isWindows ? ['/d', '/s', '/c', command] : ['-lc', command], {
       cwd: root,
+      env: childProcessEnv({}, { allowSshAgent: true }),
       stdio: ['ignore', 'pipe', 'pipe'],
+      // 独立进程组，超时/取消时连同 sh 派生的子进程一起结束。
+      detached: !isWindows,
     })
+    const killTree = (): void => {
+      try {
+        if (!isWindows && child.pid) process.kill(-child.pid, 'SIGKILL')
+        else child.kill('SIGKILL')
+      } catch {
+        child.kill('SIGKILL')
+      }
+    }
     let stdout = ''
     let stderr = ''
     let done = false
     const timer = setTimeout(() => {
       if (done) return
       done = true
-      child.kill('SIGKILL')
+      killTree()
       resolvePromise(clampOutput(`${stdout}${stderr}\n命令超时（${timeoutMs}ms）`))
     }, timeoutMs)
     const cancelTimer = setInterval(() => {
@@ -203,7 +215,7 @@ async function runShell(
       done = true
       clearTimeout(timer)
       clearInterval(cancelTimer)
-      child.kill('SIGKILL')
+      killTree()
       reject(new Error('运行已取消'))
     }, 200)
     child.stdout?.on('data', (chunk) => {
