@@ -10,16 +10,17 @@ import {
   getLibraryItem,
   listAgentVersions,
   listLibraryVersions,
-  listMemoryRevisions,
+  listMemoryEntries,
   listWorkspaces,
   openDatabase,
   readSchemaFile,
-  reviseMemoryEntry,
   WorkspaceValidationError,
   type DatabaseHandle,
   type OpsDatabase,
 } from '@ops-agent/core-db'
 
+import { closeMemoryRuntime, configureMemoryRuntime, getMemoryRuntime } from '../src/services/memory-core'
+import { ProjectMemoryError, upsertProjectMemory } from '../src/services/project-memory'
 import { createWriteContentService } from '../src/services/write-content'
 
 const schemaPath = resolve(process.cwd(), '..', 'contracts', 'schema.sql')
@@ -102,52 +103,68 @@ describe('write content service / workspaces', () => {
 })
 
 describe('write content service / memories', () => {
-  it('创建记忆并确认指定版本', () => {
+  function withMemory(db: OpsDatabase) {
+    const dir = tempDir()
+    configureMemoryRuntime({ databasePath: join(dir, 'app.db') })
+    return createWriteContentService(db)
+  }
+
+  afterEach(() => closeMemoryRuntime())
+
+  it('记忆只写入 memory-core，旧表不再写入', () => {
     const db = createDatabase()
-    const service = createWriteContentService(db)
+    const service = withMemory(db)
     const workspace = service.workspaces.create({ name: '记忆空间' })
 
-    const created = service.memories.create({
-      workspaceId: workspace.id,
+    const created = service.memories.create(workspace.id, {
       entity: 'web-01',
       predicate: 'cpu',
       value: '8C',
-      confidence: 0.7,
+      environment_alias: 'web-01',
     })
-    expect(created.value).toBe('8C')
-    expect(created.status).toBe('active')
-    expect(created.revisionNo).toBe(1)
-
-    const revised = reviseMemoryEntry(db, created.id, '16C')
-    expect(revised?.revisionNo).toBe(2)
-    const firstRevision = listMemoryRevisions(db, created.id).at(-1)
-
-    const confirmed = service.memories.confirm(created.id, {
-      revisionId: firstRevision?.id ?? null,
+    expect(created).toMatchObject({
+      value: '8C',
+      status: 'active',
+      workspace_id: workspace.id,
+      environment_alias: 'web-01',
+      source_level: 'user_confirmed',
+      memory_core: true,
     })
-    expect(confirmed.value).toBe('8C')
-    expect(confirmed.revisionNo).toBe(1)
-    expect(confirmed.status).toBe('active')
+    expect(listMemoryEntries(db, { workspaceId: workspace.id })).toHaveLength(0)
+    expectStatus(
+      () => service.memories.create(workspace.id, { entity: 'web-01', predicate: 'cpu', value: '16C', environment_alias: 'web-01' }),
+      409,
+    )
 
-    expectStatus(() => service.memories.confirm('missing'), 404)
+    expect(service.memories.confirm(workspace.id, created.id).status).toBe('active')
+    expectStatus(() => service.memories.confirm(workspace.id, 'missing'), 404)
   })
 
-  it('遗忘记忆后写入抑制记录', () => {
+  it('遗忘后其他工作区不能操作，且同一事实不会被自动写回', () => {
     const db = createDatabase()
-    const service = createWriteContentService(db)
+    const service = withMemory(db)
     const workspace = service.workspaces.create({ name: '遗忘空间' })
+    const other = service.workspaces.create({ name: '别的空间' })
 
-    const created = service.memories.create({
-      workspaceId: workspace.id,
+    const created = service.memories.create(workspace.id, {
       entity: 'db-01',
       predicate: 'role',
       value: 'primary',
-      confidence: 0.9,
     })
+    expectStatus(() => service.memories.forget(other.id, created.id), 404)
+    expect(service.memories.forget(workspace.id, created.id).status).toBe('forgotten')
+    expectStatus(() => service.memories.forget(workspace.id, 'missing'), 404)
 
-    const forgotten = service.memories.forget(created.id)
-    expect(forgotten?.status).toBe('forgotten')
-    expectStatus(() => service.memories.forget('missing'), 404)
+    const runtime = getMemoryRuntime()!
+    expect(() =>
+      upsertProjectMemory(runtime, workspace.id, {
+        entity: 'db-01',
+        predicate: 'role',
+        value: 'primary',
+        sourceLevel: 'assistant_inferred',
+        origin: 'agent',
+      }),
+    ).toThrow(ProjectMemoryError)
   })
 })
 
@@ -210,16 +227,6 @@ describe('write content service / agents and library', () => {
     expectStatus(() => service.workspaces.create({ name: '   ' }), 422)
     expectStatus(() => service.agents.create({ name: '' }), 422)
     expectStatus(() => service.library.create({ kind: 'prompt', name: '  ' }), 422)
-    expectStatus(
-      () =>
-        service.memories.create({
-          workspaceId: 'ws-missing',
-          entity: 'e',
-          predicate: 'p',
-          value: 'v',
-          confidence: 0.5,
-        }),
-      404,
-    )
+    expectStatus(() => service.memories.create('ws-missing', { entity: 'e', predicate: 'p', value: 'v' }), 404)
   })
 })

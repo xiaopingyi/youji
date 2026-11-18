@@ -17,7 +17,9 @@ import {
   confirmMemory,
   forgetMemory,
   getLongTermMemory,
+  findLongTermByIdentity,
   getMemoryByLegacyId,
+  identityKeyOf,
   getMemoryRecord,
   listRevisions,
   listLongTermMemories,
@@ -187,6 +189,15 @@ export class MemoryCore {
   getMemoryRecord(ctx: MemoryContext, memoryId: string) {
     return getMemoryRecord(this.sqlite, ctx, memoryId)
   }
+  /** 按身份查未遗忘的长期记忆（环境 + 对象 + 属性，缺省时按标题）。 */
+  findByIdentity(
+    ctx: MemoryContext,
+    scopeId: string,
+    identity: Parameters<typeof identityKeyOf>[0],
+  ) {
+    return findLongTermByIdentity(this.sqlite, ctx, scopeId, identityKeyOf(identity))
+  }
+
   getMemoryByLegacyId(ctx: MemoryContext, legacyId: string) {
     return getMemoryByLegacyId(this.sqlite, ctx, legacyId)
   }

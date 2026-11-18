@@ -256,7 +256,15 @@ export function applyLegacyMigration(
             "SELECT new_id FROM memory_legacy_map WHERE legacy_table = 'memory_entries' AND legacy_id = ?",
           )
           .get(entry.id) as { new_id?: string } | undefined
-        if (mapped?.new_id) {
+        // 迁移期双写的条目已带 legacy_id，不再重复导入。
+        const doubleWritten = sqlite
+          .prepare(
+            `SELECT id FROM long_term_memory WHERE tenant_id = ? AND legacy_id = ?
+             UNION ALL SELECT id FROM short_term_memory WHERE tenant_id = ? AND legacy_id = ?
+             LIMIT 1`,
+          )
+          .get(ctx.tenantId, entry.id, ctx.tenantId, entry.id) as { id?: string } | undefined
+        if (mapped?.new_id || doubleWritten?.id) {
           report.entries.skipped += 1
           continue
         }

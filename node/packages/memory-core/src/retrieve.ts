@@ -149,8 +149,10 @@ export function retrieve(
     if (hits.length >= limit) break
     if (item.kind === 'long_term') {
       const memory = getMemoryRecord(sqlite, ctx, item.id)
-      if (!memory || memory.status !== 'active') continue
+      if (!memory || (memory.status !== 'active' && memory.status !== 'conflict')) continue
       const view = buildView(sqlite, ctx, memory, now)
+      // 冲突期间仍召回当前（旧）值，但提示需要核实。
+      const verify = view.needsVerification || memory.status === 'conflict'
       const snippetLimit = 420
       const snippet = snippetOf(view.content ?? '', snippetLimit)
       const tokens = estimateTokens(view.title) + estimateTokens(snippet)
@@ -171,7 +173,7 @@ export function retrieve(
           sourceLevel: memory.sourceLevel,
           qualityScore: memory.qualityScore,
           updatedAt: memory.updatedAt,
-          needsVerification: view.needsVerification,
+          needsVerification: verify,
           citation: citationOf('long_term', memory.id),
         })
         usedTokens += tokens
@@ -191,7 +193,7 @@ export function retrieve(
         sourceLevel: memory.sourceLevel as SourceLevel,
         qualityScore: memory.qualityScore,
         updatedAt: memory.updatedAt,
-        needsVerification: view.needsVerification,
+        needsVerification: verify,
         citation: citationOf('long_term', memory.id),
       })
       usedTokens += tokens

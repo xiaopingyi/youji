@@ -5,6 +5,8 @@ import { afterEach, describe, expect, it } from 'vitest'
 
 import { applySchema, openDatabase, readSchemaFile, type DatabaseHandle } from '@ops-agent/core-db'
 
+import { closeMemoryRuntime, configureMemoryRuntime } from '@ops-agent/core-app'
+
 import { buildApp } from '../src/app'
 
 const schemaPath = resolve(process.cwd(), '..', 'contracts', 'schema.sql')
@@ -141,6 +143,18 @@ describe('workspace api', () => {
 })
 
 describe('workspace memory api', () => {
+  afterEach(() => closeMemoryRuntime())
+
+  function createDatabase(): DatabaseHandle {
+    const dir = mkdtempSync(join(tmpdir(), 'ops-agent-ws-memory-'))
+    dirs.push(dir)
+    const handle = openDatabase(join(dir, 'test.db'))
+    applySchema(handle.sqlite, readSchemaFile(schemaPath))
+    handles.push(handle)
+    configureMemoryRuntime({ databasePath: join(dir, 'test.db'), mirrorRoot: null })
+    return handle
+  }
+
   async function workspace(app: any) {
     return (
       await app.inject({ method: 'POST', url: '/api/workspaces', payload: { name: '项目' } })
@@ -163,6 +177,20 @@ describe('workspace memory api', () => {
     const listed = await app.inject({ method: 'GET', url: `/api/workspaces/${ws.id}/memories` })
     expect(listed.json().workspace_id).toBe(ws.id)
     expect(listed.json().items).toHaveLength(1)
+
+    const duplicate = await app.inject({
+      method: 'POST',
+      url: `/api/workspaces/${ws.id}/memories`,
+      payload: { entity: 'db', predicate: 'version', value: 'PG16' },
+    })
+    expect(duplicate.statusCode).toBe(409)
+
+    const otherWs = await app.inject({ method: 'POST', url: '/api/workspaces', payload: { name: '别的项目' } })
+    const crossForget = await app.inject({
+      method: 'POST',
+      url: `/api/workspaces/${otherWs.json().id}/memories/${memory.id}/forget`,
+    })
+    expect(crossForget.statusCode).toBe(404)
 
     const confirmed = await app.inject({
       method: 'POST',

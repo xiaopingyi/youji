@@ -488,3 +488,60 @@ describe('query plans', () => {
     expect(ftsPlan).toContain('VIRTUAL TABLE INDEX')
   })
 })
+
+describe('遗忘与冲突', () => {
+  const fact = (content: string) => ({
+    kind: 'fact',
+    category: 'environment_config',
+    entity: 'nginx',
+    predicate: 'version',
+    content,
+    environment: 'web-1',
+    sourceLevel: 'assistant_inferred' as const,
+    evidenceKind: 'assistant' as const,
+  })
+
+  it('用户忘掉的事实不会被自动抽取写回，手动写入仍可恢复', () => {
+    const { core, scope } = setup()
+    const first = core.reflect(ctx, { scopeId: scope.id, facts: [fact('nginx 1.24')] })
+    const id = first.longTermIds[0]!
+    core.forget(ctx, id)
+
+    const again = core.reflect(ctx, { scopeId: scope.id, facts: [fact('nginx 1.24')] })
+    expect(again.longTermIds).toEqual([])
+    expect(again.skipped).toBe(1)
+    expect(() =>
+      core.remember(ctx, {
+        scopeId: scope.id,
+        title: 'nginx · version',
+        content: 'nginx 1.24',
+        entity: 'nginx',
+        predicate: 'version',
+        environment: 'web-1',
+        origin: 'agent',
+        sourceLevel: 'assistant_inferred',
+      }),
+    ).toThrow(/忘掉/)
+
+    const manual = core.remember(ctx, {
+      scopeId: scope.id,
+      title: 'nginx · version',
+      content: 'nginx 1.26',
+      entity: 'nginx',
+      predicate: 'version',
+      environment: 'web-1',
+    })
+    expect(manual.status).toBe('active')
+  })
+
+  it('值冲突期间仍召回旧值并标记需核实', () => {
+    const { core, scope } = setup()
+    core.reflect(ctx, { scopeId: scope.id, facts: [fact('nginx 版本 1.24')] })
+    const conflicted = core.reflect(ctx, { scopeId: scope.id, facts: [fact('nginx 版本 1.26')] })
+    expect(conflicted.conflicts).toBe(1)
+    const result = core.retrieve(ctx, { scopeIds: [scope.id], query: 'nginx 版本' })
+    const hit = result.hits.find((item) => item.kind === 'long_term')
+    expect(hit?.snippet).toContain('1.24')
+    expect(hit?.needsVerification).toBe(true)
+  })
+})

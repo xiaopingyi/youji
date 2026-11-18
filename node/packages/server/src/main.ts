@@ -1,6 +1,7 @@
 import { cleanupExpiredContextRefs } from '@ops-agent/core-agent'
 import {
   configureMemoryRuntime,
+  importLegacyMemories,
   createNotificationService,
   createRemoteAgentTools,
   createRemoteToolExecutor,
@@ -17,7 +18,6 @@ import {
   countTables,
   migrateCommandPolicyGroups,
   migrateMemoryMetadata,
-  migrateMemorySearch,
   migrateOpsMonitoring,
   migrateRetiredFeatures,
   migrateSessionSettings,
@@ -72,7 +72,7 @@ async function main(): Promise<void> {
     memoryRuntime = configureMemoryRuntime({ databasePath })
     memoryRuntime.core.queueMissingEmbeddings(memoryRuntime.ctx, 200)
   } catch (error) {
-    console.warn('[memory] 独立 memory.db 初始化失败，暂时只使用旧记忆表', error)
+    console.warn('[memory] 独立 memory.db 初始化失败，记忆功能不可用', error)
   }
   if (countTables(sqlite) === 0) {
     applySchema(sqlite, readSchemaFile(schemaPath))
@@ -97,9 +97,17 @@ async function main(): Promise<void> {
   if (memoryMigrated.length > 0) {
     console.log(`[db] 记忆元数据列已补齐：${memoryMigrated.join(', ')}`)
   }
-  const memoryIndexed = migrateMemorySearch(sqlite)
-  if (memoryIndexed > 0) {
-    console.log(`[db] 记忆全文索引已重建：${memoryIndexed} 条`)
+  if (memoryRuntime) {
+    try {
+      const imported = importLegacyMemories(sqlite)
+      if (imported) {
+        console.log(
+          `[memory] 已把旧记忆表导入 memory.db：长期 ${imported.entries.longTerm} 条、任务总结 ${imported.entries.shortTerm} 条、跳过 ${imported.entries.skipped} 条`,
+        )
+      }
+    } catch (error) {
+      console.warn('[memory] 旧记忆导入失败，旧数据仍保留在 ops-agent.db', error)
+    }
   }
   const retired = migrateRetiredFeatures(sqlite)
   if (retired.length > 0) {

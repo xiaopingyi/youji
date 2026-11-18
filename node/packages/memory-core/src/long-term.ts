@@ -367,6 +367,25 @@ function findByIdentity(
   return row ? toMemory(row) : null
 }
 
+/** 同一身份存在被用户遗忘且带抑制记录的条目。 */
+export function isIdentitySuppressed(
+  sqlite: SqliteLike,
+  ctx: MemoryContext,
+  scopeId: string,
+  identityKey: string,
+): boolean {
+  const row = sqlite
+    .prepare(
+      `SELECT 1 AS hit FROM long_term_memory m
+       JOIN memory_suppression s ON s.memory_id = m.id AND s.tenant_id = m.tenant_id
+       WHERE m.tenant_id = ? AND m.agent_id = ? AND m.scope_id = ? AND m.identity_key = ?
+         AND m.status = 'forgotten'
+       LIMIT 1`,
+    )
+    .get(ctx.tenantId, ctx.agentId, scopeId, identityKey) as { hit?: number } | undefined
+  return Boolean(row?.hit)
+}
+
 export function findLongTermByIdentity(
   sqlite: SqliteLike,
   ctx: MemoryContext,
@@ -558,6 +577,11 @@ export function remember(
         now,
       })
       return buildView(sqlite, ctx, updated, now)
+    }
+
+    // 用户忘掉的事实不能被自动抽取或 Agent 再写回来；只有用户手动写入才算重新确认。
+    if ((input.origin ?? 'manual') !== 'manual' && isIdentitySuppressed(sqlite, ctx, input.scopeId, identityKey)) {
+      throw new MemoryCoreError('suppressed', '该事实已被用户忘掉，不再自动写入')
     }
 
     assertMemoryQuota(sqlite, ctx)
@@ -926,7 +950,7 @@ export function searchLongTermFts(
        FROM long_term_memory_fts f
        JOIN long_term_memory m ON m.id = f.memory_id
        WHERE long_term_memory_fts MATCH ?
-         AND m.tenant_id = ? AND m.agent_id = ? AND m.status = 'active'
+         AND m.tenant_id = ? AND m.agent_id = ? AND m.status IN ('active', 'conflict')
          AND m.scope_id IN (${placeholders})
        ORDER BY fts_score LIMIT ?`,
     )

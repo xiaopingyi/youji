@@ -1,13 +1,10 @@
 import {
-  confirmMemoryEntry,
   createAgent,
   createLibraryItem,
-  createMemoryEntry,
   createWorkspace,
   deleteAgent,
   deleteLibraryItem,
   deleteWorkspace,
-  forgetMemoryEntry,
   getAgent,
   getLibraryItem,
   getWorkspace,
@@ -22,21 +19,25 @@ import {
   type AgentInput,
   type AgentRow,
   type AgentVersionRow,
-  type ConfirmMemoryEntryOptions,
-  type CreateMemoryEntryInput,
   type CreateWorkspaceInput,
-  type ForgetMemoryEntryOptions,
   type LibraryItemInput,
   type LibraryItemRow,
   type LibraryVersionRow,
-  type MemoryEntryView,
   type OpsDatabase,
   type UpdateWorkspacePatch,
   type WorkspaceRow,
 } from '@ops-agent/core-db'
 import { eq } from 'drizzle-orm'
 
-import { getMemoryRuntime } from './memory-core'
+import {
+  ProjectMemoryError,
+  confirmProjectMemory,
+  forgetProjectMemory,
+  projectMemoryView,
+  requireMemoryRuntime,
+  upsertProjectMemory,
+  type ProjectMemoryView,
+} from './project-memory'
 
 /**
  * 内容写入 Application Service（RPC Goal R1）。
@@ -57,9 +58,9 @@ export interface WriteContentService {
     reorder(ids: string[]): { ids: string[] }
   }
   memories: {
-    create(input: CreateMemoryEntryInput): MemoryEntryView
-    confirm(entryId: string, options?: ConfirmMemoryEntryOptions): MemoryEntryView
-    forget(entryId: string, options?: ForgetMemoryEntryOptions): MemoryEntryView
+    create(workspaceId: string, body: Record<string, unknown>): ProjectMemoryView
+    confirm(workspaceId: string, memoryId: string): ProjectMemoryView
+    forget(workspaceId: string, memoryId: string, reason?: string | null): ProjectMemoryView
   }
   agents: {
     create(input: AgentInput): AgentRow
@@ -77,52 +78,22 @@ export interface WriteContentService {
 
 
 
-/** 迁移期双写：RPC 与 REST 写路径都要同步到 memory.db，切流后再删。 */
-function syncCoreMemory(
-  workspaceId: string,
-  entry: MemoryEntryView,
-  action: 'create' | 'confirm' | 'forget',
-): void {
-  const runtime = getMemoryRuntime()
-  if (!runtime) return
+function memoryCall<T>(fn: () => T): T {
   try {
-    const existing = runtime.core.getMemoryByLegacyId(runtime.ctx, entry.id)
-    if (action === 'forget') {
-      if (existing) runtime.core.forget(runtime.ctx, existing.id, 'user_forgot')
-      return
-    }
-    if (action === 'confirm') {
-      if (existing) runtime.core.confirm(runtime.ctx, existing.id)
-      return
-    }
-    if (existing) return
-    const scopeId =
-      workspaceId === 'global'
-        ? runtime.core.resolveScope(runtime.ctx, 'AGENT', `agent:${runtime.ctx.agentId}`)?.scope.id
-        : runtime.ensureWorkspace(workspaceId)
-    if (!scopeId) return
-    runtime.core.remember(runtime.ctx, {
-      scopeId,
-      title: entry.title?.trim() || `${entry.entity} · ${entry.predicate}`,
-      content: entry.value ?? '',
-      category: entry.kind === 'task_summary' ? 'task_summary' : 'domain_knowledge',
-      kind: entry.kind,
-      entity: entry.entity,
-      predicate: entry.predicate,
-      environment: entry.environmentAlias ?? null,
-      keywords: entry.keywordList ?? [],
-      usageScenario: entry.usageScenarios ?? [],
-      source: entry.source ?? 'manual',
-      sourceLevel: 'user_confirmed',
-      confidence: entry.confidence ?? 1,
-      legacyId: entry.id,
-      opSource: 'rpc',
-      evidence: [{ sourceType: 'manual', sourceId: `manual:${entry.id}`, readable: true }],
-    })
+    return fn()
   } catch (error) {
-    console.warn('[memory-core] RPC 双写失败', error)
+    if (error instanceof ProjectMemoryError) {
+      ;(error as { statusCode?: number }).statusCode = error.status
+    }
+    throw error
   }
 }
+
+const textOrNull = (value: unknown): string | null =>
+  typeof value === 'string' && value.trim() ? value : null
+
+const listOrNull = (value: unknown): string[] | null =>
+  Array.isArray(value) ? value.map((item) => String(item)) : null
 
 function notFound(message: string): Error {
   const error = new Error(message)
@@ -181,23 +152,45 @@ export function createWriteContentService(db: OpsDatabase): WriteContentService 
       },
     },
     memories: {
-      create(input) {
-        requireWorkspace(requireText(input.workspaceId, 'workspaceId 不能为空'))
-        const row = createMemoryEntry(db, input)
-        syncCoreMemory(input.workspaceId, row, 'create')
-        return row
+      create(workspaceId, body) {
+        if (workspaceId !== 'global') requireWorkspace(requireText(workspaceId, 'workspaceId 不能为空'))
+        const runtime = requireMemoryRuntime()
+        const { view } = memoryCall(() =>
+          upsertProjectMemory(
+            runtime,
+            workspaceId,
+            {
+              entity: String(body.entity ?? ''),
+              predicate: String(body.predicate ?? ''),
+              value: String(body.value ?? ''),
+              confidence: body.confidence === undefined ? null : Number(body.confidence),
+              environment: textOrNull(body.environment_alias ?? body.environmentAlias),
+              kind: textOrNull(body.kind),
+              title: textOrNull(body.title),
+              usageScenario: listOrNull(body.usage_scenario ?? body.usageScenario),
+              keywords: listOrNull(body.keywords),
+              source: textOrNull(body.source),
+              timeliness: body.timeliness,
+              opSource: 'rpc',
+            },
+            { mustBeNew: true },
+          ),
+        )
+        return projectMemoryView(runtime, view)
       },
-      confirm(entryId, options = {}) {
-        const row = confirmMemoryEntry(db, entryId, options)
-        if (!row) throw notFound('记忆不存在')
-        syncCoreMemory(row.workspaceId, row, 'confirm')
-        return row
+      confirm(workspaceId, memoryId) {
+        const runtime = requireMemoryRuntime()
+        return projectMemoryView(
+          runtime,
+          memoryCall(() => confirmProjectMemory(runtime, workspaceId, memoryId)),
+        )
       },
-      forget(entryId, options = {}) {
-        const row = forgetMemoryEntry(db, entryId, options)
-        if (!row) throw notFound('记忆不存在')
-        syncCoreMemory(row.workspaceId, row, 'forget')
-        return row
+      forget(workspaceId, memoryId, reason) {
+        const runtime = requireMemoryRuntime()
+        return projectMemoryView(
+          runtime,
+          memoryCall(() => forgetProjectMemory(runtime, workspaceId, memoryId, reason)),
+        )
       },
     },
     agents: {

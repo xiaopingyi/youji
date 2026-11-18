@@ -5,13 +5,14 @@ import { dirname, join, resolve, sep } from 'node:path'
 import {
   getWorkspace,
   listDataSources,
-  listMemoryEntries,
   listPages,
   listQueryExecutions,
   type OpsDatabase,
   type QueryExecutionRow,
 } from '@ops-agent/core-db'
 import { RpcError } from '@ops-agent/rpc'
+import { getMemoryRuntime } from './memory-core'
+import { listProjectMemories } from './project-memory'
 import { createOpsProjectsService } from './ops-projects'
 import { exportReport } from './ops-reports'
 import { sampleProject, type MonitoringNotifier } from './ops-monitoring-sample'
@@ -164,9 +165,10 @@ function contextSearch(db: OpsDatabase, payload: any) {
     return tokens.reduce((sum: number, t: string) => (lower.includes(t) ? sum + 1 : sum), 0)
   }
   const hits: Array<{ score: number; item: Record<string, unknown> }> = []
-  if (enabled.includes('memory'))
-    for (const e of listMemoryEntries(db, { workspaceId })) {
-      const hit = score(`${e.entity} ${e.predicate} ${e.value ?? ''}`)
+  const memory = getMemoryRuntime()
+  if (enabled.includes('memory') && memory)
+    for (const e of listProjectMemories(memory, workspaceId).items) {
+      const hit = score(`${e.entity ?? ''} ${e.predicate ?? ''} ${e.value ?? ''}`)
       if (hit > 0)
         hits.push({
           score: hit,
@@ -176,9 +178,9 @@ function contextSearch(db: OpsDatabase, payload: any) {
             entity: e.entity,
             predicate: e.predicate,
             value: e.value,
-            environment_alias: e.environmentAlias,
+            environment_alias: e.environment_alias,
             confidence: e.confidence,
-            updated_at: e.updatedAt,
+            updated_at: e.updated_at,
           },
         })
     }

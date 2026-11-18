@@ -1,20 +1,13 @@
 import {
-  addMemorySource,
   claimNextMemoryJob,
-  createMemoryEntry,
   failMemoryJob,
-  findMemoryEntry,
   finishMemoryJob,
-  getMemoryRevision,
   getRun,
   getSession,
   getWorkspace,
   hashMemoryValue,
   listRunEvents,
   listServerTargets,
-  listSuppressions,
-  reviseMemoryEntry,
-  updateMemoryMetadata,
   type MemoryJobRow,
   type OpsDatabase,
 } from '@ops-agent/core-db'
@@ -35,7 +28,7 @@ const TERMINAL_STATUSES = new Set(['succeeded', 'failed', 'cancelled', 'budget_e
 
 const EXTRACTION_SYSTEM_PROMPT = `你是项目长期记忆整理器。根据一次运维任务的完整过程，产出两部分内容：
 1) task_summary：这次任务的可复用总结；
-2) facts：跨会话仍然有用的稳定事实、环境、决策、偏好和坑。
+2) facts：跨会话仍然有用的稳定事实（环境、配置、架构、依赖）。
 
 只输出一个 JSON 对象，不要 Markdown，不要解释。格式：
 {
@@ -46,7 +39,7 @@ const EXTRACTION_SYSTEM_PROMPT = `你是项目长期记忆整理器。根据一�
     "keywords": ["便于检索的关键词", "..."]
   },
   "facts": [
-    {"kind":"fact|preference|decision|environment|pitfall","entity":"对象","predicate":"属性","content":"一句完整事实","environment":"环境别名或空字符串","assertion":"current|planned|historical|hypothetical","replaces_previous":true|false}
+    {"kind":"fact|environment|architecture","entity":"对象","predicate":"属性","content":"一句完整事实","environment":"环境别名或空字符串","assertion":"current|planned|historical|hypothetical","replaces_previous":true|false}
   ]
 }
 
@@ -59,6 +52,7 @@ const EXTRACTION_SYSTEM_PROMPT = `你是项目长期记忆整理器。根据一�
 - 只有用户明确表示“现在改成/已升级/以后用”等修正时才 replaces_previous=true。
 - entity 和 predicate 简短稳定，例如 entity="生产数据库", predicate="版本"。
 - 如果整个任务只涉及一个已知环境别名，facts 的 environment 必须填写该别名。
+- 决策、偏好和踩过的坑写进 task_summary 的对应段落，不要放进 facts。
 - 没有值得记忆的事实时 facts 输出 []。`
 
 interface ExtractedFact {
@@ -209,100 +203,6 @@ export function parseMemoryExtraction(raw: string): MemoryExtraction {
   return { summary, facts }
 }
 
-/** 把抽取结果写入记忆库；返回写入/更新/冲突/挂源的条数。 */
-export function storeFacts(
-  db: OpsDatabase,
-  input: {
-    workspaceId: string
-    facts: ExtractedFact[]
-    sourceId: string
-    sourceSessionId: string
-    sourceTime: string | null
-    sourceHash: string
-    environments: string[]
-    embeddings?: Array<number[] | null>
-    embeddingModelKey?: string | null
-  },
-): number {
-  let stored = 0
-  for (const [index, fact] of input.facts.entries()) {
-    if (fact.environment && !input.environments.includes(fact.environment)) {
-      fact.environment = null
-    }
-    if (
-      listSuppressions(db, {
-        workspaceId: input.workspaceId,
-        sourceType: 'run',
-        sourceId: input.sourceId,
-      }).length > 0
-    ) {
-      continue
-    }
-    const entry = findMemoryEntry(db, {
-      workspaceId: input.workspaceId,
-      environmentAlias: fact.environment,
-      entity: fact.entity,
-      predicate: fact.predicate,
-    })
-    if (entry && entry.status === 'forgotten') continue
-    if (
-      entry &&
-      listSuppressions(db, { workspaceId: input.workspaceId, entryId: entry.id }).length > 0
-    ) {
-      continue
-    }
-    const content = redactText(fact.content)
-    const digest = hashMemoryValue(content)
-    if (entry?.currentRevisionId) {
-      const current = getMemoryRevision(db, entry.currentRevisionId)
-      if (current?.contentHash === digest) {
-        addMemorySource(db, current.id, {
-          sourceType: 'run',
-          sourceId: input.sourceId,
-          sourceSessionId: input.sourceSessionId,
-          sourceTime: input.sourceTime,
-          sourceContentHash: input.sourceHash,
-        })
-        stored += 1
-        continue
-      }
-    }
-    const source = {
-      origin: 'auto',
-      sourceType: 'run',
-      sourceId: input.sourceId,
-      sourceTime: input.sourceTime,
-      sourceContentHash: input.sourceHash,
-    }
-    const embedding = input.embeddings?.[index] ?? null
-    const embeddingModelKey = embedding ? (input.embeddingModelKey ?? null) : null
-    if (!entry) {
-      createMemoryEntry(db, {
-        workspaceId: input.workspaceId,
-        environmentAlias: fact.environment,
-        kind: fact.kind,
-        entity: fact.entity,
-        predicate: fact.predicate,
-        value: content,
-        confidence: 0.5,
-        sourceSessionId: input.sourceSessionId,
-        source: 'auto',
-        ...source,
-        ...(embedding ? { embedding, embeddingModelKey } : {}),
-      })
-      stored += 1
-      continue
-    }
-    reviseMemoryEntry(db, entry.id, content, input.sourceSessionId, {
-      ...source,
-      ...(fact.replaces_previous ? {} : { status: 'conflict' }),
-      ...(embedding ? { embedding, embeddingModelKey } : {}),
-    })
-    stored += 1
-  }
-  return stored
-}
-
 function buildRunDigest(
   db: OpsDatabase,
   run: {
@@ -395,76 +295,6 @@ async function extractMemories(
   return parsed
 }
 
-async function storeTaskSummary(
-  db: OpsDatabase,
-  input: {
-    workspaceId: string
-    runId: string
-    sessionId: string
-    summary: ExtractedTaskSummary
-    sourceTime: string | null
-    sourceHash: string
-    embedding: number[] | null
-    embeddingModelKey: string | null
-  },
-): Promise<boolean> {
-  const content = redactText(input.summary.content)
-  if (content.trim().length < 20) return false
-  const predicate = `run:${input.runId}`.slice(0, 200)
-  const existing = findMemoryEntry(db, {
-    workspaceId: input.workspaceId,
-    environmentAlias: null,
-    entity: 'task',
-    predicate,
-  })
-  if (existing?.status === 'forgotten') return false
-  if (
-    existing &&
-    listSuppressions(db, { workspaceId: input.workspaceId, entryId: existing.id }).length > 0
-  ) {
-    return false
-  }
-  const meta = {
-    title: redactText(input.summary.title).slice(0, 200),
-    usageScenario: input.summary.usage_scenario.map((item) => redactText(item)),
-    keywords: input.summary.keywords.map((item) => redactText(item)),
-  }
-  if (!existing) {
-    createMemoryEntry(db, {
-      workspaceId: input.workspaceId,
-      environmentAlias: null,
-      kind: 'task_summary',
-      entity: 'task',
-      predicate,
-      value: content,
-      confidence: 0.7,
-      sourceSessionId: input.sessionId,
-      source: 'auto',
-      sourceType: 'run',
-      sourceId: input.runId,
-      sourceTime: input.sourceTime,
-      sourceContentHash: input.sourceHash,
-      ...meta,
-      ...(input.embedding
-        ? { embedding: input.embedding, embeddingModelKey: input.embeddingModelKey }
-        : {}),
-    })
-    return true
-  }
-  reviseMemoryEntry(db, existing.id, content, input.sessionId, {
-    origin: 'auto',
-    sourceType: 'run',
-    sourceId: input.runId,
-    sourceTime: input.sourceTime,
-    sourceContentHash: input.sourceHash,
-    ...(input.embedding
-      ? { embedding: input.embedding, embeddingModelKey: input.embeddingModelKey }
-      : {}),
-  })
-  updateMemoryMetadata(db, existing.id, { ...meta, source: 'auto' })
-  return true
-}
-
 async function processJob(
   db: OpsDatabase,
   job: MemoryJobRow,
@@ -485,21 +315,20 @@ async function processJob(
     finishMemoryJob(db, job.id)
     return
   }
-  if (!run.question && !run.answer && !run.error) {
+  // 记忆只存 memory-core；内核不可用时跳过，不再写旧表。
+  if ((!run.question && !run.answer && !run.error) || !memory) {
     finishMemoryJob(db, job.id)
     return
   }
   let reflectTaskId: string | null = null
-  if (memory) {
-    try {
-      reflectTaskId = memory.core.enqueueTask(memory.ctx, {
-        taskType: 'reflect',
-        taskId: run.id,
-        scopeId: memory.ensureWorkspace(workspace.id),
-      }).id
-    } catch {
-      reflectTaskId = null
-    }
+  try {
+    reflectTaskId = memory.core.enqueueTask(memory.ctx, {
+      taskType: 'reflect',
+      taskId: run.id,
+      scopeId: memory.ensureWorkspace(workspace.id),
+    }).id
+  } catch {
+    reflectTaskId = null
   }
   const environments = listServerTargets(db).map((target) => target.alias)
   const hostAliases = new Set<string>()
@@ -536,16 +365,6 @@ async function processJob(
         summaryEmbedding = null
       }
     }
-    await storeTaskSummary(db, {
-      workspaceId: workspace.id,
-      runId: run.id,
-      sessionId: session.id,
-      summary: extraction.summary,
-      sourceTime: run.finishedAt,
-      sourceHash: hashMemoryValue(digest),
-      embedding: summaryEmbedding,
-      embeddingModelKey,
-    })
   }
   let factEmbeddings: Array<number[] | null> | undefined
   if (extraction.facts.length > 0) {
@@ -560,18 +379,8 @@ async function processJob(
         factEmbeddings = undefined
       }
     }
-    storeFacts(db, {
-      workspaceId: workspace.id,
-      facts: extraction.facts,
-      sourceId: run.id,
-      sourceSessionId: session.id,
-      sourceTime: run.finishedAt,
-      sourceHash: hashMemoryValue(digest),
-      environments,
-      ...(factEmbeddings ? { embeddings: factEmbeddings, embeddingModelKey } : {}),
-    })
   }
-  if (memory && (extraction.summary || extraction.facts.length > 0)) {
+  if (extraction.summary || extraction.facts.length > 0) {
     try {
       const events = listRunEvents(db, run.id) as unknown as RunEventLike[]
       const bundle = buildRunTranscript(events, {
@@ -630,16 +439,12 @@ async function processJob(
       })
       if (reflectTaskId) memory.core.finishTask(reflectTaskId)
     } catch (error) {
-      // 旧表已写入成功；新内核失败不应回滚任务，只记录后继续观察。
       if (reflectTaskId) {
-        memory.core.failTask(
-          reflectTaskId,
-          error instanceof Error ? error.message : String(error),
-        )
+        memory.core.failTask(reflectTaskId, error instanceof Error ? error.message : String(error))
       }
-      console.warn('[memory-core] 反思写入失败', error)
+      throw error
     }
-  } else if (reflectTaskId && memory) {
+  } else if (reflectTaskId) {
     memory.core.skipTask(reflectTaskId, 'empty_extraction')
   }
   finishMemoryJob(db, job.id)

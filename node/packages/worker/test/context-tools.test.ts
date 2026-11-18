@@ -7,7 +7,6 @@ import {
   applySchema,
   appendSessionEvent,
   createDocument,
-  createMemoryEntry,
   createPage,
   createRun,
   createSession,
@@ -23,6 +22,11 @@ import {
   type OpsDatabase,
 } from '@ops-agent/core-db'
 import { archiveToolResult, type ChatResponse, type ModelClient } from '@ops-agent/core-agent'
+
+import BetterSqlite3 from 'better-sqlite3'
+import { upsertProjectMemory } from '@ops-agent/core-app'
+import { MemoryCore } from '@ops-agent/memory-core'
+import { OpsMemoryRuntime } from '@ops-agent/memory-ops-adapter'
 
 import { buildRunRuntime } from '../src/runtime'
 
@@ -154,12 +158,16 @@ describe('context tools', () => {
       workspaceId: workspace.id,
     })
     const run = createRun(db, { sessionId: session.id, question: 'nginx 配置在哪' })
-    createMemoryEntry(db, {
-      workspaceId: workspace.id,
+    const memoryRuntime = new OpsMemoryRuntime(new MemoryCore(new BetterSqlite3(':memory:')), {
+      tenantId: 't',
+      userId: 'u',
+      agentId: 'a',
+      permissions: { read: true, write: true },
+    })
+    upsertProjectMemory(memoryRuntime, workspace.id, {
       entity: 'Nginx',
       predicate: '配置路径',
-      value: '/etc/nginx/nginx.conf 是主配置',
-      confidence: 0.5,
+      value: 'nginx 配置：/etc/nginx/nginx.conf 是主配置',
     })
     const document = createDocument(db, {
       title: 'Nginx 手册',
@@ -186,7 +194,7 @@ describe('context tools', () => {
       content: '上次排查过 nginx 配置，路径是 /etc/nginx/nginx.conf。',
     })
 
-    const runtime = buildRunRuntime({ db, model, permissionMode: 'auto' })
+    const runtime = buildRunRuntime({ db, model, permissionMode: 'auto', memory: memoryRuntime })
     expect(runtime.tools.some((item) => item.name === 'search_knowledge')).toBe(false)
     expect(runtime.tools.some((item) => item.name === 'search_wiki')).toBe(false)
     const search = runtime.tools.find((item) => item.name === 'search_project_context')

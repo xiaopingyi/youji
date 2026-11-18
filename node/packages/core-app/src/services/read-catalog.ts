@@ -9,7 +9,6 @@ import {
   listLibraryItems,
   listLibraryVersions,
   listMcpServers,
-  listMemoryEntries,
   listNotificationChannels,
   listNotificationRoutes,
   listOtpCredentials,
@@ -33,7 +32,8 @@ import { dirname, join, resolve } from 'node:path'
 import commandSystemRules from '../../../../../contracts/command-system-rules.json'
 
 import { commandPolicyObservability } from './command-observability'
-import { coreMemoryView, memoryEntryView, shortTermMemoryView } from './memory-views'
+import { coreMemoryView, shortTermMemoryView } from './memory-views'
+import { listProjectMemories } from './project-memory'
 import { getMemoryRuntime } from './memory-core'
 import { workspaceMemoryStatus } from './workspace-memory-status'
 import { workspaceView } from './workspace-views'
@@ -42,27 +42,6 @@ import { libraryItemView } from './library-views'
 import { scheduledTaskView } from './scheduled-view'
 import { appStatusView, defaultsView, embeddingView, skillPresetListView } from './settings-views'
 import { usageAlerts, usageSummary } from './usage-summary'
-
-function augmentMemoryCompat(view: Record<string, unknown>): Record<string, unknown> {
-  const runtime = getMemoryRuntime()
-  if (!runtime) return view
-  try {
-    const core = runtime.core.getMemoryByLegacyId(runtime.ctx, String(view.id))
-    if (!core) return view
-    return {
-      ...view,
-      memory_core_id: core.id,
-      category: core.category,
-      quality_score: core.qualityScore,
-      timeliness_time: core.timelinessTime,
-      retention_score: core.retentionScore,
-      source_level: core.sourceLevel,
-      needs_verification: core.needsVerification,
-    }
-  } catch {
-    return view
-  }
-}
 
 export function agentView(row: any) {
   return {
@@ -292,29 +271,15 @@ export function createReadCatalog(db: OpsDatabase) {
             })
             return { workspace_id: workspaceId, store, items: views.map(coreMemoryView) }
           }
-          const status = String(payload?.status ?? '').trim()
-          const rows = listMemoryEntries(db, {
-            workspaceId,
+          if (!runtime) throw new Error('记忆内核未初始化（memory.db）')
+          return listProjectMemories(runtime, workspaceId, {
             includeArchived: Boolean(payload?.include_archived),
-            ...(payload?.kind ? { kind: String(payload.kind) } : {}),
-            ...(payload?.environment ? { environmentAlias: String(payload.environment) } : {}),
-            ...(payload?.query ? { query: String(payload.query) } : {}),
-            ...(payload?.include_global ? { includeGlobal: true } : {}),
+            includeGlobal: Boolean(payload?.include_global),
+            status: payload?.status ? String(payload.status) : null,
+            kind: payload?.kind ? String(payload.kind) : null,
+            environment: payload?.environment ? String(payload.environment) : null,
+            query: payload?.query ? String(payload.query) : null,
           })
-          const statusCounts: Record<string, number> = {
-            active: 0,
-            conflict: 0,
-            forgotten: 0,
-          }
-          for (const row of rows) {
-            statusCounts[row.status] = (statusCounts[row.status] ?? 0) + 1
-          }
-          const items = status ? rows.filter((row) => row.status === status) : rows
-          return {
-            workspace_id: workspaceId,
-            status_counts: statusCounts,
-            items: items.map((item) => augmentMemoryCompat(memoryEntryView(db, item))),
-          }
         },
       },
       'memory-status': {

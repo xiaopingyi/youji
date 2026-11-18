@@ -11,6 +11,7 @@ import {
 } from '@ops-agent/memory-core'
 
 import {
+  OPS_GLOBAL_SCOPE_KEY,
   ensureOpsGlobalScope,
   ensureOpsWorkspaceScope,
   opsScopeIds,
@@ -48,6 +49,42 @@ export class OpsMemoryRuntime {
   scopeIds(workspaceId: string): string[] {
     this.ensureWorkspace(workspaceId)
     return opsScopeIds(this.core, this.ctx, workspaceId)
+  }
+
+  globalScopeId(): string {
+    const resolved = this.core.resolveScope(this.ctx, 'AGENT', `agent:${this.ctx.agentId}`)
+    if (resolved) return resolved.scope.id
+    return ensureOpsGlobalScope(this.core, this.ctx, this.options.mirrorRoot).id
+  }
+
+  /** 写入目标 scope：'global' 指全局记忆，其余为工作区。 */
+  scopeFor(workspaceId: string): string {
+    return workspaceId === OPS_GLOBAL_SCOPE_KEY ? this.globalScopeId() : this.ensureWorkspace(workspaceId)
+  }
+
+  /** 可读范围：全局只读全局；工作区读本工作区 + 全局。 */
+  readScopeIds(workspaceId: string, includeGlobal = true): string[] {
+    if (workspaceId === OPS_GLOBAL_SCOPE_KEY) return [this.globalScopeId()]
+    return includeGlobal ? this.scopeIds(workspaceId) : [this.ensureWorkspace(workspaceId)]
+  }
+
+  /** scope → 旧口径的 workspace_id（全局为 'global'）。 */
+  workspaceIdOf(scopeId: string): string | null {
+    if (scopeId === this.globalScopeId()) return OPS_GLOBAL_SCOPE_KEY
+    const key = this.core.getScope(this.ctx, scopeId)?.scopeKey ?? ''
+    return key.startsWith('workspace:') ? key.slice('workspace:'.length) : null
+  }
+
+  findByIdentity(
+    workspaceId: string,
+    identity: { environment?: string | null; entity: string; predicate: string },
+  ): LongTermMemoryView | null {
+    return this.core.findByIdentity(this.ctx, this.scopeFor(workspaceId), {
+      environment: identity.environment ?? null,
+      entity: identity.entity,
+      predicate: identity.predicate,
+      title: `${identity.entity} · ${identity.predicate}`,
+    })
   }
 
   retrieve(workspaceId: string, input: OpsRetrieveInput): RetrieveResult {
@@ -99,20 +136,6 @@ export class OpsMemoryRuntime {
       scopeId: this.ensureWorkspace(workspaceId),
     })
     return result
-  }
-
-  /** 迁移期兼容：新内核命中映射回旧 entry id，供旧接口/统计保持可见。 */
-  legacyIdsFor(memoryIds: string[]): string[] {
-    const out: string[] = []
-    for (const id of memoryIds) {
-      try {
-        const legacyId = this.core.getMemory(this.ctx, id)?.legacyId
-        if (legacyId) out.push(legacyId)
-      } catch {
-        // 忽略越权/不存在
-      }
-    }
-    return out
   }
 
   listMemories(

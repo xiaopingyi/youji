@@ -14,11 +14,8 @@ import {
   createSession,
   createWorkspace,
   enqueueMemoryJob,
-  findMemoryEntry,
   finishRun,
-  getMemoryEntry,
-  getMemoryRevision,
-  listMemoryRevisions,
+  listMemoryEntries,
   memoryJobs,
   openDatabase,
   readSchemaFile,
@@ -28,7 +25,7 @@ import {
   type OpsDatabase,
 } from '@ops-agent/core-db'
 import { eq } from 'drizzle-orm'
-import { MemoryCore } from '@ops-agent/memory-core'
+import { MemoryCore, vectorRowsForMemory } from '@ops-agent/memory-core'
 import { OpsMemoryRuntime } from '@ops-agent/memory-ops-adapter'
 
 import { parseMemoryFacts, processMemoryJobs } from '../src/memory-jobs'
@@ -57,6 +54,19 @@ afterEach(async () => {
   if (realEnv === undefined) delete process.env.OPS_AGENT_API_KEY
   else process.env.OPS_AGENT_API_KEY = realEnv
 })
+
+function memoryRuntime(): OpsMemoryRuntime {
+  return new OpsMemoryRuntime(new MemoryCore(new BetterSqlite3(':memory:')), {
+    tenantId: 'tenant-test',
+    userId: 'user-test',
+    agentId: 'agent-test',
+    permissions: { read: true, write: true },
+  })
+}
+
+function fact(memory: OpsMemoryRuntime, workspaceId: string, entity: string, predicate: string) {
+  return memory.findByIdentity(workspaceId, { entity, predicate })
+}
 
 function fakeModel(facts: unknown, onCall?: () => void): ModelClient {
   return {
@@ -109,121 +119,67 @@ describe('memory extraction parsing', () => {
 })
 
 describe('memory jobs', () => {
-  it('成功的运行入队后抽取事实并落库', async () => {
+  it('成功的运行入队后抽取事实，只写 memory-core 不写旧表', async () => {
     const db = createDatabase()
+    const memory = memoryRuntime()
     const { workspace, run } = succeededRun(db)
     const processed = await processMemoryJobs({
       db,
+      memory,
       model: fakeModel([
-        {
-          kind: 'fact',
-          entity: '生产数据库',
-          predicate: '版本',
-          content: 'PostgreSQL 16',
-          assertion: 'current',
-        },
+        { kind: 'fact', entity: '生产数据库', predicate: '版本', content: 'PostgreSQL 16', assertion: 'current' },
       ]),
     })
     expect(processed).toBe(1)
-    const entry = findMemoryEntry(db, {
-      workspaceId: workspace.id,
-      entity: '生产数据库',
-      predicate: '版本',
-    })
-    expect(entry).toBeTruthy()
-    const view = getMemoryEntry(db, entry?.id as string)
-    expect(view?.value).toBe('PostgreSQL 16')
-    expect(view?.kind).toBe('fact')
-    expect(listMemoryRevisions(db, entry?.id as string)).toHaveLength(1)
+    const view = fact(memory, workspace.id, '生产数据库', '版本')
+    expect(view).toMatchObject({ content: 'PostgreSQL 16', kind: 'fact', sourceLevel: 'assistant_inferred' })
+    expect(view?.revisions).toHaveLength(1)
+    expect(listMemoryEntries(db, { workspaceId: workspace.id })).toHaveLength(0)
     const job = db.select().from(memoryJobs).all()[0]
     expect(job?.state).toBe('ready')
     expect(job?.sourceId).toBe(run.id)
   })
 
-  it('相同事实只挂来源，不产生新版本', async () => {
+  it('相同事实只合并来源，不产生新版本', async () => {
     const db = createDatabase()
+    const memory = memoryRuntime()
     const { workspace } = succeededRun(db)
     const facts = [{ entity: '缓存', predicate: '端口', content: '6379', assertion: 'current' }]
-    await processMemoryJobs({ db, model: fakeModel(facts) })
-    const second = succeededRun(db, true, workspace.id)
-    await processMemoryJobs({ db, model: fakeModel(facts) })
-    const entry = findMemoryEntry(db, {
-      workspaceId: workspace.id,
-      entity: '缓存',
-      predicate: '端口',
-    })
-    expect(entry).toBeTruthy()
-    expect(listMemoryRevisions(db, entry?.id as string)).toHaveLength(1)
-    expect(second.run.id).toBeTruthy()
+    await processMemoryJobs({ db, memory, model: fakeModel(facts) })
+    succeededRun(db, true, workspace.id)
+    await processMemoryJobs({ db, memory, model: fakeModel(facts) })
+    const view = fact(memory, workspace.id, '缓存', '端口')
+    expect(view?.revisions).toHaveLength(1)
+    expect(view?.evidence).toHaveLength(2)
   })
 
-  it('未声明替代时写入冲突候选并保留当前值', async () => {
+  it('取值变化时进入冲突并保留当前值；停用共享的会话不处理', async () => {
     const db = createDatabase()
+    const memory = memoryRuntime()
     const { workspace } = succeededRun(db)
     await processMemoryJobs({
       db,
-      model: fakeModel([
-        { entity: '缓存', predicate: '端口', content: '6379', assertion: 'current' },
-      ]),
-    })
-    const second = succeededRun(db, true, workspace.id)
-    await processMemoryJobs({
-      db,
-      model: fakeModel([
-        {
-          entity: '缓存',
-          predicate: '端口',
-          content: '6380',
-          assertion: 'current',
-          replaces_previous: false,
-        },
-      ]),
-    })
-    const entry = findMemoryEntry(db, {
-      workspaceId: workspace.id,
-      entity: '缓存',
-      predicate: '端口',
-    })
-    expect(entry?.status).toBe('conflict')
-    expect(getMemoryEntry(db, entry?.id as string)?.value).toBe('6379')
-    expect(listMemoryRevisions(db, entry?.id as string)).toHaveLength(2)
-    expect(second.run.id).toBeTruthy()
-  })
-
-  it('声明替代时更新当前版本；停用会话不入队处理', async () => {
-    const db = createDatabase()
-    const { workspace } = succeededRun(db)
-    await processMemoryJobs({
-      db,
-      model: fakeModel([
-        { entity: '缓存', predicate: '端口', content: '6379', assertion: 'current' },
-      ]),
+      memory,
+      model: fakeModel([{ entity: '缓存', predicate: '端口', content: '6379', assertion: 'current' }]),
     })
     succeededRun(db, true, workspace.id)
     await processMemoryJobs({
       db,
+      memory,
       model: fakeModel([
-        {
-          entity: '缓存',
-          predicate: '端口',
-          content: '6380',
-          assertion: 'current',
-          replaces_previous: true,
-        },
+        { entity: '缓存', predicate: '端口', content: '6380', assertion: 'current', replaces_previous: true },
       ]),
     })
-    const entry = findMemoryEntry(db, {
-      workspaceId: workspace.id,
-      entity: '缓存',
-      predicate: '端口',
-    })
-    expect(entry?.status).toBe('active')
-    expect(getMemoryEntry(db, entry?.id as string)?.value).toBe('6380')
+    const view = fact(memory, workspace.id, '缓存', '端口')
+    expect(view?.status).toBe('conflict')
+    expect(view?.content).toBe('6379')
+    expect(view?.revisions).toHaveLength(2)
 
     const privateRun = succeededRun(db, false, workspace.id)
     let called = 0
     const processed = await processMemoryJobs({
       db,
+      memory,
       model: fakeModel([], () => {
         called += 1
       }),
@@ -234,8 +190,22 @@ describe('memory jobs', () => {
     expect(job?.state).toBe('ready')
   })
 
-  it('启用 embedding 后记忆版本写入向量', async () => {
+  it('用户忘掉的事实不会被下一次抽取写回', async () => {
     const db = createDatabase()
+    const memory = memoryRuntime()
+    const { workspace } = succeededRun(db)
+    const facts = [{ entity: '缓存', predicate: '端口', content: '6379', assertion: 'current' }]
+    await processMemoryJobs({ db, memory, model: fakeModel(facts) })
+    const view = fact(memory, workspace.id, '缓存', '端口')!
+    memory.forget(workspace.id, view.id)
+    succeededRun(db, true, workspace.id)
+    await processMemoryJobs({ db, memory, model: fakeModel(facts) })
+    expect(fact(memory, workspace.id, '缓存', '端口')).toBeNull()
+  })
+
+  it('启用 embedding 后长期记忆写入向量', async () => {
+    const db = createDatabase()
+    const memory = memoryRuntime()
     const { workspace } = succeededRun(db)
     const server = createServer((request, response) => {
       let body = ''
@@ -253,10 +223,7 @@ describe('memory jobs', () => {
         response.setHeader('content-type', 'application/json')
         response.end(
           JSON.stringify({
-            data: Array.from({ length: count }, (_, index) => ({
-              index,
-              embedding: [1, 0],
-            })),
+            data: Array.from({ length: count }, (_, index) => ({ index, embedding: [1, 0] })),
           }),
         )
       })
@@ -272,20 +239,13 @@ describe('memory jobs', () => {
 
     await processMemoryJobs({
       db,
-      model: fakeModel([
-        { entity: '缓存', predicate: '端口', content: '6379', assertion: 'current' },
-      ]),
+      memory,
+      model: fakeModel([{ entity: '缓存', predicate: '端口', content: '6379', assertion: 'current' }]),
     })
-    const entry = findMemoryEntry(db, {
-      workspaceId: workspace.id,
-      entity: '缓存',
-      predicate: '端口',
-    })
-    expect(entry).toBeTruthy()
-    const revision = listMemoryRevisions(db, entry?.id as string)[0]
-    expect(revision?.embedding).toEqual([1, 0])
-    expect(revision?.embeddingStatus).toBe('ready')
-    expect(revision?.embeddingModelKey).toContain('embedding-test')
+    const view = fact(memory, workspace.id, '缓存', '端口')!
+    const vectors = vectorRowsForMemory(memory.core.sqlite, view.id)
+    expect(vectors[0]?.dim).toBe(2)
+    expect(vectors[0]?.model).toContain('embedding-test')
   })
 
   it('模型失败时记录错误并退避重试', async () => {
@@ -296,7 +256,7 @@ describe('memory jobs', () => {
         throw new Error('model down')
       },
     }
-    expect(await processMemoryJobs({ db, model: failing })).toBe(1)
+    expect(await processMemoryJobs({ db, memory: memoryRuntime(), model: failing })).toBe(1)
     const job = db.select().from(memoryJobs).all()[0]
     expect(job?.state).toBe('pending')
     expect(job?.errorCode).toBe('Error')
@@ -306,8 +266,9 @@ describe('memory jobs', () => {
 
 
 describe('task summary extraction', () => {
-  it('失败任务也会沉淀任务总结与坑', async () => {
+  it('失败任务也会沉淀短期任务总结，坑类经验不进长期事实', async () => {
     const db = createDatabase()
+    const memory = memoryRuntime()
     const workspace = createWorkspace(db, { name: '总结项目' })
     const session = createSession(db, {
       title: 'NAS 排查',
@@ -359,30 +320,15 @@ describe('task summary extraction', () => {
         }
       },
     }
-    await processMemoryJobs({ db, model })
+    await processMemoryJobs({ db, memory, model })
 
-    const summary = findMemoryEntry(db, {
-      workspaceId: workspace.id,
-      entity: 'task',
-      predicate: `run:${run.id}`,
-    })
-    expect(summary).toBeTruthy()
-    const view = getMemoryEntry(db, summary?.id as string)
-    expect(view?.kind).toBe('task_summary')
-    expect(view?.title).toBe('NAS MDC FlareSolverr 配置排查')
-    expect(view?.value).toContain('## 结论')
-    expect(view?.keywordList).toEqual(['mdc', 'flaresolverr', 'nas'])
-    expect(view?.usageScenarios).toEqual(['再次排查 MDC 刮削失败'])
-
-    const pitfall = findMemoryEntry(db, {
-      workspaceId: workspace.id,
-      entity: 'NAS',
-      predicate: '排查前置条件',
-    })
-    expect(pitfall?.kind).toBe('pitfall')
+    const shortTerm = memory.core.listShortTerm(memory.ctx, { scopeId: memory.ensureWorkspace(workspace.id) })
+    expect(shortTerm).toHaveLength(1)
+    expect(shortTerm[0]).toMatchObject({ title: 'NAS MDC FlareSolverr 配置排查', completenessState: 'failed' })
+    expect(shortTerm[0]?.keywords).toEqual(['mdc', 'flaresolverr', 'nas'])
+    expect(memory.listMemories(workspace.id)).toHaveLength(0)
   })
 })
-
 
 describe('memory core integration', () => {
   it('同步写入短期总结与长期事实，并可被新内核召回', async () => {

@@ -663,19 +663,18 @@ export function createRpcServices(db: OpsDatabase): RpcServiceRegistry {
   services['workspaces.memories'] = {
     ...(services['workspaces.memories'] ?? {}),
     create: (payload: any) =>
-      writeContent.memories.create({
-        ...payload,
-        workspaceId: String(payload?.workspace_id ?? ''),
-      }),
+      writeContent.memories.create(String(payload?.workspace_id ?? ''), payload ?? {}),
     confirm: (payload: any) =>
-      writeContent.memories.confirm(String(payload?.memory_id ?? ''), {
-        workspaceId: String(payload?.workspace_id ?? ''),
-      }),
+      writeContent.memories.confirm(
+        String(payload?.workspace_id ?? ''),
+        String(payload?.memory_id ?? ''),
+      ),
     forget: (payload: any) =>
-      writeContent.memories.forget(String(payload?.memory_id ?? ''), {
-        workspaceId: String(payload?.workspace_id ?? ''),
-        ...(payload?.reason !== undefined ? { reason: payload.reason } : {}),
-      }),
+      writeContent.memories.forget(
+        String(payload?.workspace_id ?? ''),
+        String(payload?.memory_id ?? ''),
+        typeof payload?.reason === 'string' ? payload.reason : null,
+      ),
   }
   services.agents = {
     ...(services.agents ?? {}),

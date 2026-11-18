@@ -18,6 +18,8 @@ import {
   type OpsDatabase,
 } from '@ops-agent/core-db'
 
+import { closeMemoryRuntime, configureMemoryRuntime } from '@ops-agent/core-app'
+
 import { buildApp } from '../src/app'
 import { createRpcServices } from '../src/rpc-registry'
 
@@ -120,6 +122,7 @@ beforeAll(() => {
   handle = openDatabase(join(dir, 'contract.db'))
   applySchema(handle.sqlite, readSchemaFile(join(contractsDir, 'schema.sql')))
   db = handle.db
+  configureMemoryRuntime({ databasePath: join(dir, 'contract.db'), mirrorRoot: null })
 
   workspaceId = createWorkspace(db, { name: '契约测试工作区', folders: [] }).id
 
@@ -177,6 +180,7 @@ beforeAll(() => {
 })
 
 afterAll(async () => {
+  closeMemoryRuntime()
   await app.close()
   handle.sqlite.close()
   rmSync(dir, { recursive: true, force: true })

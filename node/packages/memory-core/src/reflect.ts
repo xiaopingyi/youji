@@ -1,4 +1,5 @@
 import type { SqliteLike } from './db'
+import { MemoryCoreError } from './errors'
 import { newId, nowIso } from './ids'
 import { remember } from './long-term'
 import { enqueueReview } from './review'
@@ -107,7 +108,9 @@ export function reflect(sqlite: SqliteLike, ctx: MemoryContext, input: ReflectIn
       const sourceLevel = resolveSourceLevel(fact)
       const confidence =
         fact.confidence ?? (sourceLevel === 'user_confirmed' ? 0.9 : sourceLevel === 'tool_verified' ? 0.8 : 0.5)
-      const view = remember(sqlite, ctx, {
+      let view: ReturnType<typeof remember>
+      try {
+        view = remember(sqlite, ctx, {
         scopeId: input.scopeId,
         title: `${fact.entity} · ${fact.predicate}`.slice(0, 200),
         content: fact.content,
@@ -128,7 +131,14 @@ export function reflect(sqlite: SqliteLike, ctx: MemoryContext, input: ReflectIn
         autoExtracted: true,
         replacesPrevious: sourceLevel === 'user_confirmed' && fact.replacesPrevious === true,
         opSource: 'reflect',
-      })
+        })
+      } catch (error) {
+        if (error instanceof MemoryCoreError && error.code === 'suppressed') {
+          result.skipped += 1
+          continue
+        }
+        throw error
+      }
       if (view.status === 'conflict') {
         result.conflicts += 1
         result.reviewIds.push(

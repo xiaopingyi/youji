@@ -1,4 +1,4 @@
-export type MemoryErrorCode = 'validation' | 'forbidden' | 'not_found' | 'conflict' | 'quota'
+export type MemoryErrorCode = 'validation' | 'forbidden' | 'not_found' | 'conflict' | 'quota' | 'suppressed'
 
 export class MemoryCoreError extends Error {
   readonly code: MemoryErrorCode

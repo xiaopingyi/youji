@@ -1,11 +1,8 @@
-import {
-  appState,
-  getWorkspace,
-  listMemoryEntries,
-  memoryJobs,
-  type OpsDatabase,
-} from '@ops-agent/core-db'
+import { appState, getWorkspace, memoryJobs, type OpsDatabase } from '@ops-agent/core-db'
 import { eq } from 'drizzle-orm'
+
+import { getMemoryRuntime } from './memory-core'
+import { projectMemoryCounts } from './project-memory'
 
 function iso(value: string | null | undefined): string | null {
   if (!value) return null
@@ -19,11 +16,8 @@ function iso(value: string | null | undefined): string | null {
 export function workspaceMemoryStatus(db: OpsDatabase, workspaceId: string) {
   const workspace = getWorkspace(db, workspaceId)
   if (!workspace) return null
-  const entries = listMemoryEntries(db, { workspaceId, includeArchived: true })
-  const counts: Record<string, number> = {}
-  for (const entry of entries) {
-    counts[entry.status] = (counts[entry.status] ?? 0) + 1
-  }
+  const runtime = getMemoryRuntime()
+  const counts: Record<string, number> = runtime ? projectMemoryCounts(runtime, workspaceId) : {}
   const jobs = db
     .select({ state: memoryJobs.state })
     .from(memoryJobs)

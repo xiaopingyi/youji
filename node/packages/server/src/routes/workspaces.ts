@@ -2,24 +2,13 @@ import type { OpsDatabase } from '@ops-agent/core-db'
 import { RpcError } from '@ops-agent/rpc'
 import type { FastifyInstance } from 'fastify'
 import {
-  appState,
   archiveWorkspace,
-  confirmMemoryEntry,
-  createMemoryEntry,
   createWorkspace,
-  findMemoryEntry,
-  forgetMemoryEntry,
-  getMemoryEntry,
   getWorkspace,
-  listMemoryEntries,
   listServerTargets,
   listSessions,
   listWorkspaces,
-  memoryJobs,
   restoreWorkspace,
-  reviseMemoryEntry,
-  searchMemoryEntries,
-  updateMemoryMetadata,
   updateWorkspace,
   workspaces,
 } from '@ops-agent/core-db'
@@ -27,18 +16,24 @@ import { eq } from 'drizzle-orm'
 import { join } from 'node:path'
 
 import {
+  ProjectMemoryError,
   browseWorkspaceDirectory,
+  confirmProjectMemory,
   coreMemoryView,
-  getMemoryRuntime,
-  memoryEntryView,
-  shortTermMemoryView,
   embedTexts,
+  forgetProjectMemory,
+  getMemoryRuntime,
+  listProjectMemories,
   planMemoryIntent,
+  projectMemoryView,
   resolveEmbeddingConfig,
+  reviseProjectMemory,
+  searchProjectMemories,
+  shortTermMemoryView,
+  upsertProjectMemory,
   workspaceMemoryStatus,
   workspaceView,
 } from '@ops-agent/core-app'
-import { normalizeTimeliness } from '@ops-agent/memory-core'
 
 import { decryptSecret } from '../secret-box'
 import { HttpError, iso } from '../views'
@@ -50,10 +45,6 @@ function required(body: Body, key: string): string {
   const value = String(body[key] ?? '').trim()
   if (!value) throw new HttpError(422, `${key} 不能为空`)
   return value
-}
-
-function memoryView(db: OpsDatabase, row: any) {
-  return memoryEntryView(db, row)
 }
 
 type MemoryRuntime = NonNullable<ReturnType<typeof getMemoryRuntime>>
@@ -83,105 +74,29 @@ function coreScopeIds(runtime: MemoryRuntime, workspaceId: string): string[] {
   return runtime.scopeIds(workspaceId)
 }
 
-/** 旧接口返回旧字段，同时附加新内核的质量/来源/时效字段（迁移期双读）。 */
-function augmentLegacy(view: Record<string, unknown>): Record<string, unknown> {
-  const runtime = getMemoryRuntime()
-  if (!runtime) return view
+/** 项目记忆服务的业务错误映射成 HTTP 状态码。 */
+function memoryCall<T>(fn: () => T): T {
   try {
-    const core = runtime.core.getMemoryByLegacyId(runtime.ctx, String(view.id))
-    if (!core) return view
-    return {
-      ...view,
-      memory_core_id: core.id,
-      category: core.category,
-      quality_score: core.qualityScore,
-      timeliness_time: core.timelinessTime,
-      retention_score: core.retentionScore,
-      source_level: core.sourceLevel,
-      timeliness: core.timeliness,
-      needs_verification: core.needsVerification,
-    }
-  } catch {
-    return view
+    return fn()
+  } catch (error) {
+    if (error instanceof ProjectMemoryError) throw new HttpError(error.status, error.message)
+    throw error
   }
 }
 
-function syncCoreFromLegacy(
-  workspaceId: string,
-  entry: {
-    id: string
-    kind: string
-    title?: string | null
-    entity: string
-    predicate: string
-    environmentAlias?: string | null
-    usageScenarios?: string[]
-    keywordList?: string[]
-    source?: string | null
-    confidence?: number | null
-    value?: string | null
-  },
-  action: 'create' | 'revise' | 'confirm' | 'forget',
-  options: {
-    content?: string
-    embedding?: number[]
-    embeddingModelKey?: string | null
-    timeliness?: ReturnType<typeof normalizeTimeliness>
-  } = {},
-): void {
-  const runtime = getMemoryRuntime()
-  if (!runtime) return
+async function embedOne(db: OpsDatabase, text: string) {
+  const config = resolveEmbeddingConfig(db)
+  if (!config) return {}
   try {
-    const existing = runtime.core.getMemoryByLegacyId(runtime.ctx, entry.id)
-    if (action === 'forget') {
-      if (existing) runtime.core.forget(runtime.ctx, existing.id, 'user_forgot')
-      return
-    }
-    if (action === 'confirm') {
-      if (existing) runtime.core.confirm(runtime.ctx, existing.id)
-      return
-    }
-    if (existing) {
-      if (action === 'revise') {
-        runtime.core.revise(runtime.ctx, existing.id, {
-          content: options.content ?? entry.value ?? '',
-          title: entry.title ?? undefined,
-          sourceLevel: 'user_confirmed',
-          origin: 'manual',
-          ...(options.timeliness ? { timeliness: options.timeliness } : {}),
-          ...(options.embedding
-            ? { embedding: options.embedding, embeddingModel: options.embeddingModelKey ?? null }
-            : {}),
-        })
-      }
-      return
-    }
-    runtime.core.remember(runtime.ctx, {
-      scopeId: coreScopeId(runtime, workspaceId),
-      title: entry.title?.trim() || `${entry.entity} · ${entry.predicate}`,
-      content: options.content ?? entry.value ?? '',
-      category: entry.kind === 'task_summary' ? 'task_summary' : 'domain_knowledge',
-      kind: entry.kind,
-      entity: entry.entity,
-      predicate: entry.predicate,
-      environment: entry.environmentAlias ?? null,
-      keywords: entry.keywordList ?? [],
-      usageScenario: entry.usageScenarios ?? [],
-      source: entry.source ?? 'manual',
-      sourceLevel: 'user_confirmed',
-      confidence: entry.confidence ?? 1,
-      ...(options.timeliness ? { timeliness: options.timeliness } : {}),
-      legacyId: entry.id,
-      opSource: 'api',
-      evidence: [{ sourceType: 'manual', sourceId: `manual:${entry.id}`, readable: true }],
-      ...(options.embedding
-        ? { embedding: options.embedding, embeddingModel: options.embeddingModelKey ?? null }
-        : {}),
-    })
-  } catch (error) {
-    console.warn('[memory-core] 旧接口双写失败', error)
+    const [vector] = await embedTexts(config, [text])
+    return vector ? { embedding: vector, embeddingModel: `${config.baseUrl}|${config.model}` } : {}
+  } catch {
+    return {}
   }
 }
+
+const stringList = (value: unknown): string[] | null =>
+  Array.isArray(value) ? value.map((item) => String(item)) : null
 
 function countSessions(db: OpsDatabase, workspaceId: string): number {
   return listSessions(db).filter((session) => session.workspaceId === workspaceId).length
@@ -297,6 +212,7 @@ export function registerWorkspacesRoutes(app: FastifyInstance, db: OpsDatabase):
     const scopeId = String(body.scope_id ?? 'global').trim() || 'global'
     const workspace = scopeId === 'global' ? null : getWorkspace(db, scopeId)
     if (scopeId !== 'global' && !workspace) throw new HttpError(404, '工作区不存在')
+    const runtime = requireMemoryRuntime()
 
     if (body.confirm === true) {
       const targetIds = Array.isArray(body.target_ids)
@@ -305,12 +221,12 @@ export function registerWorkspacesRoutes(app: FastifyInstance, db: OpsDatabase):
       if (targetIds.length === 0) throw new HttpError(422, '没有要删除的记忆')
       const applied: string[] = []
       for (const id of targetIds) {
-        const entry = getMemoryEntry(db, id)
-        if (!entry || entry.workspaceId !== scopeId) continue
-        const forgotten = forgetMemoryEntry(db, id, { workspaceId: scopeId })
-        if (!forgotten) continue
-        syncCoreFromLegacy(scopeId, forgotten, 'forget')
-        applied.push(id)
+        try {
+          forgetProjectMemory(runtime, scopeId, id)
+          applied.push(id)
+        } catch (error) {
+          if (!(error instanceof ProjectMemoryError)) throw error
+        }
       }
       return {
         status: 'applied',
@@ -321,14 +237,13 @@ export function registerWorkspacesRoutes(app: FastifyInstance, db: OpsDatabase):
     }
 
     const text = required(body, 'text')
-    const candidates = listMemoryEntries(db, { workspaceId: scopeId })
-      .filter((entry) => entry.status !== 'forgotten')
-      .slice(0, 80)
+    const candidates = listProjectMemories(runtime, scopeId)
+      .items.slice(0, 80)
       .map((entry) => ({
         id: entry.id,
-        environment: entry.environmentAlias ?? null,
-        entity: entry.entity,
-        predicate: entry.predicate,
+        environment: entry.environment_alias,
+        entity: entry.entity ?? '',
+        predicate: entry.predicate ?? '',
         content: entry.value ?? '',
         status: entry.status,
       }))
@@ -397,52 +312,18 @@ export function registerWorkspacesRoutes(app: FastifyInstance, db: OpsDatabase):
       environment = matched ?? environment
     }
 
-    let embedding: number[] | undefined
-    let embeddingModelKey: string | null = null
-    const config = resolveEmbeddingConfig(db)
-    if (config) {
-      try {
-        const [vector] = await embedTexts(config, [content])
-        embedding = vector
-        embeddingModelKey = `${config.baseUrl}|${config.model}`
-      } catch {
-        embedding = undefined
-      }
-    }
-
-    const existing = findMemoryEntry(db, {
-      workspaceId: targetScope,
-      entity,
-      predicate,
-      ...(environment ? { environmentAlias: environment } : {}),
-    })
-    let entry
-    let action: 'add' | 'update'
-    if (existing && existing.status !== 'forgotten') {
-      entry = reviseMemoryEntry(db, existing.id, content, null, {
-        origin: 'manual',
-        ...(embedding ? { embedding, embeddingModelKey } : {}),
-      })
-      action = 'update'
-    } else {
-      entry = createMemoryEntry(db, {
-        workspaceId: targetScope,
+    const vector = await embedOne(db, content)
+    const { view, action } = memoryCall(() =>
+      upsertProjectMemory(runtime, targetScope, {
         entity,
         predicate,
         value: content,
-        confidence: 1,
+        environment,
         kind: 'fact',
         source: 'user',
-        environmentAlias: environment,
-        ...(embedding ? { embedding, embeddingModelKey } : {}),
-      })
-      action = 'add'
-    }
-    if (!entry) throw new HttpError(500, '记忆写入失败')
-    syncCoreFromLegacy(targetScope, entry, action === 'update' ? 'revise' : 'create', {
-      content,
-      ...(embedding ? { embedding, embeddingModelKey } : {}),
-    })
+        ...vector,
+      }),
+    )
     const scopeLabel =
       targetScope === 'global'
         ? '全局记忆'
@@ -452,7 +333,7 @@ export function registerWorkspacesRoutes(app: FastifyInstance, db: OpsDatabase):
       action,
       scope: targetScope === 'global' ? 'global' : 'project',
       target: {
-        id: entry.id,
+        id: view.id,
         environment,
         entity,
         predicate,
@@ -465,34 +346,15 @@ export function registerWorkspacesRoutes(app: FastifyInstance, db: OpsDatabase):
   app.get('/api/workspaces/:workspaceId/memories', async (request: any) => {
     const id = String(request.params.workspaceId)
     if (id !== 'global' && !getWorkspace(db, id)) throw new HttpError(404, '工作区不存在')
-    const includeArchived = request.query?.include_archived === 'true'
-    const status = String(request.query?.status ?? '').trim()
-    const kind = String(request.query?.kind ?? '').trim() || null
-    const environment = String(request.query?.environment ?? '').trim() || null
-    const query = String(request.query?.query ?? '').trim() || null
-    const includeGlobal = request.query?.include_global === 'true'
-    const rows = listMemoryEntries(db, {
-      workspaceId: id,
-      includeArchived,
-      ...(kind ? { kind } : {}),
-      ...(environment ? { environmentAlias: environment } : {}),
-      ...(query ? { query } : {}),
-      ...(includeGlobal ? { includeGlobal: true } : {}),
+    const query = request.query ?? {}
+    return listProjectMemories(requireMemoryRuntime(), id, {
+      includeArchived: query.include_archived === 'true',
+      includeGlobal: query.include_global === 'true',
+      status: String(query.status ?? '').trim() || null,
+      kind: String(query.kind ?? '').trim() || null,
+      environment: String(query.environment ?? '').trim() || null,
+      query: String(query.query ?? '').trim() || null,
     })
-    const statusCounts: Record<string, number> = {
-      active: 0,
-      conflict: 0,
-      forgotten: 0,
-    }
-    for (const row of rows) {
-      statusCounts[row.status] = (statusCounts[row.status] ?? 0) + 1
-    }
-    const items = status ? rows.filter((row) => row.status === status) : rows
-    return {
-      workspace_id: id,
-      status_counts: statusCounts,
-      items: items.map((item) => augmentLegacy(memoryView(db, item))),
-    }
   })
 
   app.get('/api/workspaces/:workspaceId/memories/search', async (request: any) => {
@@ -501,31 +363,13 @@ export function registerWorkspacesRoutes(app: FastifyInstance, db: OpsDatabase):
     const query = String(request.query?.query ?? '').trim()
     if (!query) return { hits: [] }
     const limit = Math.max(1, Math.min(Number(request.query?.limit ?? 6), 20))
-    let embedding: number[] | null = null
-    const config = resolveEmbeddingConfig(db)
-    if (config) {
-      try {
-        const [vector] = await embedTexts(config, [query])
-        embedding = vector ?? null
-      } catch {
-        embedding = null
-      }
-    }
+    const { embedding } = await embedOne(db, query)
     return {
-      hits: searchMemoryEntries(db, {
-        workspaceId: id,
+      hits: searchProjectMemories(requireMemoryRuntime(), id, {
         query,
         limit,
-        includeGlobal: true,
         ...(embedding ? { embedding } : {}),
-      }).map((hit) =>
-        augmentLegacy({
-          ...memoryView(db, hit),
-          score: hit.score,
-          keyword_score: hit.keywordScore,
-          vector_score: hit.vectorScore,
-        }),
-      ),
+      }),
     }
   })
 
@@ -533,95 +377,74 @@ export function registerWorkspacesRoutes(app: FastifyInstance, db: OpsDatabase):
     const id = String(request.params.workspaceId)
     if (id !== 'global' && !getWorkspace(db, id)) throw new HttpError(404, '工作区不存在')
     const body = bodyOf(request)
-    try {
-      const value = required(body, 'value')
-      let embedding: number[] | undefined
-      let embeddingModelKey: string | null = null
-      const config = resolveEmbeddingConfig(db)
-      if (config) {
-        try {
-          const [vector] = await embedTexts(config, [value])
-          embedding = vector
-          embeddingModelKey = `${config.baseUrl}|${config.model}`
-        } catch {
-          embedding = undefined
-        }
-      }
-      const entry = createMemoryEntry(db, {
-        workspaceId: id,
-        entity: required(body, 'entity'),
-        predicate: required(body, 'predicate'),
-        value,
-        confidence: Number(body.confidence ?? 1),
-        ...(embedding ? { embedding, embeddingModelKey } : {}),
-        ...(body.environment_alias !== undefined
-          ? { environmentAlias: body.environment_alias as string | null }
-          : {}),
-        ...(body.kind !== undefined ? { kind: body.kind as string | null } : {}),
-        ...(body.title !== undefined ? { title: body.title as string | null } : {}),
-        ...(body.usage_scenario !== undefined
-          ? { usageScenario: body.usage_scenario as string[] | null }
-          : {}),
-        ...(body.keywords !== undefined ? { keywords: body.keywords as string[] | null } : {}),
-        ...(body.source !== undefined ? { source: body.source as string | null } : {}),
-      })
-      syncCoreFromLegacy(id, entry, 'create', {
-        content: value,
-        ...(body.timeliness ? { timeliness: normalizeTimeliness(body.timeliness) } : {}),
-        ...(embedding ? { embedding, embeddingModelKey } : {}),
-      })
-      reply.code(201)
-      return augmentLegacy(memoryView(db, entry))
-    } catch (error) {
-      throw new HttpError(422, error instanceof Error ? error.message : String(error))
-    }
+    const runtime = requireMemoryRuntime()
+    const value = required(body, 'value')
+    const vector = await embedOne(db, value)
+    const { view } = memoryCall(() =>
+      upsertProjectMemory(
+        runtime,
+        id,
+        {
+          entity: required(body, 'entity'),
+          predicate: required(body, 'predicate'),
+          value,
+          confidence: body.confidence === undefined ? null : Number(body.confidence),
+          environment: (body.environment_alias as string | null | undefined) ?? null,
+          kind: (body.kind as string | null | undefined) ?? null,
+          title: (body.title as string | null | undefined) ?? null,
+          usageScenario: stringList(body.usage_scenario),
+          keywords: stringList(body.keywords),
+          source: (body.source as string | null | undefined) ?? null,
+          timeliness: body.timeliness,
+          ...vector,
+        },
+        { mustBeNew: true },
+      ),
+    )
+    reply.code(201)
+    return projectMemoryView(runtime, view)
   })
 
   app.put('/api/workspaces/:workspaceId/memories/:memoryId', async (request: any) => {
     const workspaceId = String(request.params.workspaceId)
-    const memoryId = String(request.params.memoryId)
     const body = bodyOf(request)
-    const existing = getMemoryEntry(db, memoryId)
-    if (!existing) throw new HttpError(404, '记忆不存在')
-    if (workspaceId !== 'global' && existing.workspaceId !== workspaceId) {
-      throw new HttpError(404, '记忆不存在')
-    }
-    const value = required(body, 'value')
-    const entry = reviseMemoryEntry(db, memoryId, value, null, { origin: 'manual' })
-    if (!entry) throw new HttpError(404, '记忆不存在')
-    const updated = updateMemoryMetadata(db, memoryId, {
-      ...(body.title !== undefined ? { title: body.title as string | null } : {}),
-      ...(body.usage_scenario !== undefined
-        ? { usageScenario: body.usage_scenario as string[] | null }
-        : {}),
-      ...(body.keywords !== undefined ? { keywords: body.keywords as string[] | null } : {}),
-      ...(body.source !== undefined ? { source: body.source as string | null } : {}),
-    })
-    syncCoreFromLegacy(workspaceId, updated ?? entry, 'revise', {
-      content: value,
-      ...(body.timeliness ? { timeliness: normalizeTimeliness(body.timeliness) } : {}),
-    })
-    return augmentLegacy(memoryView(db, updated ?? entry))
+    const runtime = requireMemoryRuntime()
+    const view = memoryCall(() =>
+      reviseProjectMemory(runtime, workspaceId, String(request.params.memoryId), {
+        value: required(body, 'value'),
+        title: (body.title as string | null | undefined) ?? null,
+        usageScenario: stringList(body.usage_scenario),
+        keywords: stringList(body.keywords),
+        timeliness: body.timeliness,
+      }),
+    )
+    return projectMemoryView(runtime, view)
   })
 
   app.post('/api/workspaces/:workspaceId/memories/:memoryId/confirm', async (request: any) => {
-    const workspaceId = String(request.params.workspaceId)
-    const entry = confirmMemoryEntry(db, String(request.params.memoryId), { workspaceId })
-    if (!entry) throw new HttpError(404, '记忆不存在')
-    syncCoreFromLegacy(workspaceId, entry, 'confirm')
-    return augmentLegacy(memoryView(db, entry))
+    const runtime = requireMemoryRuntime()
+    const view = memoryCall(() =>
+      confirmProjectMemory(
+        runtime,
+        String(request.params.workspaceId),
+        String(request.params.memoryId),
+      ),
+    )
+    return projectMemoryView(runtime, view)
   })
 
   app.post('/api/workspaces/:workspaceId/memories/:memoryId/forget', async (request: any) => {
-    const workspaceId = String(request.params.workspaceId)
+    const runtime = requireMemoryRuntime()
     const reason = bodyOf(request).reason
-    const entry = forgetMemoryEntry(db, String(request.params.memoryId), {
-      workspaceId,
-      ...(reason !== undefined ? { reason: reason as string | null } : {}),
-    })
-    if (!entry) throw new HttpError(404, '记忆不存在')
-    syncCoreFromLegacy(workspaceId, entry, 'forget')
-    return augmentLegacy(memoryView(db, entry))
+    const view = memoryCall(() =>
+      forgetProjectMemory(
+        runtime,
+        String(request.params.workspaceId),
+        String(request.params.memoryId),
+        typeof reason === 'string' ? reason : null,
+      ),
+    )
+    return projectMemoryView(runtime, view)
   })
 
   app.get('/api/workspaces/:workspaceId/memory-status', async (request: any) => {

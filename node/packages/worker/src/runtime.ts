@@ -15,18 +15,13 @@ import {
   agentVersions,
   appendRunEvent,
   createChange,
-  createMemoryEntry,
   createRun,
   createSession,
-  decodeMemoryRevisionContent,
-  findMemoryEntry,
   getAgent,
   getAppSettings,
   getApproval,
   getDocument,
   getDocumentChunk,
-  getMemoryEntry,
-  getMemoryRevision,
   getModelProvider,
   getPage,
   getProviderModel,
@@ -37,16 +32,12 @@ import {
   getSessionEvent,
   isPageArchived,
   listChunks,
-  listMemoryEntries,
   listModelProviders,
   getLibraryItem,
   listPages,
   listProviderModels,
   listServerTargets,
   listSessions,
-  markMemoriesUsed,
-  reviseMemoryEntry,
-  searchMemoryEntries,
   searchSessionEvents,
   type OpsDatabase,
 } from '@ops-agent/core-db'
@@ -56,8 +47,11 @@ import type { RemoteAgentTools } from '@ops-agent/core-app'
 import type { OpsMemoryRuntime } from '@ops-agent/memory-ops-adapter'
 import type { RetrievalHit } from '@ops-agent/memory-core'
 import {
-  cosineSimilarity,
+  ProjectMemoryError,
   createKnowledgeService,
+  getOwnedMemory,
+  searchProjectMemories,
+  upsertProjectMemory,
   embedTexts,
   redactText,
   resolveEmbeddingConfig,
@@ -854,40 +848,22 @@ export function buildRunRuntime(options: RuntimeOptions): RunRuntime {
             queryVector = null
           }
         }
-        for (const entry of listMemoryEntries(options.db, {
-          workspaceId,
-          includeArchived: false,
-        })) {
-          if (queryVector && entry.currentRevisionId) {
-            const revision = getMemoryRevision(options.db, entry.currentRevisionId)
-            const stored = Array.isArray(revision?.embedding)
-              ? (revision?.embedding as number[])
-              : null
-            if (stored && stored.length > 0) {
-              const score = cosineSimilarity(queryVector, stored)
-              if (score <= 0) continue
-              items.push({
-                type: 'memory',
-                id: entry.id,
-                revision_id: entry.currentRevisionId,
-                title: `${entry.entity}/${entry.predicate}`,
-                snippet: (entry.value ?? '').slice(0, 400),
-                score,
-              })
-              continue
-            }
-          }
-          const haystack = `${entry.value ?? ''} ${entry.entity} ${entry.predicate}`.toLowerCase()
-          const matched = terms.filter((term) => haystack.includes(term)).length
-          if (matched === 0) continue
-          const occurrences = terms.reduce((sum, term) => sum + haystack.split(term).length - 1, 0)
-          items.push({
-            type: 'memory',
-            id: entry.id,
-            revision_id: entry.currentRevisionId,
-            title: `${entry.entity}/${entry.predicate}`,
-            snippet: (entry.value ?? '').slice(0, 400),
-            score: (matched * 2 + Math.min(occurrences, 8)) * (queryVector ? 0.5 : 1),
+        if (options.memory) {
+          const hits = searchProjectMemories(options.memory, workspaceId, {
+            query,
+            limit: 6,
+            ...(queryVector ? { embedding: queryVector } : {}),
+          })
+          hits.forEach((hit, rank) => {
+            items.push({
+              type: 'memory',
+              id: hit.id,
+              revision_id: hit.revision_id,
+              title: `${hit.entity ?? ''}/${hit.predicate ?? ''}`,
+              snippet: (hit.value ?? '').slice(0, 400),
+              score: Math.max(1, 10 - rank),
+              ...(hit.needs_verification ? { needs_verification: true } : {}),
+            })
           })
         }
       }
@@ -984,17 +960,22 @@ export function buildRunRuntime(options: RuntimeOptions): RunRuntime {
         }
         content = event.content ?? ''
       } else if (sourceType === 'memory') {
-        const entry = getMemoryEntry(options.db, sourceId, { workspaceId })
-        if (!entry) return { content: '项目记忆不存在', isError: true }
+        if (!options.memory) return { content: '记忆内核未初始化', isError: true }
+        let view
+        try {
+          view = getOwnedMemory(options.memory, workspaceId, sourceId.replace(/^memory:\/\/long_term\//, ''), {
+            allowGlobal: true,
+          })
+        } catch {
+          return { content: '项目记忆不存在', isError: true }
+        }
         const revisionId = String(arguments_.revision_id ?? '').trim()
         if (revisionId) {
-          const revision = getMemoryRevision(options.db, revisionId)
-          if (!revision || revision.entryId !== sourceId) {
-            return { content: '记忆版本不存在', isError: true }
-          }
-          content = decodeMemoryRevisionContent(revision.content).value
+          const revision = view.revisions.find((item) => item.id === revisionId)
+          if (!revision) return { content: '记忆版本不存在', isError: true }
+          content = revision.content ?? ''
         } else {
-          content = entry.value ?? ''
+          content = view.content ?? ''
         }
       } else if (sourceType === 'knowledge') {
         const chunk = getDocumentChunk(options.db, Number(sourceId))
@@ -1076,119 +1057,62 @@ export function buildRunRuntime(options: RuntimeOptions): RunRuntime {
       const keywords = Array.isArray(arguments_.keywords)
         ? arguments_.keywords.map((item) => String(item).trim()).filter(Boolean).slice(0, 12)
         : []
-      const existing = findMemoryEntry(options.db, {
-        workspaceId: targetScope,
-        entity,
-        predicate,
-        ...(environment ? { environmentAlias: environment } : {}),
-      })
-      if (existing?.status === 'forgotten') {
-        return {
-          content: '这条事实已被用户遗忘，未自动写回；如确需恢复请让用户手动确认',
-          isError: true,
-        }
-      }
+      if (!options.memory) return { content: '记忆内核未初始化，无法写入记忆', isError: true }
       let embedding: number[] | null = null
-      let embeddingModelKey: string | null = null
+      let embeddingModel: string | null = null
       const config = resolveEmbeddingConfig(options.db)
       if (config) {
         try {
           const [vector] = await embedTexts(config, [content])
           embedding = vector ?? null
-          if (embedding) embeddingModelKey = `${config.baseUrl}|${config.model}`
+          if (embedding) embeddingModel = `${config.baseUrl}|${config.model}`
         } catch {
           embedding = null
         }
       }
-      const writeOptions = {
-        origin: 'agent',
-        source: 'agent',
-        ...(embedding ? { embedding, embeddingModelKey } : {}),
-      }
-      let entry
-      let action: 'add' | 'update'
-      if (existing) {
-        entry = reviseMemoryEntry(options.db, existing.id, content, null, writeOptions)
-        action = 'update'
-      } else {
-        entry = createMemoryEntry(options.db, {
-          workspaceId: targetScope,
-          entity,
-          predicate,
-          value: content,
-          confidence: 1,
-          kind,
-          title,
-          keywords,
-          source: 'agent',
-          origin: 'agent',
-          ...(environment ? { environmentAlias: environment } : {}),
-          ...(embedding ? { embedding, embeddingModelKey } : {}),
-        })
-        action = 'add'
-      }
-      if (!entry) return { content: '记忆写入失败', isError: true }
-      const runtime = options.memory
-      if (runtime) {
-        try {
-          const existingCore = runtime.core.getMemoryByLegacyId(runtime.ctx, entry.id)
-          const scopeId =
-            scope === 'global'
-              ? runtime.core.ensureScope(runtime.ctx, {
-                  scopeKey: 'global',
-                  visibility: 'team',
-                }).id
-              : runtime.ensureWorkspace(workspaceId)
-          if (existingCore) {
-            runtime.core.revise(runtime.ctx, existingCore.id, {
-              content,
-              ...(title ? { title } : {}),
-              ...(keywords.length ? { keywords } : {}),
-              sourceLevel: 'user_confirmed',
-              origin: 'agent',
-              ...(embedding
-                ? { embedding, embeddingModel: embeddingModelKey }
-                : {}),
-            })
-          } else {
-            runtime.core.remember(runtime.ctx, {
-              scopeId,
-              title: title ?? `${entity} · ${predicate}`,
-              content,
-              category: 'domain_knowledge',
-              kind,
-              entity,
-              predicate,
-              environment,
-              keywords,
-              source: 'agent',
-              sourceLevel: 'user_confirmed',
-              origin: 'agent',
-              confidence: 1,
-              legacyId: entry.id,
-              opSource: 'agent',
-              evidence: [
-                {
-                  sourceType: 'agent',
-                  sourceId: `run:${runId ?? 'unknown'}`,
-                  readable: true,
-                },
-              ],
-              ...(embedding
-                ? { embedding, embeddingModel: embeddingModelKey }
-                : {}),
-            })
+      let written
+      try {
+        // Agent 写入是模型推断：不冒充用户确认，取值变化时进冲突待确认而不是覆盖。
+        written = upsertProjectMemory(
+          options.memory,
+          targetScope,
+          {
+            entity,
+            predicate,
+            value: content,
+            environment,
+            kind,
+            title,
+            keywords,
+            source: 'agent',
+            sourceLevel: 'assistant_inferred',
+            origin: 'agent',
+            opSource: 'agent',
+            evidence: [{ sourceType: 'run', sourceId: runId ?? 'unknown', readable: true }],
+            ...(embedding ? { embedding, embeddingModel } : {}),
+          },
+          { replaces: false },
+        )
+      } catch (error) {
+        if (error instanceof ProjectMemoryError) {
+          return {
+            content:
+              error.status === 409
+                ? '这条事实已被用户遗忘，未自动写回；如确需恢复请让用户手动确认'
+                : error.message,
+            isError: true,
           }
-        } catch (error) {
-          console.warn('[memory] remember_fact 双写失败', error)
         }
+        throw error
       }
+      const conflict = written.view.status === 'conflict'
       return {
         content: JSON.stringify({
           written: true,
-          action,
+          action: conflict ? 'conflict' : written.action,
+          ...(conflict ? { note: '与已有取值不同，已记为待用户确认，原值保留' } : {}),
           scope,
-          memory_id: entry.id,
+          memory_id: written.view.id,
           environment,
           entity,
           predicate,
@@ -1978,16 +1902,6 @@ export function buildRunRuntime(options: RuntimeOptions): RunRuntime {
         coreHits = []
       }
     }
-    const memories =
-      coreHits.length > 0
-        ? []
-        : searchMemoryEntries(options.db, {
-            workspaceId: session.workspaceId,
-            query,
-            limit: 5,
-            includeGlobal: true,
-            ...(embedding ? { embedding } : {}),
-          })
     const historyHits: Array<{ title: string; snippet: string; score: number }> = []
     try {
       for (const other of listSessions(options.db, { workspaceId: session.workspaceId })) {
@@ -2047,7 +1961,6 @@ export function buildRunRuntime(options: RuntimeOptions): RunRuntime {
     }
 
     if (
-      memories.length === 0 &&
       coreHits.length === 0 &&
       historyHits.length === 0 &&
       knowledgeHits.length === 0 &&
@@ -2084,19 +1997,6 @@ export function buildRunRuntime(options: RuntimeOptions): RunRuntime {
         break
       }
     }
-    for (const item of memories) {
-      const title =
-        item.title || `${item.entity}/${item.predicate}` || item.kind || '记忆'
-      const label = item.kind === 'task_summary' ? '任务总结' : item.kind
-      const snippet = (item.value ?? '').replace(/\s+/g, ' ').slice(0, 420)
-      if (
-        !pushLine(
-          `- [${label}｜${title}] ${snippet}${snippet.length >= 420 ? '…' : ''}（相关度 ${item.score.toFixed(2)}，id=${item.id}）`,
-        )
-      ) {
-        break
-      }
-    }
     for (const hit of historyHits.slice(0, 3)) {
       const snippet = hit.snippet.replace(/\s+/g, ' ').slice(0, 320)
       if (!pushLine(`- [历史｜${hit.title}] ${snippet}…（相关度 ${hit.score.toFixed(2)}）`)) break
@@ -2114,15 +2014,15 @@ export function buildRunRuntime(options: RuntimeOptions): RunRuntime {
     if (content.length <= RECALL_MARKER.length + 40) return undefined
     if (recallCache.get(runId) === content) return undefined
     recallCache.set(runId, content)
-    if (memories.length > 0) {
-      markMemoriesUsed(
-        options.db,
-        memories.map((item) => item.id),
-      )
-    }
     if (coreHits.length > 0 && options.memory) {
-      const legacyIds = options.memory.legacyIdsFor(coreHits.map((hit) => hit.id))
-      if (legacyIds.length > 0) markMemoriesUsed(options.db, legacyIds)
+      try {
+        options.memory.core.markUsed(
+          options.memory.ctx,
+          coreHits.filter((hit) => hit.kind === 'long_term').map((hit) => hit.id),
+        )
+      } catch {
+        // 使用时间只用于排序参考，失败不影响注入。
+      }
     }
     // 合并进首个 system 消息：部分 OpenAI 兼容网关只接受一条 system。
     const filtered = messages.map((message) => ({ ...message }))

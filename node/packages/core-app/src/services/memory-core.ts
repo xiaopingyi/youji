@@ -1,6 +1,15 @@
+import { copyFileSync, existsSync } from 'node:fs'
 import { join, dirname, resolve } from 'node:path'
 
-import { MemoryCore, watchMirror, type MirrorWatcherHandle } from '@ops-agent/memory-core'
+import {
+  MemoryCore,
+  applyLegacyMigration,
+  loadLegacySnapshot,
+  watchMirror,
+  type MigrationReport,
+  type MirrorWatcherHandle,
+  type SqliteLike,
+} from '@ops-agent/memory-core'
 import { OpsMemoryRuntime, defaultOpsContext } from '@ops-agent/memory-ops-adapter'
 
 export interface MemoryServiceOptions {
@@ -85,4 +94,36 @@ export function closeMemoryRuntime(): void {
   core?.close()
   core = null
   configuredPath = null
+}
+
+/**
+ * 把旧 memory_entries 中尚未进入 memory.db 的条目导入一次（按 legacy 映射幂等）。
+ * 旧表已停写，导入完成后再次启动不会有新增；写入前先备份 memory.db。
+ */
+export function importLegacyMemories(appSqlite: SqliteLike): MigrationReport | null {
+  if (!runtime || !core) return null
+  const hasTable = appSqlite
+    .prepare("SELECT 1 AS present FROM sqlite_master WHERE type = 'table' AND name = 'memory_entries'")
+    .get() as { present?: number } | undefined
+  if (!hasTable?.present) return null
+  const legacyIds = (appSqlite.prepare('SELECT id FROM memory_entries').all() as Array<{ id: string }>).map(
+    (row) => String(row.id),
+  )
+  if (legacyIds.length === 0) return null
+  const known = new Set<string>()
+  for (const sql of [
+    "SELECT legacy_id AS id FROM memory_legacy_map WHERE legacy_table = 'memory_entries'",
+    'SELECT legacy_id AS id FROM long_term_memory WHERE legacy_id IS NOT NULL',
+    'SELECT legacy_id AS id FROM short_term_memory WHERE legacy_id IS NOT NULL',
+  ]) {
+    for (const row of core.sqlite.prepare(sql).all() as Array<{ id: string }>) known.add(String(row.id))
+  }
+  if (legacyIds.every((id) => known.has(id))) return null
+  if (configuredPath && configuredPath !== ':memory:' && existsSync(configuredPath)) {
+    const stamp = new Date().toISOString().replace(/[-:T]/g, '').replace(/\..+$/, '')
+    copyFileSync(configuredPath, `${configuredPath}.pre-legacy-import-${stamp}`)
+  }
+  const report = applyLegacyMigration(core.sqlite, runtime.ctx, loadLegacySnapshot(appSqlite))
+  core.rebuildIndexes(runtime.ctx)
+  return report
 }

@@ -41,7 +41,7 @@ function setup() {
 }
 
 describe('memory core api', () => {
-  it('writes legacy and dual-writes to memory core with compat fields', async () => {
+  it('项目记忆接口直接读写 memory-core 并保留旧字段', async () => {
     const { app, workspaceId } = setup()
     const created = await app.inject({
       method: 'POST',
