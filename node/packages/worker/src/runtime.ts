@@ -85,6 +85,13 @@ import {
   workspaceRoot,
 } from './workspace'
 import {
+  UNTRUSTED_CONTENT_HINT,
+  isUntrustedTool,
+  markContextTainted,
+  sessionContextTainted,
+  wrapUntrusted,
+} from './untrusted'
+import {
   COMMAND_PLAN_TOOL,
   MAX_PLAN_COMMANDS,
   acknowledgePlan,
@@ -1371,6 +1378,23 @@ export function buildRunRuntime(options: RuntimeOptions): RunRuntime {
     return { content: `未知工具：${tool.name}`, isError: true }
   }
 
+  const taintedRuns = new Set<string>()
+  const callToolTracked = async (
+    tool: AgentTool,
+    arguments_: Record<string, unknown>,
+    runId: string | null,
+    approvalId: string | null,
+    mcp: McpToolSet | null,
+  ): Promise<ToolExecution> => {
+    const result = await callTool(tool, arguments_, runId, approvalId, mcp)
+    if (!isUntrustedTool(tool) || !result.content) return result
+    if (runId && !taintedRuns.has(runId)) {
+      taintedRuns.add(runId)
+      markContextTainted(options.db, runId, tool.name)
+    }
+    return { ...result, content: wrapUntrusted(result.content, tool.name) }
+  }
+
   const skillPoliciesForRun = (runId: string | null): SkillCommandPolicy[] => {
     const run = runId ? getRun(options.db, runId) : null
     if (!run?.agentVersionId) return []
@@ -1423,6 +1447,14 @@ export function buildRunRuntime(options: RuntimeOptions): RunRuntime {
       return !Boolean(row?.planApproved)
     }
     return (tool: AgentTool, arguments_: Record<string, unknown>) => {
+      // 完全访问模式由用户显式承担风险，不因不可信内容额外拦截。
+      const tainted = (): boolean =>
+        mode !== 'full' && Boolean(session && sessionContextTainted(options.db, session.id))
+      const taintedAsk: GateVerdict = {
+        effect: 'ask',
+        code: 'tainted_context_escalation',
+        reason: '会话中已读入外部网页、MCP 或第三方接口内容，该操作不在严格只读范围内，需要确认',
+      }
       if (planGateRequired()) {
         if (tool.name === 'update_plan') {
           return {
@@ -1519,7 +1551,8 @@ export function buildRunRuntime(options: RuntimeOptions): RunRuntime {
         if (
           mode !== 'always_ask' &&
           items.length > 0 &&
-          analyses.every((item) => item?.readOnly)
+          analyses.every((item) => item?.readOnly) &&
+          !tainted()
         ) {
           for (const item of items) {
             const override = item.command ? policyOverride(item.tool, item.command) : null
@@ -1533,13 +1566,14 @@ export function buildRunRuntime(options: RuntimeOptions): RunRuntime {
         }
       }
       if (tool.name === 'run_command' && mode !== 'always_ask' && shellReadonly?.readOnly) {
-        return (
-          policyOverride(tool.name, shellCommand) ?? {
-            effect: 'allow',
-            code: 'readonly_command',
-            reason: '只读诊断命令，自动放行',
-          }
-        )
+        const override = policyOverride(tool.name, shellCommand)
+        if (override) return override
+        if (tainted() && !readonlyShellCommand(shellCommand)) return taintedAsk
+        return {
+          effect: 'allow',
+          code: 'readonly_command',
+          reason: '只读诊断命令，自动放行',
+        }
       }
       if (tool.name === 'run_command' || tool.name === 'run_shell') {
         // run_command 是只读通道：系统白名单或 Skill manifest 声明为只读时放行。
@@ -1607,7 +1641,12 @@ export function buildRunRuntime(options: RuntimeOptions): RunRuntime {
         }
       }
       // 本机只读诊断命令（含管道、docker/psql/curl 只读用法）自动放行。
-      if (tool.name === 'workspace_shell' && mode !== 'always_ask' && shellReadonly?.readOnly) {
+      if (
+        tool.name === 'workspace_shell' &&
+        mode !== 'always_ask' &&
+        shellReadonly?.readOnly &&
+        !tainted()
+      ) {
         return (
           policyOverride(tool.name, shellCommand) ?? {
             effect: 'allow',
@@ -1625,11 +1664,16 @@ export function buildRunRuntime(options: RuntimeOptions): RunRuntime {
           reason: `命中已批准的执行计划：${planned.purpose}`,
         }
       }
-      return evaluateBuiltin(tool, arguments_, mode)
+      return evaluateBuiltin(tool, arguments_, mode, tainted())
     }
   }
 
-  const evaluateBuiltin = (tool: AgentTool, arguments_: Record<string, unknown>, mode: string) => {
+  const evaluateBuiltin = (
+    tool: AgentTool,
+    arguments_: Record<string, unknown>,
+    mode: string,
+    tainted = false,
+  ) => {
     const decision = evaluateToolCall(
       {
         name: tool.name,
@@ -1642,7 +1686,7 @@ export function buildRunRuntime(options: RuntimeOptions): RunRuntime {
         always_ask: tool.always_ask ?? tool.read_only === false,
       },
       arguments_,
-      { permissionMode: mode },
+      { permissionMode: mode, tainted },
     )
     return {
       effect: decision.effect as 'allow' | 'ask' | 'deny',
@@ -1689,6 +1733,7 @@ export function buildRunRuntime(options: RuntimeOptions): RunRuntime {
       COMMAND_PLAN_HINT,
       WEB_ACCESS_HINT,
       TLS_CHECK_HINT,
+      UNTRUSTED_CONTENT_HINT,
       MEMORY_HINT,
       hostHint,
       brief,
@@ -2096,7 +2141,7 @@ export function buildRunRuntime(options: RuntimeOptions): RunRuntime {
               (item) => !staticNames.has(item.name) && (!allowed || allowed.has(item.name)),
             )
           },
-          callTool: (tool, arguments_) => callTool(tool, arguments_, runId, null, mcp),
+          callTool: (tool, arguments_) => callToolTracked(tool, arguments_, runId, null, mcp),
           evaluate: evaluateForRun(runId),
           ...(options.maxSteps !== undefined ? { maxSteps: options.maxSteps } : {}),
           maxTotalTokens: options.maxTotalTokens ?? budgetDefaults.maxTotalTokens,
@@ -2132,7 +2177,7 @@ export function buildRunRuntime(options: RuntimeOptions): RunRuntime {
             model: runId ? modelForRun(runId) : model,
             ...(runId ? { modelName: modelNameForRun(runId), pricing: pricingForRun(runId) } : {}),
             tools: runTools(runId, mcp),
-            callTool: (tool, arguments_) => callTool(tool, arguments_, runId, approvalId, mcp),
+            callTool: (tool, arguments_) => callToolTracked(tool, arguments_, runId, approvalId, mcp),
             evaluate: evaluateForRun(runId),
           },
           ...(options.maxSteps !== undefined ? { maxSteps: options.maxSteps } : {}),
