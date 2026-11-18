@@ -10,6 +10,7 @@ import type { AgentTool, ChatRequest, ChatResponse, ModelClient } from '@ops-age
 import {
   appendSessionEvent,
   applySchema,
+  createCommandPolicyRule,
   createRun,
   getRun,
   latestCompaction,
@@ -212,6 +213,49 @@ describe('run runtime', () => {
     await runtime.execute(run.id)
     const result = listRunEvents(db, run.id).find((event) => event.kind === 'tool_result')
     expect(String(result?.payload.content)).toContain('未知工具')
+  })
+
+  it('只读命令快速放行仍服从用户禁止与审批规则', () => {
+    const db = createDatabase()
+    addSession(db)
+    const run = createRun(db, { sessionId: 's-1', question: '看日志' })
+    const runtime = buildRunRuntime({
+      db,
+      model: fakeModel([answer('ok')]),
+      exec: async () => ({ stdout: '', stderr: '', code: 0 }),
+    })
+    const runCommand = {
+      name: 'run_command',
+      description: '',
+      parameters: {},
+      read_only: true,
+    } as AgentTool
+    const evaluate = runtime.evaluateForRun(run.id)
+    expect(evaluate(runCommand, { host: 'web-1', command: 'cat /var/log/app.log' })).toMatchObject({
+      effect: 'allow',
+      code: 'readonly_command',
+    })
+
+    createCommandPolicyRule(db, {
+      name: '禁止读应用日志',
+      effect: 'deny',
+      matcher: { executables: ['cat'] },
+      reason: '日志含客户数据',
+    })
+    expect(evaluate(runCommand, { host: 'web-1', command: 'cat /var/log/app.log' })).toMatchObject({
+      effect: 'deny',
+      code: 'user_rule_denied',
+    })
+
+    createCommandPolicyRule(db, {
+      name: 'tail 需确认',
+      effect: 'ask',
+      matcher: { executables: ['tail'] },
+      reason: '确认后再读',
+    })
+    expect(
+      evaluate(runCommand, { host: 'web-1', command: 'tail -n 20 /var/log/app.log' }),
+    ).toMatchObject({ effect: 'ask', code: 'user_rule_ask' })
   })
 
   it('registers remote ops tools and asks before write operations', () => {

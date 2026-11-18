@@ -1,4 +1,10 @@
-import { isSensitivePath, readonlyShellCommand } from './readonly'
+import {
+  CONTENT_READERS,
+  globMayHitSensitive,
+  isSensitivePath,
+  readonlyShellCommand,
+  simpleCommandArgsReadonly,
+} from './readonly'
 
 /**
  * 只读命令放宽识别：
@@ -78,28 +84,67 @@ function basename(value: string): string {
 function splitWords(segment: string): string[] {
   const words: string[] = []
   let current = ''
+  let started = false
   let quote: string | null = null
-  for (const char of segment) {
-    if (quote) {
+  for (let index = 0; index < segment.length; index += 1) {
+    const char = segment[index]!
+    if (quote === "'") {
       if (char === quote) quote = null
       else current += char
       continue
     }
+    if (quote === '"') {
+      if (char === '\\' && '$`"\\\n'.includes(segment[index + 1] ?? '')) {
+        current += segment[index + 1]
+        index += 1
+      } else if (char === quote) quote = null
+      else current += char
+      continue
+    }
+    if (char === '\\' && index + 1 < segment.length) {
+      current += segment[index + 1]
+      started = true
+      index += 1
+      continue
+    }
     if (char === '"' || char === "'") {
       quote = char
+      started = true
       continue
     }
     if (/\s/.test(char)) {
-      if (current) {
+      if (started) {
         words.push(current)
         current = ''
+        started = false
       }
       continue
     }
     current += char
+    started = true
   }
-  if (current) words.push(current)
+  if (started) words.push(current)
   return words
+}
+
+/** 单引号之外的 $VAR / ${VAR} / $(...) 展开值无法静态确认。 */
+function hasExpansion(segment: string): boolean {
+  let quote: string | null = null
+  for (let index = 0; index < segment.length; index += 1) {
+    const char = segment[index]!
+    if (quote === "'") {
+      if (char === "'") quote = null
+      continue
+    }
+    if (char === '\\') {
+      index += 1
+      continue
+    }
+    if (char === '"') quote = quote ? null : '"'
+    else if (char === "'" && !quote) quote = "'"
+    else if (char === '$' && /[A-Za-z_{(0-9@*#?!$-]/.test(segment[index + 1] ?? '')) return true
+  }
+  return false
 }
 
 function stripPrivilege(segment: string): string {
@@ -113,58 +158,125 @@ function stripPrivilege(segment: string): string {
   return rest
 }
 
+// curl 中带参数的短选项：出现在组合短参里时，其后的字符都是参数值。
+const CURL_SHORT_WITH_VALUE = new Set([...'AbcCdDeEFHKmoPQrtTuUwxXyYz'])
+// 会写本地文件、上传数据、改变请求方法或读取配置的短选项。
+const CURL_SHORT_WRITE = new Set([...'cdDFKoOQTX'])
+const CURL_LONG_WRITE =
+  /^--(?:output|output-dir|create-dirs|remote-name|remote-name-all|remote-header-name|data|form|upload-file|json|request|config|cookie-jar|dump-header|trace|trace-ascii|libcurl|stderr|quote|etag-save|hsts|alt-svc|variable|expand-)/
+
+function curlValueSafe(flag: string, value: string | undefined): boolean {
+  // -o /dev/null、-D - 只是丢弃或打印到标准输出。
+  return (flag === 'o' || flag === 'D') && (value === '/dev/null' || (flag === 'D' && value === '-'))
+}
+
 function curlReadonly(args: string[]): boolean {
-  const writeFlags = new Set([
-    '-o',
-    '-O',
-    '--output',
-    '--remote-name',
-    '--remote-name-all',
-    '-d',
-    '--data',
-    '--data-raw',
-    '--data-binary',
-    '--data-urlencode',
-    '-F',
-    '--form',
-    '-T',
-    '--upload-file',
-    '--json',
-    '-X',
-    '--request',
-  ])
+  const urls: string[] = []
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index]!
-    if (!writeFlags.has(arg)) continue
-    // 只允许把输出丢到 /dev/null。
-    if (arg === '-o' && (args[index + 1] ?? '') === '/dev/null') continue
-    return false
+    if (arg.startsWith('@')) return false
+    if (arg.startsWith('--')) {
+      const name = arg.split('=')[0]!
+      if (CURL_LONG_WRITE.test(name)) {
+        const value = arg.includes('=') ? arg.slice(arg.indexOf('=') + 1) : args[index + 1]
+        if (name === '--output' && value === '/dev/null') {
+          if (!arg.includes('=')) index += 1
+          continue
+        }
+        return false
+      }
+      // --cookie 的值不含 = 时是从文件读取 Cookie 并发送。
+      if (name === '--cookie') {
+        const value = arg.includes('=') ? arg.slice(name.length + 1) : args[index + 1]
+        if (!value?.includes('=')) return false
+        if (!arg.includes('=')) index += 1
+      }
+      continue
+    }
+    if (arg.startsWith('-') && arg.length > 1) {
+      for (let position = 1; position < arg.length; position += 1) {
+        const flag = arg[position]!
+        if (!CURL_SHORT_WITH_VALUE.has(flag)) {
+          if (CURL_SHORT_WRITE.has(flag)) return false
+          continue
+        }
+        const attached = arg.slice(position + 1)
+        const value = attached || args[index + 1]
+        if (!attached) index += 1
+        if (value?.startsWith('@')) return false
+        if (flag === 'b' && !(value ?? '').includes('=')) return false
+        if (CURL_SHORT_WRITE.has(flag) && !curlValueSafe(flag, value)) return false
+        break
+      }
+      continue
+    }
+    if (/^https?:\/\//i.test(arg)) urls.push(arg)
   }
-  const urls = args.filter((arg) => /^https?:\/\//i.test(arg))
   return urls.length === 1
 }
 
+// 只读查询中仍会改动状态、读写服务器文件或阻塞的函数与子句。
+const PSQL_SIDE_EFFECTS =
+  /\b(?:pg_terminate_backend|pg_cancel_backend|pg_reload_conf|pg_rotate_logfile|pg_switch_wal|pg_promote|pg_create_\w+|pg_drop_\w+|pg_read_file|pg_read_binary_file|pg_ls_\w+|pg_stat_file|pg_file_\w+|pg_logical_\w+|pg_replication_\w+|pg_advisory\w*|pg_sleep\w*|lo_\w+|set_config|setval|nextval|dblink\w*|query_to_xml\w*|copy)\s*\(|\binto\b|\bfor\s+(?:update|share|no\s+key\s+update|key\s+share)\b/i
+
+const PSQL_META = /^\\(?:l|dt|dv|dm|ds|d|du|dn|conninfo|encoding)\+?(?:\s+[\w.*"]+)?\s*$/i
+
+function psqlStatementReadonly(sql: string): boolean {
+  const text = sql.trim()
+  if (!text) return false
+  if (text.startsWith('\\')) return PSQL_META.test(text)
+  if (text.includes('\\')) return false
+  const statements = text
+    .split(';')
+    .map((statement) => statement.trim())
+    .filter(Boolean)
+  return (
+    statements.length > 0 &&
+    statements.every(
+      (statement) =>
+        PSQL_READ_SQL.test(statement) &&
+        !PSQL_WRITE_WORDS.test(statement) &&
+        !PSQL_SIDE_EFFECTS.test(statement),
+    )
+  )
+}
+
+// 会读写本地文件或执行脚本的 psql 选项。
+const PSQL_FILE_SHORT = new Set([...'foL'])
+const PSQL_LONG_FILE = /^--(?:file|output|log-file)(?:=|$)/
+// psql 中带参数的短选项。
+const PSQL_SHORT_WITH_VALUE = new Set([...'cdfFhLopPRTUv'])
+
 function psqlReadonly(args: string[]): boolean {
-  if (args.includes('-f') || args.includes('--file') || args.includes('-o') || args.includes('--output')) {
-    return false
-  }
-  if (args.includes('-l') || args.includes('--list')) return true
-  let sql: string | null = null
+  const statements: string[] = []
+  let list = false
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index]!
-    if (arg === '-c' || arg === '--command') {
-      sql = args[index + 1] ?? ''
-      break
+    if (arg.startsWith('--')) {
+      if (PSQL_LONG_FILE.test(arg)) return false
+      if (arg === '--list') list = true
+      if (arg === '--command' || arg.startsWith('--command=')) {
+        statements.push(arg.includes('=') ? arg.slice(arg.indexOf('=') + 1) : (args[index + 1] ?? ''))
+        if (!arg.includes('=')) index += 1
+      }
+      continue
     }
-    // -Atc "SELECT ..." 这类组合短参
-    if (/^-[A-Za-z]*c$/.test(arg)) {
-      sql = args[index + 1] ?? ''
-      break
+    if (arg.startsWith('-') && arg.length > 1) {
+      for (let position = 1; position < arg.length; position += 1) {
+        const flag = arg[position]!
+        if (PSQL_FILE_SHORT.has(flag)) return false
+        if (flag === 'l') list = true
+        if (!PSQL_SHORT_WITH_VALUE.has(flag)) continue
+        const attached = arg.slice(position + 1)
+        const value = attached || (args[index + 1] ?? '')
+        if (!attached) index += 1
+        if (flag === 'c') statements.push(value)
+        break
+      }
     }
   }
-  if (sql === null) return false
-  const text = sql.trim()
-  return PSQL_READ_SQL.test(text) && !PSQL_WRITE_WORDS.test(text)
+  if (statements.length === 0) return list
+  return statements.every(psqlStatementReadonly)
 }
 
 function dockerReadonly(args: string[]): boolean {
@@ -190,12 +302,13 @@ function segmentReadonly(segment: string): boolean {
   const clean = stripPrivilege(segment)
   if (!clean) return false
   if (/[<>`]|\$\(/.test(clean)) return false
+  if (hasExpansion(clean)) return false
   const words = splitWords(clean)
   if (words.length === 0) return false
   const bin = basename(words[0]!)
   const args = words.slice(1)
   if (NEUTRAL_COMMANDS.has(bin)) return true
-  if (SIMPLE_READONLY_BINS.has(bin)) return true
+  if (SIMPLE_READONLY_BINS.has(bin)) return simpleCommandArgsReadonly(bin, args)
   if (readonlyShellCommand(clean, { allowSudo: true })) return true
   if (bin === 'docker') return dockerReadonly(args)
   if (bin === 'psql') return psqlReadonly(args)
@@ -238,8 +351,28 @@ function splitSegments(text: string): string[] {
   return segments.map((segment) => segment.trim()).filter(Boolean)
 }
 
+function wordCandidates(word: string): string[] {
+  const candidates = [word]
+  const assignment = word.indexOf('=')
+  if (assignment > 0) candidates.push(word.slice(assignment + 1))
+  if (word.startsWith('@')) candidates.push(word.slice(1))
+  return candidates
+}
+
 function sensitiveReason(command: string): string | null {
-  for (const token of command.split(/[\s'";|&]+/)) {
+  const tokens = new Set(command.split(/[\s'";|&]+/))
+  // 按 Shell 规则去掉引号与转义后再判断，避免 .ss""h、id_rs\a 这类拼接绕过。
+  for (const segment of splitSegments(command)) {
+    const words = splitWords(stripPrivilege(segment))
+    const reader = CONTENT_READERS.has(basename(words[0] ?? ''))
+    for (const word of words) {
+      for (const candidate of wordCandidates(word)) {
+        tokens.add(candidate)
+        if (reader && globMayHitSensitive(candidate)) return '通配符可能读取敏感文件'
+      }
+    }
+  }
+  for (const token of tokens) {
     if (!token) continue
     if (isSensitivePath(token) || SENSITIVE_TOKEN.test(token)) {
       return '访问敏感文件、密钥或凭据'

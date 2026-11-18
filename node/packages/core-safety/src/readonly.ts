@@ -20,9 +20,11 @@ const SENSITIVE_EXACT_PATHS = new Set([
 ])
 
 // 目录名命中即视为敏感（密钥、云凭据目录）。
-const SENSITIVE_DIR_NAMES = new Set(['.ssh', '.aws', '.gnupg'])
+const SENSITIVE_DIR_NAMES = new Set(['.ssh', '.aws', '.gnupg', '.kube', '.docker', '.ops-agent'])
 
 const SENSITIVE_NAME_PATTERNS = [
+  'kubeconfig*',
+  'api-token',
   '.env',
   '.env.*',
   '*.pem',
@@ -66,6 +68,7 @@ const FIND_WRITE_FLAGS = new Set([
   '-ok',
   '-okdir',
   '-fprint',
+  '-fprint0',
   '-fprintf',
   '-fls',
 ])
@@ -287,6 +290,113 @@ export function isSensitivePath(path: string): boolean {
   return name.length > 0 && SENSITIVE_NAME_PATTERNS.some((pattern) => pattern.test(name))
 }
 
+const GLOB_CHARS = /[*?[]/
+
+const SENSITIVE_SAMPLE_NAMES = [
+  'shadow',
+  'gshadow',
+  'sudoers',
+  ...SENSITIVE_DIR_NAMES,
+  '.env',
+  'id_rsa',
+  'id_dsa',
+  'id_ecdsa',
+  'id_ed25519',
+  'credentials',
+  'secret',
+  'server.pem',
+  'server.key',
+  'cert.p12',
+  'cert.pfx',
+  '.netrc',
+  '.pgpass',
+  '.my.cnf',
+  '.npmrc',
+  '.htpasswd',
+  'kubeconfig',
+  'api-token',
+]
+
+function globSegmentRegExp(segment: string): RegExp | null {
+  let source = ''
+  for (let index = 0; index < segment.length; index += 1) {
+    const char = segment[index]!
+    if (char === '*') source += '[^/]*'
+    else if (char === '?') source += '[^/]'
+    else if (char === '[') {
+      const end = segment.indexOf(']', index + 2)
+      if (end < 0) return null
+      const body = segment.slice(index + 1, end).replace(/^!/, '^').replace(/\\/g, '\\\\')
+      source += `[${body}]`
+      index = end
+    } else source += char.replace(/[.+^${}()|\\]/g, '\\$&')
+  }
+  try {
+    return new RegExp(`^${source}$`, 'i')
+  } catch {
+    return null
+  }
+}
+
+/** 通配符路径是否可能展开到敏感文件；无法解析的通配符按可能命中处理。 */
+export function globMayHitSensitive(path: string): boolean {
+  const value = stripQuotes(path)
+  if (!GLOB_CHARS.test(value)) return false
+  return value
+    .split('/')
+    .filter((segment) => GLOB_CHARS.test(segment))
+    .some((segment) => {
+      const pattern = globSegmentRegExp(segment)
+      return !pattern || SENSITIVE_SAMPLE_NAMES.some((name) => pattern.test(name))
+    })
+}
+
+/** 会把文件内容带进输出的命令；通配符可能展开到敏感文件时不能视为安全只读。 */
+export const CONTENT_READERS = new Set([
+  'cat',
+  'head',
+  'tail',
+  'grep',
+  'egrep',
+  'fgrep',
+  'rg',
+  'tac',
+  'nl',
+  'strings',
+  'base64',
+  'xxd',
+  'od',
+  'less',
+  'more',
+])
+
+function hasShortFlag(args: string[], letters: string): boolean {
+  return args.some(
+    (arg) =>
+      arg.startsWith('-') &&
+      !arg.startsWith('--') &&
+      [...arg.slice(1)].some((char) => letters.includes(char)),
+  )
+}
+
+/** 名义上只读的命令里，个别参数会执行程序或改写系统状态。 */
+export function simpleCommandArgsReadonly(executable: string, args: string[]): boolean {
+  if (CONTENT_READERS.has(executable) && args.some((arg) => globMayHitSensitive(arg))) {
+    return false
+  }
+  if (executable === 'rg') {
+    return !args.some((arg) => arg === '--pre' || arg.startsWith('--pre='))
+  }
+  if (executable === 'ss') {
+    // -K 会关闭匹配的连接，-D 会把原始诊断写入文件。
+    return (
+      !hasShortFlag(args, 'KD') &&
+      !args.some((arg) => /^--(?:kill|diag)(?:=|$)/.test(arg))
+    )
+  }
+  return true
+}
+
 /**
  * 剥离 env 前缀与裸赋值前缀（FOO=bar cmd、env -i A=1 cmd）。
  * 未知 env 选项返回 null 交给上层拒绝。
@@ -482,7 +592,7 @@ export function readonlyShellCommand(
   const args = argv.slice(1)
 
   if (SIMPLE_READONLY.has(executable)) {
-    return true
+    return simpleCommandArgsReadonly(executable, args)
   }
   if (executable === 'find') {
     return findIsReadonly(args)

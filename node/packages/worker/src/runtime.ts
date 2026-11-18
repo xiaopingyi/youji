@@ -1469,6 +1469,24 @@ export function buildRunRuntime(options: RuntimeOptions): RunRuntime {
           ? String(arguments_.command ?? '')
           : ''
       const shellReadonly = shellCommand ? analyzeShellReadonly(shellCommand) : null
+      // 只读快速放行不能越过用户禁止/审批规则和系统硬限制。
+      const policyOverride = (toolName: string, command: string): GateVerdict | null => {
+        const snapshot = getCommandPolicySnapshot(options.db)
+        const decision = decideCommandPolicy({
+          command,
+          tool: toolName,
+          host: String(arguments_.host ?? ''),
+          snapshot: { ...snapshot, rules: snapshot.rules as never },
+          permissionMode: mode,
+        })
+        const binding =
+          decision.effect === 'deny' ||
+          (decision.effect === 'ask' &&
+            (decision.code.startsWith('user_rule') || decision.code.startsWith('system_')))
+        return binding
+          ? { effect: decision.effect as 'ask' | 'deny', code: decision.code, reason: decision.reason }
+          : null
+      }
       if (shellReadonly?.sensitive) {
         // 完全访问模式已允许任意 Shell/sudo；只读敏感读取不再逐条打断，
         // 写操作与灾难级命令仍由后续策略拦截。
@@ -1503,6 +1521,10 @@ export function buildRunRuntime(options: RuntimeOptions): RunRuntime {
           items.length > 0 &&
           analyses.every((item) => item?.readOnly)
         ) {
+          for (const item of items) {
+            const override = item.command ? policyOverride(item.tool, item.command) : null
+            if (override) return override
+          }
           return {
             effect: 'allow',
             code: 'plan_readonly',
@@ -1511,11 +1533,13 @@ export function buildRunRuntime(options: RuntimeOptions): RunRuntime {
         }
       }
       if (tool.name === 'run_command' && mode !== 'always_ask' && shellReadonly?.readOnly) {
-        return {
-          effect: 'allow',
-          code: 'readonly_command',
-          reason: '只读诊断命令，自动放行',
-        }
+        return (
+          policyOverride(tool.name, shellCommand) ?? {
+            effect: 'allow',
+            code: 'readonly_command',
+            reason: '只读诊断命令，自动放行',
+          }
+        )
       }
       if (tool.name === 'run_command' || tool.name === 'run_shell') {
         // run_command 是只读通道：系统白名单或 Skill manifest 声明为只读时放行。
@@ -1584,11 +1608,13 @@ export function buildRunRuntime(options: RuntimeOptions): RunRuntime {
       }
       // 本机只读诊断命令（含管道、docker/psql/curl 只读用法）自动放行。
       if (tool.name === 'workspace_shell' && mode !== 'always_ask' && shellReadonly?.readOnly) {
-        return {
-          effect: 'allow',
-          code: 'readonly_command',
-          reason: '只读诊断命令，自动放行',
-        }
+        return (
+          policyOverride(tool.name, shellCommand) ?? {
+            effect: 'allow',
+            code: 'readonly_command',
+            reason: '只读诊断命令，自动放行',
+          }
+        )
       }
       // workspace_shell / 写文件工具：命中已批准计划时直接放行。
       const planned = matchPlannedCommand(options.db, runId, tool.name, arguments_)
