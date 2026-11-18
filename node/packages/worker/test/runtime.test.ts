@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { eq } from 'drizzle-orm'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { RemoteAgentTools } from '@ops-agent/core-app'
 import { REMOTE_AGENT_TOOLS } from '@ops-agent/core-app'
@@ -22,6 +22,7 @@ import {
   taskStates,
   upsertAppSettings,
   upsertModelProvider,
+  upsertProviderModel,
   type DatabaseHandle,
   type OpsDatabase,
 } from '@ops-agent/core-db'
@@ -133,6 +134,45 @@ describe('resolveProvider', () => {
 })
 
 describe('run runtime', () => {
+  it('按会话选定的模型条目发送思考方式与扩展请求体', async () => {
+    const db = createDatabase()
+    const provider = upsertModelProvider(db, {
+      name: 'gw',
+      baseUrl: 'https://gw.example/v1',
+      model: 'base',
+      isDefault: true,
+    })
+    const entry = upsertProviderModel(db, {
+      providerId: provider.id,
+      modelId: 'thinker',
+      reasoningMode: 'effort',
+      reasoningEffort: 'high',
+      extraBodyJson: JSON.stringify({ enable_thinking: true }),
+    })
+    addSession(db)
+    db.update(sessions).set({ modelEntryId: entry.id }).where(eq(sessions.id, 's-1')).run()
+    const run = createRun(db, { sessionId: 's-1', question: '你好' })
+    const bodies: Array<Record<string, unknown>> = []
+    vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
+      bodies.push(JSON.parse(String(init.body)))
+      return new Response('data: {"choices":[{"delta":{"content":"好"}}]}\n\ndata: [DONE]\n', {
+        status: 200,
+      })
+    })
+    try {
+      const runtime = buildRunRuntime({ db, exec: async () => ({ stdout: '', stderr: '', code: 0 }) })
+      await runtime.execute(run.id)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+    expect(getRun(db, run.id)?.answer).toBe('好')
+    expect(bodies[0]).toMatchObject({
+      model: 'thinker',
+      reasoning_effort: 'high',
+      enable_thinking: true,
+    })
+  })
+
   it('exposes the builtin read-only tools', () => {
     const db = createDatabase()
     const runtime = buildRunRuntime({

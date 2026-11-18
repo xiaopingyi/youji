@@ -1,6 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { eq } from 'drizzle-orm'
 import { afterEach, describe, expect, it } from 'vitest'
 
 import type { ChatRequest, ChatResponse } from '../src/types'
@@ -15,8 +16,10 @@ import {
   listRunEvents,
   openDatabase,
   readSchemaFile,
+  runs,
   sessions,
   updateRunStatus,
+  usageRecords,
   type DatabaseHandle,
   type OpsDatabase,
 } from '@ops-agent/core-db'
@@ -122,6 +125,58 @@ describe('resumeRunAfterApproval', () => {
     expect(kinds).toContain('answer')
     const toolMessage = requests[0]?.messages.find((message) => message.role === 'tool')
     expect(toolMessage?.content).toContain('80%')
+  })
+
+  it('counts usage spent before the approval against the run budget', async () => {
+    const db = createDatabase()
+    const { run, approval } = prepareWaitingRun(db)
+    db.insert(usageRecords)
+      .values({
+        runId: run.id,
+        sessionId: 's-1',
+        model: 'm',
+        promptTokens: 990,
+        completionTokens: 5,
+        totalTokens: 995,
+        usageSource: 'provider',
+        latencyMs: 1,
+        costUsd: 0,
+      })
+      .run()
+    const result = await resumeRunAfterApproval({
+      db,
+      approvalId: approval.id,
+      maxTotalTokens: 1000,
+      runtime: {
+        model: { chat: async () => answer('不应成为最终回答') },
+        tools: [tool],
+        callTool: async () => ({ content: '/dev/sda1 80% /' }),
+      },
+    })
+    expect(result.status).toBe('budget_exceeded')
+    const executed = listRunEvents(db, run.id).find((event) => event.kind === 'tool_result')
+    expect(executed?.payload).toMatchObject({ executed: true })
+  })
+
+  it('records a cancellation during resume as cancelled', async () => {
+    const db = createDatabase()
+    const { run, approval } = prepareWaitingRun(db)
+    const result = await resumeRunAfterApproval({
+      db,
+      approvalId: approval.id,
+      runtime: {
+        model: {
+          chat: async () => {
+            db.update(runs).set({ cancelRequested: true }).where(eq(runs.id, run.id)).run()
+            throw new Error('运行已取消')
+          },
+        },
+        tools: [tool],
+        callTool: async () => ({ content: 'ok' }),
+      },
+    })
+    expect(result.status).toBe('cancelled')
+    expect(getRun(db, run.id)?.status).toBe('cancelled')
   })
 
   it('does nothing when the approval was rejected', async () => {

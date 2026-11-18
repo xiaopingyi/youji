@@ -98,6 +98,28 @@ function persistAssistantMessage(
   return messageId
 }
 
+/** 大工具结果归档为可回读的 ref，上下文里只保留摘要。 */
+export function archiveTransform(db: OpsDatabase, sessionId: string, runId: string) {
+  return ({
+    toolName,
+    callId,
+    content,
+    isError,
+  }: {
+    toolName: string
+    callId: string
+    content: string
+    isError: boolean
+  }): string => {
+    if (isError || toolName === 'read_context_ref') return content
+    try {
+      return archiveToolResult(db, { sessionId, runId, callId, content, label: toolName }).content
+    } catch {
+      return content
+    }
+  }
+}
+
 /** 成功运行后按 Python 口径入队项目记忆整理任务。 */
 export function maybeEnqueueMemory(
   db: OpsDatabase,
@@ -259,20 +281,7 @@ ${row.textContent}`,
       ...(options.normalizeArguments
         ? { normalizeArguments: options.normalizeArguments }
         : {}),
-      transformToolResult: ({ toolName, callId, content, isError }) => {
-        if (isError || toolName === 'read_context_ref') return content
-        try {
-          return archiveToolResult(db, {
-            sessionId: run.sessionId,
-            runId,
-            callId,
-            content,
-            label: toolName,
-          }).content
-        } catch {
-          return content
-        }
-      },
+      transformToolResult: archiveTransform(db, run.sessionId, runId),
       signal: controller.signal,
       onEvent,
       onUsage: usageReporter,

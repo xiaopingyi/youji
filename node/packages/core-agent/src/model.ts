@@ -10,12 +10,18 @@ import type {
 export class ModelRequestError extends Error {
   readonly status?: number
   readonly code?: string
+  /** 服务端 Retry-After 指定的等待时间。 */
+  readonly retryAfterMs?: number
 
-  constructor(message: string, options: { status?: number; code?: string } = {}) {
+  constructor(
+    message: string,
+    options: { status?: number; code?: string; retryAfterMs?: number } = {},
+  ) {
     super(message)
     this.name = 'ModelRequestError'
     this.status = options.status
     this.code = options.code
+    this.retryAfterMs = options.retryAfterMs
   }
 }
 
@@ -25,8 +31,76 @@ export interface OpenAIClientOptions {
   apiKey?: string
   fetchImpl?: typeof fetch
   reasoningEffort?: string
+  /** 思考预算；OpenAI 协议作为扩展字段发送，Anthropic 协议开启 extended thinking。 */
+  reasoningBudgetTokens?: number
   extraBody?: Record<string, unknown>
+  /** 单次请求总时长上限；0 表示流式不限（由空闲超时兜底），非流式默认 10 分钟。 */
   timeoutMs?: number
+  /** 发出请求到收到响应头的上限。 */
+  connectTimeoutMs?: number
+  /** 流式响应两次数据之间允许的最长静默。 */
+  idleTimeoutMs?: number
+}
+
+const DEFAULT_CHAT_TIMEOUT_MS = 600_000
+const DEFAULT_CONNECT_TIMEOUT_MS = 60_000
+const DEFAULT_IDLE_TIMEOUT_MS = 180_000
+
+export function parseRetryAfter(value: string | null): number | undefined {
+  if (!value) return undefined
+  const seconds = Number(value)
+  if (Number.isFinite(seconds) && seconds >= 0) return seconds * 1000
+  const date = Date.parse(value)
+  return Number.isFinite(date) ? Math.max(0, date - Date.now()) : undefined
+}
+
+/** 为一次请求组合取消、总时长、连接与空闲超时；超时以 ModelRequestError 作为中止原因。 */
+function requestTimers(
+  request: ChatRequest,
+  options: { totalMs: number; connectMs: number; idleMs: number },
+) {
+  const controller = new AbortController()
+  const signals: AbortSignal[] = [controller.signal]
+  if (request.signal) signals.push(request.signal)
+  let timer: ReturnType<typeof setTimeout> | null = null
+  let total: ReturnType<typeof setTimeout> | null = null
+  const fail = (message: string, code: string) => {
+    if (!controller.signal.aborted) controller.abort(new ModelRequestError(message, { code }))
+  }
+  const arm = (ms: number, message: string, code: string) => {
+    if (timer) clearTimeout(timer)
+    timer = ms > 0 ? setTimeout(() => fail(message, code), ms) : null
+  }
+  if (options.totalMs > 0) {
+    total = setTimeout(
+      () => fail(`模型请求超过 ${Math.round(options.totalMs / 1000)} 秒未完成`, 'request_timeout'),
+      options.totalMs,
+    )
+  }
+  arm(
+    options.connectMs,
+    `模型服务 ${Math.round(options.connectMs / 1000)} 秒内没有响应`,
+    'connect_timeout',
+  )
+  return {
+    signal: signals.length === 1 ? controller.signal : AbortSignal.any(signals),
+    /** 收到响应头或新数据后重置为空闲计时。 */
+    touch: () =>
+      arm(
+        options.idleMs,
+        `模型流式输出已静默 ${Math.round(options.idleMs / 1000)} 秒`,
+        'stream_idle_timeout',
+      ),
+    /** 把内部超时的中止原因还原成明确的错误。 */
+    rethrow: (error: unknown): never => {
+      if (controller.signal.aborted && !request.signal?.aborted) throw controller.signal.reason
+      throw error
+    },
+    done: () => {
+      if (timer) clearTimeout(timer)
+      if (total) clearTimeout(total)
+    },
+  }
 }
 
 interface RawToolCall {
@@ -54,31 +128,20 @@ function endpoint(baseUrl: string): string {
   return `${baseUrl.replace(/\/+$/, '')}/chat/completions`
 }
 
-function combinedSignal(request: ChatRequest, timeoutMs: number): AbortSignal | undefined {
-  const signals: AbortSignal[] = []
-  if (request.signal) signals.push(request.signal)
-  if (timeoutMs > 0) signals.push(AbortSignal.timeout(timeoutMs))
-  if (signals.length === 0) return undefined
-  if (signals.length === 1) return signals[0]
-  return AbortSignal.any(signals)
-}
-
-function parseArguments(raw: string | undefined): Record<string, unknown> {
-  if (!raw) return {}
+function toolCall(id: string, name: string, raw: string | undefined): ToolCall {
+  if (!raw || !raw.trim()) return { id, name, arguments: {} }
   try {
     const parsed = JSON.parse(raw)
-    return parsed && typeof parsed === 'object' ? parsed : {}
+    return { id, name, arguments: parsed && typeof parsed === 'object' ? parsed : {} }
   } catch {
-    throw new ModelRequestError('工具参数不是合法 JSON', { code: 'invalid_tool_arguments' })
+    return { id, name, arguments: {}, invalidArguments: raw }
   }
 }
 
 function parseToolCalls(raw: RawToolCall[] | undefined): ToolCall[] {
-  return (raw ?? []).map((item, index) => ({
-    id: String(item.id ?? `call_${index}`),
-    name: String(item.function?.name ?? ''),
-    arguments: parseArguments(item.function?.arguments),
-  }))
+  return (raw ?? []).map((item, index) =>
+    toolCall(String(item.id ?? `call_${index}`), String(item.function?.name ?? ''), item.function?.arguments),
+  )
 }
 
 function parseUsage(raw: RawCompletion['usage']): ChatUsage {
@@ -106,6 +169,7 @@ function buildBody(
   request: ChatRequest,
   options: OpenAIClientOptions,
   stream: boolean,
+  includeUsage = false,
 ): Record<string, unknown> {
   return {
     model: options.model,
@@ -126,6 +190,10 @@ function buildBody(
     ...(request.temperature !== undefined ? { temperature: request.temperature } : {}),
     ...(options.reasoningEffort ? { reasoning_effort: options.reasoningEffort } : {}),
     stream,
+    ...(stream && includeUsage ? { stream_options: { include_usage: true } } : {}),
+    ...((options.reasoningBudgetTokens ?? 0) > 0
+      ? { reasoning_budget_tokens: options.reasoningBudgetTokens }
+      : {}),
     ...(options.extraBody ?? {}),
   }
 }
@@ -145,9 +213,11 @@ async function errorFrom(response: Response): Promise<ModelRequestError> {
         : response.status >= 500
           ? 'upstream_error'
           : 'request_failed'
+  const retryAfterMs = parseRetryAfter(response.headers.get('retry-after'))
   return new ModelRequestError(`模型请求失败（${response.status}）${detail ? `：${detail}` : ''}`, {
     status: response.status,
     code,
+    ...(retryAfterMs !== undefined ? { retryAfterMs } : {}),
   })
 }
 
@@ -161,41 +231,89 @@ export interface StreamingClient extends ModelClient {
 export function createOpenAIClient(options: OpenAIClientOptions): StreamingClient {
   const fetchImpl = options.fetchImpl ?? fetch
   const timeoutMs = options.timeoutMs ?? 0
+  const connectMs = options.connectTimeoutMs ?? DEFAULT_CONNECT_TIMEOUT_MS
+  const idleMs = options.idleTimeoutMs ?? DEFAULT_IDLE_TIMEOUT_MS
+  // 部分 OpenAI 兼容网关不认 stream_options；被拒一次后本客户端不再发送。
+  let includeUsage = true
 
   const headers: Record<string, string> = { 'content-type': 'application/json' }
   if (options.apiKey) headers.authorization = `Bearer ${options.apiKey}`
 
   async function chat(request: ChatRequest): Promise<ChatResponse> {
-    const response = await fetchImpl(endpoint(options.baseUrl), {
-      method: 'POST',
-      headers,
-      body: JSON.stringify(buildBody(request, options, false)),
-      signal: combinedSignal(request, timeoutMs),
+    const timers = requestTimers(request, {
+      totalMs: timeoutMs || DEFAULT_CHAT_TIMEOUT_MS,
+      connectMs: 0,
+      idleMs: 0,
     })
-    if (!response.ok) throw await errorFrom(response)
-    const payload = (await response.json()) as RawCompletion
-    const choice = payload.choices?.[0]
-    const message = choice?.message
-    return {
-      content: message?.content ?? null,
-      thinking: message?.reasoning_content ?? message?.reasoning ?? null,
-      toolCalls: parseToolCalls(message?.tool_calls),
-      usage: parseUsage(payload.usage),
-      finishReason: choice?.finish_reason,
+    try {
+      const response = await fetchImpl(endpoint(options.baseUrl), {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(buildBody(request, options, false)),
+        signal: timers.signal,
+      })
+      if (!response.ok) throw await errorFrom(response)
+      const payload = (await response.json()) as RawCompletion
+      const choice = payload.choices?.[0]
+      const message = choice?.message
+      return {
+        content: message?.content ?? null,
+        thinking: message?.reasoning_content ?? message?.reasoning ?? null,
+        toolCalls: parseToolCalls(message?.tool_calls),
+        usage: parseUsage(payload.usage),
+        finishReason: choice?.finish_reason,
+      }
+    } catch (error) {
+      return timers.rethrow(error)
+    } finally {
+      timers.done()
     }
+  }
+
+  async function openStream(request: ChatRequest, timers: ReturnType<typeof requestTimers>) {
+    const send = () =>
+      fetchImpl(endpoint(options.baseUrl), {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(buildBody(request, options, true, includeUsage)),
+        signal: timers.signal,
+      })
+    let response = await send()
+    if (!response.ok && includeUsage && response.status === 400) {
+      const error = await errorFrom(response)
+      if (!/stream_options|include_usage/i.test(error.message)) throw error
+      includeUsage = false
+      response = await send()
+    }
+    if (!response.ok) throw await errorFrom(response)
+    return response
   }
 
   async function chatStream(
     request: ChatRequest,
     onDelta: (delta: { content?: string; thinking?: string }) => void,
   ): Promise<ChatResponse> {
-    const response = await fetchImpl(endpoint(options.baseUrl), {
-      method: 'POST',
-      headers,
-      body: JSON.stringify(buildBody(request, options, true)),
-      signal: combinedSignal(request, timeoutMs),
-    })
-    if (!response.ok) throw await errorFrom(response)
+    const timers = requestTimers(request, { totalMs: timeoutMs, connectMs, idleMs })
+    try {
+      const response = await openStream(request, timers)
+      timers.touch()
+      return await readOpenAIStream(response, onDelta, timers.touch)
+    } catch (error) {
+      return timers.rethrow(error)
+    } finally {
+      timers.done()
+    }
+  }
+
+  return { chat, chatStream }
+}
+
+async function readOpenAIStream(
+  response: Response,
+  onDelta: (delta: { content?: string; thinking?: string }) => void,
+  touch: () => void,
+): Promise<ChatResponse> {
+  {
     const reader = response.body?.getReader()
     if (!reader) throw new ModelRequestError('模型没有返回流式响应', { code: 'empty_stream' })
 
@@ -260,6 +378,7 @@ export function createOpenAIClient(options: OpenAIClientOptions): StreamingClien
     for (;;) {
       const { done, value } = await reader.read()
       if (done) break
+      touch()
       buffer += decoder.decode(value, { stream: true })
       let index = buffer.indexOf('\n')
       while (index !== -1) {
@@ -272,11 +391,7 @@ export function createOpenAIClient(options: OpenAIClientOptions): StreamingClien
 
     const toolCalls: ToolCall[] = [...calls.entries()]
       .sort(([left], [right]) => left - right)
-      .map(([, value], index) => ({
-        id: value.id || `call_${index}`,
-        name: value.name,
-        arguments: parseArguments(value.arguments),
-      }))
+      .map(([, value], index) => toolCall(value.id || `call_${index}`, value.name, value.arguments))
 
     return {
       content: content || null,
@@ -286,8 +401,6 @@ export function createOpenAIClient(options: OpenAIClientOptions): StreamingClien
       finishReason,
     }
   }
-
-  return { chat, chatStream }
 }
 
 export interface AnthropicClientOptions extends OpenAIClientOptions {
@@ -426,6 +539,13 @@ function anthropicTools(tools: ChatRequest['tools']): Array<Record<string, unkno
   }))
 }
 
+const ANTHROPIC_EFFORT_BUDGETS: Record<string, number> = {
+  low: 1024,
+  medium: 4096,
+  high: 8192,
+  xhigh: 16384,
+}
+
 function anthropicBody(
   request: ChatRequest,
   options: AnthropicClientOptions,
@@ -442,6 +562,22 @@ function anthropicBody(
   const tools = anthropicTools(request.tools)
   if (tools.length > 0) payload.tools = tools
   if (options.extraBody) Object.assign(payload, options.extraBody)
+  const explicit = Number(options.reasoningBudgetTokens ?? 0)
+  let budget =
+    explicit > 0
+      ? explicit
+      : (ANTHROPIC_EFFORT_BUDGETS[String(options.reasoningEffort ?? '').toLowerCase()] ?? 0)
+  // 强度档位按输出上限收敛，避免把 max_tokens 顶到模型上限之外。
+  if (budget > 0 && explicit <= 0 && maxTokens > 1024) budget = Math.min(budget, maxTokens - 1024)
+  if (budget > 0 && !('thinking' in payload)) {
+    payload.thinking = { type: 'enabled', budget_tokens: budget }
+  }
+  const thinking = payload.thinking as { type?: string } | undefined
+  if (thinking?.type === 'enabled') {
+    payload.max_tokens = Math.max(Number(payload.max_tokens), budget > 0 ? budget + 1024 : 1024)
+    // Anthropic 扩展思考只接受 temperature=1。
+    if (payload.temperature !== undefined && payload.temperature !== 1) payload.temperature = 1
+  }
   return payload
 }
 
@@ -479,15 +615,27 @@ async function anthropicErrorFrom(response: Response): Promise<ModelRequestError
   } catch {
     detail = ''
   }
+  const retryAfterMs = parseRetryAfter(response.headers.get('retry-after'))
   return new ModelRequestError(
     `模型请求失败（${response.status}）${detail ? `：${detail.slice(0, 500)}` : ''}`,
-    { status: response.status, code: 'model_request_failed' },
+    {
+      status: response.status,
+      code:
+        response.status === 429
+          ? 'rate_limited'
+          : response.status >= 500
+            ? 'upstream_error'
+            : 'model_request_failed',
+      ...(retryAfterMs !== undefined ? { retryAfterMs } : {}),
+    },
   )
 }
 
 export function createAnthropicClient(options: AnthropicClientOptions): StreamingClient {
   const fetchImpl = options.fetchImpl ?? fetch
   const timeoutMs = options.timeoutMs ?? 0
+  const connectMs = options.connectTimeoutMs ?? DEFAULT_CONNECT_TIMEOUT_MS
+  const idleMs = options.idleTimeoutMs ?? DEFAULT_IDLE_TIMEOUT_MS
   const headers: Record<string, string> = {
     'content-type': 'application/json',
     accept: 'application/json',
@@ -496,27 +644,58 @@ export function createAnthropicClient(options: AnthropicClientOptions): Streamin
   if (options.apiKey) headers['x-api-key'] = options.apiKey
 
   async function chat(request: ChatRequest): Promise<ChatResponse> {
-    const response = await fetchImpl(anthropicEndpoint(options.baseUrl), {
-      method: 'POST',
-      headers,
-      body: JSON.stringify(anthropicBody(request, options)),
-      signal: combinedSignal(request, timeoutMs),
+    const timers = requestTimers(request, {
+      totalMs: timeoutMs || DEFAULT_CHAT_TIMEOUT_MS,
+      connectMs: 0,
+      idleMs: 0,
     })
-    if (!response.ok) throw await anthropicErrorFrom(response)
-    return anthropicResponse((await response.json()) as AnthropicResponse)
+    try {
+      const response = await fetchImpl(anthropicEndpoint(options.baseUrl), {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(anthropicBody(request, options)),
+        signal: timers.signal,
+      })
+      if (!response.ok) throw await anthropicErrorFrom(response)
+      return anthropicResponse((await response.json()) as AnthropicResponse)
+    } catch (error) {
+      return timers.rethrow(error)
+    } finally {
+      timers.done()
+    }
   }
 
   async function chatStream(
     request: ChatRequest,
     onDelta: (delta: { content?: string; thinking?: string }) => void,
   ): Promise<ChatResponse> {
-    const response = await fetchImpl(anthropicEndpoint(options.baseUrl), {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({ ...anthropicBody(request, options), stream: true }),
-      signal: combinedSignal(request, timeoutMs),
-    })
-    if (!response.ok) throw await anthropicErrorFrom(response)
+    const timers = requestTimers(request, { totalMs: timeoutMs, connectMs, idleMs })
+    try {
+      const response = await fetchImpl(anthropicEndpoint(options.baseUrl), {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ ...anthropicBody(request, options), stream: true }),
+        signal: timers.signal,
+      })
+      if (!response.ok) throw await anthropicErrorFrom(response)
+      timers.touch()
+      return await readAnthropicStream(response, onDelta, timers.touch)
+    } catch (error) {
+      return timers.rethrow(error)
+    } finally {
+      timers.done()
+    }
+  }
+
+  return { chat, chatStream }
+}
+
+async function readAnthropicStream(
+  response: Response,
+  onDelta: (delta: { content?: string; thinking?: string }) => void,
+  touch: () => void,
+): Promise<ChatResponse> {
+  {
     const reader = response.body?.getReader()
     if (!reader) throw new ModelRequestError('模型没有返回流式响应', { code: 'empty_stream' })
     const decoder = new TextDecoder()
@@ -530,6 +709,7 @@ export function createAnthropicClient(options: AnthropicClientOptions): Streamin
     while (true) {
       const { value, done } = await reader.read()
       if (done) break
+      touch()
       buffer += decoder.decode(value, { stream: true })
       const lines = buffer.split('\n')
       buffer = lines.pop() ?? ''
@@ -585,21 +765,15 @@ export function createAnthropicClient(options: AnthropicClientOptions): Streamin
       thinking: thinking || null,
       toolCalls: [...tools.entries()]
         .sort(([left], [right]) => left - right)
-        .map(([, tool]) => ({
-          id: tool.id,
-          name: tool.name,
-          arguments: parseArguments(tool.arguments),
-        })),
+        .map(([, tool]) => toolCall(tool.id, tool.name, tool.arguments)),
       usage: { inputTokens, outputTokens },
       finishReason,
     }
   }
-
-  return { chat, chatStream }
 }
 
 export function createModelClient(
-  options: OpenAIClientOptions & { protocol?: string },
+  options: AnthropicClientOptions & { protocol?: string },
 ): StreamingClient {
   return options.protocol === 'anthropic'
     ? createAnthropicClient(options)

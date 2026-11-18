@@ -424,6 +424,7 @@ export function resolveProvider(db: OpsDatabase): {
   contextBudgetTokens: number
   maxOutputTokens: number
   protocol: string
+  reasoningEffort: string | null
 } {
   const providers = listModelProviders(db).filter((row) => row.enabled)
   const provider = providers.find((row) => row.isDefault) ?? providers[0]
@@ -437,6 +438,7 @@ export function resolveProvider(db: OpsDatabase): {
     contextBudgetTokens: provider.contextBudgetTokens,
     maxOutputTokens: provider.maxOutputTokens,
     protocol: provider.protocol || 'openai',
+    reasoningEffort: provider.reasoningEffort ?? null,
   }
 }
 
@@ -683,17 +685,54 @@ export function buildRunRuntime(options: RuntimeOptions): RunRuntime {
   ]
   const discoveredTools = new Map<string, AgentTool>()
 
+  // 按模型条目组装请求参数：思考方式、扩展请求体与输出上限，与设置页保存的口径一致。
+  const clientFor = (
+    provider: {
+      id: string
+      baseUrl: string
+      protocol?: string | null
+      reasoningEffort?: string | null
+      maxOutputTokens?: number | null
+    },
+    modelId: string,
+    explicitEntry?: ReturnType<typeof getProviderModel>,
+  ) => {
+    const entry =
+      explicitEntry ??
+      listProviderModels(options.db).find(
+        (row) => row.providerId === provider.id && row.modelId === modelId,
+      ) ??
+      null
+    const mode = entry?.reasoningMode ?? (provider.reasoningEffort ? 'effort' : 'none')
+    const effort = mode === 'effort' ? (entry?.reasoningEffort ?? provider.reasoningEffort) : null
+    const budget = mode === 'budget' ? Number(entry?.reasoningBudgetTokens ?? 0) : 0
+    let extraBody: Record<string, unknown> | null = null
+    try {
+      const parsed = entry?.extraBodyJson ? JSON.parse(String(entry.extraBodyJson)) : null
+      extraBody = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : null
+    } catch {
+      extraBody = null
+    }
+    const maxOutput = Number(entry?.maxOutputTokens ?? provider.maxOutputTokens ?? 0)
+    const apiKey = providerApiKey(provider.id)
+    return createModelClient({
+      baseUrl: provider.baseUrl,
+      model: modelId,
+      protocol: entry?.protocol || provider.protocol || undefined,
+      ...(apiKey ? { apiKey } : {}),
+      ...(effort ? { reasoningEffort: effort } : {}),
+      ...(budget > 0 ? { reasoningBudgetTokens: budget } : {}),
+      ...(extraBody ? { extraBody } : {}),
+      // 只影响 Anthropic：该协议必须显式给出 max_tokens。
+      ...(maxOutput > 0 ? { maxOutputTokens: Math.min(maxOutput, 32_000) } : {}),
+    })
+  }
+
   const model =
     options.model ??
     (() => {
       const provider = resolveProvider(options.db)
-      const apiKey = providerApiKey(provider.id)
-      return createModelClient({
-        baseUrl: provider.baseUrl,
-        model: provider.model,
-        protocol: provider.protocol,
-        ...(apiKey ? { apiKey } : {}),
-      })
+      return clientFor(provider, provider.model)
     })()
 
   const callTool = async (
@@ -1799,13 +1838,7 @@ export function buildRunRuntime(options: RuntimeOptions): RunRuntime {
       // 每次运行重新读默认服务商：切换默认模型后无需重启，否则会一直用启动时缓存的客户端。
       try {
         const provider = resolveProvider(options.db)
-        const apiKey = providerApiKey(provider.id)
-        return createModelClient({
-          baseUrl: provider.baseUrl,
-          model: agentModel ?? provider.model,
-          protocol: provider.protocol,
-          ...(apiKey ? { apiKey } : {}),
-        })
+        return clientFor(provider, agentModel ?? provider.model)
       } catch {
         return model
       }
@@ -1816,13 +1849,7 @@ export function buildRunRuntime(options: RuntimeOptions): RunRuntime {
       getModelProvider(options.db, entry.providerId) ??
       getModelProvider(options.db, session.modelProviderId ?? '')
     if (!provider) return model
-    const apiKey = providerApiKey(provider.id)
-    return createModelClient({
-      baseUrl: provider.baseUrl,
-      model: entry.modelId,
-      protocol: provider.protocol,
-      ...(apiKey ? { apiKey } : {}),
-    })
+    return clientFor(provider, entry.modelId, entry)
   }
 
   /** 与 Python 对齐：未配置上下文预算时按 12000 token 处理。 */
@@ -2111,6 +2138,16 @@ export function buildRunRuntime(options: RuntimeOptions): RunRuntime {
     return [{ role: 'system' as const, content }, ...filtered]
   }
 
+  // 只注入当前运行允许且此前检索到的工具，避免跨智能体白名单泄漏。
+  const dynamicToolsForRun =
+    (runId: string, mcp: McpToolSet | null) => (): AgentTool[] => {
+      const staticNames = new Set(runTools(runId, mcp).map((item) => item.name))
+      const allowed = allowedForRun(runId)
+      return [...discoveredTools.values()].filter(
+        (item) => !staticNames.has(item.name) && (!allowed || allowed.has(item.name)),
+      )
+    }
+
   return {
     model,
     tools,
@@ -2133,14 +2170,7 @@ export function buildRunRuntime(options: RuntimeOptions): RunRuntime {
           tools: runTools(runId, mcp),
           enrichMessages: enrichWithMemories(runId),
           normalizeArguments: normalizeArgumentsForRun(runId),
-          dynamicTools: () => {
-            // 只注入当前运行允许且此前检索到的工具，避免跨智能体白名单泄漏。
-            const staticNames = new Set(runTools(runId, mcp).map((item) => item.name))
-            const allowed = allowedForRun(runId)
-            return [...discoveredTools.values()].filter(
-              (item) => !staticNames.has(item.name) && (!allowed || allowed.has(item.name)),
-            )
-          },
+          dynamicTools: dynamicToolsForRun(runId, mcp),
           callTool: (tool, arguments_) => callToolTracked(tool, arguments_, runId, null, mcp),
           evaluate: evaluateForRun(runId),
           ...(options.maxSteps !== undefined ? { maxSteps: options.maxSteps } : {}),
@@ -2169,6 +2199,7 @@ export function buildRunRuntime(options: RuntimeOptions): RunRuntime {
           db: options.db,
           approvalId,
           ...(runId ? { systemPrompt: systemPromptForRun(runId) } : {}),
+          ...(runId ? { dynamicTools: dynamicToolsForRun(runId, mcp) } : {}),
           contextBudgetTokens: contextLimits.contextBudgetTokens,
           maxOutputTokens: contextLimits.maxOutputTokens,
           ...(runId ? { enrichMessages: enrichWithMemories(runId) } : {}),

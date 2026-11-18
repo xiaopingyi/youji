@@ -177,21 +177,23 @@ describe('executeRun', () => {
     expect(getRun(db, run.id)?.answer).toBe('磁盘正常')
   })
 
-  it('fails the run when a tool throws', async () => {
+  it('feeds a thrown tool error back to the model instead of failing the run', async () => {
     const db = createDatabase()
     addSession(db)
     const run = createRun(db, { sessionId: 's-1', question: '检查' })
     const result = await executeRun({
       db,
       runId: run.id,
-      model: fakeModel([toolCall('run_command', { command: 'df' })]),
+      model: fakeModel([toolCall('run_command', { command: 'df' }), answer('ssh 不通，稍后再试')]),
       tools: [tool],
       callTool: async () => {
         throw new Error('ssh 超时')
       },
     })
-    expect(result.status).toBe('failed')
-    expect(getRun(db, run.id)?.error).toContain('ssh 超时')
+    expect(result.status).toBe('succeeded')
+    const toolResult = listRunEvents(db, run.id).find((event) => event.kind === 'tool_result')
+    expect(toolResult?.payload).toMatchObject({ is_error: true })
+    expect(String(toolResult?.payload.content)).toContain('ssh 超时')
   })
 
   it('fails the run when the model throws', async () => {

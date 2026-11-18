@@ -297,19 +297,124 @@ describe('runAgentLoop', () => {
     expect(calls).toHaveLength(2)
   })
 
-  it('工具异常：发 error 事件并返回 error', async () => {
-    const { options, events } = setup([reply({ toolCalls: [call('c1', 'search_wiki')] })], {
-      callTool: async () => {
-        throw new Error('ssh 连接超时')
+  it('工具异常：作为工具错误回填给模型，运行继续', async () => {
+    const { options, requests } = setup(
+      [reply({ toolCalls: [call('c1', 'search_wiki')] }), reply({ content: '换个方式查' })],
+      {
+        callTool: async () => {
+          throw new Error('ssh 连接超时')
+        },
       },
-    })
+    )
 
     const result = await runAgentLoop(options)
 
-    expect(result.stoppedReason).toBe('error')
-    expect(result.error).toContain('ssh 连接超时')
-    const error = events.find((event) => event.kind === 'error')
-    expect(error?.payload).toMatchObject({ phase: 'tool', name: 'search_wiki' })
+    expect(result.stoppedReason).toBe('answer')
+    const toolMessage = requests[1]?.messages.find((message) => message.role === 'tool')
+    expect(toolMessage?.content).toContain('ssh 连接超时')
+  })
+
+  it('工具抛出取消错误时按取消结束', async () => {
+    const { options } = setup([reply({ toolCalls: [call('c1', 'search_wiki')] })], {
+      callTool: async () => {
+        throw new Error('运行已取消')
+      },
+    })
+    const result = await runAgentLoop(options)
+    expect(result.error).toBe(CANCELLED_REASON)
+  })
+
+  it('参数不是合法 JSON：回填参数错误让模型重试', async () => {
+    const { options, requests, calls } = setup([
+      reply({
+        toolCalls: [{ id: 'c1', name: 'read_file', arguments: {}, invalidArguments: '{"path": "/etc' }],
+        finishReason: 'length',
+      }),
+      reply({ content: '已修正' }),
+    ])
+    const result = await runAgentLoop(options)
+    expect(result.stoppedReason).toBe('answer')
+    expect(calls).toHaveLength(0)
+    const toolMessage = requests[1]?.messages.find((message) => message.role === 'tool')
+    expect(toolMessage?.content).toContain('不是合法 JSON')
+    expect(toolMessage?.content).toContain('截断')
+  })
+
+  it('429/5xx 按 Retry-After 或指数退避重试，不可重试错误直接失败', async () => {
+    const delays: number[] = []
+    const limited = Object.assign(new Error('模型请求失败（429）'), {
+      status: 429,
+      retryAfterMs: 1500,
+    })
+    const upstream = Object.assign(new Error('模型请求失败（503）'), { status: 503 })
+    const { options, requests, events } = setup([limited, upstream, reply({ content: '好了' })], {
+      sleep: async (ms) => {
+        delays.push(ms)
+      },
+    })
+    const result = await runAgentLoop(options)
+    expect(result.content).toBe('好了')
+    expect(requests).toHaveLength(3)
+    expect(delays[0]).toBe(1500)
+    expect(delays[1]).toBeGreaterThanOrEqual(2000)
+    expect(events.filter((event) => event.kind === 'model_retry')).toHaveLength(2)
+
+    const unauthorized = Object.assign(new Error('模型请求失败（401）'), { status: 401 })
+    const failing = setup([unauthorized], { sleep: async () => {} })
+    expect((await runAgentLoop(failing.options)).stoppedReason).toBe('error')
+    expect(failing.requests).toHaveLength(1)
+  })
+
+  it('同轮后续调用在审批暂停时回填“未执行”，不会静默丢失', async () => {
+    const { options, calls, events } = setup(
+      [
+        reply({
+          toolCalls: [call('c1', 'search_wiki'), call('c2', 'read_file'), call('c3', 'search_wiki', { q: 'x' })],
+        }),
+      ],
+      {
+        evaluate: (tool) =>
+          tool.name === 'read_file'
+            ? { effect: 'ask', code: 'needs_review', reason: '需要确认' }
+            : { effect: 'allow', code: 'ok', reason: '' },
+      },
+    )
+    const result = await runAgentLoop(options)
+    expect(result.stoppedReason).toBe('approval_required')
+    expect(calls.map((item) => item.name)).toEqual(['search_wiki'])
+    const skipped = events.find(
+      (event) => event.kind === 'tool_result' && event.payload.id === 'c3',
+    )
+    expect(String(skipped?.payload.content)).toContain('未执行')
+    expect(events.some((event) => event.kind === 'tool_call' && event.payload.id === 'c3')).toBe(
+      true,
+    )
+  })
+
+  it('相同参数重复调用达到上限后不再执行', async () => {
+    const same = () => reply({ toolCalls: [call(`c${Math.random()}`, 'search_wiki', { q: 'disk' })] })
+    const { options, calls, requests } = setup([
+      same(),
+      same(),
+      same(),
+      same(),
+      reply({ content: '结论' }),
+    ])
+    const result = await runAgentLoop(options)
+    expect(result.content).toBe('结论')
+    expect(calls).toHaveLength(3)
+    const last = requests[4]?.messages.filter((message) => message.role === 'tool').at(-1)
+    expect(last?.content).toContain('重复调用')
+  })
+
+  it('审批恢复沿用已消耗的预算', async () => {
+    const { options } = setup([reply({ content: '不会执行到' })], {
+      maxTotalTokens: 100,
+      baseline: { usage: usageOf(90, 20), steps: 3, toolCalls: 2, costUsd: 0 },
+    })
+    const result = await runAgentLoop(options)
+    expect(result.stoppedReason).toBe('budget_exceeded')
+    expect(result.steps).toBe(3)
   })
 
   it('模型异常：发 error 事件并返回 error', async () => {

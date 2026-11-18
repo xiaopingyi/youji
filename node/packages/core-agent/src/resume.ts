@@ -1,24 +1,35 @@
+import { eq, sql } from 'drizzle-orm'
+
 import {
   appendRunEvent,
   finishRun,
   getApproval,
   getRun,
+  listRunEvents,
   markApprovalExecuted,
   messages,
   sessionEvents,
   updateRunStatus,
+  usageRecords,
   type OpsDatabase,
 } from '@ops-agent/core-db'
 
 import { dropApprovalContext, rememberApprovalContext, takeApprovalContext } from './approval-context'
 import { createContextCompactor, estimateToolSchemaTokens } from './compaction'
 import { friendlyModelError } from './errors'
-import { maybeEnqueueMemory } from './executor'
+import { archiveTransform, maybeEnqueueMemory } from './executor'
 import { buildSessionHistory } from './history'
-import { runAgentLoop } from './loop'
+import { CANCELLED_REASON, runAgentLoop } from './loop'
 import { recordPendingApproval, type PendingApproval } from './pending-approval'
 import { createUsageReporter } from './usage-reporter'
-import type { AgentTool, ChatMessage, GateVerdict, ModelClient, ToolExecution } from './types'
+import type {
+  AgentLoopOptions,
+  AgentTool,
+  ChatMessage,
+  GateVerdict,
+  ModelClient,
+  ToolExecution,
+} from './types'
 
 export interface ResumeRuntime {
   model: ModelClient
@@ -49,12 +60,38 @@ export interface ResumeOptions {
     tool: AgentTool,
     arguments_: Record<string, unknown>,
   ) => Record<string, unknown>
+  /** 与首次执行一致：合并此前 search_tools 发现的工具。 */
+  dynamicTools?: () => AgentTool[]
 }
 
 export interface ResumeResult {
   status: string
   answer?: string | null
   error?: string | null
+}
+
+/** 本次运行在审批前已消耗的模型调用、Token、费用与工具执行次数。 */
+function runBaseline(db: OpsDatabase, runId: string): NonNullable<AgentLoopOptions['baseline']> {
+  const row = db
+    .select({
+      calls: sql<number>`count(*)`,
+      input: sql<number>`coalesce(sum(${usageRecords.promptTokens}), 0)`,
+      output: sql<number>`coalesce(sum(${usageRecords.completionTokens}), 0)`,
+      cost: sql<number>`coalesce(sum(${usageRecords.costUsd}), 0)`,
+    })
+    .from(usageRecords)
+    .where(eq(usageRecords.runId, runId))
+    .get()
+  const toolCalls = listRunEvents(db, runId).filter(
+    (event) =>
+      event.kind === 'tool_result' && (event.payload as { executed?: unknown })?.executed === true,
+  ).length
+  return {
+    usage: { inputTokens: Number(row?.input ?? 0), outputTokens: Number(row?.output ?? 0) },
+    steps: Number(row?.calls ?? 0),
+    toolCalls,
+    costUsd: Number(row?.cost ?? 0),
+  }
 }
 
 function persistAssistantAnswer(
@@ -124,13 +161,22 @@ export async function resumeRunAfterApproval(options: ResumeOptions): Promise<Re
     }
   }
 
+  const transformToolResult = archiveTransform(db, run.sessionId, run.id)
+  const approvedContent = transformToolResult({
+    toolName: approval.toolName,
+    callId: approval.callId,
+    content: execution.content,
+    isError: execution.isError === true,
+  })
   appendRunEvent(db, run.id, 'tool_result', {
     id: approval.callId,
     name: approval.toolName,
     ok: execution.isError !== true,
     is_error: execution.isError === true,
-    content: execution.content,
+    ...(tool ? { executed: true } : {}),
+    content: approvedContent,
   })
+  execution = { ...execution, content: approvedContent }
   markApprovalExecuted(db, approval.id)
   if (getRun(db, run.id)?.cancelRequested) {
     finishRun(db, run.id, { status: 'cancelled', answer: null })
@@ -251,6 +297,9 @@ export async function resumeRunAfterApproval(options: ResumeOptions): Promise<Re
       ...(options.normalizeArguments
         ? { normalizeArguments: options.normalizeArguments }
         : {}),
+      ...(options.dynamicTools ? { dynamicTools: options.dynamicTools } : {}),
+      transformToolResult,
+      baseline: runBaseline(db, run.id),
       signal: controller.signal,
       onUsage: usageReporter,
       onEvent: (event) => {
@@ -304,6 +353,13 @@ export async function resumeRunAfterApproval(options: ResumeOptions): Promise<Re
     maybeEnqueueMemory(db, run)
     dropApprovalContext(run.id)
     return { status: 'budget_exceeded', answer: loop.content ?? null }
+  }
+
+  if (getRun(db, run.id)?.cancelRequested || loop.error === CANCELLED_REASON) {
+    finishRun(db, run.id, { status: 'cancelled', answer: null })
+    maybeEnqueueMemory(db, run)
+    dropApprovalContext(run.id)
+    return { status: 'cancelled', answer: null }
   }
 
   const rawError =

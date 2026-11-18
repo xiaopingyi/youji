@@ -151,7 +151,7 @@ describe('openai model client', () => {
     expect(response.toolCalls).toEqual([])
   })
 
-  it('rejects invalid tool argument JSON', async () => {
+  it('keeps invalid tool argument JSON for the loop to report', async () => {
     const client = createOpenAIClient({
       ...baseOptions,
       fetchImpl: (async () =>
@@ -165,7 +165,87 @@ describe('openai model client', () => {
           ],
         })) as any,
     })
-    await expect(client.chat({ messages: [] })).rejects.toBeInstanceOf(ModelRequestError)
+    const response = await client.chat({ messages: [] })
+    expect(response.toolCalls[0]).toMatchObject({
+      name: 'bad',
+      arguments: {},
+      invalidArguments: 'not-json',
+    })
+  })
+
+  it('reads Retry-After into the request error', async () => {
+    const client = createOpenAIClient({
+      ...baseOptions,
+      fetchImpl: (async () =>
+        new Response('slow down', { status: 429, headers: { 'retry-after': '3' } })) as any,
+    })
+    await expect(client.chat({ messages: [] })).rejects.toMatchObject({
+      status: 429,
+      code: 'rate_limited',
+      retryAfterMs: 3000,
+    })
+  })
+
+  it('aborts a stream that goes silent past the idle timeout', async () => {
+    const client = createOpenAIClient({
+      ...baseOptions,
+      idleTimeoutMs: 30,
+      fetchImpl: (async (_url: string, init: RequestInit) => {
+        const body = new ReadableStream({
+          start(controller) {
+            controller.enqueue(
+              new TextEncoder().encode('data: {"choices":[{"delta":{"reasoning":"想"}}]}\n'),
+            )
+            init.signal?.addEventListener('abort', () => controller.error(init.signal?.reason))
+          },
+        })
+        return new Response(body, { status: 200 })
+      }) as any,
+    })
+    await expect(client.chatStream({ messages: [] }, () => {})).rejects.toMatchObject({
+      code: 'stream_idle_timeout',
+    })
+  })
+
+  it('requests stream usage and drops stream_options when the gateway rejects it', async () => {
+    const bodies: Array<Record<string, unknown>> = []
+    const client = createOpenAIClient({
+      ...baseOptions,
+      fetchImpl: (async (_url: string, init: RequestInit) => {
+        const body = JSON.parse(String(init.body))
+        bodies.push(body)
+        if (body.stream_options) {
+          return new Response('unknown field stream_options', { status: 400 })
+        }
+        return new Response('data: {"choices":[{"delta":{"content":"ok"}}]}\n\ndata: [DONE]\n', {
+          status: 200,
+        })
+      }) as any,
+    })
+    const first = await client.chatStream({ messages: [] }, () => {})
+    expect(first.content).toBe('ok')
+    await client.chatStream({ messages: [] }, () => {})
+    expect(bodies.map((body) => Boolean(body.stream_options))).toEqual([true, false, false])
+  })
+
+  it('sends reasoning budget and extra body from model options', async () => {
+    let sent: Record<string, unknown> = {}
+    const client = createOpenAIClient({
+      ...baseOptions,
+      reasoningEffort: 'low',
+      reasoningBudgetTokens: 2048,
+      extraBody: { enable_thinking: true },
+      fetchImpl: (async (_url: string, init: RequestInit) => {
+        sent = JSON.parse(String(init.body))
+        return jsonResponse({ choices: [{ message: { content: 'ok' } }] })
+      }) as any,
+    })
+    await client.chat({ messages: [] })
+    expect(sent).toMatchObject({
+      reasoning_effort: 'low',
+      reasoning_budget_tokens: 2048,
+      enable_thinking: true,
+    })
   })
 
   it('joins base urls without double slashes', async () => {

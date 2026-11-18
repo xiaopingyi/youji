@@ -18,8 +18,69 @@ import {
 /** 取消运行时的固定文案，便于上层识别。 */
 export const CANCELLED_REASON = '运行已被取消'
 
+const MAX_MODEL_ATTEMPTS = 4
+const MAX_BACKOFF_MS = 16_000
+const MAX_RETRY_AFTER_MS = 60_000
+/** 同一工具以完全相同的参数执行到这个次数后，不再执行而是提醒模型换思路。 */
+export const MAX_IDENTICAL_TOOL_CALLS = 3
+
+const RETRYABLE_STATUS = new Set([408, 409, 425, 429, 500, 502, 503, 504, 520, 522, 524, 529])
+const RETRYABLE_CODES = new Set([
+  'connect_timeout',
+  'stream_idle_timeout',
+  'request_timeout',
+  'empty_stream',
+])
+
 const describeError = (error: unknown): string =>
   error instanceof Error ? error.message : String(error)
+
+const isCancellation = (error: unknown): boolean => /运行已(?:被)?取消/.test(describeError(error))
+
+/** 可重试的模型错误返回等待毫秒数，否则返回 null。 */
+export function modelRetryDelay(error: unknown, attempt: number): number | null {
+  const detail = error as { status?: number; code?: string; retryAfterMs?: number }
+  const retryable =
+    (typeof detail?.status === 'number' && RETRYABLE_STATUS.has(detail.status)) ||
+    (typeof detail?.code === 'string' && RETRYABLE_CODES.has(detail.code)) ||
+    /fetch failed|terminated|ECONNRESET|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN|socket hang up|network|UND_ERR/i.test(
+      describeError(error),
+    )
+  if (!retryable) return null
+  if (typeof detail?.retryAfterMs === 'number') {
+    return Math.min(Math.max(detail.retryAfterMs, 0), MAX_RETRY_AFTER_MS)
+  }
+  const exponential = Math.min(1000 * 2 ** (attempt - 1), MAX_BACKOFF_MS)
+  return exponential + Math.floor(Math.random() * 250)
+}
+
+function abortableSleep(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    if (signal?.aborted) return resolve()
+    const timer = setTimeout(done, ms)
+    function done(): void {
+      clearTimeout(timer)
+      signal?.removeEventListener('abort', done)
+      resolve()
+    }
+    signal?.addEventListener('abort', done, { once: true })
+  })
+}
+
+function callSignature(name: string, arguments_: Record<string, unknown>): string {
+  const sorted = (value: unknown): unknown => {
+    if (Array.isArray(value)) return value.map(sorted)
+    if (value && typeof value === 'object') {
+      return Object.fromEntries(
+        Object.keys(value as Record<string, unknown>)
+          .sort()
+          .map((key) => [key, sorted((value as Record<string, unknown>)[key])]),
+      )
+    }
+    return value
+  }
+  return `${name}\u0000${JSON.stringify(sorted(arguments_))}`
+}
 
 const emptyUsage = (): ChatUsage => ({ inputTokens: 0, outputTokens: 0 })
 
@@ -45,11 +106,14 @@ export async function runAgentLoop(options: AgentLoopOptions): Promise<AgentLoop
   // 直接沿用调用方传入的 messages：审批中断后调用方需要凭它恢复会话。
   const messages: ChatMessage[] = options.messages
   const activeTools: AgentTool[] = [...tools]
-  let usage: ChatUsage = emptyUsage()
-  let steps = 0
-  let toolCallCount = 0
-  let costUsd = 0
+  const baseline = options.baseline
+  let usage: ChatUsage = baseline ? { ...baseline.usage } : emptyUsage()
+  let steps = baseline?.steps ?? 0
+  let toolCallCount = baseline?.toolCalls ?? 0
+  let costUsd = baseline?.costUsd ?? 0
   const startedAt = Date.now()
+  const sleep = options.sleep ?? abortableSleep
+  const executedSignatures = new Map<string, number>()
 
   const emit = (kind: string, payload: Record<string, unknown>): void => {
     if (!onEvent) return
@@ -118,12 +182,18 @@ export async function runAgentLoop(options: AgentLoopOptions): Promise<AgentLoop
     return finish(null, 'budget_exceeded')
   }
 
-  const recordToolResult = (call: ToolCall, content: string, isError: boolean): void => {
+  const recordToolResult = (
+    call: ToolCall,
+    content: string,
+    isError: boolean,
+    executed = false,
+  ): void => {
     emit('tool_result', {
       id: call.id,
       name: call.name,
       ok: !isError,
       is_error: isError,
+      ...(executed ? { executed: true } : {}),
       content,
     })
     messages.push({
@@ -205,15 +275,20 @@ export async function runAgentLoop(options: AgentLoopOptions): Promise<AgentLoop
       } catch (error) {
         if (signal?.aborted) return cancelled()
         const raw = describeError(error)
-        const retryable =
-          /fetch failed|terminated|ECONNRESET|ETIMEDOUT|socket hang up|network/i.test(raw)
         // 只在还没有输出正文时重试，避免把已显示的回答重复一遍。
-        if (retryable && !receivedContent && modelAttempt < 3) {
+        const delay =
+          !receivedContent && modelAttempt < MAX_MODEL_ATTEMPTS
+            ? modelRetryDelay(error, modelAttempt)
+            : null
+        if (delay !== null) {
           emit('model_retry', {
             attempt: modelAttempt,
+            max_attempts: MAX_MODEL_ATTEMPTS,
+            delay_ms: delay,
             message: raw.slice(0, 300),
           })
-          await new Promise((resolve) => setTimeout(resolve, 800 * modelAttempt))
+          await sleep(delay, signal)
+          if (signal?.aborted) return cancelled()
           continue
         }
         const friendly = friendlyModelError(raw)
@@ -271,7 +346,19 @@ export async function runAgentLoop(options: AgentLoopOptions): Promise<AgentLoop
     // 模型已经消耗完预算：不再执行剩余工具，也不再调用模型
     if (budgetReached()) return stopForBudget()
 
-    for (const call of pendingCalls) {
+    // 本轮暂停（审批/客户端执行）时，后面的调用明确回填“未执行”，模型恢复后可自行决定是否重发。
+    const skipRemaining = (from: number, pausedBy: ToolCall): void => {
+      for (const skipped of pendingCalls.slice(from + 1)) {
+        emit('tool_call', { id: skipped.id, name: skipped.name, arguments: skipped.arguments ?? {} })
+        recordToolResult(
+          skipped,
+          `未执行：同一轮中的 ${pausedBy.name} 需要先确认，本调用已跳过。确认结束后如仍需要，请重新调用。`,
+          true,
+        )
+      }
+    }
+
+    for (const [index, call] of pendingCalls.entries()) {
       if (signal?.aborted) return cancelled()
       if (budgetReached()) return stopForBudget()
 
@@ -286,6 +373,16 @@ export async function runAgentLoop(options: AgentLoopOptions): Promise<AgentLoop
         arguments: arguments_,
       })
 
+      if (call.invalidArguments !== undefined) {
+        const truncated = response.finishReason === 'length' ? '（输出可能因长度上限被截断）' : ''
+        recordToolResult(
+          call,
+          `参数错误：工具参数不是合法 JSON${truncated}。请检查后重新调用；内容较大时拆成多次调用。原始参数开头：${call.invalidArguments.slice(0, 200)}`,
+          true,
+        )
+        continue
+      }
+
       if (!tool) {
         recordToolResult(call, `未知工具：${call.name}`, true)
         continue
@@ -298,6 +395,7 @@ export async function runAgentLoop(options: AgentLoopOptions): Promise<AgentLoop
           name: call.name,
           arguments: arguments_,
         })
+        skipRemaining(index, call)
         return finish(null, 'client_tool_required')
       }
 
@@ -327,18 +425,29 @@ export async function runAgentLoop(options: AgentLoopOptions): Promise<AgentLoop
           code: verdict.code,
           reason: verdict.reason,
         })
+        skipRemaining(index, call)
         return finish(null, 'approval_required')
+      }
+
+      const signature = callSignature(call.name, arguments_)
+      const repeats = executedSignatures.get(signature) ?? 0
+      if (repeats >= MAX_IDENTICAL_TOOL_CALLS) {
+        recordToolResult(
+          call,
+          `重复调用：${call.name} 已用相同参数执行 ${repeats} 次，结果见上文。请换一种排查方式，或基于已有结果直接给出结论。`,
+          true,
+        )
+        continue
       }
 
       let execution: ToolExecution
       try {
         execution = await callTool(tool, arguments_)
       } catch (error) {
-        if (signal?.aborted) return cancelled()
-        const message = describeError(error)
-        emit('error', { phase: 'tool', message, name: call.name, id: call.id })
-        return finish(null, 'error', message)
+        if (signal?.aborted || isCancellation(error)) return cancelled()
+        execution = { content: `工具执行出错：${describeError(error)}`, isError: true }
       }
+      executedSignatures.set(signature, repeats + 1)
 
       toolCallCount += 1
       const content =
@@ -348,7 +457,7 @@ export async function runAgentLoop(options: AgentLoopOptions): Promise<AgentLoop
           content: execution.content,
           isError: execution.isError === true,
         }) ?? execution.content
-      recordToolResult(call, content, execution.isError === true)
+      recordToolResult(call, content, execution.isError === true, true)
     }
   }
 }

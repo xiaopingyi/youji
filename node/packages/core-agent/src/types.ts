@@ -2,6 +2,8 @@ export interface ToolCall {
   id: string
   name: string
   arguments: Record<string, unknown>
+  /** 模型给出的参数不是合法 JSON 时保留原文，由循环作为工具错误回填。 */
+  invalidArguments?: string
 }
 
 export interface ChatMessage {
@@ -103,6 +105,10 @@ export interface AgentLoopOptions {
   onEvent?: (event: AgentEvent) => void
   /** 每次模型调用成功后回调，用于落 usage 记录。 */
   onUsage?: (usage: ChatUsage, latencyMs: number) => void
+  /** 审批恢复时沿用本次运行已消耗的用量，预算不因恢复而归零。 */
+  baseline?: { usage: ChatUsage; steps: number; toolCalls: number; costUsd: number }
+  /** 退避等待的实现，测试可替换。 */
+  sleep?: (ms: number, signal?: AbortSignal) => Promise<void>
   signal?: AbortSignal
 }
 
