@@ -23,6 +23,11 @@ const MAX_BACKOFF_MS = 16_000
 const MAX_RETRY_AFTER_MS = 60_000
 /** 同一工具以完全相同的参数执行到这个次数后，不再执行而是提醒模型换思路。 */
 export const MAX_IDENTICAL_TOOL_CALLS = 3
+/**
+ * 单轮执行的工具调用数。对齐 Qoder：模型每轮只推进一步，拿到结果再决定下一步；
+ * 超出的调用回填“未执行”，由模型在下一轮继续。
+ */
+export const MAX_TOOL_CALLS_PER_TURN = 1
 
 const RETRYABLE_STATUS = new Set([408, 409, 425, 429, 500, 502, 503, 504, 520, 522, 524, 529])
 const RETRYABLE_CODES = new Set([
@@ -371,6 +376,16 @@ export async function runAgentLoop(options: AgentLoopOptions): Promise<AgentLoop
     for (const [index, call] of pendingCalls.entries()) {
       if (signal?.aborted) return cancelled()
       if (budgetReached()) return stopForBudget()
+
+      if (index >= MAX_TOOL_CALLS_PER_TURN) {
+        emit('tool_call', { id: call.id, name: call.name, arguments: call.arguments ?? {} })
+        recordToolResult(
+          call,
+          `未执行：本轮工具调用超过上限（${MAX_TOOL_CALLS_PER_TURN}），请在下一步继续。`,
+          true,
+        )
+        continue
+      }
 
       const tool = activeTools.find((item) => item.name === call.name)
       const rawArguments = call.arguments ?? {}

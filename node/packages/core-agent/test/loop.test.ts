@@ -152,7 +152,7 @@ describe('runAgentLoop', () => {
     expect(second[2]?.content).toBe('search_wiki:ok')
   })
 
-  it('多工具：同一轮的多个 tool_call 依次执行', async () => {
+  it('每轮只执行一个工具，其余回填未执行，下一轮继续', async () => {
     const { options, calls, events } = setup([
       reply({
         toolCalls: [
@@ -166,14 +166,12 @@ describe('runAgentLoop', () => {
     const result = await runAgentLoop(options)
 
     expect(result.stoppedReason).toBe('answer')
-    expect(result.toolCalls).toBe(2)
-    expect(calls.map((item) => item.name)).toEqual(['search_wiki', 'read_file'])
-    expect(kinds(events).filter((kind) => kind.startsWith('tool_'))).toEqual([
-      'tool_call',
-      'tool_result',
-      'tool_call',
-      'tool_result',
-    ])
+    expect(result.toolCalls).toBe(1)
+    expect(calls.map((item) => item.name)).toEqual(['search_wiki'])
+    const skipped = events.find(
+      (event) => event.kind === 'tool_result' && event.payload.id === 'c2',
+    )
+    expect(String(skipped?.payload.content)).toContain('超过上限')
   })
 
   it('多轮：连续两轮工具后给出回答', async () => {
@@ -365,12 +363,11 @@ describe('runAgentLoop', () => {
     expect(failing.requests).toHaveLength(1)
   })
 
-  it('同轮后续调用在审批暂停时回填“未执行”，不会静默丢失', async () => {
-    const { options, calls, events } = setup(
+  it('后续轮次的工具需要审批时正确暂停', async () => {
+    const { options, calls } = setup(
       [
-        reply({
-          toolCalls: [call('c1', 'search_wiki'), call('c2', 'read_file'), call('c3', 'search_wiki', { q: 'x' })],
-        }),
+        reply({ toolCalls: [call('c1', 'search_wiki')] }),
+        reply({ toolCalls: [call('c2', 'read_file')] }),
       ],
       {
         evaluate: (tool) =>
@@ -382,13 +379,6 @@ describe('runAgentLoop', () => {
     const result = await runAgentLoop(options)
     expect(result.stoppedReason).toBe('approval_required')
     expect(calls.map((item) => item.name)).toEqual(['search_wiki'])
-    const skipped = events.find(
-      (event) => event.kind === 'tool_result' && event.payload.id === 'c3',
-    )
-    expect(String(skipped?.payload.content)).toContain('未执行')
-    expect(events.some((event) => event.kind === 'tool_call' && event.payload.id === 'c3')).toBe(
-      true,
-    )
   })
 
   it('相同参数重复调用达到上限后不再执行', async () => {
@@ -562,8 +552,12 @@ describe('runAgentLoop', () => {
 
   it('工具调用次数预算用尽后停止', async () => {
     const { options, calls } = setup(
-      [reply({ toolCalls: [call('c1', 'search_wiki'), call('c2', 'read_file')] })],
-      { maxToolCalls: 1, maxSteps: 3 },
+      [
+        reply({ toolCalls: [call('c1', 'search_wiki')] }),
+        reply({ toolCalls: [call('c2', 'read_file')] }),
+        reply({ content: '不会到这里' }),
+      ],
+      { maxToolCalls: 1, maxSteps: 5 },
     )
     const result = await runAgentLoop(options)
     expect(result.stoppedReason).toBe('budget_exceeded')
