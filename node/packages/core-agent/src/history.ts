@@ -88,6 +88,15 @@ function executionTrace(
     )
     lines.push(`任务：${clip(run.question, 200)}`)
     const events = listRunEvents(db, run.id)
+    for (const event of events) {
+      if (event.kind !== 'agent_step') continue
+      const narration = String(((event.payload ?? {}) as Record<string, unknown>).narration ?? '').trim()
+      if (!narration) continue
+      const line = `- 步骤说明：${clip(redactTrace(narration), 300)}`
+      if (calls >= TRACE_MAX_CALLS || used + line.length > TRACE_MAX_CHARS) break
+      lines.push(line)
+      used += line.length
+    }
     const visible = events
       .filter((event) => event.kind === 'assistant_delta')
       .map((event) => String(((event.payload ?? {}) as Record<string, unknown>).content ?? ''))

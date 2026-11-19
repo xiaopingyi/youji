@@ -13,6 +13,8 @@ import {
   getRun,
   latestCompaction,
   listRunEvents,
+  searchSessionEvents,
+  sessionEvents,
   loadExtensionPayload,
   messages,
   openDatabase,
@@ -129,6 +131,27 @@ describe('executeRun', () => {
     expect(kinds).toContain('status')
     expect(kinds).toContain('assistant_delta')
     expect(kinds).toContain('answer')
+  })
+
+  it('每步说明同时写入会话事件，可在会话历史中搜索', async () => {
+    const db = createDatabase()
+    addSession(db)
+    const run = createRun(db, { sessionId: 's-1', question: '查磁盘' })
+    await executeRun({
+      db,
+      runId: run.id,
+      model: fakeModel([
+        { content: '先查磁盘使用率，确认是否接近阈值。', toolCalls: [{ id: 'call-1', name: 'run_command', arguments: { command: 'df -h' } }], usage: { inputTokens: 5, outputTokens: 3 } },
+        answer('磁盘 45%，正常'),
+      ]),
+      tools: [tool],
+      callTool: async () => ({ content: '45%' }),
+    })
+    const step = db.select().from(sessionEvents).all().find((row) => row.kind === 'agent_step')
+    expect(step?.content).toContain('先查磁盘使用率')
+    const hits = searchSessionEvents(db, 's-1', '先查磁盘使用率')
+    expect(hits.length).toBeGreaterThan(0)
+    expect(hits[0]?.snippet ?? '').toContain('先查磁盘')
   })
 
   it('records per-call usage with model and latency', async () => {

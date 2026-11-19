@@ -15,6 +15,7 @@ import { randomUUID } from 'node:crypto'
 import { and, eq, inArray } from 'drizzle-orm'
 
 import { createContextCompactor, estimateToolSchemaTokens } from './compaction'
+import { recordAgentStep } from './step-narration'
 import { archiveToolResult } from './context-store'
 import { dropApprovalContext, rememberApprovalContext } from './approval-context'
 import { friendlyModelError } from './errors'
@@ -168,6 +169,10 @@ export async function executeRun(options: ExecuteRunOptions): Promise<ExecuteRun
         reason: String(event.payload.reason ?? ''),
       }
       // 审批落库后才追加带 approval_id 的事件，前端据此提交决策。
+      return
+    }
+    if (event.kind === 'agent_step') {
+      recordAgentStep(db, runId, run.sessionId, event.payload)
       return
     }
     appendRunEvent(db, runId, event.kind, event.payload)

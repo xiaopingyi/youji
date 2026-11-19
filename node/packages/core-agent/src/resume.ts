@@ -21,6 +21,7 @@ import { archiveTransform, maybeEnqueueMemory } from './executor'
 import { buildSessionHistory } from './history'
 import { CANCELLED_REASON, runAgentLoop } from './loop'
 import { recordPendingApproval, type ApprovalReviewer, type PendingApproval } from './pending-approval'
+import { recordAgentStep } from './step-narration'
 import { createUsageReporter } from './usage-reporter'
 import type {
   AgentLoopOptions,
@@ -320,6 +321,10 @@ export async function resumeRunAfterApproval(options: ResumeOptions): Promise<Re
             reason: String(event.payload.reason ?? ''),
           }
           // 审批落库后才追加带 approval_id 的事件，前端据此提交决策。
+          return
+        }
+        if (event.kind === 'agent_step') {
+          recordAgentStep(db, run.id, run.sessionId, event.payload)
           return
         }
         appendRunEvent(db, run.id, event.kind, event.payload)
