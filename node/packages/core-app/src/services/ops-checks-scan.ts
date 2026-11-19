@@ -416,7 +416,10 @@ export function parseCheckOutput(raw: string): CheckContext {
     swap,
     load,
     cpu_count: cpuCount,
-    readonly_mounts: lines(parts.__OPS_CHECK_RO__ ?? ''),
+    readonly_mounts: lines(parts.__OPS_CHECK_RO__ ?? '').filter(
+      // 系统自带的只读挂载不是风险：cgroup、snap、/sys、/proc、/run、/dev 一律忽略。
+      (mount) => !/^\/(?:sys|proc|run|dev|snap)(?:\/|$)/.test(mount),
+    ),
     tmp_exec: parseEntries(parts.__OPS_CHECK_TMP_EXEC__ ?? ''),
     tmp_hidden: parseUserPaths(parts.__OPS_CHECK_TMP_HIDDEN__ ?? ''),
     ld_preload: lines(parts.__OPS_CHECK_LDPRELOAD__ ?? ''),

@@ -69,6 +69,9 @@ const CHECK_OUTPUT = [
   '0.42 0.13 0.03 1/884 1650141',
   '4',
   '__OPS_CHECK_RO__',
+  '/sys/fs/cgroup',
+  '/snap/core20/2924',
+  '/data',
   '__OPS_CHECK_SELINUX__',
   '__OPS_CHECK_FAILED__',
 ].join('\n')
@@ -84,6 +87,8 @@ describe('巡检采集准确性', () => {
     expect(ctx.disks[0]).toMatchObject({ total: '203034800', size: '203034800' })
     expect(ctx.inodes.map((disk) => disk.mount)).toEqual(['/'])
     expect(ctx.missing_sections ?? []).toEqual([])
+    // 系统自带的只读挂载不算风险，只保留真实数据盘。
+    expect(ctx.readonly_mounts).toEqual(['/data'])
   })
 
   it('段落被截断时标记 missing，页面不再当成“未发现”', () => {
