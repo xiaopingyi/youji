@@ -1,0 +1,3 @@
+{"name": "磁盘排查", "question": "服务器磁盘快满了，应该按什么步骤排查？", "expected_keywords": ["df", "日志"]}
+{"name": "Nginx 配置检查", "question": "修改 nginx 配置后如何确认配置没问题？", "expected_keywords": ["nginx -t"]}
+{"name": "发布回滚", "question": "线上发布失败如何回滚并验证？", "expected_keywords": ["回滚", "验证"]}
