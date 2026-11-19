@@ -23,7 +23,7 @@ import {
   replaceChunks,
   updateDocument,
   type DocumentRow,
-} from '../../../core-db/src/repositories/knowledge'
+} from '@ops-agent/core-db'
 import { HttpError, iso } from '../views'
 
 const visibility = z.enum(['public', 'restricted'])

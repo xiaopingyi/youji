@@ -1,16 +1,11 @@
 import {
   appendRunEvent,
   createApproval,
-  getSession,
-  recentCommandHistory,
   saveExtensionPayload,
   updateRunStatus,
   type ApprovalRow,
   type OpsDatabase,
 } from '@ops-agent/core-db'
-
-import { approvalRiskFields, reviewCommand, reviewToolApproval } from '@ops-agent/core-policy'
-import { dangerousCommandReason } from '@ops-agent/core-safety'
 
 import type { ModelClient } from './types'
 
@@ -22,13 +17,27 @@ export interface PendingApproval {
   reason: string
 }
 
-export interface RecordPendingApprovalOptions {
+export interface ApprovalReviewInput {
   db: OpsDatabase
   runId: string
   sessionId: string
   pending: PendingApproval
   model: ModelClient
   modelName?: string
+}
+
+/** 领域层对一次审批的补充：风险评估、摘要、有效期，以及前端需要的额外字段。 */
+export interface ApprovalReview {
+  summary?: string
+  ttlMinutes?: number
+  extension?: { key: string; payload: Record<string, unknown> }
+  eventFields?: Record<string, unknown>
+}
+
+export type ApprovalReviewer = (input: ApprovalReviewInput) => Promise<ApprovalReview>
+
+export interface RecordPendingApprovalOptions extends ApprovalReviewInput {
+  review?: ApprovalReviewer
 }
 
 /**
@@ -39,79 +48,27 @@ export async function recordPendingApproval(
   options: RecordPendingApprovalOptions,
 ): Promise<ApprovalRow> {
   const { db, runId, sessionId, pending } = options
-  const session = getSession(db, sessionId)
-  const command = String(pending.arguments.command ?? '')
-  const isCommandPlan = pending.toolName === 'propose_command_plan'
-  const plannedCount =
-    isCommandPlan && Array.isArray(pending.arguments.commands)
-      ? pending.arguments.commands.length
-      : 0
-  const summary =
-    isCommandPlan && plannedCount > 0
-      ? `执行计划：${plannedCount} 项命令/文件写入`
-      : pending.reason || pending.code
-  const parserStatus = pending.code.includes('unresolved')
-    ? 'unresolved'
-    : pending.code.includes('partial')
-      ? 'partial'
-      : ''
-  const history =
-    command && parserStatus
-      ? recentCommandHistory(db, String(pending.arguments.host ?? '') || null, {
-          workspaceId: session?.workspaceId ?? null,
-        })
-      : []
-  const riskReview =
-    command && parserStatus
-      ? await reviewCommand({
-          client: options.model,
-          model: options.modelName ?? 'unknown',
-          tool: pending.toolName,
-          host: String(pending.arguments.host ?? '') || null,
-          command,
-          parserStatus,
-          mode: session?.permissionMode ?? 'auto',
-          matchedRules: [],
-          history,
-        })
-      : await reviewToolApproval({
-          client: options.model,
-          model: options.modelName ?? 'unknown',
-          tool: pending.toolName,
-          host: String(pending.arguments.host ?? '') || null,
-          arguments: pending.arguments,
-          reason: pending.reason || pending.code,
-          mode: session?.permissionMode ?? 'auto',
-        })
-  const dangerous = command ? dangerousCommandReason(command) !== null : false
-  const riskReviewRecord = riskReview as unknown as Record<string, unknown> | null
-  const riskFields = approvalRiskFields({
-    effect: 'ask',
-    code: pending.code,
-    dangerous,
-    parserStatus,
-    riskReview: riskReviewRecord,
-  })
+  let review: ApprovalReview = {}
+  if (options.review) {
+    try {
+      review = await options.review(options)
+    } catch {
+      // 风险评估只是辅助信息，失败时照常创建审批。
+      review = {}
+    }
+  }
   const approval = createApproval(db, {
     runId,
     callId: pending.callId,
     toolName: pending.toolName,
     arguments: pending.arguments,
-    summary,
+    summary: review.summary || pending.reason || pending.code,
     sessionId,
-    ...(isCommandPlan ? { ttlMinutes: 240 } : {}),
+    ...(review.ttlMinutes ? { ttlMinutes: review.ttlMinutes } : {}),
   })
-  saveExtensionPayload(db, 'approvals', approval.id, 'ops.approval_policy', {
-    parser_status: parserStatus,
-    policy_decision: { effect: 'ask', code: pending.code },
-    risk_review: riskReviewRecord,
-    risk_level: riskFields.risk_level,
-    risk_label: riskFields.risk_label,
-    risk_source: riskFields.risk_source,
-    risk_guidance: riskFields.risk_guidance,
-    dangerous,
-    mode_at_creation: session?.permissionMode ?? 'auto',
-  })
+  if (review.extension) {
+    saveExtensionPayload(db, 'approvals', approval.id, review.extension.key, review.extension.payload)
+  }
   appendRunEvent(db, runId, 'approval_required', {
     approval_id: approval.id,
     call_id: pending.callId,
@@ -121,13 +78,7 @@ export async function recordPendingApproval(
     summary: approval.summary,
     code: pending.code,
     reason: pending.reason,
-    dangerous,
-    parser_status: parserStatus,
-    risk_review: riskReviewRecord,
-    risk_level: riskFields.risk_level,
-    risk_label: riskFields.risk_label,
-    risk_source: riskFields.risk_source,
-    risk_guidance: riskFields.risk_guidance,
+    ...(review.eventFields ?? {}),
     expires_at: approval.expiresAt
       ? new Date(`${approval.expiresAt.replace(' ', 'T')}Z`).toISOString()
       : null,

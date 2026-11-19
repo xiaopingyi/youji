@@ -1,11 +1,11 @@
 import type { OpsDatabase } from '@ops-agent/core-db'
-import { createOpsHealthService } from '../../../core-app/src/services/ops-health'
+import { createOpsHealthService } from '@ops-agent/core-app'
 import {
   monitoringEnvEnabled,
   monitoringIntervalSeconds,
   opsMonitoringEnabled,
-} from '../../../core-app/src/services/ops-monitoring-sample'
-import { alertRuleView, checkRuleView } from '../../../core-app/src/services/rpc-batch-d'
+} from '@ops-agent/core-app'
+import { alertRuleView, checkRuleView } from '@ops-agent/core-app'
 import checkCategories from '../../../../../contracts/check-categories.json'
 import type { FastifyInstance } from 'fastify'
 import {

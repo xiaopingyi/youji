@@ -11,7 +11,7 @@ import {
 } from '@ops-agent/core-db'
 
 // core-app 包入口本轮只读，服务按源码路径引入。
-import { createOpsChangesService } from '../../../core-app/src/services/ops-changes'
+import { createOpsChangesService } from '@ops-agent/core-app'
 import { HttpError } from '../views'
 
 type Body = Record<string, unknown>

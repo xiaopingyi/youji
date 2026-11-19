@@ -3,7 +3,7 @@ import type { FastifyInstance } from 'fastify'
 import { createDataSource, deleteDataSource, updateDataSource } from '@ops-agent/core-db'
 
 // core-app 包入口本轮只读，服务按源码路径引入。
-import { createOpsDataSourcesService, dataSourceView } from '../../../core-app/src/services/ops-data-sources'
+import { createOpsDataSourcesService, dataSourceView } from '@ops-agent/core-app'
 import { HttpError } from '../views'
 
 type Body = Record<string, unknown>

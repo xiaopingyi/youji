@@ -20,7 +20,7 @@ import { friendlyModelError } from './errors'
 import { archiveTransform, maybeEnqueueMemory } from './executor'
 import { buildSessionHistory } from './history'
 import { CANCELLED_REASON, runAgentLoop } from './loop'
-import { recordPendingApproval, type PendingApproval } from './pending-approval'
+import { recordPendingApproval, type ApprovalReviewer, type PendingApproval } from './pending-approval'
 import { createUsageReporter } from './usage-reporter'
 import type {
   AgentLoopOptions,
@@ -60,6 +60,10 @@ export interface ResumeOptions {
     tool: AgentTool,
     arguments_: Record<string, unknown>,
   ) => Record<string, unknown>
+  /** 领域层的审批补充（风险评估、摘要等）。 */
+  reviewApproval?: ApprovalReviewer
+  /** 领域专用的上下文压缩提示词。 */
+  summaryPrompt?: string
   /** 与首次执行一致：合并此前 search_tools 发现的工具。 */
   dynamicTools?: () => AgentTool[]
 }
@@ -255,6 +259,7 @@ export async function resumeRunAfterApproval(options: ResumeOptions): Promise<Re
           ...(options.maxOutputTokens !== undefined
             ? { maxOutputTokens: options.maxOutputTokens }
             : {}),
+          ...(options.summaryPrompt ? { summaryPrompt: options.summaryPrompt } : {}),
           toolTokens: estimateToolSchemaTokens(runtime.tools),
           initialItems: loopMessages.map((message) => ({ message, source: null })),
         })
@@ -343,6 +348,8 @@ export async function resumeRunAfterApproval(options: ResumeOptions): Promise<Re
       pending: pendingApproval,
       model: runtime.model,
       ...(runtime.modelName !== undefined ? { modelName: runtime.modelName } : {}),
+
+      ...(options.reviewApproval ? { review: options.reviewApproval } : {}),
     })
     rememberApprovalContext(run.id, loopMessages)
     return { status: 'waiting_approval', answer: null }

@@ -352,47 +352,50 @@ describe('executeRun', () => {
     })
   })
 
-  it('审批前写入 AI 风险复核与五级风险字段', async () => {
+  it('审批前调用注入的审批补充，并把摘要、扩展字段和事件字段落库', async () => {
     const db = createDatabase()
     addSession(db)
     const run = createRun(db, { sessionId: 's-1', question: '执行脚本' })
-    const review = JSON.stringify({
-      risk: 'high',
-      summary: '递归删除 /opt/app',
-      categories: ['destructive'],
-      evidence: ["rmtree('/opt/app')"],
-      recommendation: 'deny',
-      confidence: 'high',
-    })
     const result = await executeRun({
       db,
       runId: run.id,
-      model: fakeModel([
-        toolCall('run_command', { command: 'python3 -c "rmtree()"', host: 'web-1' }),
-        answer(review),
-      ]),
+      model: fakeModel([toolCall('run_command', { command: 'python3 -c "x"', host: 'web-1' })]),
       tools: [tool],
       callTool: async () => ({ content: 'should not run' }),
       evaluate: () => ({ effect: 'ask', code: 'policy_unresolved', reason: '需要确认' }),
-      modelName: 'review-model',
+      reviewApproval: async ({ pending }) => ({
+        summary: `复核 ${pending.toolName}`,
+        ttlMinutes: 30,
+        extension: { key: 'test.review', payload: { level: 'high' } },
+        eventFields: { risk_level: 'high' },
+      }),
     })
     expect(result.status).toBe('waiting_approval')
     const event = listRunEvents(db, run.id).find((item) => item.kind === 'approval_required')
-    expect(event?.payload).toMatchObject({
-      risk_level: 'high',
-      risk_source: 'policy',
-      dangerous: false,
-      parser_status: 'unresolved',
-      risk_review: { status: 'ok', risk: 'high', recommendation: 'deny' },
-    })
+    expect(event?.payload).toMatchObject({ risk_level: 'high', summary: '复核 run_command' })
     const approval = db.select().from(approvals).all()[0]
-    expect(approval).toBeDefined()
-    const payload = loadExtensionPayload(db, 'approvals', approval?.id ?? '', 'ops.approval_policy')
-    expect(payload).toMatchObject({
-      risk_level: 'high',
-      parser_status: 'unresolved',
-      risk_review: { risk: 'high' },
+    expect(loadExtensionPayload(db, 'approvals', approval?.id ?? '', 'test.review')).toEqual({
+      level: 'high',
     })
+  })
+
+  it('审批补充失败时仍然创建审批', async () => {
+    const db = createDatabase()
+    addSession(db)
+    const run = createRun(db, { sessionId: 's-1', question: '执行脚本' })
+    const result = await executeRun({
+      db,
+      runId: run.id,
+      model: fakeModel([toolCall('run_command', { command: 'ls', host: 'web-1' })]),
+      tools: [tool],
+      callTool: async () => ({ content: 'should not run' }),
+      evaluate: () => ({ effect: 'ask', code: 'needs_review', reason: '需要确认' }),
+      reviewApproval: async () => {
+        throw new Error('review down')
+      },
+    })
+    expect(result.status).toBe('waiting_approval')
+    expect(db.select().from(approvals).all()[0]?.summary).toBe('需要确认')
   })
 
   it('records a gate denial and continues to the answer', async () => {

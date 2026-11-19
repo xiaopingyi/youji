@@ -23,7 +23,7 @@ const COMPACTION_INPUT_CHARS = 24000
 const COMPACTION_MAX_EVENTS = 120
 const SUMMARY_PREFIX = '以下是之前对话的压缩摘要：'
 
-const COMPACTION_SYSTEM_PROMPT = `你是会话压缩器。把较早的运维排查对话压缩成可供后续轮次参考的摘要。
+export const COMPACTION_SYSTEM_PROMPT = `你是会话压缩器。把较早的对话压缩成可供后续轮次参考的摘要。
 要求：
 - 只保留已确认的事实、关键数字/路径/服务名、做出的决定、未解决的问题和下一步。
 - 工具结果只保留结论，不要逐行复制日志；保留 ref 编号。
@@ -46,6 +46,8 @@ export interface CompactionInput {
   maxOutputTokens?: number
   /** 工具 schema 占用的 token，需要从可用预算中预留。 */
   toolTokens?: number
+  /** 领域专用的摘要提示词；缺省为通用版本。 */
+  summaryPrompt?: string
 }
 
 export interface CompactionOutcome {
@@ -202,7 +204,7 @@ async function summarize(
   try {
     const response = await input.model.chat({
       messages: [
-        { role: 'system', content: COMPACTION_SYSTEM_PROMPT },
+        { role: 'system', content: input.summaryPrompt ?? COMPACTION_SYSTEM_PROMPT },
         { role: 'user', content },
       ],
       temperature: 0,
@@ -390,6 +392,7 @@ export interface ContextCompactorOptions {
   maxOutputTokens?: number
   toolTokens?: number
   initialItems: SourcedMessage[]
+  summaryPrompt?: string
 }
 
 /**
@@ -424,6 +427,7 @@ export function createContextCompactor(
         ? { maxOutputTokens: options.maxOutputTokens }
         : {}),
       ...(options.toolTokens !== undefined ? { toolTokens: options.toolTokens } : {}),
+      ...(options.summaryPrompt ? { summaryPrompt: options.summaryPrompt } : {}),
     })
     if (!outcome.changed) return undefined
     items.splice(0, items.length, ...outcome.items.map((item) => ({ ...item })))

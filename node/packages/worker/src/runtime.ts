@@ -94,6 +94,7 @@ import {
 } from './command-plan'
 import { hostOutsideSelection, selectedHostScopes } from './host-scope'
 import { LOCAL_TOOLS, decideLocalTool, executeLocalTool } from './local-tools'
+import { OPS_COMPACTION_PROMPT, opsApprovalReviewer } from './ops-hooks'
 import { buildConfigTools } from './config-tools'
 import { loadCustomTools } from './custom-tools'
 import { applyRunResult } from './task-state'
@@ -2065,6 +2066,8 @@ export function buildRunRuntime(options: RuntimeOptions): RunRuntime {
           modelName: modelNameForRun(runId),
           pricing: pricingForRun(runId),
           systemPrompt: systemPromptForRun(runId),
+          reviewApproval: opsApprovalReviewer,
+          summaryPrompt: OPS_COMPACTION_PROMPT,
           contextBudgetTokens: contextLimits.contextBudgetTokens,
           maxOutputTokens: contextLimits.maxOutputTokens,
           tools: runTools(runId, mcp),
@@ -2100,6 +2103,8 @@ export function buildRunRuntime(options: RuntimeOptions): RunRuntime {
           approvalId,
           ...(runId ? { systemPrompt: systemPromptForRun(runId) } : {}),
           ...(runId ? { dynamicTools: dynamicToolsForRun(runId, mcp) } : {}),
+          reviewApproval: opsApprovalReviewer,
+          summaryPrompt: OPS_COMPACTION_PROMPT,
           contextBudgetTokens: contextLimits.contextBudgetTokens,
           maxOutputTokens: contextLimits.maxOutputTokens,
           ...(runId ? { enrichMessages: enrichWithMemories(runId) } : {}),
