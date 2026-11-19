@@ -19,6 +19,7 @@ import { and, asc, eq, isNull, or } from 'drizzle-orm'
 import { redactText as redact } from './redaction'
 import { DEPLOY_COMMAND, parseDeployOutput, recordDeployFacts } from './ops-deploy-collect'
 import { recordFactsFromContext, refreshServerWikiPage } from './ops-wiki-refresh'
+import { getOpsJob, type OpsJobRow, type OpsJobView } from './ops-jobs-view'
 import { writeFailedObservationBatch } from './ops-observation-write'
 import type { RemoteToolExecutor } from './remote-executor'
 
@@ -1002,12 +1003,19 @@ function applicableRules(db: OpsDatabase, workspaceId: string, serverId: string)
     .all() as CheckRuleRow[]
 }
 
-export async function runCheckScan(
+export interface CheckScanInput {
+  workspaceId: string
+  servers?: string[]
+  timeoutSeconds?: number
+  now?: Date
+  createdBy?: string
+}
+
+/** 目标服务器范围；不在项目内的会被跳过。 */
+function planCheckScan(
   db: OpsDatabase,
-  executor: RemoteToolExecutor,
-  input: { workspaceId: string; servers?: string[]; timeoutSeconds?: number; now?: Date },
-): Promise<Record<string, unknown>> {
-  ensureDefaultCheckRules(db)
+  input: Pick<CheckScanInput, 'workspaceId' | 'servers'>,
+): { planned: string[]; skipped: string[] } {
   const scope = db
     .select()
     .from(projectResources)
@@ -1022,15 +1030,24 @@ export async function runCheckScan(
     .map((row) => row.resourceId)
   const allowed = new Set(scope)
   const requested = input.servers && input.servers.length > 0 ? input.servers : scope
-  const planned = requested.filter((server) => allowed.has(server))
-  const skipped = requested.filter((server) => !allowed.has(server))
-  const now = input.now ?? new Date()
-  const nowSql = now
+  return {
+    planned: requested.filter((server) => allowed.has(server)),
+    skipped: requested.filter((server) => !allowed.has(server)),
+  }
+}
+
+function sqliteNowAt(date: Date): string {
+  return date
     .toISOString()
     .replace('T', ' ')
     .replace(/\.\d{3}Z$/, '')
-  const timeoutMs = Math.max(1, Math.trunc(input.timeoutSeconds ?? CHECK_TIMEOUT_SECONDS)) * 1000
+}
 
+/** 提交巡检任务：只入队，立刻返回任务视图；执行由后台运行器完成。 */
+export function enqueueCheckScan(db: OpsDatabase, input: CheckScanInput): OpsJobView {
+  ensureDefaultCheckRules(db)
+  const { planned, skipped } = planCheckScan(db, input)
+  const nowSql = sqliteNowAt(input.now ?? new Date())
   const jobId = randomUUID()
   db.insert(opsJobs)
     .values({
@@ -1039,7 +1056,7 @@ export async function runCheckScan(
       jobType: 'check_scan',
       scopeType: 'workspace',
       scopeId: input.workspaceId,
-      status: 'running',
+      status: 'queued',
       progress: {
         done: 0,
         planned: planned.length,
@@ -1048,14 +1065,154 @@ export async function runCheckScan(
         skipped: skipped.length,
         servers: [],
       },
-      payload: { servers: requested },
-      createdBy: 'manual',
-      attempts: 1,
+      payload: {
+        servers: input.servers ?? [],
+        skipped,
+        timeout_seconds: input.timeoutSeconds ?? null,
+      },
+      createdBy: input.createdBy ?? 'manual',
+      attempts: 0,
       createdAt: nowSql,
-      startedAt: nowSql,
+      startedAt: null,
     })
     .run()
+  return getOpsJob(db, jobId)!
+}
 
+/** 执行已入队的巡检任务；重复执行同一任务会被忽略。 */
+export async function runCheckScanJob(
+  db: OpsDatabase,
+  executor: RemoteToolExecutor,
+  jobId: string,
+): Promise<OpsJobView | null> {
+  const job = db.select().from(opsJobs).where(eq(opsJobs.id, jobId)).get() as
+    | OpsJobRow
+    | undefined
+  if (!job || job.jobType !== 'check_scan') return null
+  // 原子认领：只有 queued 的任务才会被置为 running，避免重复执行。
+  const claimed = db
+    .update(opsJobs)
+    .set({
+      status: 'running',
+      attempts: (job.attempts ?? 0) + 1,
+      startedAt: sqliteNowAt(new Date()),
+      finishedAt: null,
+      error: null,
+    })
+    .where(and(eq(opsJobs.id, jobId), eq(opsJobs.status, 'queued')))
+    .run()
+  if (Number(claimed.changes ?? 0) === 0) return getOpsJob(db, jobId)
+  const payload = (job.payload ?? {}) as { servers?: string[]; skipped?: string[] }
+  try {
+    await executeCheckScan(db, executor, {
+      jobId,
+      workspaceId: job.workspaceId ?? '',
+      servers: payload.servers ?? [],
+      skipped: payload.skipped ?? [],
+      timeoutSeconds: Number((payload as { timeout_seconds?: number }).timeout_seconds) || undefined,
+      now: new Date(),
+    })
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    db.update(opsJobs)
+      .set({ status: 'failed', error: message.slice(0, 500), finishedAt: sqliteNowAt(new Date()) })
+      .where(eq(opsJobs.id, jobId))
+      .run()
+  }
+  return getOpsJob(db, jobId)
+}
+
+/** 同步执行（Agent 工具/脚本调用）；网页按钮走后台任务。 */
+export async function runCheckScan(
+  db: OpsDatabase,
+  executor: RemoteToolExecutor,
+  input: CheckScanInput,
+): Promise<OpsJobView> {
+  const job = enqueueCheckScan(db, input)
+  return (await runCheckScanJob(db, executor, job.id)) ?? job
+}
+
+const runningScans = new Set<string>()
+
+/** 后台启动一个巡检任务；调用方立即返回，不等待执行完成。 */
+export function startCheckScanInBackground(
+  db: OpsDatabase,
+  executor: RemoteToolExecutor,
+  jobId: string,
+): void {
+  if (runningScans.has(jobId)) return
+  runningScans.add(jobId)
+  void runCheckScanJob(db, executor, jobId)
+    .catch(() => undefined)
+    .finally(() => runningScans.delete(jobId))
+}
+
+/**
+ * 进程启动时恢复巡检任务：上个进程遗留的 running 任务没有执行者，先退回队列，
+ * 再把所有排队任务交给后台运行器。
+ */
+export function resumeQueuedCheckScans(db: OpsDatabase, executor: RemoteToolExecutor): number {
+  db.update(opsJobs)
+    .set({ status: 'queued', startedAt: null })
+    .where(and(eq(opsJobs.jobType, 'check_scan'), eq(opsJobs.status, 'running')))
+    .run()
+  const queued = db
+    .select()
+    .from(opsJobs)
+    .where(and(eq(opsJobs.jobType, 'check_scan'), eq(opsJobs.status, 'queued')))
+    .all() as OpsJobRow[]
+  for (const job of queued) startCheckScanInBackground(db, executor, job.id)
+  return queued.length
+}
+
+/** 周期兜底：把排队中的巡检任务启动起来（多入口写入时不会漏跑）。 */
+export function pumpQueuedCheckScans(db: OpsDatabase, executor: RemoteToolExecutor): number {
+  const queued = db
+    .select()
+    .from(opsJobs)
+    .where(and(eq(opsJobs.jobType, 'check_scan'), eq(opsJobs.status, 'queued')))
+    .all() as OpsJobRow[]
+  let started = 0
+  for (const job of queued) {
+    if (runningScans.has(job.id)) continue
+    startCheckScanInBackground(db, executor, job.id)
+    started += 1
+  }
+  return started
+}
+
+async function executeCheckScan(
+  db: OpsDatabase,
+  executor: RemoteToolExecutor,
+  input: {
+    jobId: string
+    workspaceId: string
+    servers: string[]
+    skipped: string[]
+    timeoutSeconds?: number
+    now: Date
+  },
+): Promise<void> {
+  const scope = db
+    .select()
+    .from(projectResources)
+    .where(
+      and(
+        eq(projectResources.workspaceId, input.workspaceId),
+        eq(projectResources.resourceType, 'server'),
+        eq(projectResources.enabled, true),
+      ),
+    )
+    .all()
+    .map((row) => row.resourceId)
+  const allowed = new Set(scope)
+  const requested = input.servers.length > 0 ? input.servers : scope
+  const planned = requested.filter((server) => allowed.has(server))
+  const skipped = input.skipped.length > 0 ? input.skipped : requested.filter((server) => !allowed.has(server))
+  const jobId = input.jobId
+  const now = input.now
+  const nowSql = sqliteNowAt(now)
+  const timeoutMs = Math.max(1, Math.trunc(input.timeoutSeconds ?? CHECK_TIMEOUT_SECONDS)) * 1000
   const serverResults: Array<Record<string, unknown>> = []
   let succeeded = 0
   let failed = 0
@@ -1197,25 +1354,22 @@ export async function runCheckScan(
     .toISOString()
     .replace('T', ' ')
     .replace(/\.\d{3}Z$/, '')
-  db.update(opsJobs).set({ status, result, finishedAt }).where(eq(opsJobs.id, jobId)).run()
-
-  return {
-    id: jobId,
-    job_type: 'check_scan',
-    workspace_id: input.workspaceId,
-    status,
-    progress: {
-      done: serverResults.length,
-      planned: planned.length,
-      succeeded,
-      failed,
-      skipped: skipped.length,
-      servers: serverResults,
-    },
-    result,
-    created_at: nowSql,
-    finished_at: finishedAt,
-  }
+  db.update(opsJobs)
+    .set({
+      status,
+      result,
+      finishedAt,
+      progress: {
+        done: serverResults.length,
+        planned: planned.length,
+        succeeded,
+        failed,
+        skipped: skipped.length,
+        servers: serverResults,
+      },
+    })
+    .where(eq(opsJobs.id, jobId))
+    .run()
 }
 
 function recordOutcomes(

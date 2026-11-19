@@ -16,7 +16,7 @@ import { listProjectMemories } from './project-memory'
 import { createOpsProjectsService } from './ops-projects'
 import { exportReport } from './ops-reports'
 import { sampleProject, type MonitoringNotifier } from './ops-monitoring-sample'
-import { runCheckScan } from './ops-checks-scan'
+import { enqueueCheckScan, startCheckScanInBackground } from './ops-checks-scan'
 import type { RemoteToolExecutor } from './remote-executor'
 
 /** RPC 批量 G：本机目录浏览、项目上下文检索、运维项目聚合与导出（对齐 backend workspaces/memory/ops 路由）。 */
@@ -336,7 +336,10 @@ export function createRpcBatchGServices(
         const servers = Array.isArray(payload?.servers)
           ? payload.servers.map((item: unknown) => String(item))
           : undefined
-        return runCheckScan(db, executor, { workspaceId, servers })
+        // 入队即返回，采集在后台执行；页面切走不会中断任务。
+        const job = enqueueCheckScan(db, { workspaceId, servers })
+        startCheckScanInBackground(db, executor, job.id)
+        return job
       },
     },
     'ops.projects.data-source-metrics': { list: (payload: any) => dataSourceMetrics(db, payload) },

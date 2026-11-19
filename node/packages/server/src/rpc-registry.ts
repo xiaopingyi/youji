@@ -34,6 +34,8 @@ import {
   createAgentProtocolService,
   createOpsEndpointsService,
   createOpsProjectsService,
+  getOpsJob,
+  listOpsJobs,
   projectResourceView,
   createCrudPilotServices,
   createAttachmentService,
@@ -1611,9 +1613,15 @@ export function createRpcServices(db: OpsDatabase): RpcServiceRegistry {
     },
   }
   services['ops.jobs'] = {
-    list: (payload: any) => opsEndpoints.jobs.list(payload ?? {}),
+    list: (payload: any) =>
+      listOpsJobs(db, {
+        workspace_id: payload?.workspace_id ? String(payload.workspace_id) : null,
+        job_type: payload?.job_type ? String(payload.job_type) : null,
+        status: payload?.status ? String(payload.status) : null,
+        limit: Number(payload?.limit ?? 30),
+      }),
     get: (payload: any) => {
-      const row = opsEndpoints.jobs.get(String(payload?.job_id ?? ''))
+      const row = getOpsJob(db, String(payload?.job_id ?? ''))
       if (!row) throw new RpcError('not_found', '任务不存在')
       return row
     },

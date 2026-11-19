@@ -107,6 +107,41 @@ export const ChecksSection = memo(function ChecksSection({
     void loadCheckData()
   }, [loadCheckData])
 
+  // 巡检在后台执行；页面轮询任务状态，切走再回来会重新接上。
+  const watchCheckScan = useCallback(
+    async (jobId: string) => {
+      setCheckScanning(true)
+      try {
+        for (let attempt = 0; attempt < 300; attempt += 1) {
+          await new Promise((resolve) => setTimeout(resolve, 2000))
+          const job = await api.getJob(jobId)
+          if (job.status === 'queued' || job.status === 'running') continue
+          const progress = (job.progress ?? {}) as {
+            succeeded?: number
+            failed?: number
+          }
+          if (job.status === 'failed') {
+            message.error(`巡检失败：${job.error ?? '请稍后重试'}`)
+          } else {
+            message.success(
+              `巡检完成：成功 ${progress.succeeded ?? 0} 台${
+                progress.failed ? `，失败 ${progress.failed} 台` : ''
+              }`,
+            )
+          }
+          await loadCheckData()
+          return
+        }
+        message.info('巡检仍在后台执行，可稍后刷新查看结果')
+      } catch (error) {
+        message.warning(`巡检任务仍在后台执行：${String(error)}`)
+      } finally {
+        setCheckScanning(false)
+      }
+    },
+    [loadCheckData],
+  )
+
   const runCheckScan = async () => {
     if (!workspaceId) return
     setCheckScanning(true)
@@ -115,14 +150,35 @@ export const ChecksSection = memo(function ChecksSection({
         workspaceId,
         resources.map((item) => item.resource_id),
       )
-      message.success(`巡检任务已创建：${job.id.slice(0, 8)}`)
+      message.success(`巡检任务已提交：${job.id.slice(0, 8)}，后台执行中`)
       await loadCheckData()
+      await watchCheckScan(job.id)
     } catch (error) {
       message.error(`创建巡检任务失败：${String(error)}`)
-    } finally {
       setCheckScanning(false)
     }
   }
+
+  useEffect(() => {
+    if (!workspaceId) return
+    let cancelled = false
+    void (async () => {
+      try {
+        const jobs = await api.listJobs(workspaceId, 10)
+        const active = jobs.find(
+          (job) =>
+            job.job_type === 'check_scan' &&
+            (job.status === 'queued' || job.status === 'running'),
+        )
+        if (active && !cancelled) await watchCheckScan(active.id)
+      } catch {
+        // 任务列表不可用时不影响页面加载。
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [workspaceId, watchCheckScan])
 
   const setFindingState = async (
     finding: OpsFindingInfo,

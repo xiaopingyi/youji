@@ -41,7 +41,11 @@ import {
 import { resolve } from 'node:path'
 
 import { buildApp } from './app'
-import { seedBuiltinExperts } from '@ops-agent/core-app'
+import {
+  pumpQueuedCheckScans,
+  resumeQueuedCheckScans,
+  seedBuiltinExperts,
+} from '@ops-agent/core-app'
 
 import {
   applyEnvFile,
@@ -148,6 +152,22 @@ async function main(): Promise<void> {
     decrypt: decryptSecret,
   })
   const remoteTools = createRemoteAgentTools(remoteExecutor)
+  // 巡检按后台任务执行：启动时恢复未完成任务，之后周期兜底拉起排队任务。
+  const pumpCheckScans = () => {
+    try {
+      pumpQueuedCheckScans(db, remoteExecutor)
+    } catch (error) {
+      app.log.warn({ error }, '巡检后台任务拉起失败')
+    }
+  }
+  try {
+    const resumed = resumeQueuedCheckScans(db, remoteExecutor)
+    if (resumed > 0) app.log.info({ resumed }, '已恢复排队的巡检任务')
+  } catch (error) {
+    app.log.warn({ error }, '巡检任务恢复失败')
+  }
+  const checkScanTimer = setInterval(pumpCheckScans, 15_000)
+  checkScanTimer.unref()
   if (process.env.OPS_AGENT_WORKER !== '0') {
     try {
       const budget = runtimeBudget(db)
@@ -331,6 +351,7 @@ async function main(): Promise<void> {
     if (backupCleanupTimer) clearInterval(backupCleanupTimer)
     if (contextCleanupTimer) clearInterval(contextCleanupTimer)
     if (monitoringTimer) clearInterval(monitoringTimer)
+    clearInterval(checkScanTimer)
     const stopWorker = Promise.all([
       approvalSweeper?.stop(),
       scheduler?.stop(),

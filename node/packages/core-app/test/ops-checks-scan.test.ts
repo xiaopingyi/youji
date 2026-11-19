@@ -11,6 +11,7 @@ import {
   listFindings,
   openDatabase,
   opsFacts,
+  opsJobs,
   opsObservationBatches,
   opsObservations,
   projectResources,
@@ -22,10 +23,14 @@ import {
 
 import {
   CHECK_TYPES,
+  enqueueCheckScan,
   evaluateRule,
   parseCheckOutput,
+  resumeQueuedCheckScans,
   runCheckScan,
+  runCheckScanJob,
 } from '../src/services/ops-checks-scan'
+import { getOpsJob, listOpsJobs } from '../src/services/ops-jobs-view'
 import type { RemoteToolExecutor } from '../src/services/remote-executor'
 
 const schemaPath = resolve(process.cwd(), '..', 'contracts', 'schema.sql')
@@ -398,5 +403,41 @@ describe('runCheckScan', () => {
     })
     const results = db.select().from(checkResults).all()
     expect(results.every((row) => row.status === 'error')).toBe(true)
+  })
+})
+
+describe('巡检后台任务', () => {
+  it('入队立即返回 queued，后台执行后变为终态', async () => {
+    const { db, workspace } = setup()
+    const job = enqueueCheckScan(db, { workspaceId: workspace.id, servers: ['s1'] })
+    expect(job.status).toBe('queued')
+    expect(job.progress).toMatchObject({ planned: 1, done: 0 })
+    expect(db.select().from(opsJobs).all()[0]?.status).toBe('queued')
+
+    const done = await runCheckScanJob(db, executor(CLEAN), job.id)
+    expect(done?.status).toBe('succeeded')
+    expect(done?.progress).toMatchObject({ done: 1, succeeded: 1 })
+    // 同一任务不会被重复执行。
+    const again = await runCheckScanJob(db, executor(CLEAN), job.id)
+    expect(again?.status).toBe('succeeded')
+    expect(db.select().from(opsObservationBatches).all()).toHaveLength(2)
+  })
+
+  it('进程重启后把遗留的 running 任务退回队列并继续执行', async () => {
+    const { db, workspace } = setup()
+    const job = enqueueCheckScan(db, { workspaceId: workspace.id, servers: ['s1'] })
+    db.update(opsJobs).set({ status: 'running', startedAt: '2026-11-19 00:00:00' }).run()
+    const resumed = resumeQueuedCheckScans(db, executor(CLEAN))
+    expect(resumed).toBe(1)
+    await new Promise((resolve) => setTimeout(resolve, 200))
+    expect(getOpsJob(db, job.id)?.status).toBe('succeeded')
+  })
+
+  it('任务列表接口能按工作区与类型查询', () => {
+    const { db, workspace } = setup()
+    const job = enqueueCheckScan(db, { workspaceId: workspace.id, servers: ['s1'] })
+    const rows = listOpsJobs(db, { workspace_id: workspace.id, job_type: 'check_scan' })
+    expect(rows.map((row) => row.id)).toContain(job.id)
+    expect(getOpsJob(db, job.id)?.job_type).toBe('check_scan')
   })
 })
