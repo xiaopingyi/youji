@@ -618,12 +618,12 @@ export function InlineRunProcess({ run, events, deciding, continuing, canContinu
             {group.narration && (
               <div
                 className={`run-step-output markdown-body${
-                  group.narration.length > 80 && !expandedNotes.has(group.key)
+                  group.narration.length > 240 && !expandedNotes.has(group.key)
                     ? ' is-clamped'
                     : ''
                 }`}
                 onClick={() => {
-                  if (group.narration.length <= 80) return
+                  if (group.narration.length <= 240) return
                   setExpandedNotes((previous) => {
                     const next = new Set(previous)
                     if (next.has(group.key)) next.delete(group.key)
@@ -633,7 +633,7 @@ export function InlineRunProcess({ run, events, deciding, continuing, canContinu
                 }}
               >
                 <LazyMarkdown>{group.narration}</LazyMarkdown>
-                {group.narration.length > 80 ? (
+                {group.narration.length > 240 ? (
                   <span className="run-step-more">
                     {expandedNotes.has(group.key) ? '收起' : '…展开'}
                   </span>

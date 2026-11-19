@@ -73,6 +73,44 @@ function abortableSleep(ms: number, signal?: AbortSignal): Promise<void> {
   })
 }
 
+/**
+ * 上游要求每个 tool 消息都紧跟在其 assistant tool_calls 之后，且一次调用的结果必须齐全。
+ * 审批恢复、压缩或异常中断可能留下孤立/缺失的结果，发送前统一清理，避免 400。
+ */
+export function sanitizeToolPairs(messages: ChatMessage[]): ChatMessage[] {
+  const result: ChatMessage[] = []
+  let pending: { ids: Set<string>; message: ChatMessage; tools: ChatMessage[] } | null = null
+  const flush = (): void => {
+    if (!pending) return
+    if (pending.tools.length === pending.ids.size) result.push(pending.message, ...pending.tools)
+    pending = null
+  }
+  for (const message of messages) {
+    if (message.role === 'assistant' && message.tool_calls?.length) {
+      flush()
+      pending = {
+        ids: new Set(message.tool_calls.map((call) => call.id)),
+        message,
+        tools: [],
+      }
+      continue
+    }
+    if (message.role === 'tool') {
+      if (!pending) continue
+      if (pending.ids.has(message.tool_call_id ?? '')) {
+        pending.tools.push(message)
+        if (pending.tools.length === pending.ids.size) flush()
+      }
+      // 孤立的工具结果直接丢弃
+      continue
+    }
+    flush()
+    result.push(message)
+  }
+  flush()
+  return result
+}
+
 function callSignature(name: string, arguments_: Record<string, unknown>): string {
   const sorted = (value: unknown): unknown => {
     if (Array.isArray(value)) return value.map(sorted)
@@ -247,7 +285,7 @@ export async function runAgentLoop(options: AgentLoopOptions): Promise<AgentLoop
       }
     }
     const request: ChatRequest = {
-      messages: [...messages],
+      messages: sanitizeToolPairs(messages),
       tools: activeTools,
       ...(signal ? { signal } : {}),
     }

@@ -713,3 +713,32 @@ describe('model transient retry', () => {
     expect(events.some((event) => event.kind === 'model_retry')).toBe(true)
   })
 })
+
+describe('tool 消息配对清理', () => {
+  it('发送前丢弃孤立工具结果与结果不齐的调用', async () => {
+    const requests: ChatRequest[] = []
+    const model: ModelClient = {
+      async chat(request) {
+        requests.push(request)
+        return reply({ content: '完成' })
+      },
+    }
+    await runAgentLoop({
+      model,
+      tools: TOOLS,
+      callTool: async () => ({ content: 'ok' }),
+      maxSteps: 1,
+      messages: [
+        { role: 'user', content: '开始' },
+        { role: 'tool', content: '孤儿结果', tool_call_id: 'missing' },
+        { role: 'assistant', content: null, tool_calls: [{ id: 'a1', name: 'search_wiki', arguments: {} }, { id: 'a2', name: 'read_file', arguments: {} }] },
+        { role: 'tool', content: '只有一半', tool_call_id: 'a1' },
+        { role: 'assistant', content: '继续' },
+      ],
+    })
+    const sent = requests[0]?.messages ?? []
+    expect(sent.some((message) => message.role === 'tool')).toBe(false)
+    expect(sent.some((message) => message.tool_calls?.length)).toBe(false)
+    expect(sent.map((message) => message.content)).toEqual(['开始', '继续'])
+  })
+})
