@@ -561,8 +561,7 @@ export function InlineRunProcess({ run, events, deciding, continuing, canContinu
             </span>
             {summary.incomplete && <Tag color="orange">未生成结论</Tag>}
           </button>
-          {runOpen && (
-            <div className="inline-run-block-body">
+          <div className="inline-run-block-body">
       {groups.map((group, groupIndex) => {
         const thinkingLive =
           running && Boolean(group.thinking) && group.calls.length === 0
@@ -571,7 +570,7 @@ export function InlineRunProcess({ run, events, deciding, continuing, canContinu
         const thinkingOpen = expandedSteps.has(group.thinkingSeq)
         return (
           <Fragment key={group.key}>
-            {group.thinking ? (
+            {runOpen && group.thinking ? (
               <div
                 className={`inline-tool-step inline-think-step${
                   thinkingOpen ? ' is-open' : ''
@@ -620,7 +619,8 @@ export function InlineRunProcess({ run, events, deciding, continuing, canContinu
                 <LazyMarkdown>{group.narration}</LazyMarkdown>
               </div>
             )}
-            {group.calls.map((call) => {
+            {runOpen &&
+              group.calls.map((call) => {
               const result = group.results.get(eventCallKey(call))
               const failed = result?.payload.ok === false
               const command = argumentsText(call.payload.arguments)
@@ -778,7 +778,7 @@ export function InlineRunProcess({ run, events, deciding, continuing, canContinu
                 </div>
               )
             })}
-            {group.calls.length === 0 && group.plannedTools.length > 0 ? (
+            {runOpen && group.calls.length === 0 && group.plannedTools.length > 0 ? (
               <div className="inline-step-empty">
                 准备执行：{group.plannedTools.join('、')}
               </div>
@@ -801,18 +801,8 @@ export function InlineRunProcess({ run, events, deciding, continuing, canContinu
                   </Fragment>
                 ))}
             </div>
-          )}
         </div>
       )}
-      {/* 结束后收起时保留每一步的说明，和 Qoder 一样“过程可折叠、结论常驻” */}
-      {!running && !runOpen &&
-        groups.map((group) =>
-          group.narration ? (
-            <div className="run-step-output markdown-body" key={`note-${group.key}`}>
-              <LazyMarkdown>{group.narration}</LazyMarkdown>
-            </div>
-          ) : null,
-        )}
       {/* 收起时插话仍然可见，不能跟着执行过程一起藏起来 */}
       {!runOpen &&
         injections.map((marker) => (
