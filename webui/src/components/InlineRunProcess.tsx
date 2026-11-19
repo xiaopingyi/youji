@@ -267,6 +267,7 @@ export function InlineRunProcess({ run, events, deciding, continuing, canContinu
   // 运行中默认展开、结束后自动收回；用户手动点过之后尊重用户选择
   const [runOpen, setRunOpen] = useState(() => getRunOpen(run.id) ?? running)
   const [expandedSteps, setExpandedSteps] = useState<Set<number>>(new Set())
+  const [expandedNotes, setExpandedNotes] = useState<Set<string>>(new Set())
   const [answeredQuestions, setAnsweredQuestions] = useState<Set<string>>(
     new Set(),
   )
@@ -615,8 +616,28 @@ export function InlineRunProcess({ run, events, deciding, continuing, canContinu
             ) : null}
             {/* 旁白是该轮动手前说的话，排在工具行前面 */}
             {group.narration && (
-              <div className="run-step-output markdown-body">
+              <div
+                className={`run-step-output markdown-body${
+                  group.narration.length > 80 && !expandedNotes.has(group.key)
+                    ? ' is-clamped'
+                    : ''
+                }`}
+                onClick={() => {
+                  if (group.narration.length <= 80) return
+                  setExpandedNotes((previous) => {
+                    const next = new Set(previous)
+                    if (next.has(group.key)) next.delete(group.key)
+                    else next.add(group.key)
+                    return next
+                  })
+                }}
+              >
                 <LazyMarkdown>{group.narration}</LazyMarkdown>
+                {group.narration.length > 80 ? (
+                  <span className="run-step-more">
+                    {expandedNotes.has(group.key) ? '收起' : '…展开'}
+                  </span>
+                ) : null}
               </div>
             )}
             {runOpen &&

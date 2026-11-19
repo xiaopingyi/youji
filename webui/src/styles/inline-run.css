@@ -777,3 +777,24 @@
 .run-step-output > :last-child {
   margin-bottom: 0;
 }
+
+/* 每步说明默认只显示两行，点开看全文，避免过程结论堆成长文 */
+.run-step-output.is-clamped {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.run-step-more {
+  display: inline-block;
+  margin-top: 2px;
+  color: var(--text-muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.run-step-more:hover {
+  color: var(--text);
+}
