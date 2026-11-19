@@ -646,7 +646,14 @@ function listFindings(
 ): FindingRow[] {
   const conditions: SQL[] = [eq(findingInstances.workspaceId, workspaceId)]
   if (filters.serverId) conditions.push(eq(findingInstances.serverId, filters.serverId))
-  if (filters.status) conditions.push(eq(findingInstances.status, filters.status))
+  if (filters.status === 'active') {
+    // “待处理”包含 open/acknowledged/investigating，与解决逻辑保持一致。
+    conditions.push(
+      inArray(findingInstances.status, ['open', 'acknowledged', 'investigating']),
+    )
+  } else if (filters.status) {
+    conditions.push(eq(findingInstances.status, filters.status))
+  }
   if (filters.severity) conditions.push(eq(findingInstances.severity, filters.severity))
   if (filters.category) conditions.push(eq(findingInstances.category, filters.category))
   return db

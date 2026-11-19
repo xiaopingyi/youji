@@ -34,8 +34,11 @@ import {
   createAgentProtocolService,
   createOpsEndpointsService,
   createOpsProjectsService,
+  checkCoverageView,
+  findingView,
   getOpsJob,
   listOpsJobs,
+  metricSampleView,
   projectResourceView,
   createCrudPilotServices,
   createAttachmentService,
@@ -1635,14 +1638,26 @@ export function createRpcServices(db: OpsDatabase): RpcServiceRegistry {
       opsProjects.capacity(String(payload?.workspace_id ?? ''), payload ?? {}),
   }
   services['ops.projects.check-coverage'] = {
-    list: (payload: any) => opsProjects.checkCoverage(String(payload?.workspace_id ?? '')),
+    list: (payload: any) => {
+      const workspaceId = String(payload?.workspace_id ?? '')
+      const coverage = opsProjects.checkCoverage(workspaceId)
+      return checkCoverageView(
+        coverage,
+        opsProjects.findings(workspaceId, { status: 'active' }),
+      )
+    },
   }
   services['ops.projects.findings'] = {
     list: (payload: any) =>
-      opsProjects.findings(String(payload?.workspace_id ?? ''), payload ?? {}),
+      opsProjects
+        .findings(String(payload?.workspace_id ?? ''), payload ?? {})
+        .map(findingView),
   }
   services['ops.projects.metrics'] = {
-    list: (payload: any) => opsProjects.metrics(String(payload?.workspace_id ?? ''), payload ?? {}),
+    list: (payload: any) =>
+      opsProjects
+        .metrics(String(payload?.workspace_id ?? ''), payload ?? {})
+        .map(metricSampleView),
   }
   services['ops.projects.monitoring'] = {
     list: (payload: any) => opsProjects.monitoring(String(payload?.workspace_id ?? '')),

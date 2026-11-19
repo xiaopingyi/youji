@@ -31,6 +31,8 @@ import {
   runCheckScanJob,
 } from '../src/services/ops-checks-scan'
 import { getOpsJob, listOpsJobs } from '../src/services/ops-jobs-view'
+import { checkCoverageView, findingView } from '../src/services/ops-api-views'
+import { createOpsProjectsService } from '../src/services/ops-projects'
 import type { RemoteToolExecutor } from '../src/services/remote-executor'
 
 const schemaPath = resolve(process.cwd(), '..', 'contracts', 'schema.sql')
@@ -439,5 +441,31 @@ describe('巡检后台任务', () => {
     const rows = listOpsJobs(db, { workspace_id: workspace.id, job_type: 'check_scan' })
     expect(rows.map((row) => row.id)).toContain(job.id)
     expect(getOpsJob(db, job.id)?.job_type).toBe('check_scan')
+  })
+})
+
+describe('巡检接口视图', () => {
+  it('“待处理”筛选包含 open 状态，视图字段为下划线命名', async () => {
+    const { db, workspace } = setup()
+    await runCheckScan(db, executor(DIRTY), { workspaceId: workspace.id })
+    const findings = createOpsProjectsService(db).findings(workspace.id, { status: "active" })
+    expect(findings.length).toBeGreaterThan(0)
+    const view = findingView(findings[0]!)
+    expect(view).toMatchObject({
+      workspace_id: workspace.id,
+      server_id: 's1',
+      status: 'open',
+    })
+    expect(view.category_title).toBeTruthy()
+    expect(view.last_seen_at).toBeTruthy()
+
+    const coverage = checkCoverageView(
+      createOpsProjectsService(db).checkCoverage(workspace.id),
+      findings,
+    )
+    expect(coverage.workspace_id).toBe(workspace.id)
+    expect(coverage.last_checked_at).toBeTruthy()
+    expect(coverage.summary.findings).toMatchObject({ open: findings.length, active: findings.length })
+    expect(coverage.rules[0]).toHaveProperty('rule_id')
   })
 })
