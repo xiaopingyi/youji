@@ -239,6 +239,18 @@ function groupEvents(events: RunEventInfo[]): {
   return { groups: visible, injections: mappedInjections }
 }
 
+/** 折叠标题里的一行说明：提问工具展示问题本身，其它工具展示参数摘要。 */
+function liveStepDetail(payload: { name?: unknown; arguments?: unknown }) {
+  if (String(payload.name ?? '') === ASK_USER_QUESTION_TOOL) {
+    const args = (payload.arguments ?? {}) as Record<string, unknown>
+    const questions = Array.isArray(args.questions) ? args.questions : []
+    const first = questions[0] as { header?: unknown; question?: unknown } | undefined
+    const text = String(first?.question ?? first?.header ?? '').trim()
+    return text ? oneLinePreview(text) : ''
+  }
+  return oneLinePreview(argumentsText(payload.arguments))
+}
+
 function toolLabel(name: unknown) {
   const value = String(name || '')
   if (['run_shell', 'run_command', 'workspace_shell'].includes(value)) {
@@ -468,9 +480,7 @@ export function InlineRunProcess({ run, events, deciding, continuing, canContinu
     run.status === 'waiting_client_tool' ||
     compacting
   const liveStep = pendingCall ? toolLabel(pendingCall.call.payload.name) : ''
-  const liveDetail = pendingCall
-    ? oneLinePreview(argumentsText(pendingCall.call.payload.arguments))
-    : ''
+  const liveDetail = pendingCall ? liveStepDetail(pendingCall.call.payload) : ''
   const tokenCount = Number(summary.usage?.run_tokens ?? 0)
   const startedAtMs = run.started_at ? Date.parse(run.started_at) : Number.NaN
   const liveElapsed = Number.isFinite(startedAtMs)
@@ -794,8 +804,8 @@ export function InlineRunProcess({ run, events, deciding, continuing, canContinu
           )}
         </div>
       )}
-      {/* 收起时仍保留每一步的说明，和 Qoder 一样“过程可折叠、结论常驻” */}
-      {!runOpen &&
+      {/* 结束后收起时保留每一步的说明，和 Qoder 一样“过程可折叠、结论常驻” */}
+      {!running && !runOpen &&
         groups.map((group) =>
           group.narration ? (
             <div className="run-step-output markdown-body" key={`note-${group.key}`}>
