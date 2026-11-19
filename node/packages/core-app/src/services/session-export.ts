@@ -74,6 +74,11 @@ function eventBlocks(event: {
     if (!content) return []
     return [`### ${ROLE_TEXT[event.role] ?? '记录'}`, '', content, '']
   }
+  if (event.kind === 'agent_step') {
+    const narration = String(payload.narration ?? '').trim()
+    if (!narration) return []
+    return ['### 过程说明', '', redactText(narration), '']
+  }
   if (event.kind === 'tool_call') {
     const calls = Array.isArray(payload.tool_calls) ? payload.tool_calls : null
     if (calls) {
