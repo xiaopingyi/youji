@@ -343,6 +343,16 @@ export async function runAgentLoop(options: AgentLoopOptions): Promise<AgentLoop
       tool_calls: pendingCalls,
     })
 
+    // 每一步的说明与计划工具：前端按 agent_step 分段展示“做了什么、为什么”，
+    // 与最终回答分开，避免所有过程只在最后一次性总结。
+    emit('agent_step', {
+      narration: (response.content ?? '').trim(),
+      tools: pendingCalls.map((call) => call.name).filter((name) => name !== 'update_plan'),
+      reasoning_chars: String(response.thinking ?? '').length,
+      elapsed_ms: Date.now() - chatStartedAt,
+      step: steps,
+    })
+
     // 模型已经消耗完预算：不再执行剩余工具，也不再调用模型
     if (budgetReached()) return stopForBudget()
 

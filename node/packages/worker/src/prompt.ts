@@ -14,6 +14,8 @@ const TLS_CHECK_HINT =
 const WEB_ACCESS_HINT =
   '访问网页、README、API 文档、搜索资料或找图片时，必须使用 web_fetch / web_search / web_images（只读自动放行），不要用 workspace_shell 执行 curl/wget；后者会触发审批。'
 
+const STEP_NARRATION_HINT =
+  '过程说明：每次调用工具之前，先用一两句话说明这一步要确认什么、为什么查它；工具返回后，先给出一两句阶段性结论（发现了什么、是否异常、下一步打算），再决定是否继续调用工具。不要把所有分析都留到最后一次性总结；最终再给完整结论与建议。说明要简短，不要重复工具原始输出。'
 const MEMORY_HINT =
   '记忆：当用户明确陈述或工具结果证实时，如果出现稳定事实（版本、路径、端口、部署位置、配置项、依赖关系），调用 remember_fact 记录，每次最多 3 条；entity/predicate 简短稳定，environment 填服务器别名。不要记录临时状态、日志原文、未确认的猜测，也不要写入密码、Token 或私钥。'
 
@@ -59,6 +61,7 @@ export function createSystemPrompt(deps: PromptDeps): (runId: string) => string 
       WEB_ACCESS_HINT,
       TLS_CHECK_HINT,
       UNTRUSTED_CONTENT_HINT,
+      STEP_NARRATION_HINT,
       MEMORY_HINT,
       hostHint,
       brief,

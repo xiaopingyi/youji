@@ -429,6 +429,22 @@ describe('runAgentLoop', () => {
     expect(error?.payload.phase).toBe('model')
   })
 
+  it('带工具调用的一轮会先发 agent_step，带上步骤说明与计划工具', async () => {
+    const { options, events } = setup([
+      reply({ content: '先查磁盘。', toolCalls: [call('c1', 'search_wiki', { q: 'disk' })] }),
+      reply({ content: '磁盘正常。' }),
+    ])
+    const result = await runAgentLoop(options)
+    expect(result.stoppedReason).toBe('answer')
+    const step = events.find((event) => event.kind === 'agent_step')
+    expect(step?.payload).toMatchObject({
+      narration: '先查磁盘。',
+      tools: ['search_wiki'],
+    })
+    const kinds = events.map((event) => event.kind)
+    expect(kinds.indexOf('agent_step')).toBeLessThan(kinds.indexOf('tool_call'))
+  })
+
   it('事件顺序：thinking → delta → tool_call → tool_result → delta', async () => {
     const { options, events } = setup([
       reply({
@@ -444,6 +460,7 @@ describe('runAgentLoop', () => {
     expect(kinds(events)).toEqual([
       'assistant_thinking',
       'assistant_delta',
+      'agent_step',
       'tool_call',
       'tool_result',
       'assistant_delta',
