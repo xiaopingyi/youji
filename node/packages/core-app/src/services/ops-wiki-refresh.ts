@@ -22,13 +22,17 @@ const COLLECTOR_VERSION = '1'
 const FACT_CATEGORIES: Array<{
   category: string
   values: (ctx: CheckContext) => Record<string, unknown>
+  /** 该分类下每个事实依赖的采集段落；段落缺失时标记 missing 而不是空值。 */
+  section?: string
 }> = [
   {
-    category: 'os',
+    category: 'identity',
+    section: '__OPS_CHECK_ID__',
     values: (ctx) => ({
       'os.name': ctx.os,
       kernel: ctx.kernel,
       uptime: ctx.uptime_seconds,
+      sshd: ctx.ssh,
     }),
   },
   {
@@ -41,7 +45,7 @@ const FACT_CATEGORIES: Array<{
     }),
   },
   {
-    category: 'disks',
+    category: 'storage',
     values: (ctx) => ({
       disks: ctx.disks,
       inodes: ctx.inodes,
@@ -54,10 +58,6 @@ const FACT_CATEGORIES: Array<{
       services: ctx.services,
       failed: ctx.failed_services,
     }),
-  },
-  {
-    category: 'sshd',
-    values: (ctx) => ({ sshd: ctx.ssh }),
   },
   {
     category: 'network',
@@ -79,6 +79,30 @@ const FACT_CATEGORIES: Array<{
   },
 ]
 
+/** 各事实依赖的采集段落；缺失即视为未采集。 */
+const FACT_SECTIONS: Record<string, string> = {
+  memory: '__OPS_CHECK_MEM__',
+  swap: '__OPS_CHECK_MEM__',
+  load: '__OPS_CHECK_LOAD__',
+  cpu_count: '__OPS_CHECK_LOAD__',
+  disks: '__OPS_CHECK_DISK__',
+  inodes: '__OPS_CHECK_INODE__',
+  readonly_mounts: '__OPS_CHECK_RO__',
+  services: '__OPS_CHECK_SERVICES__',
+  failed: '__OPS_CHECK_FAILED__',
+  sshd: '__OPS_CHECK_SSH__',
+  ports: '__OPS_CHECK_PORTS__',
+  firewall: '__OPS_CHECK_FIREWALL__',
+  sysctl: '__OPS_CHECK_SYSCTL__',
+  selinux: '__OPS_CHECK_SELINUX__',
+  sudoers_nopasswd: '__OPS_CHECK_SUDOERS__',
+  authorized_keys: '__OPS_CHECK_AUTHKEYS__',
+  world_writable: '__OPS_CHECK_WORLD_WRITABLE__',
+  suid: '__OPS_CHECK_SUID__',
+}
+
+const LEGACY_CATEGORIES = ['os', 'disks', 'sshd', 'health', 'storage', 'deploy']
+
 function sqliteNowAt(date: Date): string {
   return date
     .toISOString()
@@ -98,12 +122,17 @@ export function recordFactsFromContext(
   },
 ): number {
   const observedAt = sqliteNowAt(input.observedAt)
+  const missing = new Set(input.context.missing_sections ?? [])
   const facts = FACT_CATEGORIES.flatMap((entry) =>
-    Object.entries(entry.values(input.context)).map(([factKey, value]) => ({
-      category: entry.category,
-      factKey,
-      value,
-    })),
+    Object.entries(entry.values(input.context)).map(([factKey, value]) => {
+      const section = FACT_SECTIONS[factKey]
+      return {
+        category: entry.category,
+        factKey,
+        value,
+        ...(section && missing.has(section) ? { status: 'missing' as const } : {}),
+      }
+    }),
   )
   return writeObservationBatch(db, {
     workspaceId: input.workspaceId,
@@ -114,7 +143,7 @@ export function recordFactsFromContext(
     collectorVersion: COLLECTOR_VERSION,
     observedAt,
     facts,
-    replaceCategories: FACT_CATEGORIES.map((entry) => entry.category),
+    replaceCategories: [...FACT_CATEGORIES.map((entry) => entry.category), ...LEGACY_CATEGORIES],
   }).count
 }
 

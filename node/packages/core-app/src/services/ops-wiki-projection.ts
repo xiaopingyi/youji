@@ -109,6 +109,44 @@ function valuesOf(rows: FactRow[]): Map<string, unknown> {
   return values
 }
 
+function statusOf(rows: FactRow[]): Map<string, string> {
+  const status = new Map<string, string>()
+  for (const row of rows) status.set(row.factKey, row.collectionStatus)
+  return status
+}
+
+/** 采集缺失时的统一文案：权限不足、命令不存在或被截断，不再显示成“未发现”。 */
+const MISSING_TEXT = '未采集（权限不足或命令不可用）'
+
+const missingFact = (status: Map<string, string>, key: string): boolean =>
+  status.get(key) === 'missing'
+
+/** df 输出是 1K 块；旧数据直接是 “12G” 这类字符串。 */
+function humanSize(value: unknown): string {
+  const text = String(value ?? '').trim()
+  if (!text) return '—'
+  if (/[A-Za-z]$/.test(text)) return text
+  const kb = Number(text)
+  if (!Number.isFinite(kb)) return text
+  const units = ['KB', 'MB', 'GB', 'TB', 'PB']
+  let size = kb
+  let unit = 0
+  while (size >= 1024 && unit < units.length - 1) {
+    size /= 1024
+    unit += 1
+  }
+  return `${size >= 10 ? size.toFixed(0) : size.toFixed(1)}${units[unit]}`
+}
+
+/** 采集脚本把键统一转成小写，历史数据则是原始大小写，这里统一按小写读取。 */
+function sshValue(ssh: Record<string, unknown>, key: string): unknown {
+  const target = key.toLowerCase()
+  for (const [name, value] of Object.entries(ssh)) {
+    if (name.toLowerCase() === target) return value
+  }
+  return undefined
+}
+
 function sourceJsonFor(rows: FactRow[], extra: Record<string, unknown> = {}): Record<string, unknown> {
   const observed = rows
     .map((row) => row.observedAt)
@@ -158,6 +196,7 @@ function renderIdentity(
   rows: FactRow[],
 ): string {
   const values = valuesOf(rows)
+  const status = statusOf(rows)
   const ssh = asRecord(values.get('sshd'))
   return [
     `# ${serverId} · ${CATEGORY_TITLES.identity}`,
@@ -169,19 +208,21 @@ function renderIdentity(
     `- 服务器：${serverId}`,
     `- 角色：${resource?.role || '未配置'}`,
     `- 环境：${resource?.environment || '未配置'}`,
-    `- 发行版：${cell(values.get('os.name'), '未采集')}`,
-    `- 内核：${cell(values.get('kernel'), '未采集')}`,
+    `- 发行版：${missingFact(status, 'os.name') ? MISSING_TEXT : cell(values.get('os.name'), '未采集')}`,
+    `- 内核：${missingFact(status, 'kernel') ? MISSING_TEXT : cell(values.get('kernel'), '未采集')}`,
     `- 运行时长：${
       numberValue(values.get('uptime')) > 0
         ? `${Math.floor(numberValue(values.get('uptime')) / 3600)} 小时`
-        : '未采集'
+        : missingFact(status, 'uptime')
+          ? MISSING_TEXT
+          : '未采集'
     }`,
     '',
     '## SSH 登录策略',
     '',
-    `- PermitRootLogin：${cell(ssh.PermitRootLogin, '未知')}`,
-    `- PasswordAuthentication：${cell(ssh.PasswordAuthentication, '未知')}`,
-    `- PubkeyAuthentication：${cell(ssh.PubkeyAuthentication, '未知')}`,
+    `- PermitRootLogin：${missingFact(status, 'sshd') ? MISSING_TEXT : cell(sshValue(ssh, 'PermitRootLogin'), '未知')}`,
+    `- PasswordAuthentication：${missingFact(status, 'sshd') ? MISSING_TEXT : cell(sshValue(ssh, 'PasswordAuthentication'), '未知')}`,
+    `- PubkeyAuthentication：${missingFact(status, 'sshd') ? MISSING_TEXT : cell(sshValue(ssh, 'PubkeyAuthentication'), '未知')}`,
     '',
   ].join('\n')
 }
@@ -320,6 +361,7 @@ function renderNetwork(rows: FactRow[]): string {
 
 function renderStorage(rows: FactRow[]): string {
   const values = valuesOf(rows)
+  const status = statusOf(rows)
   const disks = asArray(values.get('disks')).map(asRecord)
   const inodes = asArray(values.get('inodes')).map(asRecord)
   const readonly = asArray(values.get('readonly_mounts')).map((item) => String(item))
@@ -338,10 +380,12 @@ function renderStorage(rows: FactRow[]): string {
           disks.map((disk) => [
             cell(disk.mount),
             `${numberValue(disk.percent)}%`,
-            `${cell(disk.used)} / ${cell(disk.total)}`,
+            `${humanSize(disk.used)} / ${humanSize(disk.total ?? disk.size)}`,
           ]),
         )
-      : '> 尚未采集到磁盘信息。',
+      : missingFact(status, 'disks')
+        ? `> ${MISSING_TEXT}`
+        : '> 尚未采集到磁盘信息。',
     '',
     '## inode',
     '',
@@ -350,11 +394,17 @@ function renderStorage(rows: FactRow[]): string {
           ['挂载点', '使用率'],
           inodes.map((item) => [cell(item.mount), `${numberValue(item.percent)}%`]),
         )
-      : '> 尚未采集到 inode 信息。',
+      : missingFact(status, 'inodes')
+        ? `> ${MISSING_TEXT}`
+        : '> 尚未采集到 inode 信息。',
     '',
     '## 只读挂载',
     '',
-    readonly.length > 0 ? readonly.map((item) => `- \`${item}\``).join('\n') : '> 未发现只读挂载。',
+    readonly.length > 0
+      ? readonly.map((item) => `- \`${item}\``).join('\n')
+      : missingFact(status, 'readonly_mounts')
+        ? `> ${MISSING_TEXT}`
+        : '> 未发现只读挂载。',
     '',
     wwwDirs.length > 0 ? `**Web 目录**：${wwwDirs.map((path) => `\`${path}\``).join('、')}` : '',
     sourceDirs.length > 0
@@ -366,6 +416,7 @@ function renderStorage(rows: FactRow[]): string {
 
 function renderRuntime(rows: FactRow[]): string {
   const values = valuesOf(rows)
+  const status = statusOf(rows)
   const memory = asRecord(values.get('memory'))
   const swap = asRecord(values.get('swap'))
   const load = asArray(values.get('load')).map((item) => String(item))
@@ -381,17 +432,25 @@ function renderRuntime(rows: FactRow[]): string {
     '',
     '## 资源',
     '',
-    `- CPU 核数：${numberValue(values.get('cpu_count')) || '未采集'}`,
-    `- 负载：${load.length > 0 ? load.join(' / ') : '未采集'}`,
+    `- CPU 核数：${
+      missingFact(status, 'cpu_count')
+        ? MISSING_TEXT
+        : numberValue(values.get('cpu_count')) || '未采集'
+    }`,
+    `- 负载：${load.length > 0 ? load.join(' / ') : missingFact(status, 'load') ? MISSING_TEXT : '未采集'}`,
     `- 内存：${
       numberValue(memory.total) > 0
         ? `${numberValue(memory.used)} / ${numberValue(memory.total)} MB`
-        : '未采集'
+        : missingFact(status, 'memory')
+          ? MISSING_TEXT
+          : '未采集'
     }`,
     `- Swap：${
       numberValue(swap.total) > 0
         ? `${numberValue(swap.used)} / ${numberValue(swap.total)} MB`
-        : '未采集'
+        : missingFact(status, 'swap')
+          ? MISSING_TEXT
+          : '未启用'
     }`,
     '',
     '## 中间件',
@@ -464,6 +523,7 @@ function renderSecurity(rows: FactRow[]): string {
   const sudoNopasswd = asArray(values.get('sudoers_nopasswd'))
   const authorizedKeys = asArray(values.get('authorized_keys'))
   const selinux = values.get('selinux')
+  const status = statusOf(rows)
   return [
     `# ${CATEGORY_TITLES.security}`,
     '',
@@ -471,7 +531,13 @@ function renderSecurity(rows: FactRow[]): string {
     '',
     '## 基线',
     '',
-    `- SELinux：${cell(selinux, '未采集')}`,
+    `- SELinux：${
+      missingFact(status, 'selinux')
+        ? MISSING_TEXT
+        : String(selinux ?? '').trim()
+          ? cell(selinux)
+          : '未启用'
+    }`,
     `- world-writable 文件：${worldWritable.length}`,
     `- SUID 文件：${suid.length}`,
     `- sudo NOPASSWD 规则：${sudoNopasswd.length}`,
@@ -741,7 +807,7 @@ export function projectProjectOverview(
       cell(values.get('os.name'), '—'),
       `${failed.length} / ${alerts.length}`,
       maxDisk > 0 ? `${maxDisk}%` : '—',
-      ['yes', 'prohibit-password'].includes(String(ssh.PermitRootLogin ?? '').toLowerCase())
+      ['yes', 'prohibit-password'].includes(String(sshValue(ssh, 'PermitRootLogin') ?? '').toLowerCase())
         ? '是'
         : '否/未知',
     ])

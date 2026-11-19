@@ -86,6 +86,12 @@ const PSEUDO_FS = new Set([
   'rpc_pipefs',
   'nsfs',
   'squashfs',
+  'tmpfs',
+  'ramfs',
+  'overlay',
+  'fuse.snapfuse',
+  'fuse.lxcfs',
+  'selinuxfs',
 ])
 
 export interface CheckOutcome {
@@ -135,6 +141,8 @@ export interface CheckContext {
   miner_files: string[]
   suspicious_cron: string[]
   root_history: string[]
+  /** 采集脚本里没有返回内容的段（权限不足、命令缺失或被截断）。 */
+  missing_sections?: string[]
   raw: string
 }
 
@@ -254,6 +262,7 @@ function parseDf(value: string): CheckContext['disks'] {
       filesystem: parts[0],
       type: fsType,
       size: parts[2],
+      total: parts[2],
       used: parts[3],
       available: parts[4],
       percent: toFloat(String(parts[5]).replace('%', '')),
@@ -268,6 +277,20 @@ function parseDfInode(value: string): CheckContext['inodes'] {
   for (const line of lines(value).slice(1)) {
     const parts = line.split(/\s+/)
     if (parts.length < 6) continue
+    // inode 表同样只看真实文件系统，避免 tmpfs/devtmpfs 占满页面。
+    const mount = parts.slice(5).join(' ')
+    if (
+      /^(?:tmpfs|udev|devtmpfs|none|overlay|shm)$/i.test(parts[0] ?? '') ||
+      mount === '/dev' ||
+      mount === '/sys' ||
+      mount.startsWith('/dev/') ||
+      mount === '/run' ||
+      mount.startsWith('/run/') ||
+      mount.startsWith('/snap/') ||
+      /^\/dev\/loop\d+$/.test(parts[0] ?? '')
+    ) {
+      continue
+    }
     rows.push({
       filesystem: parts[0],
       inodes: toInt(parts[1]),
@@ -301,8 +324,31 @@ function parseSysctl(value: string): Record<string, string> {
   return result
 }
 
+const EXPECTED_SECTIONS = [
+  'ID',
+  'UPTIME',
+  'SSH',
+  'SUDOERS',
+  'AUTHKEYS',
+  'PORTS',
+  'SYSCTL',
+  'FIREWALL',
+  'SELINUX',
+  'SERVICES',
+  'DISK',
+  'INODE',
+  'FAILED',
+  'MEM',
+  'LOAD',
+  'RO',
+] as const
+
 export function parseCheckOutput(raw: string): CheckContext {
   const parts = sections(raw)
+  // 只有段落标记整体缺失（输出被截断）才算未采集；标记存在但没有内容代表“没有该项”。
+  const missingSections = EXPECTED_SECTIONS.filter(
+    (name) => !(`__OPS_CHECK_${name}__` in parts),
+  ).map((name) => `__OPS_CHECK_${name}__`)
   const idLines = lines(parts.__OPS_CHECK_ID__ ?? '')
   const uid = idLines.length > 0 ? toInt(idLines[0], -1) : -1
   const kernel = idLines[1] ?? ''
@@ -379,6 +425,7 @@ export function parseCheckOutput(raw: string): CheckContext {
     miner_files: lines(parts.__OPS_CHECK_MINER_FILES__ ?? ''),
     suspicious_cron: lines(parts.__OPS_CHECK_CRON_SUSPICIOUS__ ?? ''),
     root_history: lines(parts.__OPS_CHECK_ROOT_HISTORY__ ?? ''),
+    missing_sections: missingSections,
     raw: redact(raw).slice(0, MAX_EVIDENCE_CHARS),
   }
 }
@@ -1031,12 +1078,13 @@ export async function runCheckScan(
     let error: string | null = null
     try {
       const raw = await executor.exec(serverId, CHECK_COMMAND, timeoutMs)
-      if (raw.code !== 0) {
-        error = (raw.stderr.trim() || `SSH 退出码 ${raw.code}`).slice(0, 500)
+      // 脚本末尾命令（如读取 /root 下的文件）可能以非 0 退出，但采集内容完整，按输出判断。
+      if (raw.stdout.includes('__OPS_CHECK_ID__')) {
+        ctx = parseCheckOutput(raw.stdout)
       } else if (!raw.stdout.trim()) {
         error = '巡检命令没有返回输出'
       } else {
-        ctx = parseCheckOutput(raw.stdout)
+        error = (raw.stderr.trim() || `SSH 退出码 ${raw.code}`).slice(0, 500)
       }
     } catch (caught) {
       error = (caught instanceof Error ? caught.message : String(caught)).slice(0, 500)

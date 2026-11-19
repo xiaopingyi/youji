@@ -367,7 +367,13 @@ export function createRemoteToolExecutor(options: RemoteExecutorOptions): Remote
         const proxyJump = jumpHost(hops)
         const jumpTarget = { ...target, proxyJump }
         const exec: RemoteExec = async (command, timeoutMs = 30_000) => {
-          const result = await execSshCommand({ target: jumpTarget, command, timeoutMs })
+          // 巡检/部署采集脚本输出可达数十 KB，系统 ssh 默认 12 KB 会静默截断后段。
+          const result = await execSshCommand({
+            target: jumpTarget,
+            command,
+            timeoutMs,
+            maxOutputBytes: 1_000_000,
+          })
           return { stdout: result.stdout, stderr: result.stderr, code: result.code }
         }
         execs.set(row.id, exec)
@@ -398,7 +404,12 @@ export function createRemoteToolExecutor(options: RemoteExecutorOptions): Remote
       })
     } else {
       const exec: RemoteExec = async (command, timeoutMs = 30_000) => {
-        const result = await execSshCommand({ target, command, timeoutMs })
+        const result = await execSshCommand({
+          target,
+          command,
+          timeoutMs,
+          maxOutputBytes: 1_000_000,
+        })
         return { stdout: result.stdout, stderr: result.stderr, code: result.code }
       }
       execs.set(row.id, exec)

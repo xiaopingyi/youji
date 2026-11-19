@@ -239,13 +239,19 @@ describe('deploy collector', () => {
       facts: parseDeployOutput(RAW),
       observedAt: new Date('2026-11-13T10:00:00.000Z'),
     })
-    expect(
-      db
-        .select()
-        .from(opsFacts)
-        .all()
-        .filter((row) => row.category === 'deploy'),
-    ).toHaveLength(24)
+    const facts = db.select().from(opsFacts).all()
+    const byCategory = new Map<string, number>()
+    for (const row of facts) byCategory.set(row.category, (byCategory.get(row.category) ?? 0) + 1)
+    // 部署事实写入页面投影使用的分类，避免页面继续读旧数据。
+    expect(facts.filter((row) => row.category === 'deploy')).toHaveLength(0)
+    expect(facts).toHaveLength(24)
+    expect([...byCategory.keys()].sort()).toEqual([
+      'changes',
+      'network',
+      'runtime',
+      'services',
+      'storage',
+    ])
     refreshServerWikiPage(db, workspace.id, 'srv-a')
     const content = listPages(db, { workspaceId: workspace.id })
       .filter((row) => row.scopeType === 'server' && row.scopeId === 'srv-a')

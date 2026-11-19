@@ -18,6 +18,8 @@ export interface ObservationFactInput {
   factKey: string
   value: unknown
   unit?: string | null
+  /** collected（默认）| missing（权限不足/命令缺失/被截断）；空值不再冒充“已采集”。 */
+  status?: 'collected' | 'missing'
 }
 
 export interface WriteObservationBatchInput {
@@ -31,6 +33,8 @@ export interface WriteObservationBatchInput {
   facts: ObservationFactInput[]
   /** 本次采集覆盖的分类；同一事务内只删除这些分类的旧当前值。 */
   replaceCategories: string[]
+  /** 只替换指定 (分类, fact_key)，用于与其他采集器共用一个分类时避免互相清空。 */
+  replaceFacts?: Array<{ category: string; factKey: string }>
 }
 
 export interface WriteObservationBatchResult {
@@ -90,7 +94,7 @@ export function writeObservationBatch(
             receivedAt: input.observedAt,
             expiresAt: null,
             evidenceId: null,
-            collectionStatus: 'collected',
+            collectionStatus: fact.status ?? 'collected',
             coverage,
             schemaVersion: 1,
           })),
@@ -106,6 +110,18 @@ export function writeObservationBatch(
             eq(opsFacts.workspaceId, input.workspaceId),
             eq(opsFacts.resourceId, input.resourceId),
             inArray(opsFacts.category, categories),
+          ),
+        )
+        .run()
+    }
+    for (const entry of input.replaceFacts ?? []) {
+      tx.delete(opsFacts)
+        .where(
+          and(
+            eq(opsFacts.workspaceId, input.workspaceId),
+            eq(opsFacts.resourceId, input.resourceId),
+            eq(opsFacts.category, entry.category),
+            eq(opsFacts.factKey, entry.factKey),
           ),
         )
         .run()
@@ -127,7 +143,7 @@ export function writeObservationBatch(
             receivedAt: input.observedAt,
             expiresAt: null,
             evidenceId: null,
-            collectionStatus: 'collected',
+            collectionStatus: fact.status ?? 'collected',
             coverage,
             batchId,
             schemaVersion: 1,

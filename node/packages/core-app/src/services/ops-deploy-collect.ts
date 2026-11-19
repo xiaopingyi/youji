@@ -6,7 +6,7 @@ import { redactText } from './redaction'
 /** 部署面只读采集：中间件、部署脚本入口、Nginx 站点。与 Python deploy collector 的核心字段对齐。 */
 
 export const DEPLOY_COMMAND = [
-  'printf \'__OPS_VER__\\n\'; for b in nginx httpd apache2 mysql mysqld mariadbd redis-server redis-cli postgres psql mongod docker podman java node python3 php ruby go; do p=$(command -v "$b" 2>/dev/null) || continue; v=$("$b" --version 2>&1 | head -n 1); printf \'%s\\t%s\\n\' "$b" "$v"; done; ',
+  'printf \'__OPS_VER__\\n\'; for b in nginx httpd apache2 mysql mysqld mariadbd redis-server redis-cli postgres psql mongod docker podman java node python3 php ruby go; do p=$(command -v "$b" 2>/dev/null) || continue; case "$b" in go) v=$("$b" version 2>&1 | head -n 1) ;; *) v=$("$b" --version 2>&1 | head -n 1) ;; esac; printf \'%s\\t%s\\n\' "$b" "$v"; done; ',
   'printf \'__OPS_BIN__\\n\'; for b in nginx httpd apache2 mysql mysqld mariadbd redis-server postgres mongod docker podman java node python3 php go; do p=$(command -v "$b" 2>/dev/null) || continue; printf \'%s\\t%s\\n\' "$b" "$p"; done; ',
   "printf '__OPS_DEPLOY_FILES__\\n'; find /opt /srv /root /home -maxdepth 4 -type f \\( -name '*.sh' -o -name 'docker-compose.yml' -o -name 'docker-compose.yaml' -o -name 'Dockerfile' -o -name 'Makefile' \\) -readable 2>/dev/null | head -n 20 | while read f; do printf '###FILE\\t%s\\n' \"$f\"; head -c 16384 \"$f\" 2>/dev/null | sed 's/\\r$//'; printf '\\n###END\\n'; done; ",
   "printf '__OPS_NGINX_FILES__\\n'; find /etc/nginx -maxdepth 3 -type f -readable 2>/dev/null | head -n 20 | while read f; do printf '###FILE\\t%s\\n' \"$f\"; grep -hE '^[[:space:]]*(server_name|listen|root|proxy_pass)[[:space:]]' \"$f\" 2>/dev/null | head -n 20; printf '###CONTENT\\n'; head -c 16384 \"$f\" 2>/dev/null | sed 's/\\r$//'; printf '\\n###END\\n'; done; ",
@@ -533,41 +533,61 @@ export function recordDeployFacts(
     .toISOString()
     .replace('T', ' ')
     .replace(/\.\d{3}Z$/, '')
-  const rows = [
-    ['middleware', input.facts.middleware],
-    ['middleware_count', input.facts.middleware.length],
-    ['deploy_script_paths', input.facts.deployScriptPaths],
-    ['deploy_scripts', input.facts.deployScripts],
+  // 分类与页面投影保持一致；同一分类由巡检和部署共用，按 fact_key 替换避免互相清空。
+  const groups: Array<[string, Array<[string, unknown]>]> = [
     [
-      'nginx_configs',
-      input.facts.nginxSites
-        .filter((site) => site.content)
-        .map((site) => ({ path: site.path, content: site.content })),
+      'runtime',
+      [
+        ['middleware', input.facts.middleware],
+        ['middleware_count', input.facts.middleware.length],
+        ['containers', input.facts.containers],
+        ['compose_services', input.facts.composeServices],
+        ['app_processes', input.facts.appProcesses],
+        ['processes', input.facts.processes],
+        ['container_env', input.facts.containerEnv],
+      ],
     ],
-    ['nginx_sites', input.facts.nginxSites],
-    ['nginx_options', input.facts.nginxOptions],
-    ['nginx_files', input.facts.nginxFiles],
-    ['nginx_t_files', input.facts.nginxTFiles],
-    ['nginx_upstreams', input.facts.nginxUpstreams],
-    ['containers', input.facts.containers],
-    ['certs', input.facts.certs],
-    ['startup_scripts', input.facts.startupScripts],
-    ['startup_script_paths', input.facts.startupScriptPaths],
-    ['rc_local', input.facts.rcLocal],
-    ['app_artifacts', input.facts.appArtifacts],
-    ['units', input.facts.units],
-    ['processes', input.facts.processes],
-    ['app_processes', input.facts.appProcesses],
-    ['custom_units', input.facts.customUnits],
-    ['www_dirs', input.facts.wwwDirs],
-    ['source_dirs', input.facts.sourceDirs],
-    ['container_env', input.facts.containerEnv],
-    ['compose_services', input.facts.composeServices],
-  ].map(([factKey, value]) => ({
-    category: 'deploy',
-    factKey: String(factKey),
-    value,
-  }))
+    [
+      'services',
+      [
+        ['units', input.facts.units],
+        ['custom_units', input.facts.customUnits],
+        ['nginx_sites', input.facts.nginxSites],
+        ['nginx_options', input.facts.nginxOptions],
+        ['nginx_files', input.facts.nginxFiles],
+        ['nginx_t_files', input.facts.nginxTFiles],
+        ['nginx_upstreams', input.facts.nginxUpstreams],
+        [
+          'nginx_configs',
+          input.facts.nginxSites
+            .filter((site) => site.content)
+            .map((site) => ({ path: site.path, content: site.content })),
+        ],
+      ],
+    ],
+    ['network', [['certs', input.facts.certs]]],
+    [
+      'storage',
+      [
+        ['www_dirs', input.facts.wwwDirs],
+        ['source_dirs', input.facts.sourceDirs],
+      ],
+    ],
+    [
+      'changes',
+      [
+        ['deploy_script_paths', input.facts.deployScriptPaths],
+        ['deploy_scripts', input.facts.deployScripts],
+        ['startup_scripts', input.facts.startupScripts],
+        ['startup_script_paths', input.facts.startupScriptPaths],
+        ['rc_local', input.facts.rcLocal],
+        ['app_artifacts', input.facts.appArtifacts],
+      ],
+    ],
+  ]
+  const rows = groups.flatMap(([category, entries]) =>
+    entries.map(([factKey, value]) => ({ category, factKey: String(factKey), value })),
+  )
   return writeObservationBatch(db, {
     workspaceId: input.workspaceId,
     resourceId: input.serverId,
@@ -578,5 +598,6 @@ export function recordDeployFacts(
     observedAt,
     facts: rows,
     replaceCategories: ['deploy'],
+    replaceFacts: rows.map((row) => ({ category: row.category, factKey: row.factKey })),
   }).count
 }
