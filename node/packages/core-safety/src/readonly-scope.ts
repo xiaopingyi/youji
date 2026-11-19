@@ -39,6 +39,16 @@ const SIMPLE_READONLY_BINS = new Set([
   'uptime',
   'ps',
   'ss',
+  'readlink',
+  'findmnt',
+  'lsblk',
+  'blkid',
+  'jq',
+  'getent',
+  'dig',
+  'nslookup',
+  'host',
+  'hostname',
 ])
 
 const DOCKER_READ_SUBCOMMANDS = new Set([
@@ -64,7 +74,6 @@ const PSQL_WRITE_WORDS =
   /\b(?:insert|update|delete|create|drop|alter|grant|revoke|truncate|copy|vacuum|reindex|refresh|call|do|import|set|reset|cluster|comment|security)\b/i
 
 const SENSITIVE_PATTERNS: Array<[RegExp, string]> = [
-  [/\b(?:printenv|env)\b(?:\s*$|\s*[|;])/, '读取环境变量可能暴露密钥'],
   [/\.Config\.Env\b|\bConfig\.Env\b/, 'docker inspect 会暴露容器环境变量'],
   [/\/proc\/[^/\s]+\/environ\b/, '读取进程环境变量'],
   [/\b(?:PGPASSWORD|PGPASS|MYSQL_PWD|REDISCLI_AUTH)\s*=/, '命令中包含数据库口令'],
@@ -292,10 +301,123 @@ function dockerReadonly(args: string[]): boolean {
   if (sub === 'system') return ['df', 'info'].includes(args[1] ?? '')
   if (sub === 'exec') {
     const psqlIndex = args.findIndex((arg) => basename(arg) === 'psql')
-    if (psqlIndex < 0) return false
-    return psqlReadonly(args.slice(psqlIndex + 1))
+    if (psqlIndex >= 0) return psqlReadonly(args.slice(psqlIndex + 1))
+    // docker exec <容器> <只读命令>：容器内只读操作同样安全。
+    const flagArgs = new Set(['-i', '-t', '-it', '-ti', '--interactive', '--tty'])
+    let cursor = 1
+    while (cursor < args.length && (args[cursor]!.startsWith('-') || flagArgs.has(args[cursor]!))) {
+      cursor += 1
+    }
+    const inner = args.slice(cursor + 1)
+    return inner.length > 0 && segmentReadonly(inner.map(shellQuoteWord).join(' '))
   }
   return false
+}
+
+/**
+ * 去掉只影响错误处理的 shell 选项（set -e / -u / -o pipefail），它们不改变系统状态。
+ * 只匹配纯选项形式，`set` 用于其它用途时保持原样由后续判定拒绝。
+ */
+function stripShellOptions(text: string): string {
+  return text.replace(
+    /(^|[;&|()\n]\s*)set\s+(?:-[eux]+\s*)*-(?:o\s+)?(?:pipefail|errexit|nounset|xtrace)\b\s*/g,
+    '$1',
+  ).replace(/(^|[;&|()\n]\s*)set\s+-[eux]+\s*/g, '$1')
+}
+
+/** 把只读的 $(...) 子命令替换为占位符；内部有写操作则整体放弃。 */
+function expandSubstitutions(text: string, depth = 0): string | null {
+  if (depth > 3) return null
+  let out = ''
+  let index = 0
+  while (index < text.length) {
+    const char = text[index]!
+    if (char === '`') return null
+    if (char === '$' && text[index + 1] === '(') {
+      let level = 1
+      let cursor = index + 2
+      let quote: string | null = null
+      while (cursor < text.length && level > 0) {
+        const current = text[cursor]!
+        if (quote) {
+          if (current === quote) quote = null
+        } else if (current === '"' || current === "'") {
+          quote = current
+        } else if (current === '(') {
+          level += 1
+        } else if (current === ')') {
+          level -= 1
+        }
+        cursor += 1
+      }
+      if (level !== 0) return null
+      const inner = analyzeShellReadonlyDepth(text.slice(index + 2, cursor - 1), depth + 1)
+      if (!inner.readOnly || inner.sensitive) return null
+      out += '__sub__'
+      index = cursor
+      continue
+    }
+    out += char
+    index += 1
+  }
+  return out
+}
+
+/** 简单 for 循环：把循环体展开成顺序命令，循环变量替换为字面量占位。 */
+function expandForLoops(text: string): string | null {
+  let failed = false
+  const strip = (body: string, variable: string) =>
+    String(body).replace(new RegExp(`\\$\\{?${variable}\\}?`, 'g'), 'x')
+  // while read 循环：变量值来自前面的管道，逐个展开不可知，按一次占位校验循环体。
+  let piped = text.replace(
+    /while\s+[^;]*?read\s+(?:-[a-z]+\s+)*([A-Za-z_]\w*)[^;]*;\s*do\s+([\s\S]*?)\s*;?\s*done\b/g,
+    (_match, variable: string, body: string) => strip(body, variable),
+  )
+  const expanded = piped.replace(
+    /for\s+([A-Za-z_]\w*)\s+in\s+([^;]+?)\s*;\s*do\s+([\s\S]*?)\s*;?\s*done\b/g,
+    (_match, variable: string, words: string, body: string) => {
+      if (/\$\(|`|\$\{/.test(words)) {
+        failed = true
+        return ''
+      }
+      return strip(body, variable)
+    },
+  )
+  return failed ? null : expanded
+}
+
+/** 先尝试子命令展开再展开循环；循环体内含 $f 时反过来先展开循环。 */
+function expandForAnalysis(text: string, depth: number): { text: string } | { error: string } {
+  const substituted = expandSubstitutions(text, depth)
+  if (substituted !== null) {
+    const looped = expandForLoops(substituted)
+    return looped === null ? { error: '循环无法确认只读' } : { text: looped }
+  }
+  const looped = expandForLoops(text)
+  if (looped === null) return { error: '循环无法确认只读' }
+  const retried = expandSubstitutions(looped, depth)
+  return retried === null ? { error: '子命令无法确认只读' } : { text: retried }
+}
+
+function crontabReadonly(args: string[]): boolean {
+  const list = args.filter((arg) => !arg.startsWith('-'))
+  if (list.some((arg) => !/^-?(?:-u|$)/.test(arg))) return false
+  // 只有 -l（列出）是只读；-e/-r/-i 会修改或删除。
+  return args.includes('-l')
+}
+
+function ufwReadonly(args: string[]): boolean {
+  return args[0] === 'status'
+}
+
+function opensslReadonly(args: string[]): boolean {
+  const sub = args[0]
+  if (sub !== 'x509' && sub !== 's_client' && sub !== 'version' && sub !== 'verify') return false
+  // 任何写文件或生成密钥的参数都不能视为只读。
+  if (args.some((arg) => /^-(?:out|keyout|CAcreateserial|CAserial|extfile|extensions)$/.test(arg))) {
+    return false
+  }
+  return true
 }
 
 function segmentReadonly(segment: string): boolean {
@@ -307,13 +429,18 @@ function segmentReadonly(segment: string): boolean {
   if (words.length === 0) return false
   const bin = basename(words[0]!)
   const args = words.slice(1)
+  if (bin === 'env' || bin === 'printenv') return false
   if (NEUTRAL_COMMANDS.has(bin)) return true
   if (SIMPLE_READONLY_BINS.has(bin)) return simpleCommandArgsReadonly(bin, args)
   if (readonlyShellCommand(clean, { allowSudo: true })) return true
   if (bin === 'docker') return dockerReadonly(args)
   if (bin === 'psql') return psqlReadonly(args)
   if (bin === 'curl') return curlReadonly(args)
-  if (bin === 'netstat' || bin === 'lsblk' || bin === 'vmstat' || bin === 'iostat') return true
+  if (bin === 'netstat' || bin === 'vmstat' || bin === 'iostat') return true
+  if (bin === 'crontab') return crontabReadonly(args)
+  if (bin === 'ufw') return ufwReadonly(args)
+  if (bin === 'openssl') return opensslReadonly(args)
+  if (bin === 'timedatectl') return args[0] === 'show' || args[0] === 'status'
   return false
 }
 
@@ -364,7 +491,11 @@ function sensitiveReason(command: string): string | null {
   // 按 Shell 规则去掉引号与转义后再判断，避免 .ss""h、id_rs\a 这类拼接绕过。
   for (const segment of splitSegments(command)) {
     const words = splitWords(stripPrivilege(segment))
-    const reader = CONTENT_READERS.has(basename(words[0] ?? ''))
+    const binary = basename(words[0] ?? '')
+    if (binary === 'env' || binary === 'printenv') {
+      return '读取环境变量可能暴露密钥'
+    }
+    const reader = CONTENT_READERS.has(binary)
     for (const word of words) {
       for (const candidate of wordCandidates(word)) {
         tokens.add(candidate)
@@ -392,17 +523,115 @@ function normalizeCommand(command: string): string {
     .trim()
 }
 
-export function analyzeShellReadonly(command: string): ReadonlyAnalysis {
+/** 把参数重新拼成可被 splitWords 还原的命令片断。 */
+function shellQuoteWord(word: string): string {
+  return /[\s'"]/.test(word) ? `'${word.replace(/'/g, `'\\''`)}'` : word
+}
+
+/**
+ * 只读批处理脚本：Qoder 式的“一条命令拿回一类信息”。逐条白名单太碎，
+ * 这里用写操作特征做拒绝式判定：只要没有写操作、提权、上传下载、解释器内联代码，
+ * 就视为只读批处理。灾难级命令仍由命令策略单独拦截。
+ */
+const SCRIPT_WRITE_PATTERN =
+  /\b(?:rm|mv|cp|tee|dd|truncate|shred|install|mkdir|rmdir|touch|chmod|chown|chgrp|ln|kill|pkill|killall|mount|umount|swapoff|useradd|usermod|userdel|groupadd|passwd|visudo|swapon(?!\s+--show))\b|\bsystemctl\s+(?:start|stop|restart|reload|try-restart|force-reload|enable|disable|mask|unmask|daemon-reload|set-|edit|link)\b|\bservice\s+\S+\s+(?:start|stop|restart|reload)\b|\bdocker\s+(?:rm|rmi|stop|start|restart|kill|run|create|update)\b|\bdocker\s+compose\s+(?:up|down|restart|pull|build|start|stop)\b|\bkubectl\s+(?:apply|create|delete|scale|edit|patch|replace|drain|cordon|exec)\b|\b(?:iptables|ip6tables)\b[^;&|]*\s-(?:A|I|D|R|F|X|P|N|E|Z|W)\b|\b(?:iptables|ip6tables)\b[^;&|]*--(?:append|insert|delete|replace|flush|policy|new-chain|delete-chain|zero)\b|\bufw\s+(?!status)\b|\bgit\s+(?:checkout|reset|clean|commit|push|pull|merge|rebase|add|stash)\b|\bnpm\s+(?:install|ci|run)\b|\bpip\s+install\b|\bapt(?:-get)?\s+(?:install|remove|purge|upgrade)\b|\byum\s+(?:install|remove|update)\b|\bdnf\s+(?:install|remove|update)\b|\bsed\s+-i\b|\b(?:psql|mysql|mariadb|mongo|mongosh|redis-cli|sqlite3|clickhouse-client)\b|\bfind\b[^\n]*\s(?:-delete|-exec|-execdir|-ok|-okdir|-fprint|-fprintf|-fprint0)\b/i
+
+/** 只在命令位置出现才视为关机类操作，避免 `last reboot` 之类误判。 */
+const SCRIPT_POWER_PATTERN = /(?:^|[\n;&|({]\s*)(?:reboot|shutdown|halt|poweroff)\b/
+/** 会执行外部程序或遍历敏感目录的只读命令参数。 */
+const SCRIPT_UNSAFE_ARGS_PATTERN = /\brg\b[^;&|]*--pre\b|\bcrontab\b[^;&|]*\s-(?:[a-z]*[eri][a-z]*)\b|\bss\b[^;&|]*\s-[a-z]*[KD]|\bss\b[^;&|]*--(?:kill|diag)\b|\bopenssl\b[^;&|]*\s-(?:out|keyout)\b|\bacme\.sh\b[^;&|]*\s--(?:issue|renew|revoke|install|install-cert|remove|uninstall|reloadcmd|deploy|registeraccount|cron)\b|\bsysctl\b[^;&|]*\s-w\b|\bsysctl\b[^;&|]*\S+=|\btailscale\b[^;&|]*\s(?:up|down|set|login|logout|serve|funnel|file|switch|refresh|bugreport)\b/
+
+/** 允许出现在只读批处理里的命令；未知命令一律拒绝，避免借批处理绕过技能策略。 */
+const BATCH_READONLY_BINS = new Set([
+  'cat','head','tail','ls','stat','du','wc','grep','egrep','fgrep','rg','df','free','uptime','ps','ss',
+  'netstat','vmstat','iostat','mpstat','readlink','realpath','findmnt','lsblk','blkid','lsof','jq',
+  'getent','dig','nslookup','host','hostname','uname','date','who','last','whoami','id','groups','file',
+  'sort','uniq','cut','tr','column','paste','comm','expr','seq','base64','md5sum','sha1sum','sha256sum',
+  'find','command','which','type','xargs','dirname','basename','xxd','od','strings','tailscale','sysctl','hostname',
+  'sed','awk','swapon','dpkg-query','dpkg','rpm','iscsiadm','lxc','grub-editenv','timedatectl','journalctl',
+  'systemctl','service','docker','podman','kubectl','crictl','psql','openssl','curl','crontab','iptables',
+  'ip6tables','ip','ufw','timeout','echo','printf','true','test','[','sleep','set','acme.sh',
+])
+
+const SCRIPT_FORBIDDEN_PATTERN =
+  /\bsudo\b|\bdoas\b|\b(?:bash|sh|zsh|dash)\s+-c\b|\b(?:python3?|perl|ruby|node)\s+-[ec]\b|\beval\b|\bsource\b|\b(?:wget|scp|rsync|sftp|nc|ncat|socat)\b|(^|[^0-9=])>{1,2}(?!&)|docker\s+exec\b[^;&|]*\b(?:rm|mv|cp|dd|tee|bash|sh|python3?|node|perl)\b/
+
+function readonlyBatchScript(text: string): { ok: boolean; reason: string } {
+  if (!text.trim()) return { ok: false, reason: '空命令' }
+  if (/<<</.test(text)) return { ok: false, reason: '包含输入重定向' }
+  const prepared = expandForAnalysis(text, 0)
+  if ('error' in prepared) return { ok: false, reason: prepared.error }
+  const expanded = prepared.text
+  // 单引号里的 $ 是程序自有占位（如 dpkg 格式串），不参与 shell 展开。
+  if (
+    /\$/.test(
+      expanded
+        .replace(/'[^']*'/g, "''")
+        .replace(/\{\{[^}]*\}\}/g, '')
+        .replace(/\\\$/g, ''),
+    )
+  ) {
+    return { ok: false, reason: '包含未确定的变量展开' }
+  }
+  for (const segment of splitSegments(expanded)) {
+    const words = splitWords(stripPrivilege(segment))
+    const bin = basename(words[0] ?? '')
+    if (!bin) continue
+    if (bin === 'xargs') {
+      // xargs 只允许执行批处理允许集合里的命令。
+      const rest = words.slice(1).filter((word) => !word.startsWith('-'))
+      const inner = basename(rest[0] ?? '')
+      if (!inner || (!BATCH_READONLY_BINS.has(inner) && !NEUTRAL_COMMANDS.has(inner))) {
+        return { ok: false, reason: 'xargs 需要执行只读命令' }
+      }
+      continue
+    }
+    if (!BATCH_READONLY_BINS.has(bin) && !NEUTRAL_COMMANDS.has(bin)) {
+      return { ok: false, reason: `批处理包含未知命令：${bin}` }
+    }
+  }
+  const writes = SCRIPT_WRITE_PATTERN.exec(text)
+  if (writes) return { ok: false, reason: `包含写操作：${writes[0].trim().slice(0, 40)}` }
+  if (SCRIPT_POWER_PATTERN.test(text)) return { ok: false, reason: '包含关机或重启操作' }
+  if (SCRIPT_UNSAFE_ARGS_PATTERN.test(text)) {
+    return { ok: false, reason: '包含会执行外部命令或修改计划任务的参数' }
+  }
+  if (SCRIPT_FORBIDDEN_PATTERN.test(text)) {
+    return { ok: false, reason: '包含提权、内联解释器或网络传输' }
+  }
+  // curl 单独校验：只允许 GET/HEAD，且不能写文件或上传数据。
+  for (const match of text.matchAll(/\bcurl\b([^|;&\n]*)/g)) {
+    if (!curlReadonly(splitWords(match[1] ?? ''))) {
+      return { ok: false, reason: 'curl 调用包含写入或上传参数' }
+    }
+  }
+  return { ok: true, reason: '只读批处理命令' }
+}
+
+function analyzeShellReadonlyDepth(command: string, depth: number): ReadonlyAnalysis {
   const text = normalizeCommand(command ?? '')
   if (!text) return { readOnly: false, sensitive: false, reason: '空命令' }
   const sensitive = sensitiveReason(text)
   if (sensitive) return { readOnly: false, sensitive: true, reason: sensitive }
-  const segments = splitSegments(text)
+  const prepared = expandForAnalysis(stripShellOptions(text), depth)
+  if ('error' in prepared) {
+    return { readOnly: false, sensitive: false, reason: prepared.error }
+  }
+  const expanded = prepared.text
+  const segments = splitSegments(expanded)
   if (segments.length === 0) return { readOnly: false, sensitive: false, reason: '空命令' }
   if (!segments.every((segment) => segmentReadonly(segment))) {
-    return { readOnly: false, sensitive: false, reason: '包含非只读命令' }
+    // 逐段白名单不认识时，退回“无写操作特征”的批处理判定。
+    const batch = readonlyBatchScript(text)
+    return batch.ok
+      ? { readOnly: true, sensitive: false, reason: batch.reason }
+      : { readOnly: false, sensitive: false, reason: batch.reason }
   }
   return { readOnly: true, sensitive: false, reason: '只读命令' }
+}
+
+export function analyzeShellReadonly(command: string): ReadonlyAnalysis {
+  return analyzeShellReadonlyDepth(command, 0)
 }
 
 /** 计划里所有命令都是只读且不含敏感内容时，无需人工审批。 */

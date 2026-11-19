@@ -27,7 +27,8 @@ const SENSITIVE_NAME_PATTERNS = [
   'api-token',
   '.env',
   '.env.*',
-  '*.pem',
+  // 公开证书（cert.pem/fullchain.cer/*.crt）不算敏感；只有疑似私钥的命名才拦。
+  '*key*.pem',
   '*.key',
   '*.p12',
   '*.pfx',
@@ -342,13 +343,14 @@ function globSegmentRegExp(segment: string): RegExp | null {
 export function globMayHitSensitive(path: string): boolean {
   const value = stripQuotes(path)
   if (!GLOB_CHARS.test(value)) return false
-  return value
-    .split('/')
-    .filter((segment) => GLOB_CHARS.test(segment))
-    .some((segment) => {
-      const pattern = globSegmentRegExp(segment)
-      return !pattern || SENSITIVE_SAMPLE_NAMES.some((name) => pattern.test(name))
-    })
+  const segments = value.split('/').filter(Boolean)
+  const last = segments[segments.length - 1] ?? ''
+  // 只有文件名位置的通配符可能直接展开到敏感文件；目录段交给敏感目录名判断。
+  if (!GLOB_CHARS.test(last)) return false
+  // 目录内容通配（如 conf/*）无法逐一确认，按非敏感处理；明确的文件名通配仍会检查。
+  if (last === '*' || last === '.*') return false
+  const pattern = globSegmentRegExp(last)
+  return !pattern || SENSITIVE_SAMPLE_NAMES.some((name) => pattern.test(name))
 }
 
 /** 会把文件内容带进输出的命令；通配符可能展开到敏感文件时不能视为安全只读。 */

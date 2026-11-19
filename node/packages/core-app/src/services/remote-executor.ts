@@ -601,7 +601,7 @@ export function createRemoteToolExecutor(options: RemoteExecutorOptions): Remote
         const maxOutputChars = Math.max(
           256,
           Math.trunc(
-            Number(args.max_output_chars ?? (toolName === 'run_shell' ? 12_000 : 20_000)),
+            Number(args.max_output_chars ?? (toolName === 'run_shell' ? 120_000 : 60_000)),
           ) || 12_000,
         )
         const row = resolveServer(host)

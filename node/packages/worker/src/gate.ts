@@ -123,6 +123,10 @@ export function createRunGate(deps: GateDeps): {
           }
         }
       }
+      // 记忆写入是 Agent 自身的低风险内部写入，不打断排查流程。
+      if (tool.name === 'remember_fact' && mode !== 'always_ask') {
+        return { effect: 'allow', code: 'memory_write', reason: '记忆写入无需审批' }
+      }
       // 会话选定了服务器时，访问选择外的主机一律转审批（只读工具也不例外）。
       const selectedHosts = selectedHostScopes(session?.projectAliases ?? [])
       const requestedHost = String(arguments_.host ?? '').trim()
@@ -171,7 +175,12 @@ export function createRunGate(deps: GateDeps): {
       if (shellReadonly?.sensitive) {
         // 完全访问模式已允许任意 Shell/sudo；只读敏感读取不再逐条打断，
         // 写操作与灾难级命令仍由后续策略拦截。
-        if (mode === 'full' && (tool.name === 'run_shell' || tool.name === 'workspace_shell')) {
+        if (
+          mode === 'full' &&
+          (tool.name === 'run_shell' ||
+            tool.name === 'workspace_shell' ||
+            tool.name === 'run_command')
+        ) {
           return {
             effect: 'allow',
             code: 'full_sensitive_read',
@@ -214,7 +223,11 @@ export function createRunGate(deps: GateDeps): {
           }
         }
       }
-      if (tool.name === 'run_command' && mode !== 'always_ask' && shellReadonly?.readOnly) {
+      if (
+        (tool.name === 'run_command' || tool.name === 'run_shell') &&
+        mode !== 'always_ask' &&
+        shellReadonly?.readOnly
+      ) {
         const override = policyOverride(tool.name, shellCommand)
         if (override) return override
         if (tainted() && !readonlyShellCommand(shellCommand)) return taintedAsk

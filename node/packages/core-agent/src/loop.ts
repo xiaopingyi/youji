@@ -28,6 +28,7 @@ export const MAX_IDENTICAL_TOOL_CALLS = 3
  * 超出的调用回填“未执行”，由模型在下一轮继续。
  */
 export const MAX_TOOL_CALLS_PER_TURN = 1
+const META_TOOL_NAMES = new Set(['update_plan', 'search_tools', 'complete_goal', 'check_subagent'])
 
 const RETRYABLE_STATUS = new Set([408, 409, 425, 429, 500, 502, 503, 504, 520, 522, 524, 529])
 const RETRYABLE_CODES = new Set([
@@ -377,7 +378,12 @@ export async function runAgentLoop(options: AgentLoopOptions): Promise<AgentLoop
       if (signal?.aborted) return cancelled()
       if (budgetReached()) return stopForBudget()
 
-      if (index >= MAX_TOOL_CALLS_PER_TURN) {
+      // 计划/发现类元工具不占“本轮一个工具”的名额，避免把真正的批处理挤掉。
+      const meta = META_TOOL_NAMES.has(call.name)
+      const executedThisTurn = pendingCalls
+        .slice(0, index)
+        .filter((item) => !META_TOOL_NAMES.has(item.name)).length
+      if (!meta && executedThisTurn >= MAX_TOOL_CALLS_PER_TURN) {
         emit('tool_call', { id: call.id, name: call.name, arguments: call.arguments ?? {} })
         recordToolResult(
           call,
