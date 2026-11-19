@@ -794,6 +794,15 @@ export function InlineRunProcess({ run, events, deciding, continuing, canContinu
           )}
         </div>
       )}
+      {/* 收起时仍保留每一步的说明，和 Qoder 一样“过程可折叠、结论常驻” */}
+      {!runOpen &&
+        groups.map((group) =>
+          group.narration ? (
+            <div className="run-step-output markdown-body" key={`note-${group.key}`}>
+              <LazyMarkdown>{group.narration}</LazyMarkdown>
+            </div>
+          ) : null,
+        )}
       {/* 收起时插话仍然可见，不能跟着执行过程一起藏起来 */}
       {!runOpen &&
         injections.map((marker) => (
