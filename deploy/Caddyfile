@@ -1,0 +1,34 @@
+# YOUJI 反向代理配置（Caddy 2）。
+#
+# 用法：
+#   1. 把下面的域名换成你的，或在 compose 里通过 YOUJI_DOMAIN 环境变量注入
+#   2. docker compose --profile public up -d
+#
+# Caddy 会自动申请并续期 Let's Encrypt 证书，无需手动配置 TLS。
+
+{$YOUJI_DOMAIN} {
+	encode zstd gzip
+
+	reverse_proxy api:8787 {
+		# 关键：SSE 必须关闭响应缓冲，否则前端收不到实时输出。
+		# flush_interval -1 表示"每次写入立即刷出"。
+		flush_interval -1
+
+		# 长连接超时：SSE 靠服务端心跳保活，这里设 0 表示不主动断开。
+		transport http {
+			read_timeout 0
+			write_timeout 0
+			dial_timeout 10s
+		}
+
+		# X-Forwarded-Proto / X-Forwarded-Host / X-Forwarded-For 由 Caddy 自动设置，
+		# 不要手动 header_up，否则可能覆盖成错误值。
+		# 注意：后端只有设置了 OPS_AGENT_TRUST_PROXY=1 才会采信这些头。
+	}
+
+	# 健康检查不写访问日志，避免噪音
+	log {
+		output stdout
+		format console
+	}
+}
