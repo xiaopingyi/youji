@@ -11,8 +11,9 @@ jobs:
   set-public:
     runs-on: ubuntu-latest
     steps:
-      - name: Inspect package via GraphQL
+      - name: Inspect package schema
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh api graphql -f query='query { repository(owner: "xiaopingyi", name: "youji") { packages(packageType: CONTAINER, first: 10) { nodes { id name visibility } } } }'
+          gh api graphql -f query='query { packageType: __type(name: "PackageType") { enumValues { name } } package: __type(name: "Package") { fields { name } } }'
+          gh api graphql -f query='query { __schema { mutationType { fields { name } } } }' | jq -r '.data.__schema.mutationType.fields[].name' | grep -i package || true
