@@ -11,9 +11,8 @@ jobs:
   set-public:
     runs-on: ubuntu-latest
     steps:
-      - name: Set GHCR package visibility to public
+      - name: Inspect package via GraphQL
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh api --method PATCH /user/packages/container/youji -f visibility=public
-          gh api /user/packages/container/youji
+          gh api graphql -f query='query { repository(owner: "xiaopingyi", name: "youji") { packages(packageType: CONTAINER, first: 10) { nodes { id name visibility } } } }'
