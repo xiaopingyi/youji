@@ -5,7 +5,7 @@
   "license": "AGPL-3.0-only",
   "version": "0.1.0",
   "description": "YOUJI 桌面客户端",
-  "homepage": "https://xiaopingyi.github.io/youji/site/index.html",
+  "homepage": "https://youji.iagents.cloud/",
   "author": "yixiaoping <xiaopingyi@users.noreply.github.com>",
   "type": "module",
   "main": "electron/main.cjs",

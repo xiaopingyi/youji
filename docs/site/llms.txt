@@ -1,0 +1,16 @@
+# YOUJI
+
+> 本地优先的 AI 运维 Agent：用自然语言完成服务器巡检、排障与变更。读写分级、命令策略、人工审批、执行过程可回放，数据保存在本机。
+
+## 页面
+
+- [产品首页](https://youji.iagents.cloud/)
+- [功能全景](https://youji.iagents.cloud/features.html)
+- [安全与治理](https://youji.iagents.cloud/security.html)
+- [文档](https://youji.iagents.cloud/docs.html)
+- [更新日志](https://youji.iagents.cloud/changelog.html)
+- [下载与安装](https://youji.iagents.cloud/download.html)
+
+## 源码
+
+- [GitHub 仓库](https://github.com/xiaopingyi/youji)

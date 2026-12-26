@@ -4,7 +4,7 @@
 
 ## 演示前检查
 
-1. 打开产品站：`https://xiaopingyi.github.io/youji/`。
+1. 打开产品站：`https://youji.iagents.cloud/`。
 2. 备用素材：`docs/assets/` 下的 6 张截图，均为虚构数据（10.20.0.x 主机、api.example.com 模型）。
 3. 如需现场运行，使用隔离 dev 环境（`cd webui && npm run dev:web`），不要使用真实生产主机与真实凭据。
 4. 真实模型验收凭证只放在环境变量里，演示结束后清理临时会话与 `/tmp` 文件。
@@ -71,7 +71,7 @@
 
 ### 4:10–4:40 架构与安全：把「为什么」讲清楚
 
-切到[架构设计](https://xiaopingyi.github.io/youji/architecture.html)与[安全与权限](https://xiaopingyi.github.io/youji/security.html)。
+切到[架构设计](https://youji.iagents.cloud/docs.html#intro)与[安全与权限](https://youji.iagents.cloud/security.html)。
 
 三句话收束：
 

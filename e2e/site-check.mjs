@@ -6,7 +6,7 @@ const SHOTS = process.env.SITE_SHOTS || '/tmp/ops-site-shots';
 const CHROME =
   process.env.CHROME_PATH ||
   '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
-const PAGES = ['/', '/product.html', '/architecture.html', '/security.html', '/quickstart.html', '/404.html'];
+const PAGES = ['/', '/features.html', '/security.html', '/docs.html', '/changelog.html', '/download.html'];
 
 const { chromium } = await loadPlaywright();
 const browser = await chromium.launch({ executablePath: CHROME, headless: true });
@@ -109,7 +109,7 @@ try {
     check(info.brokenImages.length === 0, `${pathname} images`, info.brokenImages.join(', '));
     check(info.textLength > 700 || is404, `${pathname} crawlable text`, `${info.textLength} chars`);
     if (!is404) {
-      check(info.canonical.includes('xiaopingyi.github.io/youji/'), `${pathname} canonical host`, info.canonical);
+      check(info.canonical.includes('youji.iagents.cloud/'), `${pathname} canonical host`, info.canonical);
       check(Boolean(info.ogTitle), `${pathname} og:title`);
       check(Boolean(info.ogImage), `${pathname} og:image`);
       check(info.robots.includes('index'), `${pathname} robots`, info.robots);
@@ -153,7 +153,7 @@ try {
   }
 
   for (const url of [...internalLinks].sort()) {
-    const res = await context.request.get(url);
+    const res = await context.request.head(url);
     check(res.status() === 200, `internal link ${url}`, String(res.status()));
   }
   console.log(`internal links checked: ${internalLinks.size}`);

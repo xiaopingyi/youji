@@ -24,7 +24,8 @@ export async function loadPlaywright() {
   ].filter(Boolean);
   for (const candidate of candidates) {
     try {
-      return await import(candidate);
+      const mod = await import(candidate);
+      return mod.chromium ? mod : (mod.default ?? mod);
     } catch {
       // 尝试下一个来源
     }
