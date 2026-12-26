@@ -271,6 +271,9 @@ async function installMockBackend(page: Page, state: MockBackendState) {
     if (path === '/api/usage/alerts') {
       return json(route, { alerts: [], exceeded: false })
     }
+    if (path === '/api/device/capability') {
+      return json(route, { canWrite: true, role: 'admin', deviceName: 'e2e' })
+    }
 
     // 2. Sessions list
     if (path === '/api/sessions' && method === 'GET') {
@@ -389,6 +392,9 @@ async function installMockBackend(page: Page, state: MockBackendState) {
       const session = state.sessions.find((s) => s.id === decodeURIComponent(readMatch[1]))
       if (session) session.unread = false
       return json(route, session ?? { id: readMatch[1], unread: false })
+    }
+    if (/^\/api\/sessions\/[^/]+\/lease$/.test(path)) {
+      return json(route, { holder: null, mine: true, canWrite: true })
     }
     if (/^\/api\/sessions\/[^/]+\/(leases|attachments|file-checkpoints)$/.test(path)) {
       return json(route, [])

@@ -61,8 +61,10 @@ export function useDeviceCapability(): DeviceCapability & { refresh: () => void 
   const load = useCallback(async () => {
     setLoading(true)
     try {
-      const result = await request<{ canWrite: boolean }>('/api/device/capability')
-      setCanWrite(result.canWrite)
+      const result = await request<{ canWrite?: boolean }>('/api/device/capability')
+      if (typeof result?.canWrite === 'boolean') {
+        setCanWrite(result.canWrite)
+      }
       setError(null)
     } catch (err) {
       // 旧后端没有该接口时保持可写，避免误锁住界面；真正拦截仍在后端。
@@ -94,7 +96,14 @@ export function useSessionLease(
   const load = useCallback(async () => {
     if (!sessionId || !enabled) return
     try {
-      setLease(await request<SessionLease>(`/api/sessions/${sessionId}/lease`))
+      const result = await request<Partial<SessionLease>>(`/api/sessions/${sessionId}/lease`)
+      if (result && typeof result.mine === 'boolean') {
+        setLease({
+          holder: result.holder ?? null,
+          mine: result.mine,
+          canWrite: typeof result.canWrite === 'boolean' ? result.canWrite : true,
+        })
+      }
     } catch {
       // 读取失败时按"自己可写"处理，不误伤正常使用。
     }
