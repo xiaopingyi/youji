@@ -195,6 +195,11 @@ describe('会话写入租约', () => {
     const owner = device('dev_a', 'admin')
     const other = device('dev_b', 'admin')
     acquireLease(handle.db, 's1', owner)
+    handle.db
+      .update(sessionLeases)
+      .set({ expiresAt: new Date(Date.now() + 1000).toISOString() })
+      .where(eq(sessionLeases.sessionId, 's1'))
+      .run()
     const before = readLease(handle.db, 's1')?.expiresAt
     expect(renewLease(handle.db, 's1', other)).toBe(false)
     expect(renewLease(handle.db, 's1', owner)).toBe(true)
