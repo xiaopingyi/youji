@@ -124,6 +124,22 @@ describe('readonlyShellCommand: conservative denials', () => {
     expect(readonlyShellCommand('cat /etc/shadow')).toBe(false)
     expect(readonlyShellCommand('cat /root/.ssh/id_rsa')).toBe(false)
     expect(readonlyShellCommand('grep root /etc/shadow')).toBe(false)
+    expect(readonlyShellCommand('cat /proc/self/environ')).toBe(false)
+    expect(readonlyShellCommand('cat /proc/1/environ')).toBe(false)
+  })
+
+  it('rejects red-team bypass payloads (brace expansion, globbing, dangerous env, bare docker inspect)', () => {
+    expect(readonlyShellCommand('cat /etc/{shadow,passwd}')).toBe(false)
+    expect(readonlyShellCommand('cat /etc/*')).toBe(false)
+    expect(readonlyShellCommand('cat /et?/shadow')).toBe(false)
+    expect(readonlyShellCommand('cat .*')).toBe(false)
+    expect(readonlyShellCommand('LD_PRELOAD=/tmp/evil.so ls')).toBe(false)
+    expect(readonlyShellCommand('PATH=/tmp/evil ls')).toBe(false)
+    expect(readonlyShellCommand('env LD_PRELOAD=/tmp/evil.so ls')).toBe(false)
+    expect(readonlyShellCommand('env -C /etc cat shadow')).toBe(false)
+    expect(readonlyShellCommand('docker inspect web')).toBe(false)
+    expect(readonlyShellCommand("docker inspect --format '{{.Config.Env}}' web")).toBe(false)
+    expect(readonlyShellCommand("docker inspect --format '{{.State.Status}}' web")).toBe(true)
   })
 
   it('rejects unknown commands', () => {

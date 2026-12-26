@@ -143,6 +143,11 @@ CREATE TABLE app_settings (
 	embedding_base_url VARCHAR(500), 
 	embedding_model VARCHAR(200), 
 	ops_monitoring_enabled BOOLEAN NOT NULL, 
+	default_permission_mode VARCHAR(16) NOT NULL DEFAULT 'auto', 
+	proxy_mode VARCHAR(16) NOT NULL DEFAULT 'system', 
+	proxy_url VARCHAR(500), 
+	proxy_username VARCHAR(200), 
+	proxy_no_proxy TEXT, 
 	updated_at DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL, 
 	PRIMARY KEY (id)
 );
@@ -1047,6 +1052,55 @@ CREATE TABLE secrets (
 	rotated_at DATETIME, 
 	PRIMARY KEY (ref)
 );
+
+CREATE TABLE devices (
+	id VARCHAR(36) NOT NULL, 
+	name VARCHAR(100) NOT NULL, 
+	platform VARCHAR(32), 
+	token_hash VARCHAR(128) NOT NULL, 
+	role VARCHAR(16) NOT NULL DEFAULT 'viewer', 
+	status VARCHAR(16) NOT NULL DEFAULT 'active', 
+	inventory TEXT, 
+	requests_seen INTEGER NOT NULL DEFAULT 1, 
+	created_at DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL, 
+	last_seen_at DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL, 
+	approved_at DATETIME, 
+	revoked_at DATETIME, 
+	PRIMARY KEY (id)
+);
+
+CREATE INDEX ix_devices_token ON devices (token_hash);
+
+CREATE INDEX ix_devices_status ON devices (status);
+
+CREATE TABLE device_requests (
+	id VARCHAR(36) NOT NULL, 
+	name VARCHAR(100) NOT NULL, 
+	platform VARCHAR(32), 
+	user_agent TEXT, 
+	client_ip VARCHAR(64), 
+	token_hash VARCHAR(128) NOT NULL, 
+	status VARCHAR(16) NOT NULL DEFAULT 'pending', 
+	decided_at DATETIME, 
+	device_id VARCHAR(36), 
+	created_at DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL, 
+	PRIMARY KEY (id)
+);
+
+CREATE INDEX ix_device_requests_status ON device_requests (status);
+
+CREATE TABLE session_leases (
+	id VARCHAR(36) NOT NULL, 
+	session_id VARCHAR(36) NOT NULL, 
+	device_id VARCHAR(64) NOT NULL, 
+	device_name VARCHAR(100) NOT NULL, 
+	acquired_at DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL, 
+	last_used_at DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL, 
+	expires_at DATETIME NOT NULL, 
+	PRIMARY KEY (id)
+);
+
+CREATE UNIQUE INDEX ix_session_leases_session ON session_leases (session_id);
 
 CREATE TABLE server_targets (
 	id VARCHAR(36) NOT NULL, 

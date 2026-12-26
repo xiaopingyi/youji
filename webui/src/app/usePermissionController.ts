@@ -1,4 +1,4 @@
-/* 权限模式切换与完全访问确认。 */
+/* 权限模式切换、默认模式记忆与完全访问首次确认。 */
 
 import {
   useCallback,
@@ -8,34 +8,65 @@ import {
   type SetStateAction,
 } from 'react'
 
+import {
+  hasConfirmedFullAccess,
+  markFullAccessConfirmed,
+  normalizePermissionMode,
+  type PermissionMode,
+} from './permissionPrefs'
+
 export function usePermissionController({
   permissionMode,
+  defaultPermissionMode,
   activeSessionId,
   setPermissionMode,
   updateSessionSettings,
+  persistDefaultPermissionMode,
 }: {
   permissionMode: string
+  defaultPermissionMode: PermissionMode
   activeSessionId: string | null
   setPermissionMode: Dispatch<SetStateAction<string>>
   updateSessionSettings: (patch: Record<string, unknown>) => Promise<void>
+  persistDefaultPermissionMode: (mode: PermissionMode) => Promise<void>
 }) {
   const [fullAccessConfirmOpen, setFullAccessConfirmOpen] = useState(false)
-  const pendingPermissionMode = useRef<string | null>(null)
+  const pendingPermissionMode = useRef<PermissionMode | null>(null)
+
+  const commitPermissionMode = useCallback(
+    async (mode: PermissionMode) => {
+      if (mode === 'full') markFullAccessConfirmed()
+      await persistDefaultPermissionMode(mode)
+      if (!activeSessionId) {
+        setPermissionMode(mode)
+        return
+      }
+      await updateSessionSettings({ permission_mode: mode })
+    },
+    [
+      activeSessionId,
+      persistDefaultPermissionMode,
+      setPermissionMode,
+      updateSessionSettings,
+    ],
+  )
 
   const applyPermissionMode = useCallback(
-    async (value: string) => {
-      if (value === 'full' && permissionMode !== 'full') {
+    async (rawValue: string) => {
+      const value = normalizePermissionMode(rawValue)
+      const needsConfirm =
+        value === 'full' &&
+        permissionMode !== 'full' &&
+        defaultPermissionMode !== 'full' &&
+        !hasConfirmedFullAccess()
+      if (needsConfirm) {
         pendingPermissionMode.current = value
         setFullAccessConfirmOpen(true)
         return
       }
-      if (!activeSessionId) {
-        setPermissionMode(value)
-        return
-      }
-      await updateSessionSettings({ permission_mode: value })
+      await commitPermissionMode(value)
     },
-    [activeSessionId, permissionMode, updateSessionSettings],
+    [commitPermissionMode, defaultPermissionMode, permissionMode],
   )
 
   const cancelFullAccess = useCallback(() => {
@@ -47,12 +78,8 @@ export function usePermissionController({
     const value = pendingPermissionMode.current ?? 'full'
     pendingPermissionMode.current = null
     setFullAccessConfirmOpen(false)
-    if (!activeSessionId) {
-      setPermissionMode(value)
-      return
-    }
-    await updateSessionSettings({ permission_mode: value })
-  }, [activeSessionId, updateSessionSettings])
+    await commitPermissionMode(value)
+  }, [commitPermissionMode])
 
   return {
     fullAccessConfirmOpen,

@@ -32,13 +32,22 @@ export function createStdioTransport(options: StdioTransportOptions): StdioTrans
     throw new Error(`启动 MCP 服务失败：${error instanceof Error ? error.message : String(error)}`)
   }
   const handlers: Array<(message: unknown) => void> = []
+  const MAX_STDOUT_BUFFER = 16 * 1024 * 1024
   let buffer = ''
   let stderrBuffer = ''
   let closed = false
 
+  child.stdin.on('error', (error) => {
+    stderrBuffer = `${stderrBuffer}\nstdin: ${error.message}`.slice(-4000)
+  })
   child.stdout.setEncoding('utf8')
   child.stdout.on('data', (chunk: string) => {
     buffer += chunk
+    if (buffer.length > MAX_STDOUT_BUFFER) {
+      stderrBuffer = `${stderrBuffer}\nstdout buffer exceeded ${MAX_STDOUT_BUFFER} bytes`.slice(-4000)
+      buffer = ''
+      return
+    }
     let index = buffer.indexOf('\n')
     while (index >= 0) {
       const line = buffer.slice(0, index).trim()
@@ -67,7 +76,9 @@ export function createStdioTransport(options: StdioTransportOptions): StdioTrans
 
   return {
     send(message) {
-      if (closed) throw new Error('MCP 传输已关闭')
+      if (closed || child.exitCode !== null || child.signalCode !== null) {
+        throw new Error('MCP 传输已关闭')
+      }
       child.stdin.write(`${JSON.stringify(message)}\n`)
     },
     onMessage(handler) {
@@ -81,9 +92,19 @@ export function createStdioTransport(options: StdioTransportOptions): StdioTrans
       } catch {
         // 进程可能已退出
       }
-      child.kill()
+      child.kill('SIGTERM')
+      const killTimer = setTimeout(() => {
+        if (child.exitCode === null && child.signalCode === null) {
+          try {
+            child.kill('SIGKILL')
+          } catch {
+            // 进程已退出
+          }
+        }
+      }, 1500)
+      killTimer.unref?.()
     },
     stderr: () => stderrBuffer.trim(),
-    exited: () => child.exitCode !== null,
+    exited: () => child.exitCode !== null || child.signalCode !== null,
   }
 }

@@ -337,11 +337,12 @@ async function applyPlan(
         const workspaceId = resolveValue(db, step.workspace ?? plan.workspace_id, refs)
         const serverId = resolveValue(db, step.server ?? step.target, refs)
         if (!workspaceId || !serverId) throw new Error('工作区或服务器无法解析')
-        if (!getWorkspace(db, workspaceId) || !getServerTarget(db, serverId)) {
+        const serverRow = getServerTarget(db, serverId)
+        if (!getWorkspace(db, workspaceId) || !serverRow) {
           throw new Error('工作区或服务器不存在')
         }
         createOpsProjectsService(db).resources.create(workspaceId, {
-          resourceId: serverId,
+          resourceId: serverRow.alias,
           environment: text(step.environment) || null,
           role: text(step.role) || null,
         })

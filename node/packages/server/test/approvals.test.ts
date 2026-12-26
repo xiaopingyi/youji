@@ -7,6 +7,8 @@ import {
   applySchema,
   approvals,
   capabilityLeases,
+  devices,
+  getApproval,
   getRun,
   listRunEvents,
   openDatabase,
@@ -19,6 +21,8 @@ import {
 import { eq } from 'drizzle-orm'
 
 import { buildApp } from '../src/app'
+import { hashDeviceToken } from '../src/device-auth'
+import { acquireLease, readLease } from '../src/access-control'
 
 const schemaPath = resolve(process.cwd(), '..', 'contracts', 'schema.sql')
 const handles: DatabaseHandle[] = []
@@ -104,8 +108,8 @@ function seedApproval(
   return id
 }
 
-function createApp(db: any): any {
-  return buildApp({ db, apiToken: null })
+function createApp(db: any, apiToken: string | null = null): any {
+  return buildApp({ db, apiToken })
 }
 
 function readLeaseRows(db: any): any[] {
@@ -151,6 +155,99 @@ describe('approvals module', () => {
     await app.close()
   })
 
+  it('rejects approval decisions from a viewer device', async () => {
+    const { db } = createDatabase()
+    seedApproval(db, { leaseScope: null })
+    db.insert(devices)
+      .values({
+        id: 'viewer-device',
+        name: '只读手机',
+        tokenHash: hashDeviceToken('viewer-token'),
+        role: 'viewer',
+        status: 'active',
+        requestsSeen: 1,
+        createdAt: new Date().toISOString(),
+        lastSeenAt: new Date().toISOString(),
+      })
+      .run()
+    const app = createApp(db, 'server-api-token')
+
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/approvals/a-1/decision',
+      headers: { authorization: 'Bearer viewer-token' },
+      payload: { decision: 'approved' },
+    })
+
+    expect(response.statusCode).toBe(403)
+    expect(response.json()).toMatchObject({ detail: '当前设备为只读，不能执行操作' })
+    expect(getRun(db, 'r-1')?.status).toBe('waiting_approval')
+    await app.close()
+  })
+
+  it('allows an operator device to decide and acquire the session lease', async () => {
+    const { db } = createDatabase()
+    seedApproval(db, { leaseScope: null })
+    const token = 'operator-token'
+    db.insert(devices)
+      .values({
+        id: 'operator-device',
+        name: 'Mac',
+        tokenHash: hashDeviceToken(token),
+        role: 'operator',
+        status: 'active',
+        requestsSeen: 1,
+        createdAt: new Date().toISOString(),
+        lastSeenAt: new Date().toISOString(),
+      })
+      .run()
+    const app = createApp(db, 'server-api-token')
+
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/approvals/a-1/decision',
+      headers: { authorization: `Bearer ${token}` },
+      payload: { decision: 'approved' },
+    })
+
+    expect(response.statusCode).toBe(200)
+    expect(response.json()).toMatchObject({ status: 'approved' })
+    expect(readLease(db, 's-1')?.deviceId).toBe('operator-device')
+    await app.close()
+  })
+
+  it('returns 409 when another device holds the session lease', async () => {
+    const { db } = createDatabase()
+    seedApproval(db, { leaseScope: null })
+    const token = 'operator-token'
+    db.insert(devices)
+      .values({
+        id: 'operator-device',
+        name: 'Mac',
+        tokenHash: hashDeviceToken(token),
+        role: 'operator',
+        status: 'active',
+        requestsSeen: 1,
+        createdAt: new Date().toISOString(),
+        lastSeenAt: new Date().toISOString(),
+      })
+      .run()
+    acquireLease(db, 's-1', { deviceId: 'other-device', name: '手机', role: 'admin', viaDevice: true })
+    const app = createApp(db, 'server-api-token')
+
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/approvals/a-1/decision',
+      headers: { authorization: `Bearer ${token}` },
+      payload: { decision: 'approved' },
+    })
+
+    expect(response.statusCode).toBe(409)
+    expect(response.json().detail).toContain('手机')
+    expect(getApproval(db, 'a-1')?.status).toBe('pending')
+    await app.close()
+  })
+
   it('returns AI risk review fields from approval extension payload', async () => {
     const { db } = createDatabase()
     seedApproval(db)
@@ -190,13 +287,13 @@ describe('approvals module', () => {
     expect(response.statusCode).toBe(200)
     expect(response.json()).toMatchObject({ status: 'rejected', decided_by: 'user' })
     expect(readLeaseRows(db)).toHaveLength(0)
-    expect(getRun(db, 'r-1')?.status).toBe('failed')
+    // 拒绝后保留 waiting_approval 由恢复扫描回传给模型继续总结/给替代方案，侧栏同步切回 running
+    expect(getRun(db, 'r-1')?.status).toBe('waiting_approval')
     expect(db.select().from(sessions).where(eq(sessions.id, 's-1')).get()?.lastRunStatus).toBe(
-      'failed',
+      'running',
     )
     const events = listRunEvents(db, 'r-1')
     expect(events.map((event) => event.kind)).toContain('approval_decided')
-    expect(events.at(-1)?.payload).toMatchObject({ status: 'failed' })
     await app.close()
   })
 

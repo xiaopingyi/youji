@@ -1,10 +1,28 @@
-# Node 后端 + 本地 SQLite：单进程运行，只启动 api 一个服务。
+# YOUJI 服务端部署。
+#
+# 三种用法：
+#   本机（默认）         docker compose up -d
+#   公网 + 域名 + HTTPS   docker compose --profile public up -d
+#   无公网，走穿透       docker compose --profile tunnel up -d
+#
+# 所有状态都在 ops_agent_data 卷里；备份 = 备份这个卷。
+# Node 后端 + 本地 SQLite：单进程运行，只启动一个 api。
 # Postgres/Redis 模式已冻结，不要并行启动多个 worker 争用同一个库。
+
 services:
   api:
     build:
       context: ..
       dockerfile: deploy/Dockerfile
+      args:
+        # 拉不到 Docker Hub（国内常见）时，改成镜像源：
+        #   docker.m.daocloud.io/library/node:22-bookworm-slim
+        NODE_IMAGE: ${NODE_IMAGE:-node:22-bookworm-slim}
+        APT_MIRROR: ${APT_MIRROR:-http://deb.debian.org/debian}
+        APT_SECURITY_MIRROR: ${APT_SECURITY_MIRROR:-http://deb.debian.org/debian-security}
+    image: youji-api:latest
+    # 默认只绑回环：在未完成设备绑定与认证前，不会意外暴露到局域网或公网。
+    # 需要局域网访问时改成 "8787:8787"，并确认已设置 OPS_AGENT_ALLOWED_HOSTS。
     ports:
       - "127.0.0.1:8787:8787"
     env_file:
@@ -12,9 +30,53 @@ services:
     environment:
       OPS_AGENT_PORT: "8787"
       OPS_AGENT_DATA_DIR: /data
+      OPS_AGENT_DB: /data/ops-agent.db
       OPS_AGENT_SCHEMA: /app/node/dist/schema.sql
+      # 让服务端知道自己在容器里：危险开关（如关闭认证）会被直接拒绝启动。
+      OPS_AGENT_CONTAINER: "1"
     volumes:
       - ops_agent_data:/data
+    # docker stop 后给 Node 10 秒走优雅关闭：在途 run 标记 cancelled 再退出。
+    stop_grace_period: 10s
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8787/api/health"]
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      retries: 3
+
+  # 有域名且能开 80/443 时使用：Caddy 自动申请并续期证书。
+  # 在 .env 里设置 OPS_AGENT_PUBLIC_URL=https://你的域名
+  caddy:
+    image: caddy:2-alpine
+    profiles: ["public"]
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # 没有公网 IP 时使用：cloudflared 主动外连，不需要在路由器开端口。
+  # 先在 Cloudflare Zero Trust 创建隧道，把 token 写进 .env 的 CLOUDFLARED_TOKEN。
+  # 注意：这条路径会暴露到公网，务必确认已绑定设备并了解其流量经过 Cloudflare。
+  cloudflared:
+    image: cloudflare/cloudflared:${CLOUDFLARED_VERSION:-2026.1.0}
+    profiles: ["tunnel"]
+    command: tunnel --no-autoupdate run --token ${CLOUDFLARED_TOKEN}
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
 
 volumes:
   ops_agent_data:
+  caddy_data:
+  caddy_config:

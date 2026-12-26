@@ -4,10 +4,34 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>YOUJI｜让运维，像代码一样可审查</title>
-  <meta name="description" content="本地优先的运维 Agent：堡垒机与跳板机接入、自然语言生成连接、一键生成服务器 Wiki、多台主机批量变更。每一步先计划、再审批、可回放。">
+  <meta name="description" content="本地优先的运维 Agent：SSH2 会话连接池复用、自然语言生成连接、一键生成服务器 Wiki、写操作红绿 Diff 审批、第三方 MCP 投毒防护与可回放审计。">
   <meta name="theme-color" content="#ffffff">
+  <link rel="canonical" href="https://youji.iagents.cloud/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="YOUJI">
+  <meta property="og:locale" content="zh_CN">
+  <meta property="og:title" content="YOUJI｜让运维，像代码一样可审查">
+  <meta property="og:description" content="本地优先的运维智能体：SSH2 连接池、服务器 Wiki、红绿 Diff 审批卡、WASM Bash AST 命令策略、Prompt Caching 实时成本与可回放审计。">
+  <meta property="og:url" content="https://youji.iagents.cloud/">
+  <meta property="og:image" content="https://youji.iagents.cloud/assets/og-cover.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="YOUJI｜让运维，像代码一样可审查">
+  <meta name="twitter:description" content="本地优先的运维智能体：每一步先计划、再审批、可回放。">
+  <meta name="twitter:image" content="https://youji.iagents.cloud/assets/og-cover.png">
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
   <link rel="stylesheet" href="assets/site.css">
+  <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "SoftwareApplication",
+      "name": "YOUJI",
+      "applicationCategory": "DeveloperApplication",
+      "operatingSystem": "macOS (Apple Silicon), Windows 10/11 (x64), Linux (ARM64)",
+      "softwareVersion": "0.1.0",
+      "description": "本地优先的 AI 远程运维智能体：SSH2 连接池、服务器 Wiki、红绿 Diff 写操作审批、WASM Bash AST 命令策略与可回放审计。",
+      "url": "https://youji.iagents.cloud/"
+    }
+  </script>
   <script>
     (function () {
       document.documentElement.classList.add('js');
@@ -31,9 +55,9 @@
 
   <header class="site-head">
     <div class="shell head-inner">
-      <a class="brand" href="index.html" aria-label="YOUJI首页">
+      <a class="brand" href="index.html" aria-label="YOUJI 首页">
         <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 64 64" aria-hidden="true"><line x1="17" y1="45" x2="47" y2="19" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" opacity=".5"/><circle cx="17" cy="45" r="4" fill="currentColor"/><circle cx="32" cy="32" r="4" fill="currentColor"/><rect x="41.5" y="13.5" width="11" height="11" rx="2.5" fill="currentColor"/></svg></span>
-        <span class="brand-text"><span class="brand-name">YOUJI</span><span class="brand-en">YOUJI</span></span>
+        <span class="brand-text"><span class="brand-name">YOUJI</span><span class="brand-en">OPS AGENT</span></span>
         <span class="brand-cn">运维智能体</span>
       </a>
       <nav class="site-nav" aria-label="主导航">
@@ -66,14 +90,14 @@
         <div class="hero-copy">
           <p class="eyebrow reveal">LOCAL-FIRST OPS AGENT · v0.1</p>
           <h1 class="reveal">让运维，<br>像代码一样可审查<span class="dot-accent">。</span></h1>
-          <p class="lede reveal">堡垒机与跳板机接入、自然语言生成连接、一键生成服务器 Wiki、多台主机批量变更。每一步先计划、再审批、可回放。</p>
+          <p class="lede reveal">堡垒机与跳板机接入、SSH2 会话级连接复用池、一键生成服务器 Wiki、写操作红绿 Diff 审批、多台主机批量变更。每一步先计划、再审批、可回放。</p>
           <div class="hero-actions reveal">
             <a class="btn btn-primary" href="download.html">下载客户端 <span aria-hidden="true">→</span></a>
             <a class="btn btn-ghost" href="features.html">查看功能</a>
           </div>
           <div class="hero-meta reveal">
             <span><svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 8.5l3 3 7-7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>本地优先</span>
-            <span><svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 8.5l3 3 7-7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>三层约束</span>
+            <span><svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 8.5l3 3 7-7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>WASM AST 策略 + Diff 审批</span>
             <span><svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 8.5l3 3 7-7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>可回放</span>
           </div>
         </div>
@@ -82,24 +106,64 @@
           <figure class="shot">
             <div class="shot-bar">
               <span><span class="dots"><i></i><i></i><i></i></span><b>YOUJI</b></span>
-              <span><span class="shot-context">会话 · web-01 磁盘巡检</span> <a class="shot-open" href="../assets/chat-inspection.png" data-light-href="../assets/chat-inspection.png" data-dark-href="../assets/chat-inspection-dark.png" target="_blank" rel="noopener">原图 ↗</a></span>
+              <span><span class="shot-context">会话 · web-01 磁盘巡检</span> <a class="shot-open" href="../assets/chat-inspection.webp" data-light-href="../assets/chat-inspection.webp" data-dark-href="../assets/chat-inspection-dark.webp">查看大图</a></span>
             </div>
-            <a class="shot-link" href="../assets/chat-inspection.png" data-light-href="../assets/chat-inspection.png" data-dark-href="../assets/chat-inspection-dark.png" target="_blank" rel="noopener"><img class="shot-img-light" src="../assets/chat-inspection.png" width="1440" height="1120" alt="YOUJI 会话界面：web-01 磁盘巡检，两条只读命令并行执行，结果以表格列出挂载点与使用率" fetchpriority="high"><img class="shot-img-dark" src="../assets/chat-inspection-dark.png" width="1440" height="1120" alt="YOUJI 会话界面：web-01 磁盘巡检，两条只读命令并行执行，结果以表格列出挂载点与使用率" loading="lazy"></a>
-            <figcaption>同一轮并行执行两条只读命令，结论以表格呈现；需要清理时，先提出变更单再等待审批。</figcaption>
+            <a class="shot-link" href="../assets/chat-inspection.webp" data-light-href="../assets/chat-inspection.webp" data-dark-href="../assets/chat-inspection-dark.webp"><img class="shot-img-light" src="../assets/chat-inspection.webp" width="1440" height="900" alt="YOUJI 会话界面：web-01 磁盘与服务只读巡检，展示 3 次工具调用、缓存命中率 78% 与预估费用、挂载点表格与根因结论" fetchpriority="high"><img class="shot-img-dark" src="../assets/chat-inspection-dark.webp" width="1440" height="900" alt="YOUJI 会话界面：web-01 磁盘与服务只读巡检，展示 3 次工具调用、缓存命中率 78% 与预估费用、挂载点表格与根因结论" loading="lazy"></a>
+            <figcaption>只读命令经 SSH2 连接池复用执行，实时展示 Prompt 缓存命中率与预估费用；需要改动时先出变更 Diff 再等待审批。</figcaption>
           </figure>
         </div>
       </div>
     </section>
 
+    <section class="section" id="onboard">
+      <div class="shell">
+        <div class="section-head reveal">
+          <span class="section-no">00 / 上手</span>
+          <div>
+            <h2>不用从零配一遍。</h2>
+            <p class="lede">本机已有的模型、SSH 配置和登录流程可以直接带过来；缺的那一点，用一句话补齐。</p>
+          </div>
+        </div>
+
+        <div class="detail-grid reveal">
+          <div class="detail"><b>从 5 类客户端导入模型</b><p>扫描 Qoder / Qoder CN、WorkBuddy、OpenCode、Claude Code、Codex 的本机自定义端点与模型；勾选即导入，重复模型自动跳过。密钥由系统钥匙串加密保存，界面只显示尾号。</p></div>
+          <div class="detail"><b>一句话添加连接</b><p>描述目标、跳板与登录方式，先生成计划：缺什么字段、与现有对象是否冲突、需要补哪些密钥都列出来；确认后再写入，写入始终审批。</p></div>
+          <div class="detail"><b>SSH 配置直接导入</b><p>读取 <code>~/.ssh/config</code> 的别名、HostName、用户、端口、密钥与 ProxyJump，导入后可以批量测试，并通过会话级 SSH2 连接池复用连接。</p></div>
+          <div class="detail"><b>录制一次登录</b><p>对已保存的 native_tssh 目标正常登录一次，把菜单与 Expect 步骤存成交互流程；密码与动态口令自动脱敏，不写入草稿。</p></div>
+        </div>
+
+        <p class="small mt-24 reveal">导入会先展示将要新增的服务与模型，可逐个取消，不会覆盖已有配置。详细步骤见<a href="docs.html#import-model">文档</a>，也可以<a href="#demo">观看完整流程演示</a>。</p>
+      </div>
+    </section>
+
     <div class="loop" aria-label="运维闭环">
       <div class="shell loop-inner">
-        <a class="loop-step" href="#connect"><span class="loop-no">01</span><span><b>接入</b><small>服务器、堡垒机、链路分层管理</small></span></a>
+        <a class="loop-step" href="#connect"><span class="loop-no">01</span><span><b>接入</b><small>分层链路与 SSH2 连接复用池</small></span></a>
         <a class="loop-step" href="#facts"><span class="loop-no">02</span><span><b>看清</b><small>采集事实，生成服务器 Wiki</small></span></a>
-        <a class="loop-step" href="#plan"><span class="loop-no">03</span><span><b>计划</b><small>先生成计划，再执行</small></span></a>
-        <a class="loop-step" href="#fleet"><span class="loop-no">04</span><span><b>变更</b><small>逐台审批，逐台留痕</small></span></a>
-        <a class="loop-step" href="#audit"><span class="loop-no">05</span><span><b>审计</b><small>事件按序号可回放</small></span></a>
+        <a class="loop-step" href="#plan"><span class="loop-no">03</span><span><b>计划</b><small>先出计划与 Diff，再人工审批</small></span></a>
+        <a class="loop-step" href="#fleet"><span class="loop-no">04</span><span><b>变更</b><small>逐台审批，逐台核验与留痕</small></span></a>
+        <a class="loop-step" href="#audit"><span class="loop-no">05</span><span><b>审计</b><small>序号事件回放与费用透明</small></span></a>
       </div>
     </div>
+
+    <section class="section" id="demo">
+      <div class="shell">
+        <div class="section-head reveal">
+          <span class="section-no">DEMO / 演示</span>
+          <div>
+            <h2>先看一条完整流程。</h2>
+            <p class="lede">从导入模型到运维与审计，1 分 38 秒，含语音解说与轻背景音乐。</p>
+          </div>
+        </div>
+
+        <button class="video-card video-card-wide reveal" type="button" data-video="assets/videos/full-tour.webm" data-poster="assets/videos/full-tour.jpg" data-title="完整流程演示" data-desc="导入模型、自然语言添加服务器、审批写入、运维控制台、功能全景与审计回放一次走完。">
+          <span class="video-thumb"><img src="assets/videos/full-tour.jpg" width="1440" height="900" loading="lazy" alt="完整流程演示封面：从导入模型到运维与审计"><span class="video-play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5.5l10 6.5-10 6.5z" fill="currentColor"/></svg></span><span class="video-time">1 分 38 秒</span></span>
+          <span class="video-meta"><b>完整流程演示</b><small>导入模型、自然语言添加服务器、审批、运维、功能全景与审计回放。</small></span>
+        </button>
+
+        <p class="small mt-24">示例数据；完整视频含语音解说与轻背景音乐。更多短视频见<a href="features.html#videos">功能页</a>。</p>
+      </div>
+    </section>
 
     <section class="section" id="connect">
       <div class="shell">
@@ -107,7 +171,7 @@
           <span class="section-no">01 / 接入</span>
           <div>
             <h2>先接进现有环境，再谈自动化。</h2>
-            <p class="lede">不要求你迁移堡垒机，也不假设所有主机都能直连。服务器、堡垒机、链路与交互流程分开管理，现成的 SSH 配置直接导入。</p>
+            <p class="lede">不要求你迁移堡垒机，也不假设所有主机都能直连。服务器、堡垒机、链路与交互流程分开管理，并内置会话级 SSH2 连接复用池，多步排障免去反复 TCP/SSH 握手。</p>
           </div>
         </div>
 
@@ -118,8 +182,8 @@
               <p>服务器记地址与目标凭据，堡垒机记入口与 MFA，链路记怎么走，交互流程记登录后要点哪些菜单。</p>
             </li>
             <li>
-              <b>链路可以复用</b>
-              <p>一条经堡垒机的链路可被多台主机共用。改一次入口，不用逐台重配。</p>
+              <b>SSH2 会话级连接复用池</b>
+              <p>按目标、凭据摘要与跳板链严格隔离；支持 singleflight 首连合并、多 channel 并发复用、断连静默重建与空闲 TTL 回收，真实容器靶机多步巡检复用率达 94.7%。</p>
             </li>
             <li>
               <b>从 ~/.ssh/config 导入</b>
@@ -127,7 +191,7 @@
             </li>
             <li>
               <b>凭据各归其位</b>
-              <p>堡垒机密码只用于堡垒机登录，目标机凭据挂在服务器上；界面掩码，日志不落明文。</p>
+              <p>堡垒机密码只用于堡垒机登录，目标机凭据挂在服务器上；桌面端优先由 macOS Keychain / Windows DPAPI（safeStorage）托管密钥。</p>
             </li>
           </ul>
 
@@ -144,8 +208,8 @@
             </div>
             <div class="chain-node">
               <span class="chain-key">ROUTE</span>
-              <b>链路</b>
-              <p>直连、ProxyJump 或经堡垒机。链路独立于服务器，可以复用与替换。</p>
+              <b>链路与连接池</b>
+              <p>直连、ProxyJump 或经堡垒机。同会话连续排障自动复用底层 SSH2 会话与跳板链。</p>
             </div>
             <div class="chain-node">
               <span class="chain-key">TARGET</span>
@@ -163,7 +227,7 @@
           <span class="section-no">02 / 事实</span>
           <div>
             <h2>一键生成服务器 Wiki，先看清再动手。</h2>
-            <p class="lede">巡检之前先采集：端口归属、证书、cron、防火墙、补丁、容器、compose 与依赖。采集结果成为带时间和证据的事实，而不是模型的猜测。</p>
+            <p class="lede">巡检之前先采集：身份访问、服务端口、证书、cron、防火墙、存储容量、容器与依赖。采集结果成为带时间和证据的八类结构化事实，而不是模型的猜测。</p>
           </div>
         </div>
 
@@ -171,10 +235,10 @@
           <figure class="shot reveal">
             <div class="shot-bar">
               <span><span class="dots"><i></i><i></i><i></i></span><b>YOUJI</b></span>
-              <span><span class="shot-context">最近更新 · 11:29</span> <a class="shot-open" href="../assets/ops-wiki.png" data-light-href="../assets/ops-wiki.png" data-dark-href="../assets/ops-wiki-dark.png" target="_blank" rel="noopener">原图 ↗</a></span>
+              <span><span class="shot-context">Wiki · web-01 · v4</span> <a class="shot-open" href="../assets/ops-wiki.webp" data-light-href="../assets/ops-wiki.webp" data-dark-href="../assets/ops-wiki-dark.webp">查看大图</a></span>
             </div>
-            <a class="shot-link" href="../assets/ops-wiki.png" data-light-href="../assets/ops-wiki.png" data-dark-href="../assets/ops-wiki-dark.png" target="_blank" rel="noopener"><img class="shot-img-light" src="../assets/ops-wiki.png" width="1440" height="1120" loading="lazy" alt="服务器 Wiki 界面：磁盘巡检手册，左侧目录，正文包含巡检频率、标准处置与常用命令表格"><img class="shot-img-dark" src="../assets/ops-wiki-dark.png" width="1440" height="1120" loading="lazy" alt="服务器 Wiki 界面：磁盘巡检手册，左侧目录，正文包含巡检频率、标准处置与常用命令表格"></a>
-            <figcaption>手册不是模型写的一段说明，而是从采集结果整理出的可维护文档。</figcaption>
+            <a class="shot-link" href="../assets/ops-wiki.webp" data-light-href="../assets/ops-wiki.webp" data-dark-href="../assets/ops-wiki-dark.webp"><img class="shot-img-light" src="../assets/ops-wiki.webp" width="1440" height="900" loading="lazy" alt="服务器 Wiki 界面：web-01 结构化档案，左侧服务器列表，正文按身份与访问、服务与端口、存储与容量分节呈现，带 v4 版本与右侧目录"><img class="shot-img-dark" src="../assets/ops-wiki-dark.webp" width="1440" height="900" loading="lazy" alt="服务器 Wiki 界面：web-01 结构化档案，左侧服务器列表，正文按身份与访问、服务与端口、存储与容量分节呈现，带 v4 版本与右侧目录"></a>
+            <figcaption>手册不是模型自由发挥的说明，而是从只读采集事实投影出的结构化可维护文档。</figcaption>
           </figure>
 
           <div class="stack reveal">
@@ -189,22 +253,22 @@
               </li>
               <li>
                 <b>手册有版本</b>
-                <p>Wiki 改动有版本与回滚；服务器换人维护，上下文不丢。</p>
+                <p>Wiki 改动支持版本对比、Pin 固定与一键回滚；服务器换人维护，上下文不丢。</p>
               </li>
               <li>
-                <b>从事实到处置</b>
-                <p>巡检频率、标准处置与常用命令写在同一篇手册里，<br>排查时不用另找文档。</p>
+                <b>只读连接诊断</b>
+                <p>连不上时先核目标与 profile，跨来源范围一次批准，再分层核对网络、云侧、SSH 与主机证据；未知如实报告。</p>
               </li>
             </ul>
             <div class="tags" aria-label="采集面">
-              <span class="tag">端口归属</span>
-              <span class="tag">证书</span>
-              <span class="tag">cron</span>
-              <span class="tag">防火墙</span>
-              <span class="tag">补丁</span>
-              <span class="tag">容器</span>
-              <span class="tag">compose</span>
-              <span class="tag">依赖</span>
+              <span class="tag">身份与访问</span>
+              <span class="tag">服务与端口</span>
+              <span class="tag">网络暴露面</span>
+              <span class="tag">存储容量</span>
+              <span class="tag">证书与 cron</span>
+              <span class="tag">安全合规</span>
+              <span class="tag">容器与依赖</span>
+              <span class="tag">变更事件</span>
             </div>
           </div>
         </div>
@@ -214,10 +278,10 @@
     <section class="section" id="plan">
       <div class="shell">
         <div class="section-head reveal">
-          <span class="section-no">03 / 计划</span>
+          <span class="section-no">03 / 计划与审批</span>
           <div>
-            <h2>说清楚连哪台、改什么，<br>先生成计划。</h2>
-            <p class="lede">模型可以把自然语言变成连接配置，但不会直接改。计划只读生成，列出缺失字段、冲突与密钥需求；你确认后，执行再走一次审批。</p>
+            <h2>说清楚改哪台、改哪行，<br>先核对 Diff 再放行。</h2>
+            <p class="lede">配置文件修改会在审批卡内直接展开原生红绿 Diff 与风险快判；连接变更先走只读计划，再经人工审批落库。运行中随时可点急停或按 ⌘. / Ctrl+. 终止。</p>
           </div>
         </div>
 
@@ -225,38 +289,38 @@
           <div class="stack reveal">
             <ul class="checks">
               <li>
+                <b>文件修改原生红绿 Diff</b>
+                <p><span class="code-inline">remote_file_patch</span> / <span class="code-inline">write</span> 在审批卡里直接渲染增删行对照与多行预览，不再让你盯着转义 JSON 盲批。</p>
+              </li>
+              <li>
                 <b>计划与执行分离</b>
-                <p><span class="code-inline">config_plan</span> 不写库；确认后才调用 <span class="code-inline">config_apply</span>，<br>且该工具始终需要审批。</p>
+                <p><span class="code-inline">config_plan</span> 只读不写库；确认并补齐密钥后才调用 <span class="code-inline">config_apply</span>，且始终需要审批。</p>
               </li>
               <li>
-                <b>敏感信息不进聊天</b>
-                <p>密钥与密码通过安全填写弹窗提交，会话里只留下字段是否就绪。</p>
+                <b>运行中急停与显式插话</b>
+                <p>急停按钮全程常驻（输入草稿时也不消失）并支持全局 <span class="code-inline">⌘.</span> / <span class="code-inline">Ctrl+.</span>；运行中可直接点「插话」或 <span class="code-inline">⌘/Ctrl+Enter</span> 动态纠偏。</p>
               </li>
               <li>
-                <b>第一版只做新建</b>
-                <p>不静默修改既有连接，避免“帮你优化”变成意外变更。</p>
-              </li>
-              <li>
-                <b>计划可读</b>
-                <p>步骤、目标与影响范围以只读预览呈现，批准前可以逐项核对。</p>
+                <b>审批决策与范围留痕</b>
+                <p>提供「仅本次批准」「重复此命令 30 分钟」「拒绝」三种动作；拒绝结果会回传给模型并完整落库。</p>
               </li>
             </ul>
             <div class="tags">
-              <span class="tag">config_plan</span>
-              <span class="tag green">你确认</span>
-              <span class="tag">config_apply</span>
-              <span class="tag">审批</span>
+              <span class="tag">Diff 预览</span>
+              <span class="tag green">人工审批</span>
+              <span class="tag">⌘. 急停</span>
+              <span class="tag">动态插话</span>
             </div>
-            <div class="note">写操作不会因为模型“觉得安全”而放行。<br>批准范围、命令原文与结果一起落库。</div>
+            <div class="note">显式审批要求不会因为模型“觉得安全”而取消。<br>AI 风险快判仅作辅助参考，最终决定权始终归人。</div>
           </div>
 
           <figure class="shot reveal">
             <div class="shot-bar">
               <span><span class="dots"><i></i><i></i><i></i></span><b>YOUJI</b></span>
-              <span><span class="shot-context">等待审批 · 3s</span> <a class="shot-open" href="../assets/approval.png" data-light-href="../assets/approval.png" data-dark-href="../assets/approval-dark.png" target="_blank" rel="noopener">原图 ↗</a></span>
+              <span><span class="shot-context">等待审批 · Diff 核对</span> <a class="shot-open" href="../assets/approval.webp" data-light-href="../assets/approval.webp" data-dark-href="../assets/approval-dark.webp">查看大图</a></span>
             </div>
-            <a class="shot-link" href="../assets/approval.png" data-light-href="../assets/approval.png" data-dark-href="../assets/approval-dark.png" target="_blank" rel="noopener"><img class="shot-img-light" src="../assets/approval.png" width="1440" height="1120" loading="lazy" alt="写操作审批卡片：touch release-check.txt，标记为需要审批与中风险，提供仅本次批准、重复此命令 30 分钟与拒绝三个选项"><img class="shot-img-dark" src="../assets/approval-dark.png" width="1440" height="1120" loading="lazy" alt="写操作审批卡片：touch release-check.txt，标记为需要审批与中风险，提供仅本次批准、重复此命令 30 分钟与拒绝三个选项"></a>
-            <figcaption>写操作进入审批：命令原文、风险标签与批准范围同时可见。</figcaption>
+            <a class="shot-link" href="../assets/approval.webp" data-light-href="../assets/approval.webp" data-dark-href="../assets/approval-dark.webp"><img class="shot-img-light" src="../assets/approval.webp" width="1440" height="900" loading="lazy" alt="写操作审批卡片：修改 web-01 的 /etc/nginx/nginx.conf，直接渲染红绿 Diff 对照（worker_connections 1024 改为 4096）、AI 风险参考与仅本次批准/重复 30 分钟/拒绝按钮"><img class="shot-img-dark" src="../assets/approval-dark.webp" width="1440" height="900" loading="lazy" alt="写操作审批卡片：修改 web-01 的 /etc/nginx/nginx.conf，直接渲染红绿 Diff 对照（worker_connections 1024 改为 4096）、AI 风险参考与仅本次批准/重复 30 分钟/拒绝按钮"></a>
+            <figcaption>写操作进入审批：文件红绿 Diff、策略原因、AI 风险参考、批准范围与底部常驻急停按钮同时可见。</figcaption>
           </figure>
         </div>
       </div>
@@ -268,17 +332,17 @@
           <span class="section-no">04 / 多机</span>
           <div>
             <h2>多台一起管，每一台都单独留痕。</h2>
-            <p class="lede">工作区就是服务器台账：哪些机器属于哪个环境、由谁负责、最近一次采集和巡检是什么时候。批量变更时，每台主机有独立的执行、核验与回滚步骤。</p>
+            <p class="lede">工作区就是服务器台账：按业务分层展示主机状态、CPU/内存/磁盘实时采样水位与告警计数。批量变更时，每台主机有独立的执行、核验与回滚步骤。</p>
           </div>
         </div>
 
         <figure class="shot reveal">
           <div class="shot-bar">
             <span><span class="dots"><i></i><i></i><i></i></span><b>YOUJI</b></span>
-            <span><span class="shot-context">工作区 · 生产集群 · 4 台</span> <a class="shot-open" href="../assets/ops-servers.png" data-light-href="../assets/ops-servers.png" data-dark-href="../assets/ops-servers-dark.png" target="_blank" rel="noopener">原图 ↗</a></span>
+            <span><span class="shot-context">运维控制台 · 核心业务集群 · 4 台</span> <a class="shot-open" href="../assets/ops-servers.webp" data-light-href="../assets/ops-servers.webp" data-dark-href="../assets/ops-servers-dark.webp">查看大图</a></span>
           </div>
-          <a class="shot-link" href="../assets/ops-servers.png" data-light-href="../assets/ops-servers.png" data-dark-href="../assets/ops-servers-dark.png" target="_blank" rel="noopener"><img class="shot-img-light" src="../assets/ops-servers.png" width="1440" height="1120" loading="lazy" alt="运维控制台服务器列表：web-01、web-02、db-01、cache-01 四台服务器，带采集与查看 Wiki 入口"><img class="shot-img-dark" src="../assets/ops-servers-dark.png" width="1440" height="1120" loading="lazy" alt="运维控制台服务器列表：web-01、web-02、db-01、cache-01 四台服务器，带采集与查看 Wiki 入口"></a>
-          <figcaption>服务器加入工作区后才有采集、巡检、监控与备份；连接地址与凭据仍在设置中统一维护。</figcaption>
+          <a class="shot-link" href="../assets/ops-servers.webp" data-light-href="../assets/ops-servers.webp" data-dark-href="../assets/ops-servers-dark.webp"><img class="shot-img-light" src="../assets/ops-servers.webp" width="1440" height="900" loading="lazy" alt="运维控制台服务器列表：按核心数据层与生产接入层分组展示 db-primary、redis-01、web-01、web-02 四台主机，带 CPU/内存/磁盘水位、告警与隐患计数、采集与查看 Wiki 入口"><img class="shot-img-dark" src="../assets/ops-servers-dark.webp" width="1440" height="900" loading="lazy" alt="运维控制台服务器列表：按核心数据层与生产接入层分组展示 db-primary、redis-01、web-01、web-02 四台主机，带 CPU/内存/磁盘水位、告警与隐患计数、采集与查看 Wiki 入口"></a>
+          <figcaption>服务器加入工作区后才有采集、巡检、监控与备份；连接地址与凭据仍在设置中心统一维护。</figcaption>
         </figure>
 
         <div class="split mt-40">
@@ -351,23 +415,23 @@
 
         <div class="subsection">
           <h3 class="reveal">模型与扩展，也在同一层配置。</h3>
-          <p class="lede reveal">兼容 OpenAI 的模型服务可以随时替换；专家、技能与 MCP 工具按需安装，工具能做什么由目录决定。</p>
+          <p class="lede reveal">支持 OpenAI Chat Completions 与 Anthropic Messages 协议，内置 Prompt Caching 前缀缓存与单行费用透明；MCP 与自定义工具支持投毒清洗与按服务隔离审批。</p>
           <div class="shots two">
             <figure class="shot reveal">
               <div class="shot-bar">
                 <span><span class="dots"><i></i><i></i><i></i></span><b>YOUJI</b></span>
-                <span><span class="shot-context">模型服务</span> <a class="shot-open" href="../assets/settings-models.png" data-light-href="../assets/settings-models.png" data-dark-href="../assets/settings-models-dark.png" target="_blank" rel="noopener">原图 ↗</a></span>
+                <span><span class="shot-context">模型服务 · 多通道</span> <a class="shot-open" href="../assets/settings-models.webp" data-light-href="../assets/settings-models.webp" data-dark-href="../assets/settings-models-dark.webp">查看大图</a></span>
               </div>
-              <a class="shot-link" href="../assets/settings-models.png" data-light-href="../assets/settings-models.png" data-dark-href="../assets/settings-models-dark.png" target="_blank" rel="noopener"><img class="shot-img-light" src="../assets/settings-models.png" width="1440" height="1120" loading="lazy" alt="模型服务设置：OpenAI 兼容服务，Base URL、已加密保存的 API Key、模型目录与默认模型"><img class="shot-img-dark" src="../assets/settings-models-dark.png" width="1440" height="1120" loading="lazy" alt="模型服务设置：OpenAI 兼容服务，Base URL、已加密保存的 API Key、模型目录与默认模型"></a>
-              <figcaption>填 URL 与 Key 后拉取模型目录；测试连接、默认模型、Token 用量与费用都在同一页。</figcaption>
+              <a class="shot-link" href="../assets/settings-models.webp" data-light-href="../assets/settings-models.webp" data-dark-href="../assets/settings-models-dark.webp"><img class="shot-img-light" src="../assets/settings-models.webp" width="1440" height="900" loading="lazy" alt="模型服务设置：DeepSeek API、Anthropic Claude、OpenAI 备用通道列表，右侧展示检测正常状态、128k 自动识别上下文、模型目录与单价"><img class="shot-img-dark" src="../assets/settings-models-dark.webp" width="1440" height="900" loading="lazy" alt="模型服务设置：DeepSeek API、Anthropic Claude、OpenAI 备用通道列表，右侧展示检测正常状态、128k 自动识别上下文、模型目录与单价"></a>
+              <figcaption>自动识别模型上下文窗口与 Reasoning 能力；运行汇总实时显示缓存命中率与节省费用。</figcaption>
             </figure>
             <figure class="shot reveal">
               <div class="shot-bar">
                 <span><span class="dots"><i></i><i></i><i></i></span><b>YOUJI</b></span>
-                <span><span class="shot-context">MCP · 22 项</span> <a class="shot-open" href="../assets/capability-mcp.png" data-light-href="../assets/capability-mcp.png" data-dark-href="../assets/capability-mcp-dark.png" target="_blank" rel="noopener">原图 ↗</a></span>
+                <span><span class="shot-context">专家 · 技能 · MCP</span> <a class="shot-open" href="../assets/capability-mcp.webp" data-light-href="../assets/capability-mcp.webp" data-dark-href="../assets/capability-mcp-dark.webp">查看大图</a></span>
               </div>
-              <a class="shot-link" href="../assets/capability-mcp.png" data-light-href="../assets/capability-mcp.png" data-dark-href="../assets/capability-mcp-dark.png" target="_blank" rel="noopener"><img class="shot-img-light" src="../assets/capability-mcp.png" width="1440" height="1120" loading="lazy" alt="专家、技能与 MCP 目录：云服务、容器与编排、监控与告警、数据库等分类，可安装 MCP 服务"><img class="shot-img-dark" src="../assets/capability-mcp-dark.png" width="1440" height="1120" loading="lazy" alt="专家、技能与 MCP 目录：云服务、容器与编排、监控与告警、数据库等分类，可安装 MCP 服务"></a>
-              <figcaption>MCP 服务按目录安装；默认只读，破坏性工具单独开启，权限不会因为接入外部系统而失效。</figcaption>
+              <a class="shot-link" href="../assets/capability-mcp.webp" data-light-href="../assets/capability-mcp.webp" data-dark-href="../assets/capability-mcp-dark.webp"><img class="shot-img-light" src="../assets/capability-mcp.webp" width="1440" height="900" loading="lazy" alt="专家、技能与 MCP 工坊：Prometheus、Grafana、kubernetes-readonly 与 gitlab-ops 卡片，支持按工作区隔离与强制审批开关"><img class="shot-img-dark" src="../assets/capability-mcp-dark.webp" width="1440" height="900" loading="lazy" alt="专家、技能与 MCP 工坊：Prometheus、Grafana、kubernetes-readonly 与 gitlab-ops 卡片，支持按工作区隔离与强制审批开关"></a>
+              <figcaption>第三方 MCP 与自定义工具接入时自动清洗投毒描述与 Schema；命中异常时撤销只读信任并强制人工审批。</figcaption>
             </figure>
           </div>
         </div>
@@ -380,34 +444,34 @@
           <span class="section-no">06 / 治理</span>
           <div>
             <h2>能干活，也停得下来。</h2>
-            <p class="lede">三层约束叠加：权限模式决定能碰到什么，命令策略在执行前解析 Bash，写操作默认需要人工批准。拒绝会作为工具结果回传给模型，而不是静默失败。</p>
+            <p class="lede">三层约束叠加纵深防护：权限模式限定范围，WASM Bash AST 引擎在执行前解析命令，写操作与高风险调用交由人工审批，并拦截远端脏日志与第三方 MCP 工具投毒。</p>
           </div>
         </div>
 
         <div class="perms reveal">
           <article class="perm">
             <span class="perm-no">LEVEL 01</span>
-            <h3>只读</h3>
-            <p>只暴露白名单读命令。适合先跑一轮巡检、排障与事实采集。</p>
-            <div class="tags"><span class="tag">读白名单</span><span class="tag">无写入</span></div>
+            <h3>每次询问</h3>
+            <p>always_ask：执行类工具按模式要求人工确认，适合高敏环境逐次核对。</p>
+            <div class="tags"><span class="tag">always_ask</span><span class="tag">人工确认</span></div>
           </article>
           <article class="perm is-active">
             <span class="perm-no">LEVEL 02</span>
             <h3>自动</h3>
-            <p>读操作放行；写、删除、重启等动作进入审批，批准范围可选本次或限时重复。</p>
-            <div class="tags"><span class="tag green">默认推荐</span><span class="tag">写操作审批</span></div>
+            <p>auto：任务范围内已确认只读的查询自动执行；写操作、无法确认只读或策略命中的操作询问。</p>
+            <div class="tags"><span class="tag green">auto</span><span class="tag">按策略审批</span></div>
           </article>
           <article class="perm">
             <span class="perm-no">LEVEL 03</span>
-            <h3>完全</h3>
-            <p>开放交互式 Shell。仍受命令策略、审批与审计约束，不是无限制终端。</p>
-            <div class="tags"><span class="tag">交互式 Shell</span><span class="tag">仍可审计</span></div>
+            <h3>完全访问</h3>
+            <p>full：任务范围内普通 Shell、sudo 查询默认自动；显式 ask / deny、敏感、灾难保护与资源边界仍生效，查询不授权写入。</p>
+            <div class="tags"><span class="tag">full</span><span class="tag">仍可审计</span></div>
           </article>
         </div>
 
         <div class="split mt-40">
           <div class="code-card reveal">
-            <div class="code-bar"><span>command-policy</span><span>执行前解析</span></div>
+            <div class="code-bar"><span>command-policy · web-tree-sitter</span><span>WASM AST 解析</span></div>
             <pre><code><span class="c-dim"># 只读命令放行</span>
 <span class="c-cmd">$ df -h</span>
   <span class="c-allow">allow</span>  只读白名单
@@ -418,26 +482,30 @@
 
 <span class="c-dim"># 破坏性路径直接拒绝</span>
 <span class="c-cmd">$ rm -rf /var/log/old</span>
-  <span class="c-deny">deny</span>   命中破坏性规则</code></pre>
+  <span class="c-deny">deny</span>   命中破坏性规则
+
+<span class="c-dim"># 反引号 / 子 Shell 绕过同样拦截</span>
+<span class="c-cmd">$ echo $(cat /etc/shadow)</span>
+  <span class="c-deny">deny</span>   AST 捕获命令替换敏感路径</code></pre>
           </div>
 
           <div class="stack reveal">
             <ul class="checks">
               <li>
-                <b>执行前解析，而不是执行后补救</b>
-                <p>命令策略解析 Bash 语法树，管道、重定向与组合命令不会被表面字符绕过。</p>
+                <b>WASM Bash AST 执行前解析</b>
+                <p>基于 <code>web-tree-sitter</code> 解析完整语法树，管道、重定向、命令替换与组合命令逐段判定，阻断拼接绕过。</p>
               </li>
               <li>
-                <b>工作区 Shell 写入始终审批</b>
-                <p>项目内的运维命令可以走只读白名单；写操作没有“记住这次”的租约。</p>
+                <b>抗提示词注入与 MCP 投毒防护</b>
+                <p>远端脏日志命中注入特征时自动标记会话污染并收紧权限；第三方 MCP 与自定义工具描述/Schema 命中隐写或凭证诱导指令时自动清洗并强制降权审批。</p>
               </li>
               <li>
-                <b>凭据边界</b>
-                <p>凭据加密存储、界面掩码、不写日志；主机密钥变化明确拒绝；认证失败不自动重试。</p>
+                <b>系统钥匙串密钥托管</b>
+                <p>桌面端凭据主密钥优先交由 macOS Keychain / Windows DPAPI（<code>safeStorage</code>）加密托管，配合主机密钥变更拒绝与认证失败不自动重试。</p>
               </li>
               <li>
-                <b>MCP 默认只读</b>
-                <p>外部工具默认以只读方式接入，破坏性工具需要显式开启。</p>
+                <b>Doom-Loop 熔断与预算续跑</b>
+                <p>连续重复报错或震荡自动熔断，预算触顶暂停后支持一键无感续跑，避免失控空转烧 Token。</p>
               </li>
             </ul>
             <div class="note warn">它不是堡垒机，也不是沙箱。生产使用仍需主机侧最小权限、审计日志与变更流程。</div>
@@ -452,7 +520,7 @@
           <span class="section-no">07 / 审计</span>
           <div>
             <h2>出了事，能回到第 18 条事件。</h2>
-            <p class="lede">思考、工具调用、参数、输出与审批都按序号写入运行事件。SSE 断线后可从任意序号续传；停止会终止在途进程并写入 cancelled。</p>
+            <p class="lede">思考、工具调用、参数、输出、缓存与费用、审批决策都按序号写入运行事件。SSE 断线后可从任意序号续传；急停会终止在途进程并写入 cancelled。</p>
           </div>
         </div>
 
@@ -461,37 +529,37 @@
             <div class="event-row">
               <span class="event-seq">SEQ 18</span>
               <span class="event-time">11:42:09</span>
-              <span class="event-body"><b>运行结束</b><span>status = completed · 2 次工具调用</span></span>
+              <span class="event-body"><b>运行结束</b><span>status = completed · 48.2k · 缓存 78% · 约 $0.0082</span></span>
               <span class="pill ok">完成</span>
             </div>
             <div class="event-row is-ask">
               <span class="event-seq">SEQ 17</span>
               <span class="event-time">11:42:06</span>
-              <span class="event-body"><b>审批通过 · 仅本次</b><span>touch release-check.txt &amp;&amp; echo ok</span></span>
+              <span class="event-body"><b>审批通过 · 仅本次</b><span>remote_file_patch @web-01:/etc/nginx/nginx.conf (-4/+4 行)</span></span>
               <span class="pill ask">已批准</span>
             </div>
             <div class="event-row">
               <span class="event-seq">SEQ 16</span>
               <span class="event-time">11:42:03</span>
-              <span class="event-body"><b>等待审批</b><span>写操作 · 中风险 · 等待人工确认</span></span>
+              <span class="event-body"><b>等待审批</b><span>写操作 · 中风险 · 展示红绿 Diff 等待确认</span></span>
               <span class="pill ask">等待中</span>
             </div>
             <div class="event-row">
               <span class="event-seq">SEQ 15</span>
               <span class="event-time">11:42:01</span>
-              <span class="event-body"><b>终端命令开始执行</b><span>release-check.txt</span></span>
+              <span class="event-body"><b>只读读取配置</b><span>remote_file_read @web-01:/etc/nginx/nginx.conf（连接池复用）</span></span>
               <span class="pill">运行</span>
             </div>
             <div class="event-row">
               <span class="event-seq">SEQ 14</span>
               <span class="event-time">11:41:58</span>
-              <span class="event-body"><b>已思考</b><span>先创建标记文件，再执行发布前检查</span></span>
+              <span class="event-body"><b>已思考</b><span>先读取当前 nginx.conf，生成最小 Diff 后等待审批</span></span>
               <span class="pill">推理</span>
             </div>
             <div class="event-row">
               <span class="event-seq">SEQ 13</span>
               <span class="event-time">11:41:55</span>
-              <span class="event-body"><b>用户消息</b><span>执行发布前检查：创建工作区标记文件</span></span>
+              <span class="event-body"><b>用户消息</b><span>将 web-01 的 worker_connections 从 1024 调整到 4096</span></span>
               <span class="pill">输入</span>
             </div>
           </div>
@@ -499,8 +567,8 @@
           <div class="stack reveal">
             <ul class="checks">
               <li>
-                <b>停止小于 3 秒</b>
-                <p>停止请求会终止在途工具进程，不是只把界面停住。</p>
+                <b>停止实测 3 秒内</b>
+                <p>常驻急停按钮与 ⌘. / Ctrl+. 快捷键会终止在途工具进程，不是只把界面停住。</p>
               </li>
               <li>
                 <b>重启可恢复</b>
@@ -511,8 +579,8 @@
                 <p>会话、运行与审批记录可查询导出，交接时不靠口头复述。</p>
               </li>
               <li>
-                <b>预算与用量</b>
-                <p>Token、时长、工具调用与费用按运行统计；超出预算先停下，而不是继续烧。</p>
+                <b>Prompt Caching 与实时费用</b>
+                <p>单行运行汇总实时展示缓存命中率与预估费用，悬停可见节省明细；预算触顶先暂停，确认后可无感续跑。</p>
               </li>
             </ul>
             <p class="small">事件列表按真实字段组织，编号与时间用于说明回放方式。</p>
@@ -539,33 +607,38 @@
             <tbody>
               <tr>
                 <td>接入与连接</td>
-                <td class="tags"><span class="tag">服务器</span><span class="tag">堡垒机</span><span class="tag">链路</span><span class="tag">交互流程</span><span class="tag">ssh config 导入</span></td>
-                <td>分层维护入口与凭据；自然语言生成配置时先出计划，确认后再执行。</td>
+                <td class="tags"><span class="tag">SSH2 连接池</span><span class="tag">堡垒机</span><span class="tag">链路复用</span><span class="tag">ssh config 导入</span><span class="tag">自然语言配置</span><span class="tag">登录录制</span></td>
+                <td>分层维护入口与凭据，多步排障自动复用 SSH2 会话与跳板链；支持导入与自然语言计划建连。</td>
+              </tr>
+              <tr>
+                <td>只读连接诊断</td>
+                <td class="tags"><span class="tag">配置核对</span><span class="tag">运行级只读范围</span><span class="tag">跨来源探测</span><span class="tag">证据收口</span></td>
+                <td>先核目标与 profile，必要跨范围查询一次批准；按已有事实回答，未知与能力缺口如实保留。</td>
               </tr>
               <tr>
                 <td>运维与台账</td>
-                <td class="tags"><span class="tag">工作区台账</span><span class="tag">Wiki 采集</span><span class="tag">版本与回滚</span><span class="tag">巡检</span></td>
-                <td>服务器入工作区后统一采集事实、生成手册、按规则巡检。</td>
+                <td class="tags"><span class="tag">工作区台账</span><span class="tag">8 类 Wiki 投影</span><span class="tag">版本与回滚</span><span class="tag">巡检</span></td>
+                <td>服务器入工作区后统一采集事实、生成结构化手册、按规则巡检并跟踪隐患。</td>
               </tr>
               <tr>
-                <td>多机与变更</td>
-                <td class="tags"><span class="tag">批量选择</span><span class="tag">逐台步骤</span><span class="tag">执行审批</span><span class="tag">回滚审批</span></td>
-                <td>一次发起、逐台确认；执行、核验与回滚分别留痕。</td>
+                <td>审批与多机变更</td>
+                <td class="tags"><span class="tag">红绿 Diff 预览</span><span class="tag">逐台步骤</span><span class="tag">执行/回滚审批</span><span class="tag">⌘. 急停</span><span class="tag">运行中插话</span></td>
+                <td>文件变更原生展示红绿 Diff；批量变更逐台确认，运行中支持随时急停与显式插话。</td>
               </tr>
               <tr>
                 <td>监控与备份</td>
                 <td class="tags"><span class="tag">Prometheus</span><span class="tag">Zabbix</span><span class="tag">告警升级</span><span class="tag">自动处置</span><span class="tag">版本化备份</span><span class="tag">报表</span></td>
-                <td>指标与巡检进入同一事件流；备份按版本与天数保留。</td>
+                <td>指标与巡检进入同一事件流；备份按版本与天数保留，恢复前可预览。</td>
               </tr>
               <tr>
                 <td>模型与扩展</td>
-                <td class="tags"><span class="tag">OpenAI 兼容</span><span class="tag">模型目录</span><span class="tag">专家</span><span class="tag">技能</span><span class="tag">MCP</span></td>
-                <td>URL + Key 拉取模型；MCP 目录按需安装，默认只读。</td>
+                <td class="tags"><span class="tag">OpenAI / Anthropic</span><span class="tag">5 客户端导入</span><span class="tag">Prompt Caching</span><span class="tag">MCP 投毒清洗</span><span class="tag">专家与技能</span></td>
+                <td>多通道模型并存、实时展示缓存与费用；第三方 MCP 自动清洗投毒描述并按工作区隔离审批。</td>
               </tr>
               <tr>
                 <td>记录与审计</td>
-                <td class="tags"><span class="tag">序号事件</span><span class="tag">SSE 续传</span><span class="tag">停止/重启终态</span><span class="tag">审批原文</span><span class="tag">用量与费用</span></td>
-                <td>任何一次运行都能展开到单条事件，支持查询与导出。</td>
+                <td class="tags"><span class="tag">WASM AST 策略</span><span class="tag">序号事件</span><span class="tag">SSE 续传</span><span class="tag">Keychain 托管</span><span class="tag">熔断与续跑</span></td>
+                <td>任何一次运行都能展开到单条事件，支持查询导出、熔断保护与预算耗尽无感续跑。</td>
               </tr>
             </tbody>
           </table>
@@ -579,39 +652,41 @@
           <span class="section-no">09 / 证据</span>
           <div>
             <h2>被验证过，而不是被演示过。</h2>
-            <p class="lede">以下数字来自 2026 年 11 月的本地测试与真实模型验收；因外部环境缺失而跳过的用例会单独标注。</p>
+            <p class="lede">以下为 2026-11-25 最新全量回归、真实大模型评测与真实 Docker SSH 靶机实测数据，均已接入 GitHub Actions CI 门禁；0.1.0 历史基线保留在<a href="changelog.html">更新日志</a>。</p>
           </div>
         </div>
 
         <div class="metrics reveal">
           <div class="metric">
-            <strong>927</strong>
+            <strong>2,300</strong>
             <span class="metric-label">backend tests</span>
-            <p>pytest 后端用例，覆盖策略、存储、工具与 API。</p>
+            <p>209 个后端测试文件全绿（含 AST 防绕过、MCP 投毒拦截与 SSH2 复用池）。</p>
           </div>
           <div class="metric">
-            <strong>34<small> 项通过</small></strong>
-            <span class="metric-label">e2e suites</span>
-            <p>A–F 六套件通过；12 项因外部环境缺失显式跳过。</p>
+            <strong>94.7<small>%</small></strong>
+            <span class="metric-label">ssh2 pool reuse</span>
+            <p>真实 Docker SSH 靶机 5/5 场景实测连接池复用率，免去重复握手。</p>
           </div>
           <div class="metric">
-            <strong>4<small>/4</small></strong>
-            <span class="metric-label">real model</span>
-            <p>流式输出、审批写入、停止打断、重启恢复。</p>
+            <strong>75.8<small>%</small></strong>
+            <span class="metric-label">prompt cache hit</span>
+            <p>真实多步运维会话前缀缓存命中率，实时展示节省费用。</p>
           </div>
           <div class="metric">
-            <strong>&lt;3<small>s</small></strong>
-            <span class="metric-label">stop</span>
-            <p>停止请求进入 cancelled，并终止在途命令进程。</p>
+            <strong>14<small>/15</small></strong>
+            <span class="metric-label">live llm eval</span>
+            <p>真实大模型 15 场景端到端评测（93.3%）+ 真实 Docker 靶机 5/5（100%）。</p>
           </div>
           <div class="metric">
-            <strong>1</strong>
-            <span class="metric-label">sqlite file</span>
-            <p>会话、事件、配置与 Wiki 保存在一个本地文件。</p>
+            <strong>E2E + 真壳</strong>
+            <span class="metric-label">ci verified</span>
+            <p>WebUI 16 项单测 + Playwright 6 项 E2E + Electron 真壳 IPC/SQLite 冒烟全通。</p>
           </div>
         </div>
 
-        <div class="note warn mt-24 reveal">当前版本以单机本地优先：只支持 SQLite 单进程，不提供多设备同步、多人协作、自动更新与沙箱隔离。桌面端与端到端测试需要本机 Chrome；部分主机场景需要真实 SSH 环境，缺失时会显式跳过而不是伪造通过。</div>
+        <p class="small mt-24 reveal">以上数据对应 2026-11-25 v0.1.0 三平台（macOS arm64 / Windows x64 / Linux arm64）实测发布版本；安装包与 SHA256 校验值见<a href="download.html">下载页</a>，完整验收项见<a href="docs.html#tests">测试与验收</a>。</p>
+
+        <div class="note warn mt-24 reveal">当前版本定位单实例自托管：多台已授权设备共享同一份数据与会话；不提供用户账号、数据隔离或多人协作，也不提供沙箱隔离。三平台预发布安装包均已提供 SHA256 校验，Apple 公证与 Windows EV 代码签名仍在补齐中。</div>
       </div>
     </section>
 
@@ -628,27 +703,27 @@
         <div class="faq reveal">
           <details class="faq-item" open>
             <summary><h3>它和直接给 AI 一个 SSH 终端有什么区别？</h3><span aria-hidden="true"></span></summary>
-            <div class="faq-answer">普通终端把模型输出直接交给 shell，缺少分级与审计。这里把每次工具调用写入运行事件：只读命令走白名单，写操作默认需要人工审批，执行过程和结果都能回放。</div>
+            <div class="faq-answer">普通终端把模型输出直接交给 shell，缺少分级与审计。这里把每次工具调用写入运行事件：已确认只读的命令经 WASM Bash AST 校验后放行，写操作默认挂起并展示命令原文或红绿 Diff 等待人工审批，全过程可回放。</div>
           </details>
           <details class="faq-item">
-            <summary><h3>如何避免 AI 误删或执行危险命令？</h3><span aria-hidden="true"></span></summary>
-            <div class="faq-answer">三层约束：权限模式（只读、自动、完全）、命令策略（允许、需审批、拒绝）和运行时审批。策略基于 Bash 语法树解析，对高风险模式标注并要求确认；拒绝会作为工具结果回传给模型。</div>
+            <summary><h3>如何避免 AI 误删、执行危险命令或被日志/MCP 投毒？</h3><span aria-hidden="true"></span></summary>
+            <div class="faq-answer">多层防护叠加：权限三档（always_ask / auto / full）、<code>web-tree-sitter</code> WASM Bash AST 执行前解析（阻断管道与命令替换绕过）、写操作 Diff 人工审批、远端脏日志提示词注入污染降权，以及第三方 MCP / 自定义工具描述与 Schema 投毒清洗。</div>
           </details>
           <details class="faq-item">
-            <summary><h3>支持哪些服务器接入方式？</h3><span aria-hidden="true"></span></summary>
-            <div class="faq-answer">支持 SSH 密钥、密码与 ssh-agent，支持 ProxyJump 跳板、兼容 tssh 的堡垒机菜单交互，以及常驻 Agent 端点。服务器按工作区分组，可采集、巡检与查看 Wiki。</div>
+            <summary><h3>支持哪些服务器接入方式？多步排障会反复重连吗？</h3><span aria-hidden="true"></span></summary>
+            <div class="faq-answer">支持 SSH 密钥、密码、ssh-agent、ProxyJump 跳板、兼容 tssh 的堡垒机菜单交互与常驻 Agent 端点。内置会话级 SSH2 连接复用池，同会话多步排障直接复用连接与跳板链（真实靶机复用率 94.7%）。</div>
           </details>
           <details class="faq-item">
-            <summary><h3>我的数据会上传到哪里？</h3><span aria-hidden="true"></span></summary>
-            <div class="faq-answer">会话、运行事件、服务器配置与 Wiki 默认保存在本机 SQLite 文件，凭据使用本地密钥加密。只有推理请求会发送到你配置的模型服务，不内置遥测上传。</div>
+            <summary><h3>我的数据会上传到哪里？凭据怎么存？</h3><span aria-hidden="true"></span></summary>
+            <div class="faq-answer">会话、运行事件、服务器配置与 Wiki 保存在本机单个 SQLite 文件；桌面端主密钥由 macOS Keychain / Windows DPAPI（safeStorage）加密托管。只有推理请求会发送到你配置的模型服务，不内置遥测上传。</div>
           </details>
           <details class="faq-item">
-            <summary><h3>支持多用户、多设备或团队协作吗？</h3><span aria-hidden="true"></span></summary>
-            <div class="faq-answer">当前版本定位单机本地优先，不提供多设备同步与多人协作，也没有多用户身份与 RBAC。审计粒度到会话与运行；事件模型为后续同步预留了空间。</div>
+            <summary><h3>第一次使用要手动填模型和服务器吗？</h3><span aria-hidden="true"></span></summary>
+            <div class="faq-answer">不必。模型可以从 Qoder、WorkBuddy、OpenCode、Claude Code、Codex 一键导入，密钥只在本机加密保存；服务器可以从 ~/.ssh/config 导入，或用一句话描述生成只读计划、补齐密钥再审批写入。</div>
           </details>
           <details class="faq-item">
-            <summary><h3>运行中可以停止吗？后端重启会怎样？</h3><span aria-hidden="true"></span></summary>
-            <div class="faq-answer">可以。停止会请求取消并把运行标记为 cancelled，同时终止在途工具进程，实测 3 秒内生效。后端重启时，未完成的运行会被标记为中断并给出可读错误，之后可以继续发起新运行。</div>
+            <summary><h3>运行中可以随时停止或纠偏吗？后端重启会怎样？</h3><span aria-hidden="true"></span></summary>
+            <div class="faq-answer">可以。底部常驻急停按钮与全局 ⌘. / Ctrl+. 快捷键会终止在途工具进程并写入 cancelled（实测 3 秒内）；运行中可直接点「插话」或 ⌘/Ctrl+Enter 动态纠正方向。后端重启时未完成运行会自动标记中断，不留脏状态。</div>
           </details>
         </div>
       </div>
@@ -672,7 +747,7 @@
     <div class="shell">
       <div class="foot-grid">
         <div>
-          <a class="foot-brand" href="index.html"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 64 64" aria-hidden="true"><line x1="17" y1="45" x2="47" y2="19" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" opacity=".5"/><circle cx="17" cy="45" r="4" fill="currentColor"/><circle cx="32" cy="32" r="4" fill="currentColor"/><rect x="41.5" y="13.5" width="11" height="11" rx="2.5" fill="currentColor"/></svg></span><span class="brand-text"><span class="brand-name">YOUJI</span><span class="brand-en">YOUJI</span></span></a>
+          <a class="foot-brand" href="index.html"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 64 64" aria-hidden="true"><line x1="17" y1="45" x2="47" y2="19" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" opacity=".5"/><circle cx="17" cy="45" r="4" fill="currentColor"/><circle cx="32" cy="32" r="4" fill="currentColor"/><rect x="41.5" y="13.5" width="11" height="11" rx="2.5" fill="currentColor"/></svg></span><span class="brand-text"><span class="brand-name">YOUJI</span><span class="brand-en">OPS AGENT</span></span></a>
           <p class="foot-note">YOUJI：让每一次运维都留下可回看的痕迹。本地优先的运维智能体；截图使用虚构主机 10.20.0.x 与示例模型，不含真实基础设施信息。</p>
         </div>
         <div class="foot-col">

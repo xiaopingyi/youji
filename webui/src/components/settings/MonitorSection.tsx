@@ -62,13 +62,6 @@ function budgetTokens(value: number | null | undefined): string {
   return number >= 1000 ? `${compact(number)} Token` : `${number} Token`
 }
 
-function budgetSeconds(value: number | null | undefined): string {
-  const number = Number(value ?? 0)
-  if (!number) return '不限时长'
-  if (number >= 60) return `${Math.round(number / 60)} 分钟`
-  return `${number} 秒`
-}
-
 function metricOf(day: DayPoint, metric: Metric): number {
   if (metric === 'cost') return day.cost_usd
   if (metric === 'tokens') return day.total_tokens
@@ -499,12 +492,6 @@ export function MonitorSection({ c }: { c: SettingsController }) {
                     budget.run_max_total_tokens
                       ? budgetTokens(budget.run_max_total_tokens)
                       : 'Token 不限',
-                    budget.run_max_active_seconds
-                      ? budgetSeconds(budget.run_max_active_seconds)
-                      : '时长不限',
-                    budget.run_max_tool_calls
-                      ? `${budget.run_max_tool_calls} 次工具`
-                      : '工具不限',
                     budget.run_max_cost_usd
                       ? `$${budget.run_max_cost_usd.toFixed(2)}`
                       : '费用不限',
@@ -522,7 +509,7 @@ export function MonitorSection({ c }: { c: SettingsController }) {
           </div>
         </div>
         <p className="usage-footnote">
-          费用按「模型服务」中的输入/输出单价估算；单次运行的 Token、时长、工具次数与费用上限在「运行与审批」中配置。
+          费用按「模型服务」中的输入/输出单价估算；单次运行的 Token 与费用上限在「运行与审批」中配置。
         </p>
       </section>
     </div>

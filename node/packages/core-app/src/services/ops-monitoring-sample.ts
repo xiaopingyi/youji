@@ -16,6 +16,7 @@ import {
 import { RpcError } from '@ops-agent/rpc'
 import { and, eq } from 'drizzle-orm'
 
+import { triggerAutoRemediationForAlert } from './ops-remediation-runner'
 import type { RemoteToolExecutor } from './remote-executor'
 
 /**
@@ -578,6 +579,16 @@ export async function sampleProject(
       })
       result.transitions += transitions.length
       for (const transition of transitions) {
+        if (transition.event === 'firing') {
+          try {
+            await triggerAutoRemediationForAlert(db, executor, transition.alert, {
+              now,
+              ...(input.notifications ? { notifications: input.notifications } : {}),
+            })
+          } catch {
+            // 自动修复失败不阻断监控采样与告警通知。
+          }
+        }
         if (!input.notifications) continue
         const alert = transition.alert
         if (transition.event === 'firing' && alert.lastNotifiedAt) {

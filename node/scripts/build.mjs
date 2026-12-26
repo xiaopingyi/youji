@@ -36,7 +36,7 @@ const shared = {
   target: 'node20',
   sourcemap: false,
   minify: false,
-  external: ['better-sqlite3'],
+  external: ['better-sqlite3', 'cpu-features', '*.node'],
   alias,
   banner: {
     js: [
@@ -76,6 +76,19 @@ await build({
 
 cpSync(resolve(repoRoot, 'contracts/schema.sql'), resolve(dist, 'schema.sql'))
 cpSync(resolve(nodeRoot, 'assets/knowledge'), resolve(dist, 'knowledge'), { recursive: true })
+mkdirSync(resolve(dist, 'wasm'), { recursive: true })
+cpSync(
+  resolve(nodeRoot, 'node_modules/web-tree-sitter/web-tree-sitter.wasm'),
+  resolve(dist, 'wasm/web-tree-sitter.wasm'),
+)
+cpSync(
+  resolve(nodeRoot, 'node_modules/tree-sitter-bash/tree-sitter-bash.wasm'),
+  resolve(dist, 'wasm/tree-sitter-bash.wasm'),
+)
 console.log(
-  JSON.stringify({ outfile: resolve(dist, 'server.mjs'), schema: resolve(dist, 'schema.sql') }),
+  JSON.stringify({
+    outfile: resolve(dist, 'server.mjs'),
+    schema: resolve(dist, 'schema.sql'),
+    wasm: resolve(dist, 'wasm'),
+  }),
 )

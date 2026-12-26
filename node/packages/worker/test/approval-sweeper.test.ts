@@ -99,9 +99,9 @@ describe('approval sweeper', () => {
     expect(called).toEqual([approval.id])
   })
 
-  it('ignores rejected approvals', async () => {
+  it('picks up rejected approvals so rejection is fed back to the model', async () => {
     const db = createDatabase()
-    prepare(db, 'rejected')
+    const { approval } = prepare(db, 'rejected')
     const called: string[] = []
     const sweeper = startApprovalSweeper({
       db,
@@ -112,7 +112,7 @@ describe('approval sweeper', () => {
     })
     await delay(60)
     await sweeper.stop()
-    expect(called).toEqual([])
+    expect(called).toEqual([approval.id])
   })
 
   it('ignores approvals whose run is no longer waiting', async () => {

@@ -1,3 +1,4 @@
+import { realpathSync } from 'node:fs'
 import { readFile, readdir, stat, writeFile, mkdir } from 'node:fs/promises'
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path'
 
@@ -58,20 +59,44 @@ export const LOCAL_TOOLS: AgentTool[] = [
   },
 ]
 
+const CASE_INSENSITIVE_FS = process.platform === 'darwin' || process.platform === 'win32'
+
+function resolveReal(target: string): string {
+  try {
+    return realpathSync(target)
+  } catch {
+    const parent = dirname(target)
+    if (parent === target) return target
+    const tail = target.slice(parent.length).replace(/^[/\\]+/, '')
+    return resolve(resolveReal(parent), tail)
+  }
+}
+
 export function expandPath(value: string): string {
   const trimmed = value.trim()
-  if (trimmed === '~') return process.env.HOME ?? trimmed
-  if (trimmed.startsWith('~/')) return resolve(process.env.HOME ?? '~', trimmed.slice(2))
-  return resolve(trimmed)
+  if (!trimmed) return ''
+  const expanded =
+    trimmed === '~'
+      ? (process.env.HOME ?? trimmed)
+      : trimmed.startsWith('~/')
+        ? resolve(process.env.HOME ?? '~', trimmed.slice(2))
+        : resolve(trimmed)
+  return resolveReal(expanded)
+}
+
+function normalizeForCompare(value: string): string {
+  return CASE_INSENSITIVE_FS ? value.toLowerCase() : value
 }
 
 function isInside(root: string, path: string): boolean {
-  const rel = relative(root, path)
+  const rel = relative(normalizeForCompare(root), normalizeForCompare(path))
   return rel === '' || (!rel.startsWith(`..${sep}`) && rel !== '..' && !isAbsolute(rel))
 }
 
 function matchesSensitive(path: string, sensitive: string[]): boolean {
-  return sensitive.some((item) => isInside(expandPath(item), path))
+  const extra: string[] = []
+  if (process.env.OPS_AGENT_DATA_DIR?.trim()) extra.push(process.env.OPS_AGENT_DATA_DIR.trim())
+  return [...sensitive, ...extra].some((item) => isInside(expandPath(item), path))
 }
 
 export type LocalDecision = 'allow' | 'ask' | 'deny'

@@ -24,8 +24,10 @@ import {
   listRunEvents,
   openDatabase,
   readSchemaFile,
+  saveExtensionPayload,
   taskStates,
   upsertModelProvider,
+  upsertAppSettings,
   type OpsDatabase,
 } from '@ops-agent/core-db'
 
@@ -336,6 +338,7 @@ export async function runCase(testCase: EvalCase): Promise<CaseResult> {
     applySchema(handle.sqlite, readSchemaFile(SCHEMA_PATH))
     const db = handle.db
     if (testCase.provider) {
+      upsertAppSettings(db, { contextMaxTokens: testCase.provider.contextBudgetTokens })
       upsertModelProvider(db, {
         name: 'eval',
         baseUrl: 'https://eval.invalid/v1',
@@ -409,6 +412,10 @@ export async function runCase(testCase: EvalCase): Promise<CaseResult> {
     for (const question of [testCase.question, ...testCase.followUps]) {
       const run = createRun(db, { sessionId: session.id, question })
       runIds.push(run.id)
+      // 录制轨迹以当时已可见的工具集回放；加载策略由独立测试验证。
+      saveExtensionPayload(db, 'runs', run.id, 'core.visible_tools', {
+        names: [...new Set(testCase.turns.flatMap(turn => (turn.tool_calls ?? []).map(call => call.name)))],
+      })
       await runtime.execute(run.id)
       // 审批往返最多 4 轮，防止用例写成死循环。
       for (let round = 0; round < 4; round += 1) {
@@ -422,7 +429,7 @@ export async function runCase(testCase: EvalCase): Promise<CaseResult> {
             decidedBy: 'eval',
             leaseMinutes: 0,
           })
-          if (testCase.approve) await runtime.resume(approval.id)
+          await runtime.resume(approval.id)
         }
       }
     }

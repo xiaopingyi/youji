@@ -56,9 +56,15 @@ export const CHANGE_TRANSITIONS: Record<
   ChangeTransition
 > = {
   submit: { from: ['draft'], to: 'submitted' },
-  cancel: { from: ['draft', 'submitted', 'approved', 'executing'], to: 'cancelled' },
+  cancel: {
+    from: ['draft', 'submitted', 'approved', 'executing', 'executing_unknown'],
+    to: 'cancelled',
+  },
   execute: { from: ['submitted', 'approved'], to: 'executing' },
-  rollback: { from: ['executed', 'failed'], to: 'rolling_back' },
+  rollback: {
+    from: ['executed', 'succeeded', 'failed', 'rollback_required', 'executing_unknown'],
+    to: 'rolling_back',
+  },
 }
 
 export interface WriteOpsChangesService {

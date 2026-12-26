@@ -52,6 +52,7 @@ export function useComposerQueueController({
       setInterjectingRunId(runId)
       try {
         const result = await api.interjectRun(runId)
+        if (activeSessionIdRef.current !== sessionId) return
         setRuns((prev) =>
           prev.map((run) =>
             run.id === result.run.id
@@ -93,7 +94,7 @@ export function useComposerQueueController({
         setInterjectingRunId(null)
       }
     },
-    [activeSessionId, activeSessionIdRef, refreshSessionContext, refreshSessions],
+    [activeSessionId, activeSessionIdRef, refreshSessionContext, refreshSessions, showRun],
   )
 
   const startQueuedEdit = useCallback((run: RunInfo) => {

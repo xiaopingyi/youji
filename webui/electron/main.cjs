@@ -8,15 +8,21 @@ const {
   ipcMain,
   session,
   screen,
+  safeStorage,
   utilityProcess,
 } = require('electron')
 const { spawn } = require('node:child_process')
+const crypto = require('node:crypto')
 const fs = require('node:fs')
 const path = require('node:path')
+const { fileURLToPath } = require('node:url')
 
 const updater = require('./updater.cjs')
+const connectionConfig = require('./connection-config.cjs')
 
-const API_PORT = 8787
+const rawPort = !app.isPackaged ? Number(process.env.OPS_AGENT_PORT) : Number.NaN
+const API_PORT =
+  Number.isInteger(rawPort) && rawPort >= 1024 && rawPort <= 65535 ? rawPort : 8787
 const API_ORIGIN = `http://127.0.0.1:${API_PORT}`
 const devUrl = process.env.ELECTRON_START_URL
 
@@ -143,6 +149,20 @@ function readApiToken() {
   if (configured) return configured.replace(/^['"]|['"]$/g, '')
   try {
     const token = fs.readFileSync(userDataPath('api-token'), 'utf8').trim()
+    return token || null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * 首次启动的一次性设备绑定令牌。
+ * 桌面端在本机启动后端，可信任读这个文件自动完成设备绑定，
+ * 用户不需要手输令牌；已有设备后文件被后端删除，这里返回 null。
+ */
+function readBootstrapToken() {
+  try {
+    const token = fs.readFileSync(userDataPath('bootstrap-token'), 'utf8').trim()
     return token || null
   } catch {
     return null
@@ -291,7 +311,13 @@ function rpcRequest(message, timeoutMs = 60000) {
       reject(new Error('RPC 请求超时'))
     }, timeoutMs)
     rpcPending.set(String(id), { resolve, reject, timer })
-    rpcPort.postMessage({ ...message, id })
+    const conn = connectionConfig.readConnection(app, API_ORIGIN)
+    const authorizationToken = conn.mode === 'remote' ? connectionConfig.readDeviceToken(app) : readApiToken()
+    rpcPort.postMessage({
+      ...message,
+      id,
+      ...(authorizationToken ? { authorization: `Bearer ${authorizationToken}` } : {}),
+    })
   })
 }
 
@@ -375,6 +401,69 @@ function startBackend(envFile) {
   const schemaPath = fs.existsSync(bundledEntry)
     ? path.join(path.dirname(bundledEntry), 'schema.sql')
     : path.join(repoRoot(), 'contracts', 'schema.sql')
+  const wasmDir = fs.existsSync(bundledEntry)
+    ? path.join(path.dirname(bundledEntry), 'wasm')
+    : ''
+  // 保持稳定的 settings.key（0600 仅当前用户可读），避免未签名重打包或切换 Dev 模式时
+  // macOS Keychain safeStorage 无法解密历史 settings.key.enc 导致后端生成新密钥、全部 API Key 失效。
+  // 若仅存在历史 settings.key.enc，解密成功后自动写回 settings.key；绝不删除已有 settings.key。
+  const resolveDesktopSettingsKey = (dataDir) => {
+    const explicit = String(process.env.OPS_AGENT_SETTINGS_KEY || '').trim()
+    if (explicit) return explicit
+    const canUseSafeStorage =
+      Boolean(safeStorage && typeof safeStorage.isEncryptionAvailable === 'function') &&
+      (() => {
+        try {
+          return safeStorage.isEncryptionAvailable()
+        } catch {
+          return false
+        }
+      })()
+    try {
+      fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 })
+      const encPath = path.join(dataDir, 'settings.key.enc')
+      const plainPath = path.join(dataDir, 'settings.key')
+      if (fs.existsSync(plainPath)) {
+        const existing = fs.readFileSync(plainPath, 'utf8').trim()
+        if (Buffer.from(existing, 'base64').length === 32) {
+          if (canUseSafeStorage && !fs.existsSync(encPath)) {
+            try {
+              fs.writeFileSync(encPath, safeStorage.encryptString(existing), { mode: 0o600 })
+            } catch {
+              // 钥匙串备份失败不影响主密钥使用。
+            }
+          }
+          return existing
+        }
+      }
+      if (fs.existsSync(encPath) && canUseSafeStorage) {
+        try {
+          const decrypted = safeStorage.decryptString(fs.readFileSync(encPath)).trim()
+          if (Buffer.from(decrypted, 'base64').length === 32) {
+            fs.writeFileSync(plainPath, `${decrypted}\n`, { mode: 0o600 })
+            return decrypted
+          }
+        } catch (err) {
+          writeLog(
+            `[settings-key] safeStorage 无法解密历史 settings.key.enc（常见于未签名重打包或 Dev/正式版切换）：${err?.message || err}\n`,
+          )
+        }
+      }
+      const keyBase64 = crypto.randomBytes(32).toString('base64')
+      fs.writeFileSync(plainPath, `${keyBase64}\n`, { mode: 0o600 })
+      if (canUseSafeStorage && !fs.existsSync(encPath)) {
+        try {
+          fs.writeFileSync(encPath, safeStorage.encryptString(keyBase64), { mode: 0o600 })
+        } catch {
+          // 钥匙串备份失败不影响主密钥使用。
+        }
+      }
+      return keyBase64
+    } catch {
+      return ''
+    }
+  }
+  const desktopSettingsKey = resolveDesktopSettingsKey(app.getPath('userData'))
   const backendEnv = {
     ...process.env,
     ...commandEnv,
@@ -383,6 +472,10 @@ function startBackend(envFile) {
     OPS_AGENT_DB: userDataPath('ops-agent.db'),
     OPS_AGENT_PORT: String(API_PORT),
     OPS_AGENT_SCHEMA: schemaPath,
+    ...(wasmDir && fs.existsSync(wasmDir) ? { OPS_AGENT_WASM_DIR: wasmDir } : {}),
+    ...(desktopSettingsKey ? { OPS_AGENT_SETTINGS_KEY: desktopSettingsKey } : {}),
+    // 仅桌面宿主允许读取本机客户端配置（模型导入）
+    OPS_AGENT_DESKTOP: '1',
     ...(storage ? { OPS_AGENT_STORAGE: storage } : {}),
     PYTHONUNBUFFERED: '1',
   }
@@ -399,6 +492,7 @@ function startBackend(envFile) {
     backendUtility.on('message', () => {})
     backendUtility.on('exit', (code) => {
       backendExited = true
+      backendReady = false
       writeLog(`utility backend exited: code=${code} at ${new Date().toISOString()}\n`)
       fs.appendFileSync(
         userDataPath('desktop.log'),
@@ -422,10 +516,12 @@ function startBackend(envFile) {
   backendProcess.stderr.on('data', writeLog)
   backendProcess.on('error', (error) => {
     backendExited = true
+    backendReady = false
     writeLog(`spawn error: ${error.message}\n`)
   })
   backendProcess.on('exit', (code, signal) => {
     backendExited = true
+    backendReady = false
     writeLog(`backend exited: code=${code} signal=${signal}\n`)
     if (!logStream.writableEnded) logStream.end()
     backendProcess = null
@@ -443,41 +539,90 @@ async function waitForBackend(timeoutMs) {
   return false
 }
 
+let ensureBackendInFlight = null
+
 async function ensureBackend() {
-  if (await isBackendHealthy()) return true
+  if (ensureBackendInFlight) return ensureBackendInFlight
+  ensureBackendInFlight = (async () => {
+    // 远程模式：后端在别的机器上跑，本机不需要也不应该再拉起一个。
+    if (connectionConfig.readConnection(app, API_ORIGIN).mode === 'remote') {
+      backendReady = true
+      return true
+    }
+    if (await isBackendHealthy()) return true
 
-  const envFile = prepareEnvFile()
-  if (!envFile) {
-    await dialog.showMessageBox({
-      type: 'error',
-      title: '缺少配置',
-      message: '找不到配置文件',
-      detail: `请把 .env 放到：${userDataPath('.env')}`,
-    })
+    const envFile = prepareEnvFile()
+    if (!envFile) {
+      await dialog.showMessageBox({
+        type: 'error',
+        title: '缺少配置',
+        message: '找不到配置文件',
+        detail: `请把 .env 放到：${userDataPath('.env')}`,
+      })
+      return false
+    }
+
+    const started = startBackend(envFile)
+    if (!started.ok) {
+      await dialog.showMessageBox({
+        type: 'error',
+        title: '后端未就绪',
+        message: started.reason,
+        detail: '请先构建 Node 后端：cd node && npm run build:backend',
+      })
+      return false
+    }
+
+    const ready = await waitForBackend(45000)
+    if (!ready) {
+      await dialog.showMessageBox({
+        type: 'error',
+        title: '后端启动失败',
+        message: '本地服务未在 45 秒内就绪',
+        detail: `日志：${userDataPath('backend.log')}\n配置：${envFile}`,
+      })
+    }
+    return ready
+  })().finally(() => {
+    ensureBackendInFlight = null
+  })
+  return ensureBackendInFlight
+}
+
+function isAllowedAppUrl(rawUrl) {
+  if (!rawUrl || typeof rawUrl !== 'string') return false
+  try {
+    const parsed = new URL(rawUrl)
+    if (parsed.protocol === 'file:') {
+      const target = path.resolve(fileURLToPath(parsed))
+      const distDir = path.resolve(__dirname, '..', 'dist')
+      const electronDir = path.resolve(__dirname)
+      const norm = (p) => (process.platform === 'win32' ? p.toLowerCase() : p)
+      const normTarget = norm(target)
+      return (
+        normTarget.startsWith(`${norm(distDir)}${path.sep}`) ||
+        normTarget.startsWith(`${norm(electronDir)}${path.sep}`)
+      )
+    }
+    const devUrl = process.env.OPS_AGENT_DEV_URL
+    if (devUrl) {
+      const dev = new URL(devUrl)
+      if (parsed.origin === dev.origin) return true
+    }
+    if (!app.isPackaged && (parsed.hostname === '127.0.0.1' || parsed.hostname === 'localhost')) {
+      return true
+    }
+    return false
+  } catch {
     return false
   }
+}
 
-  const started = startBackend(envFile)
-  if (!started.ok) {
-    await dialog.showMessageBox({
-      type: 'error',
-      title: '后端未就绪',
-      message: started.reason,
-      detail: '请先构建 Node 后端：cd node && npm run build:backend',
-    })
-    return false
+function assertTrustedIpcSender(event) {
+  const url = event?.senderFrame?.url || event?.sender?.getURL?.() || ''
+  if (!isAllowedAppUrl(url)) {
+    throw new Error(`拒绝来自非受信来源的 IPC 调用：${url || 'unknown'}`)
   }
-
-  const ready = await waitForBackend(45000)
-  if (!ready) {
-    await dialog.showMessageBox({
-      type: 'error',
-      title: '后端启动失败',
-      message: '本地服务未在 45 秒内就绪',
-      detail: `日志：${userDataPath('backend.log')}\n配置：${envFile}`,
-    })
-  }
-  return ready
 }
 
 function isExternalWebUrl(url) {
@@ -551,6 +696,12 @@ function createWindow(sessionId = null) {
     writeWindowState(win)
   })
 
+  // 阻止主窗口顶层导航跳转到外部/不受信任页面，避免 preload 暴露给第三方页面
+  win.webContents.on('will-navigate', (event, url) => {
+    if (isAllowedAppUrl(url)) return
+    event.preventDefault()
+    if (isExternalWebUrl(url)) void shell.openExternal(url)
+  })
   // 外部链接交给系统浏览器，避免在客户端内打开
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (isExternalWebUrl(url)) void shell.openExternal(url)
@@ -716,21 +867,66 @@ if (!gotSingleInstanceLock) {
   app.whenReady().then(async () => {
     installContentSecurityPolicy()
     buildMenu()
-    ipcMain.handle('ops-agent:open-session-window', (_event, sessionId) =>
-      openSessionWindow(sessionId),
-    )
-    ipcMain.handle('ops-agent:api-token', () => readApiToken())
+    ipcMain.handle('ops-agent:open-session-window', (event, sessionId) => {
+      assertTrustedIpcSender(event)
+      return openSessionWindow(sessionId)
+    })
+    ipcMain.handle('ops-agent:api-token', (event) => {
+      assertTrustedIpcSender(event)
+      return readApiToken()
+    })
+    // 首次启动自动绑定设备用；已有设备后后端会删除该文件，返回 null。
+    ipcMain.handle('ops-agent:bootstrap-token', (event) => {
+      assertTrustedIpcSender(event)
+      return readBootstrapToken()
+    })
+
+    // ---- 远程连接配置 ----
+    // 渲染进程读到的只有 baseUrl / mode / hasToken，凭证不出主进程。
+    ipcMain.handle('ops-agent:connection', (event) => {
+      assertTrustedIpcSender(event)
+      return connectionConfig.readConnection(app, API_ORIGIN)
+    })
+
+    ipcMain.handle('ops-agent:connection-save', (event, payload) => {
+      assertTrustedIpcSender(event)
+      const input = payload && typeof payload === 'object' ? payload : {}
+      try {
+        return { ok: true, connection: connectionConfig.saveConnection(app, input) }
+      } catch (error) {
+        return { ok: false, error: error instanceof Error ? error.message : String(error) }
+      }
+    })
+
+    // 仅"使用远程服务器"的分支需要明文凭证；本机模式返回 null。
+    ipcMain.handle('ops-agent:device-token', (event) => {
+      assertTrustedIpcSender(event)
+      const conn = connectionConfig.readConnection(app, API_ORIGIN)
+      if (conn.mode !== 'remote') return null
+      return connectionConfig.readDeviceToken(app)
+    })
+
+    // 远程模式下前端需要知道后端地址；本机模式返回内置 origin。
+    ipcMain.handle('ops-agent:api-origin', (event) => {
+      assertTrustedIpcSender(event)
+      const conn = connectionConfig.readConnection(app, API_ORIGIN)
+      return conn.mode === 'remote' ? conn.baseUrl : API_ORIGIN
+    })
     // RPC 优先：utilityProcess 可用时经 MessagePort 直达 gateway；
     // 否则退回本地 /api/rpc（Python 后端或未构建 dist 的开发模式）。
-    ipcMain.handle('ops-agent:rpc-invoke', async (_event, method, payload) => {
+    ipcMain.handle('ops-agent:rpc-invoke', async (event, method, payload) => {
+      assertTrustedIpcSender(event)
       // 原生目录选择必须由主进程弹窗；Node 后端无法自行打开系统对话框。
       if (method === 'settings.local.pick-folder') {
         const parent = BrowserWindow.getFocusedWindow() || mainWindow
         try {
-          const result = await dialog.showOpenDialog(parent, {
+          const dialogOptions = {
             title: '选择授权目录',
             properties: ['openDirectory', 'createDirectory'],
-          })
+          }
+          const result = parent
+            ? await dialog.showOpenDialog(parent, dialogOptions)
+            : await dialog.showOpenDialog(dialogOptions)
           if (result.canceled || !result.filePaths.length) {
             return {
               ok: false,
@@ -758,6 +954,7 @@ if (!gotSingleInstanceLock) {
       return httpRpc(method, payload)
     })
     ipcMain.handle('ops-agent:rpc-subscribe', async (event, method, payload) => {
+      assertTrustedIpcSender(event)
       if (!rpcAvailable()) {
         return {
           ok: false,
@@ -778,7 +975,14 @@ if (!gotSingleInstanceLock) {
           method,
           payload: payload ?? {},
         })
-        if (!response || response.ok === false) forgetStream(id)
+        if (!response || response.ok === false) {
+          forgetStream(id)
+          return {
+            ok: false,
+            id,
+            error: response?.error ?? { code: 'unavailable', message: '订阅无响应', status: 503 },
+          }
+        }
         return { ...response, id }
       } catch (error) {
         forgetStream(id)
@@ -789,7 +993,8 @@ if (!gotSingleInstanceLock) {
         }
       }
     })
-    ipcMain.handle('ops-agent:rpc-cancel', async (_event, id) => {
+    ipcMain.handle('ops-agent:rpc-cancel', async (event, id) => {
+      assertTrustedIpcSender(event)
       const result = await cancelRpcStream(id)
       return result ?? { ok: false }
     })
@@ -811,7 +1016,8 @@ if (!gotSingleInstanceLock) {
   })
 }
 
-app.on('before-quit', () => {
+let quittingAfterBackend = false
+app.on('before-quit', (event) => {
   try {
     fs.appendFileSync(userDataPath('desktop.log'), `before-quit at ${new Date().toISOString()}\n`)
   } catch {
@@ -820,10 +1026,28 @@ app.on('before-quit', () => {
   if (backendProcess && !backendProcess.killed) {
     backendProcess.kill('SIGTERM')
   }
-  if (backendUtility) {
-    backendUtility.kill()
-    backendUtility = null
-    rpcPort = null
+  if (backendUtility && !quittingAfterBackend) {
+    // 给后端最多 1.2s 完成优雅退出（关闭 SSH 子进程与 SQLite WAL），再退出桌面主进程。
+    event.preventDefault()
+    quittingAfterBackend = true
+    const target = backendUtility
+    let done = false
+    const finishQuit = () => {
+      if (done) return
+      done = true
+      backendUtility = null
+      rpcPort = null
+      failRpcPending('后端已退出')
+      app.quit()
+    }
+    target.once('exit', finishQuit)
+    setTimeout(finishQuit, 1200)
+    try {
+      target.kill()
+    } catch {
+      finishQuit()
+    }
+    return
   }
   failRpcPending('后端已退出')
 })

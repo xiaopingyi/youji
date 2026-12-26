@@ -11,7 +11,13 @@ import {
 } from '@ops-agent/core-db'
 
 // core-app 包入口本轮只读，服务按源码路径引入。
-import { createOpsChangesService } from '@ops-agent/core-app'
+import {
+  createOpsChangesService,
+  executeChangePlan,
+  executeChangeRollbackPlan,
+  type RemoteToolExecutor,
+} from '@ops-agent/core-app'
+import { httpStatusForRpc, RpcError } from '@ops-agent/rpc'
 import { HttpError } from '../views'
 
 type Body = Record<string, unknown>
@@ -49,7 +55,11 @@ export function changeView(db: OpsDatabase, row: any) {
   return { ...row, steps: listChangeSteps(db, row.id) }
 }
 
-export function registerOpsChangesRoutes(app: FastifyInstance, db: OpsDatabase): void {
+export function registerOpsChangesRoutes(
+  app: FastifyInstance,
+  db: OpsDatabase,
+  remoteExecutor?: RemoteToolExecutor,
+): void {
   const changesService = createOpsChangesService(db)
 
   app.get('/api/ops/changes', async (request: any) => {
@@ -148,7 +158,7 @@ export function registerOpsChangesRoutes(app: FastifyInstance, db: OpsDatabase):
     const change = doTransition(
       db,
       String(request.params.changeId),
-      ['draft', 'submitted', 'approved', 'executing'],
+      ['draft', 'submitted', 'approved', 'executing', 'executing_unknown'],
       'cancelled',
     )
     if (!change) throw new HttpError(404, '变更不存在')
@@ -156,21 +166,24 @@ export function registerOpsChangesRoutes(app: FastifyInstance, db: OpsDatabase):
   })
 
   app.post('/api/ops/changes/:changeId/execute', async (request: any) => {
-    const change = doTransition(
-      db,
-      String(request.params.changeId),
-      ['submitted', 'approved'],
-      'executing',
-    )
-    if (!change) throw new HttpError(404, '变更不存在')
-    return changeView(db, change)
+    try {
+      const change = await executeChangePlan(db, remoteExecutor, String(request.params.changeId), {
+        allowEmptyTransition: true,
+      })
+      return changeView(db, change)
+    } catch (error) {
+      if (error instanceof RpcError) {
+        throw new HttpError(httpStatusForRpc(error.code), error.message)
+      }
+      throw new HttpError(409, error instanceof Error ? error.message : String(error))
+    }
   })
 
   app.post('/api/ops/changes/:changeId/rollback', async (request: any) => {
     const change = doTransition(
       db,
       String(request.params.changeId),
-      ['executed', 'failed'],
+      ['executed', 'succeeded', 'failed', 'rollback_required', 'executing_unknown'],
       'rolling_back',
     )
     if (!change) throw new HttpError(404, '变更不存在')
@@ -178,13 +191,19 @@ export function registerOpsChangesRoutes(app: FastifyInstance, db: OpsDatabase):
   })
 
   app.post('/api/ops/changes/:changeId/rollback/execute', async (request: any) => {
-    const change = doTransition(
-      db,
-      String(request.params.changeId),
-      ['rolling_back'],
-      'rolled_back',
-    )
-    if (!change) throw new HttpError(404, '变更不存在')
-    return changeView(db, change)
+    try {
+      const change = await executeChangeRollbackPlan(
+        db,
+        remoteExecutor,
+        String(request.params.changeId),
+        { allowEmptyTransition: true },
+      )
+      return changeView(db, change)
+    } catch (error) {
+      if (error instanceof RpcError) {
+        throw new HttpError(httpStatusForRpc(error.code), error.message)
+      }
+      throw new HttpError(409, error instanceof Error ? error.message : String(error))
+    }
   })
 }

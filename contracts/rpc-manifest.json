@@ -1,6 +1,6 @@
 {
-  "generated_at": "2026-11-17T10:01:56.462Z",
-  "count": 301,
+  "generated_at": "2026-11-23T02:12:36.928Z",
+  "count": 303,
   "methods": [
     {
       "rpc": "agent.enroll",
@@ -4854,6 +4854,69 @@
       ]
     },
     {
+      "rpc": "settings.proxy.list",
+      "service": "settings.proxy",
+      "operation": "list",
+      "http": {
+        "method": "GET",
+        "path": "/api/settings/proxy"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "settings.get_proxy_settings"
+      ]
+    },
+    {
+      "rpc": "settings.proxy.update",
+      "service": "settings.proxy",
+      "operation": "update",
+      "http": {
+        "method": "PUT",
+        "path": "/api/settings/proxy"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "settings.update_proxy_settings"
+      ]
+    },
+    {
+      "rpc": "settings.proxy.test",
+      "service": "settings.proxy",
+      "operation": "test",
+      "http": {
+        "method": "POST",
+        "path": "/api/settings/proxy/test"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "settings.test_proxy_settings"
+      ]
+    },
+    {
       "rpc": "settings.interaction-profiles.list",
       "service": "settings.interaction-profiles",
       "operation": "list",
@@ -5502,6 +5565,48 @@
       },
       "handlers": [
         "settings.test_model_provider"
+      ]
+    },
+    {
+      "rpc": "settings.model-imports.list",
+      "service": "settings.model-imports",
+      "operation": "list",
+      "http": {
+        "method": "GET",
+        "path": "/api/settings/model-imports"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "settings.list_model_imports"
+      ]
+    },
+    {
+      "rpc": "settings.model-imports.import",
+      "service": "settings.model-imports",
+      "operation": "import",
+      "http": {
+        "method": "POST",
+        "path": "/api/settings/model-imports/import"
+      },
+      "streaming": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "handlers": [
+        "settings.import_model_imports"
       ]
     },
     {

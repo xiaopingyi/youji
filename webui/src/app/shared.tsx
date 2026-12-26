@@ -151,6 +151,9 @@ export const EVENT_KINDS = [
   'assistant_thinking',
   'assistant_delta',
   'tool_output_delta',
+  'tool_queued',
+  'diagnostic_phase',
+  'tool_catalog_loaded',
   'agent_step',
   'plan_updated',
   'answer',
@@ -351,8 +354,7 @@ export const MessageRow = memo(function MessageRow({
       const style = getComputedStyle(element)
       const lineHeight = Number.parseFloat(style.lineHeight) || 24
       const padding =
-        (Number.parseFloat(style.paddingTop) || 0) +
-        (Number.parseFloat(style.paddingBottom) || 0)
+        (Number.parseFloat(style.paddingTop) || 0) + (Number.parseFloat(style.paddingBottom) || 0)
       setContentOverflowing(element.scrollHeight > lineHeight * 4 + padding + 2)
     }
     measure()
@@ -429,14 +431,10 @@ export const MessageRow = memo(function MessageRow({
           <button
             key={reason}
             type="button"
-            className={`feedback-reason${
-              negativeReasons.includes(reason) ? ' is-selected' : ''
-            }`}
+            className={`feedback-reason${negativeReasons.includes(reason) ? ' is-selected' : ''}`}
             onClick={() =>
               setNegativeReasons((prev) =>
-                prev.includes(reason)
-                  ? prev.filter((item) => item !== reason)
-                  : [...prev, reason],
+                prev.includes(reason) ? prev.filter((item) => item !== reason) : [...prev, reason],
               )
             }
           >
@@ -521,20 +519,12 @@ export const MessageRow = memo(function MessageRow({
             className={`message-content ${
               isAssistant ? 'markdown-body' : ''
             } ${editable ? 'is-editable' : ''}${
-              clampUserContent && contentOverflowing && !contentExpanded
-                ? ' is-clamped'
-                : ''
+              clampUserContent && contentOverflowing && !contentExpanded ? ' is-clamped' : ''
             }`}
             onClick={editable ? onStartEdit : undefined}
           >
-            {isAssistant ? (
-              <LazyMarkdown linkNewTab>{item.content}</LazyMarkdown>
-            ) : (
-              item.content
-            )}
-            {editable && (
-              <span className="message-edit-hint">点击编辑并重发</span>
-            )}
+            {isAssistant ? <LazyMarkdown linkNewTab>{item.content}</LazyMarkdown> : item.content}
+            {editable && <span className="message-edit-hint">点击编辑并重发</span>}
           </div>
         )}
         {clampUserContent && contentOverflowing ? (
@@ -554,8 +544,7 @@ export const MessageRow = memo(function MessageRow({
                 const scroller = element?.closest('.messages-scroll') as HTMLElement | null
                 if (!element || !scroller) return
                 const delta =
-                  element.getBoundingClientRect().top -
-                  scroller.getBoundingClientRect().top
+                  element.getBoundingClientRect().top - scroller.getBoundingClientRect().top
                 if (delta < 0) scroller.scrollTop += delta - 12
               }
               requestAnimationFrame(reveal)
@@ -585,9 +574,7 @@ export const MessageRow = memo(function MessageRow({
         {!isAssistant && !editing ? (
           <div className="message-footer">
             <div className="message-actions message-actions-user">
-              <span className="message-actions-time">
-                {formatMessageTime(item.created_at)}
-              </span>
+              <span className="message-actions-time">{formatMessageTime(item.created_at)}</span>
               <button
                 type="button"
                 className="message-action"
@@ -605,23 +592,13 @@ export const MessageRow = memo(function MessageRow({
             <div className="message-actions">
               <button
                 type="button"
-                className={`message-action${
-                  item.feedback?.rating === 'up' ? ' is-selected' : ''
-                }`}
+                className={`message-action${item.feedback?.rating === 'up' ? ' is-selected' : ''}`}
                 aria-label="回答有帮助"
-                title={
-                  item.feedback?.rating === 'up'
-                    ? '取消“有帮助”反馈'
-                    : '这个回答有帮助'
-                }
+                title={item.feedback?.rating === 'up' ? '取消“有帮助”反馈' : '这个回答有帮助'}
                 disabled={feedbackBusy}
                 onClick={() => void handlePositive()}
               >
-                {item.feedback?.rating === 'up' ? (
-                  <LikeFilled />
-                ) : (
-                  <LikeOutlined />
-                )}
+                {item.feedback?.rating === 'up' ? <LikeFilled /> : <LikeOutlined />}
               </button>
               {negativeOpen ? (
                 <Popover
@@ -640,11 +617,7 @@ export const MessageRow = memo(function MessageRow({
                     aria-label="回答需要改进"
                     disabled={feedbackBusy}
                   >
-                    {item.feedback?.rating === 'down' ? (
-                      <DislikeFilled />
-                    ) : (
-                      <DislikeOutlined />
-                    )}
+                    {item.feedback?.rating === 'down' ? <DislikeFilled /> : <DislikeOutlined />}
                   </button>
                 </Popover>
               ) : (
@@ -658,11 +631,7 @@ export const MessageRow = memo(function MessageRow({
                   disabled={feedbackBusy}
                   onClick={() => setNegativeOpen(true)}
                 >
-                  {item.feedback?.rating === 'down' ? (
-                    <DislikeFilled />
-                  ) : (
-                    <DislikeOutlined />
-                  )}
+                  {item.feedback?.rating === 'down' ? <DislikeFilled /> : <DislikeOutlined />}
                 </button>
               )}
             </div>
@@ -679,10 +648,7 @@ export const MessageRow = memo(function MessageRow({
                   本次回答 {formatReadableTokens(item.usage.total_tokens)} tokens
                 </span>
               ) : null}
-              <span
-                className="message-time"
-                title={formatTime(item.created_at)}
-              >
+              <span className="message-time" title={formatTime(item.created_at)}>
                 {formatMessageTime(item.created_at)}
               </span>
             </div>
@@ -784,7 +750,12 @@ export const WELCOME_TABS = [
 ]
 
 export function sanitizeFilename(value: string): string {
-  return value.replace(/[\\/:*?"<>|]/g, ' ').replace(/\s+/g, ' ').trim() || '运维会话'
+  return (
+    value
+      .replace(/[\\/:*?"<>|]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim() || '运维会话'
+  )
 }
 
 export function apiErrorMessage(error: unknown): string {
@@ -817,4 +788,3 @@ export function storedNumber(key: string, fallback: number): number {
   const value = Number(stored)
   return Number.isFinite(value) && value > 0 ? value : fallback
 }
-

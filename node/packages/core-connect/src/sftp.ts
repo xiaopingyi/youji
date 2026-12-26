@@ -138,6 +138,13 @@ export function openSftpConnection(options: SftpConnectionOptions): Promise<Sftp
         sftp = opened
         settled = true
         clearTimeout(timer)
+        const markClosed = () => {
+          ready = false
+        }
+        client.once('close', markClosed)
+        client.once('end', markClosed)
+        opened.once('close', markClosed)
+        opened.once('end', markClosed)
         resolve(wrapSftp(opened, () => ready, close))
       })
     })

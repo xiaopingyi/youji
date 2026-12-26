@@ -12,7 +12,7 @@ interface RpcRunEvent {
 export function openRunStream(
   runId: string,
   onEvent: (event: SseEvent) => void,
-  options: { onError?: (error: unknown) => void } = {},
+  options: { onError?: (error: unknown) => void; onEnd?: () => void } = {},
 ): SseHandle {
   const bridge = typeof window === 'undefined' ? undefined : window.opsDesktop
   const useRpc =
@@ -42,7 +42,9 @@ export function openRunStream(
           data: JSON.stringify(item.payload ?? {}),
         })
       },
-      () => undefined,
+      () => {
+        if (!closed) options.onEnd?.()
+      },
     )
     .then((handle) => {
       if (closed) void handle.cancel()

@@ -153,13 +153,41 @@ export function buildConversationTurns(
   }
 
   for (const run of runs) {
-    const turn =
+    let turn =
       (run.question_message_id != null
         ? turnByUserId.get(run.question_message_id)
         : undefined) ??
       (run.question_message_id == null
         ? turnBefore(run.created_at) ?? undefined
         : undefined)
+    // 兜底：若活跃/刚创建的 run 已进入 runs 但其用户消息尚未拉回 messages，
+    // 临时构造对应轮次，避免新运行在界面上完全隐身无反馈。
+    if (
+      !turn &&
+      run.question_message_id != null &&
+      !queuedMessageIds.has(run.question_message_id) &&
+      !interjectedMessageIds.has(run.question_message_id)
+    ) {
+      turn = {
+        userId: run.question_message_id,
+        user: {
+          id: run.question_message_id,
+          role: 'user',
+          content: run.question,
+          attachment_ids: run.attachment_ids ?? [],
+          attachments: [],
+          run_id: null,
+          usage: null,
+          feedback: null,
+          created_at: run.created_at,
+        },
+        runs: [],
+        assistants: [],
+        interjections: [],
+      }
+      turns.push(turn)
+      turnByUserId.set(run.question_message_id, turn)
+    }
     if (turn) turn.runs.push({ run, assistants: [] })
   }
   for (const turn of turns) {

@@ -1,9 +1,37 @@
+/** 展开 Node fetch / undici 错误的 cause 链，避免只剩一句无法定位的 "fetch failed"。 */
+export function formatErrorWithCause(error: unknown): string {
+  if (!(error instanceof Error)) return String(error)
+  const base = error.message || error.name || 'Error'
+  const causes: string[] = []
+  let current: unknown = (error as { cause?: unknown }).cause
+  for (let depth = 0; depth < 3 && current; depth += 1) {
+    if (current instanceof Error) {
+      const code = (current as { code?: unknown }).code
+      const part =
+        typeof code === 'string' && code && !current.message.includes(code)
+          ? `${code}: ${current.message}`
+          : current.message || (typeof code === 'string' ? code : current.name)
+      if (part && part !== base && !causes.includes(part)) causes.push(part)
+      current = (current as { cause?: unknown }).cause
+    } else if (typeof current === 'string' && current.trim()) {
+      if (current !== base && !causes.includes(current)) causes.push(current)
+      break
+    } else {
+      break
+    }
+  }
+  return causes.length > 0 ? `${base} (${causes.join(' -> ')})` : base
+}
+
 /** 把上游模型故障翻译成用户能看懂的中文提示；普通错误返回 null。 */
 export function friendlyModelError(error: unknown): string | null {
   const text = String(error ?? '')
   const lowered = text.toLowerCase()
   const has = (...items: string[]): boolean => items.some((item) => lowered.includes(item))
 
+  if (has('proxy response (407)', '407 proxy', 'proxy authentication required')) {
+    return '代理认证失败（HTTP 407），请检查设置中的网络代理用户名和密码。'
+  }
   if (
     has(
       'model_not_found',

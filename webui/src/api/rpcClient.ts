@@ -81,22 +81,47 @@ export function createRpcClient(bridge: RpcBridge) {
     if (!rpcSubscribe || !rpcCancel || !onRpcEvent) {
       throw new Error('当前环境未提供 RPC 订阅通道')
     }
-    const response = await rpcSubscribe(method, payload ?? {})
-    const subscriptionId = typeof response?.id === 'string' ? response.id : ''
-    if (!response?.ok || !subscriptionId)
-      throw new Error(response?.error?.message ?? 'RPC 订阅失败')
+    // 先挂监听缓冲早期事件，避免服务端在 reply({ ok: true }) 之前同步回放导致首屏事件或 rpc-end 丢失。
+    let subscriptionId = ''
     let active = true
+    const buffered: Array<{ id: string; event: unknown }> = []
+    let off: () => void = () => undefined
     const finish = () => {
       if (!active) return
       active = false
       off()
       onEnd?.()
     }
-    const off = onRpcEvent((id, event) => {
+    off = onRpcEvent((id, event) => {
+      if (!subscriptionId) {
+        buffered.push({ id, event })
+        return
+      }
       if (id !== subscriptionId) return
       if (isEndEvent(event)) finish()
       else onEvent(event)
     })
+    let response: Awaited<ReturnType<typeof rpcSubscribe>>
+    try {
+      response = await rpcSubscribe(method, payload ?? {})
+    } catch (error) {
+      active = false
+      off()
+      throw error
+    }
+    subscriptionId = typeof response?.id === 'string' ? response.id : ''
+    if (!response?.ok || !subscriptionId) {
+      active = false
+      off()
+      throw new Error(response?.error?.message ?? 'RPC 订阅失败')
+    }
+    for (const item of buffered) {
+      if (!active) break
+      if (item.id !== subscriptionId) continue
+      if (isEndEvent(item.event)) finish()
+      else onEvent(item.event)
+    }
+    buffered.length = 0
     const cancel = async () => {
       if (!active) return
       active = false

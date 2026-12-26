@@ -20,10 +20,10 @@ let generatedBodySchemas = 0
 let noBodyBridgedRoutes = 0
 try {
   const generated = readFileSync(generatedSchemasPath, 'utf8')
-  generatedBodySchemas = (generated.match(/^  "[^"]+": z$/gm) ?? []).length
+  generatedBodySchemas = (generated.match(/^  ['"][^'"]+['"]: z$/gm) ?? []).length
   const marker = 'BRIDGED_WRITE_ROUTES_WITHOUT_BODY'
   const tail = generated.slice(generated.indexOf(marker))
-  noBodyBridgedRoutes = (tail.match(/^  "[^"]+",?$/gm) ?? []).length
+  noBodyBridgedRoutes = (tail.match(/^  ['"][^'"]+['"],?$/gm) ?? []).length
 } catch {
   // 生成文件缺失时保持 0，便于发现漏生成。
 }

@@ -1,5 +1,6 @@
 import {
   appendRunEvent,
+  cancelRun,
   finishRun,
   latestRunEventAt,
   listActiveRuns,
@@ -37,6 +38,8 @@ export function failStalledRuns(
     const minutes = Math.max(1, Math.floor(staleSeconds / 60))
     const message = `运行超过 ${minutes} 分钟没有新的进展，已自动停止`
     try {
+      // 先标记 cancelRequested 让在途循环/工具尽快中止，再落终态，避免后台继续执行后覆写状态。
+      cancelRun(db, run.id)
       appendRunEvent(db, run.id, 'error', { message })
       finishRun(db, run.id, { status: 'failed', error: message })
       failed += 1

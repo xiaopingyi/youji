@@ -167,6 +167,63 @@ export const taskStates = sqliteTable('task_states', {
   updatedAt: updatedAt(),
 })
 
+/** 已绑定设备。一个用户多台设备，按设备凭证区分，无账号体系。 */
+export const devices = sqliteTable('devices', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  platform: text('platform'),
+  /** 设备凭证的 sha256，不存明文。 */
+  tokenHash: text('token_hash').notNull(),
+  /** admin | operator | viewer */
+  role: text('role').notNull().default('viewer'),
+  /** active | revoked */
+  status: text('status').notNull().default('active'),
+  /** 首次绑定时的平台/UA 等信息，仅作展示，不参与放行判定。 */
+  inventory: text('inventory', { mode: 'json' }).$type<Record<string, unknown>>(),
+  requestsSeen: integer('requests_seen').notNull().default(1),
+  createdAt: createdAt(),
+  lastSeenAt: text('last_seen_at')
+    .notNull()
+    .default(sql`CURRENT_TIMESTAMP`),
+  approvedAt: text('approved_at'),
+  revokedAt: text('revoked_at'),
+})
+
+/** 待主设备确认的接入请求。 */
+export const deviceRequests = sqliteTable('device_requests', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  platform: text('platform'),
+  userAgent: text('user_agent'),
+  clientIp: text('client_ip'),
+  tokenHash: text('token_hash').notNull(),
+  /** pending | approved | denied */
+  status: text('status').notNull().default('pending'),
+  decidedAt: text('decided_at'),
+  deviceId: text('device_id'),
+  createdAt: createdAt(),
+})
+
+/** 会话写入权租约：同一会话同一时刻只有一个设备可写。 */
+export const sessionLeases = sqliteTable(
+  'session_leases',
+  {
+    id: text('id').primaryKey(),
+    sessionId: text('session_id').notNull(),
+    deviceId: text('device_id').notNull(),
+    deviceName: text('device_name').notNull(),
+    // 注意：列名是 acquired_at，不能用 createdAt()（那会映射成 created_at）。
+    acquiredAt: text('acquired_at')
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP`),
+    lastUsedAt: text('last_used_at')
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP`),
+    expiresAt: text('expires_at').notNull(),
+  },
+  (table) => [uniqueIndex('ix_session_leases_session').on(table.sessionId)],
+)
+
 export const appSettings = sqliteTable('app_settings', {
   id: text('id').primaryKey(),
   defaultMaxIterations: integer('default_max_iterations').notNull(),
@@ -183,6 +240,11 @@ export const appSettings = sqliteTable('app_settings', {
   embeddingBaseUrl: text('embedding_base_url'),
   embeddingModel: text('embedding_model'),
   opsMonitoringEnabled: integer('ops_monitoring_enabled', { mode: 'boolean' }).notNull(),
+  defaultPermissionMode: text('default_permission_mode').notNull().default('auto'),
+  proxyMode: text('proxy_mode').notNull().default('system'),
+  proxyUrl: text('proxy_url'),
+  proxyUsername: text('proxy_username'),
+  proxyNoProxy: text('proxy_no_proxy'),
   updatedAt: updatedAt(),
 })
 

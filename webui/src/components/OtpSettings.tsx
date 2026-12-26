@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
-  Alert,
   Button,
   Empty,
   Form,
@@ -733,12 +732,9 @@ export function OtpSettings({
                 <Text type="secondary">{importQrName || '未选择图片'}</Text>
               </Space>
               {importQrUri ? (
-                <Alert
-                  type="success"
-                  showIcon
-                  message="二维码已识别"
-                  description="点击开始导入后，将导入二维码中包含的全部动态口令。"
-                />
+                <Text type="success" style={{ fontSize: 12 }}>
+                  二维码已识别，点击「开始导入」将导入其中的全部动态口令。
+                </Text>
               ) : (
                 <Text type="secondary" style={{ fontSize: 11 }}>
                   支持 Google Authenticator 导出二维码和普通 TOTP
@@ -774,12 +770,9 @@ export function OtpSettings({
               />
             </>
           )}
-          <Alert
-            type="warning"
-            showIcon
-            message="动态口令种子具有登录能力"
-            description="导入完成后请妥善保管备份；仅从可信来源导入。"
-          />
+          <Text type="secondary" style={{ fontSize: 12 }}>
+            提示：动态口令种子具有登录能力，请仅从可信来源导入并妥善保管备份。
+          </Text>
         </Space>
       </Modal>
 
@@ -795,12 +788,9 @@ export function OtpSettings({
         destroyOnHidden
       >
         <Space direction="vertical" size={12} style={{ width: '100%' }}>
-          <Alert
-            type="warning"
-            showIcon
-            message="备份包含全部 TOTP 种子"
-            description="文件使用你设置的密码加密。忘记密码将无法恢复，请单独保存密码。"
-          />
+          <Text type="secondary" style={{ fontSize: 12 }}>
+            备份包含全部 TOTP 种子并使用下方密码加密；忘记密码将无法恢复，请单独保存。
+          </Text>
           <Input.Password
             value={exportPassword}
             onChange={(event) => setExportPassword(event.target.value)}

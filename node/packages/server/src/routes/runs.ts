@@ -19,7 +19,12 @@ export const SNAPSHOT_NEUTRAL_KINDS: ReadonlySet<string> = new Set([
 ])
 
 /** runs.status 的终态集合。 */
-export const TERMINAL_STATUSES: ReadonlySet<string> = new Set(['succeeded', 'failed', 'cancelled'])
+export const TERMINAL_STATUSES: ReadonlySet<string> = new Set([
+  'succeeded',
+  'failed',
+  'cancelled',
+  'budget_exceeded',
+])
 
 /** Python 侧默认 5 秒轮询；Node 迁移按需求改为每秒轮询。 */
 const EVENT_POLL_MS = 1000
@@ -137,7 +142,7 @@ export function registerRunRoutes(app: FastifyInstance, db: OpsDatabase): void {
         }
         idlePolls = events.length > 0 ? 0 : idlePolls + 1
         const current = getRun(db, runId)
-        if (current && TERMINAL_STATUSES.has(current.status) && events.length === 0) break
+        if (!current || (TERMINAL_STATUSES.has(current.status) && events.length === 0)) break
         await delay(EVENT_POLL_MS)
         if (clientClosed) break
         if (idlePolls >= HEARTBEAT_EVERY_POLLS) {

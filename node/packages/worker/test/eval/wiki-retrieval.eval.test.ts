@@ -191,10 +191,10 @@ describe('Wiki 检索评测（47 条标注，Python wiki_eval 移植）', () => 
     expect(metrics.zeroResultRate).toBeLessThanOrEqual(AGENT_BASELINE.zeroResultRateMax)
   })
 
-  it('已知差距：Agent 检索通道仍低于 Python 基线 hit@3 ≥ 0.85（达标后改为正式阈值）', async () => {
+  it('Agent 检索通道达到 Python 基线 hit@3 ≥ 0.85 且 MRR ≥ 0.70', async () => {
     const metrics = await agentMetrics()
-    // 分词只按空白切，整句中文查询零命中；修复后这里会变红，提醒上调 AGENT_BASELINE。
-    expect(metrics.recallAtK).toBeLessThan(PYTHON_BASELINE.hitRate)
+    // 中文 2 字滑窗分词修复后，整句中文查询召回率已超过 Python 基线。
+    expect(metrics.recallAtK).toBeGreaterThanOrEqual(PYTHON_BASELINE.hitRate)
     expect(metrics.mrr).toBeGreaterThanOrEqual(PYTHON_BASELINE.mrr)
   })
 

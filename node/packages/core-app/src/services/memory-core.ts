@@ -120,6 +120,11 @@ export function importLegacyMemories(appSqlite: SqliteLike): MigrationReport | n
   }
   if (legacyIds.every((id) => known.has(id))) return null
   if (configuredPath && configuredPath !== ':memory:' && existsSync(configuredPath)) {
+    try {
+      core.sqlite.pragma('wal_checkpoint(TRUNCATE)')
+    } catch {
+      // WAL checkpoint 失败时不阻断备份，但尽量先落盘。
+    }
     const stamp = new Date().toISOString().replace(/[-:T]/g, '').replace(/\..+$/, '')
     copyFileSync(configuredPath, `${configuredPath}.pre-legacy-import-${stamp}`)
   }

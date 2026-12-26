@@ -19,8 +19,19 @@ const DEFAULT_CONTEXT_TOKENS = 16_000
 const cache = new Map<string, Snapshot>()
 
 function estimateTokens(text: string): number {
-  // 粗略估算：CJK 约 1 token/字，ASCII 约 1 token/4 字符，取偏保守的 1/3。
-  return Math.ceil(text.length / 3)
+  let cjk = 0
+  for (let i = 0; i < text.length; i += 1) {
+    const code = text.charCodeAt(i)
+    if (
+      (code >= 0x3400 && code <= 0x9fff) ||
+      (code >= 0xf900 && code <= 0xfaff) ||
+      (code >= 0x3000 && code <= 0x303f) ||
+      (code >= 0xff00 && code <= 0xffef)
+    ) {
+      cjk += 1
+    }
+  }
+  return cjk + Math.ceil((text.length - cjk) / 4)
 }
 
 function messageTokens(message: ChatMessage): number {

@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { applySchema, openDatabase, readSchemaFile, type DatabaseHandle } from '@ops-agent/core-db'
 
 import { buildApp } from '../src/app'
+import { decryptSecret } from '../src/secret-box'
 
 const schemaPath = resolve(process.cwd(), '..', 'contracts', 'schema.sql')
 const handles: DatabaseHandle[] = []
@@ -78,6 +79,50 @@ describe('servers settings', () => {
       payload: server,
     })
     expect(duplicate.statusCode).toBe(409)
+    await app.close()
+  })
+
+  it('encrypts passwords on write and keeps the saved one when blank', async () => {
+    const { db, sqlite } = createDatabase()
+    const app = buildApp({ db, apiToken: null })
+    const created = await app.inject({
+      method: 'POST',
+      url: '/api/settings/servers',
+      payload: { ...server, auth_method: 'password', password: 'MyNasPass1' },
+    })
+    const id = created.json().id
+    const stored = () =>
+      (sqlite.prepare('select password_ciphertext from server_targets where id = ?').get(id) as {
+        password_ciphertext: string | null
+      }).password_ciphertext
+    expect(stored()).not.toBe('MyNasPass1')
+    expect(decryptSecret(stored() as string)).toBe('MyNasPass1')
+
+    await app.inject({
+      method: 'PUT',
+      url: `/api/settings/servers/${id}`,
+      payload: { enabled: false, password: null },
+    })
+    expect(decryptSecret(stored() as string)).toBe('MyNasPass1')
+
+    await app.inject({
+      method: 'PUT',
+      url: `/api/settings/servers/${id}`,
+      payload: { password: 'Rotated-Pass' },
+    })
+    expect(decryptSecret(stored() as string)).toBe('Rotated-Pass')
+    await app.close()
+  })
+
+  it('ignores empty passwords when creating a server', async () => {
+    const { db } = createDatabase()
+    const app = buildApp({ db, apiToken: null })
+    const created = await app.inject({
+      method: 'POST',
+      url: '/api/settings/servers',
+      payload: { ...server, auth_method: 'password', password: null },
+    })
+    expect(created.json().has_password).toBe(false)
     await app.close()
   })
 

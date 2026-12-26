@@ -30,7 +30,7 @@ export interface OpsEndpointCreateInput {
   workspaceId: string
   name: string
   serverAlias: string
-  ttlHours?: number
+  ttlHours?: number | null
 }
 
 export interface OpsEndpointUpdateInput {
@@ -41,7 +41,7 @@ export interface OpsEndpointUpdateInput {
 }
 
 export interface OpsEndpointRotateOptions {
-  ttlHours?: number
+  ttlHours?: number | null
 }
 
 export interface OpsEnrollmentResult {
@@ -123,8 +123,9 @@ export interface OpsEndpointsService {
   }
 }
 
-function enrollmentExpiry(ttlHours?: number): string {
-  const hours = Math.max(1, Math.min(ttlHours ?? 24, 168))
+function enrollmentExpiry(ttlHours?: number | null): string | null {
+  if (ttlHours === null) return null
+  const hours = Math.max(1, Math.min(ttlHours ?? 24, 720))
   return new Date(Date.now() + hours * 3_600_000)
     .toISOString()
     .replace('T', ' ')

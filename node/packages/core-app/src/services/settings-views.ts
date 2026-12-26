@@ -25,6 +25,7 @@ export function defaultsView(db: OpsDatabase) {
     null
   return {
     default_provider_id: provider?.id ?? null,
+    default_permission_mode: row.defaultPermissionMode || 'auto',
     default_max_iterations: row.defaultMaxIterations,
     default_system_prompt: row.defaultSystemPrompt ?? null,
     approval_ttl_minutes: row.approvalTtlMinutes,

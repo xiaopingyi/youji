@@ -81,6 +81,41 @@ describe('Agent 端点接管', () => {
     expect(kinds.filter((kind) => kind === 'session_open')).toHaveLength(1)
   })
 
+  it('Agent 任务失败时抛错，不把输出当作成功', async () => {
+    const { db } = setup()
+    const workspace = createWorkspace(db, { name: 'Agent 项目' })
+    const endpoint = createEndpoint(db, {
+      workspaceId: workspace.id,
+      name: '失败端点',
+      serverAlias: 'agent-fail',
+      status: 'active',
+    })
+    let done = false
+    const pump = async () => {
+      while (!done) {
+        const job = claimJob(db, endpoint.id)
+        if (job) {
+          finishJob(db, job.id, {
+            status: 'failed',
+            stdout: 'partial output',
+            error: 'exit code 2',
+          })
+        }
+        await new Promise((resolve) => setTimeout(resolve, 20))
+      }
+    }
+    const pumping = pump()
+    await expect(
+      runAgentCommand(db, 'agent-fail', {
+        command: 'exit 2',
+        timeoutSeconds: 5,
+        maxOutputChars: 1000,
+      }),
+    ).rejects.toThrow(/failed|partial output|exit code 2/)
+    done = true
+    await pumping.catch(() => undefined)
+  })
+
   it('端点停用时拒绝下发任务', async () => {
     const { db } = setup()
     const workspace = createWorkspace(db, { name: 'Agent 项目' })

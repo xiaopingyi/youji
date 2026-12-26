@@ -93,9 +93,6 @@ import { InlineRunProcess } from './components/InlineRunProcess'
 import { LazyMarkdown } from './components/LazyMarkdown'
 import { ModelPicker } from './components/ModelPicker'
 import { RunPlanPill } from './components/RunPlanPill'
-import {
-  WorkbenchPanel,
-} from './components/WorkbenchPanel'
 import { buildRunPlan } from './runPlan'
 import {
   ACTIVE_STATUSES,
@@ -107,6 +104,7 @@ import {
   formatTime,
 } from './status'
 import { AppDrawers } from './app/AppDrawers'
+import { AppModals } from './app/AppModals'
 import { ComposerArea } from './app/ComposerArea'
 import {
   SessionMessageViewport,
@@ -171,6 +169,11 @@ const loadCommandPalette = () => import('./app/CommandPalette')
 const CommandPalette = lazy(() =>
   loadCommandPalette().then((module) => ({
     default: module.CommandPalette,
+  })),
+)
+const WorkbenchPanel = lazy(() =>
+  import('./components/WorkbenchPanel').then((module) => ({
+    default: module.WorkbenchPanel,
   })),
 )
 
@@ -672,6 +675,19 @@ export default function App() {
         closeChatSearch()
         return
       }
+      // ⌘. / Ctrl+. 全局急停当前运行（与输入框草稿无关，防止跑偏时停不掉）
+      if (
+        (event.metaKey || event.ctrlKey) &&
+        !event.shiftKey &&
+        !event.altKey &&
+        event.key === '.' &&
+        showStopAction &&
+        !stoppingSession
+      ) {
+        event.preventDefault()
+        void stopCurrentSession()
+        return
+      }
       if (
         !(event.metaKey || event.ctrlKey) ||
         event.shiftKey ||
@@ -692,6 +708,9 @@ export default function App() {
     openChatSearch,
     opsOpen,
     settingsOpen,
+    showStopAction,
+    stopCurrentSession,
+    stoppingSession,
   ])
 
   useEffect(() => {
@@ -1249,12 +1268,6 @@ export default function App() {
                         label: `工作区 · ${activeWorkspaceLabel}`,
                         children: [
                           {
-                            key: 'open',
-                            icon: <FolderOpenOutlined />,
-                            label: `用 ${defaultEditor?.name || '默认应用'} 打开目录`,
-                            disabled: !activeWorkspace,
-                          },
-                          {
                             key: 'knowledge',
                             icon: <FileTextOutlined />,
                             label: '知识库与记忆',
@@ -1298,8 +1311,7 @@ export default function App() {
                       },
                     ],
                     onClick: ({ key }) => {
-                      if (key === 'open') void launchExternal('open_workspace')
-                      else if (key === 'knowledge') {
+                      if (key === 'knowledge') {
                         setKnowledgeTab('memory')
                         setKnowledgeOpen(true)
                       }
@@ -1550,31 +1562,33 @@ export default function App() {
                   title="拖动调整右栏宽度"
                   onPointerDown={(event) => startColumnResize(event, 'panel')}
                 />
-                <WorkbenchPanel
-                  workspace={activeWorkspace}
-                  activeRun={inspectedRun}
-                  events={inspectedEvents}
-                  activeSessionId={activeSessionId}
-                  shareMemory={activeSession?.share_memory !== false}
-                  onToggleShareMemory={(value) =>
-                    void updateSessionSettings({ share_memory: value })
-                  }
-                  leases={leases}
-                  onRevokeLease={(leaseId) => void revokeLease(leaseId)}
-                  searchOpen={resourceSearchOpen}
-                  onSearchClose={() => setResourceSearchOpen(false)}
-                  onOpenKnowledge={(tab = 'documents') => {
-                    setKnowledgeTab(tab)
-                    setKnowledgeOpen(true)
-                  }}
-                  onExport={() => {
-                    if (activeSession) void exportSession(activeSession)
-                  }}
-                  onClose={() => {
-                    setPanelOpen(false)
-                    setResourceSearchOpen(false)
-                  }}
-                />
+                <Suspense fallback={<div className="workbench-loading"><Spin /></div>}>
+                  <WorkbenchPanel
+                    workspace={activeWorkspace}
+                    activeRun={inspectedRun}
+                    events={inspectedEvents}
+                    activeSessionId={activeSessionId}
+                    shareMemory={activeSession?.share_memory !== false}
+                    onToggleShareMemory={(value) =>
+                      void updateSessionSettings({ share_memory: value })
+                    }
+                    leases={leases}
+                    onRevokeLease={(leaseId) => void revokeLease(leaseId)}
+                    searchOpen={resourceSearchOpen}
+                    onSearchClose={() => setResourceSearchOpen(false)}
+                    onOpenKnowledge={(tab = 'documents') => {
+                      setKnowledgeTab(tab)
+                      setKnowledgeOpen(true)
+                    }}
+                    onExport={() => {
+                      if (activeSession) void exportSession(activeSession)
+                    }}
+                    onClose={() => {
+                      setPanelOpen(false)
+                      setResourceSearchOpen(false)
+                    }}
+                  />
+                </Suspense>
               </>
             )}
           </div>
@@ -1591,102 +1605,22 @@ export default function App() {
             />
           </Suspense>
         ) : null}
-      <Modal
-        open={fullAccessConfirmOpen}
-        onCancel={cancelFullAccess}
-        onOk={() => void confirmFullAccess()}
-        okText="确认开启"
-        cancelText="取消"
-        okButtonProps={{ danger: true }}
-        width={560}
-        destroyOnHidden
-        title={
-          <span className="full-access-title">
-            <WarningOutlined />
-            允许YOUJI使用完全访问？
-          </span>
-        }
-      >
-        <div className="full-access-modal">
-          <p className="full-access-lead">
-            开启后，Agent 可以在 <strong>{projectAlias || '全部已授权环境'}</strong>{' '}
-            上直接执行高权限操作，不再逐项审批：
-          </p>
-          <div className="full-access-option">
-            <FolderOpenOutlined className="full-access-option-icon" />
-            <div>
-              <div className="full-access-option-title">文件和目录</div>
-              <div className="full-access-option-desc">
-                读取、创建、修改、上传和删除主机文件（受 SSH 用户权限限制）
-              </div>
-            </div>
-          </div>
-          <div className="full-access-option">
-            <CodeOutlined className="full-access-option-icon" />
-            <div>
-              <div className="full-access-option-title">终端命令</div>
-              <div className="full-access-option-desc">
-                任意 Shell、管道、重定向、后台服务操作和 sudo -n
-              </div>
-            </div>
-          </div>
-          <div className="full-access-option">
-            <GlobalOutlined className="full-access-option-icon" />
-            <div>
-              <div className="full-access-option-title">互联网和已连接的应用</div>
-              <div className="full-access-option-desc">
-                联网命令和已启用的扩展；MCP 工具和第三方写操作仍会请求审批
-              </div>
-            </div>
-          </div>
-          <div className="full-access-warning">
-            仅在你信任当前任务、主机和上下文时开启。该权限可能增加敏感数据暴露、误操作或提示注入风险。
-            灾难性命令（如 rm -rf /、格式化磁盘、关机）仍会二次确认；未审核的 MCP 工具、第三方写操作和提权命令仍会请求审批。
-          </div>
-        </div>
-      </Modal>
-      <Modal
-        open={Boolean(renameTarget)}
-        onCancel={() => setRenameTarget(null)}
-        onOk={() => void submitRename()}
-        okText="保存"
-        cancelText="取消"
-        confirmLoading={renaming}
-        title="重命名会话"
-        destroyOnHidden
-      >
-        <Input
-          value={renameValue}
-          onChange={(event) => setRenameValue(event.target.value)}
-          onPressEnter={() => void submitRename()}
-          maxLength={200}
-          showCount
-          autoFocus
-          placeholder="例如：MySQL 3306 暴露排查"
-        />
-      </Modal>
-      <Modal
-        open={Boolean(deleteTarget)}
-        onCancel={() => setDeleteTarget(null)}
-        onOk={() => void confirmDelete()}
-        okText="永久删除"
-        cancelText="取消"
-        okButtonProps={{ danger: true }}
-        confirmLoading={deleting}
-        title="删除会话"
-        destroyOnHidden
-      >
-        <div className="session-delete-modal">
-          <p>
-            确定永久删除「
-            <strong>{deleteTarget?.title || '未命名会话'}</strong>
-            」吗？
-          </p>
-          <div className="session-delete-warning">
-            该会话的消息、运行记录、工具执行结果和附件将一并删除，且无法恢复。
-          </div>
-        </div>
-      </Modal>
+      <AppModals
+        projectAlias={projectAlias}
+        fullAccessConfirmOpen={fullAccessConfirmOpen}
+        cancelFullAccess={cancelFullAccess}
+        confirmFullAccess={confirmFullAccess}
+        renameTarget={renameTarget}
+        renameValue={renameValue}
+        renaming={renaming}
+        setRenameTarget={setRenameTarget}
+        setRenameValue={setRenameValue}
+        submitRename={submitRename}
+        deleteTarget={deleteTarget}
+        deleting={deleting}
+        setDeleteTarget={setDeleteTarget}
+        confirmDelete={confirmDelete}
+      />
       </Layout>
       )}
     </ConfigProvider>

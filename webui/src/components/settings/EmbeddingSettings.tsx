@@ -172,17 +172,6 @@ export function EmbeddingSettings() {
           </>
         )}
       </SettingsList>
-      {enabled && testResult?.ok && (
-        <Alert
-          className="settings-inline-alert settings-inline-alert-spaced"
-          type={testResult.warning ? 'warning' : 'success'}
-          showIcon
-          message={
-            testResult.warning ||
-            `连接成功，向量维度 ${testResult.dimension}`
-          }
-        />
-      )}
       {enabled && testResult && !testResult.ok && (
         <Alert
           className="settings-inline-alert settings-inline-alert-spaced"
@@ -202,7 +191,11 @@ export function EmbeddingSettings() {
           </Button>
         )}
         <span className="settings-action-hint">
-          {saving ? '正在自动保存…' : '改动自动保存，下一条消息生效'}
+          {enabled && testResult?.ok
+            ? testResult.warning || `连接成功，向量维度 ${testResult.dimension}`
+            : saving
+              ? '正在自动保存…'
+              : '改动自动保存，下一条消息生效'}
         </span>
       </div>
     </SettingsPanel>

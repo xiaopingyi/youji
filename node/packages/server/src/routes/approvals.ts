@@ -1,4 +1,5 @@
-import type { OpsDatabase } from '@ops-agent/core-db'
+import { approvals, type OpsDatabase } from '@ops-agent/core-db'
+import { eq } from 'drizzle-orm'
 import type { FastifyInstance } from 'fastify'
 import { realpathSync } from 'node:fs'
 import { dirname } from 'node:path'
@@ -17,6 +18,19 @@ import {
 } from '@ops-agent/core-app'
 
 import { HttpError, iso } from '../views'
+import { checkWrite } from '../access-control'
+
+/** 审批是写操作：先验角色，再按该审批所属会话验独占写入权。 */
+function guardApprovalWrite(request: any, db: OpsDatabase, approvalId: string): void {
+  const row = db.select().from(approvals).where(eq(approvals.id, approvalId)).get()
+  const sessionId = row?.sessionId ?? null
+  const result = checkWrite(db, request.device, sessionId)
+  if (result.allowed) return
+  if (result.reason === 'lease') {
+    throw new HttpError(409, result.detail ?? '该会话正由其他设备操作')
+  }
+  throw new HttpError(403, result.detail ?? '当前设备无权审批')
+}
 
 /** 与 Python api_models.DecisionRequest 的默认值保持一致（仅租约分钟按需求改为缺省 30）。 */
 const DEFAULT_LEASE_MINUTES = 30
@@ -116,6 +130,7 @@ export function registerApprovalRoutes(app: FastifyInstance, db: OpsDatabase): v
   app.post('/api/approvals/:approvalId/reopen', async (request: any) => {
     const approvalId = String(request.params.approvalId)
     const row = readApproval(db, approvalId)
+    guardApprovalWrite(request, db, approvalId)
     if (row.status === 'pending') {
       return approvalView(
         row,
@@ -157,6 +172,7 @@ export function registerApprovalRoutes(app: FastifyInstance, db: OpsDatabase): v
   app.post('/api/approvals/:approvalId/decision', async (request: any) => {
     const body = parseDecisionBody(request.body)
     const approvalId = String(request.params.approvalId)
+    guardApprovalWrite(request, db, approvalId)
 
     // 运行已经停止或被恢复流程接管时，批准它不会再被执行，直接拒绝避免“假装成功”。
     const inactiveReason = inactiveApprovalRunReason(db, approvalId)
@@ -168,7 +184,6 @@ export function registerApprovalRoutes(app: FastifyInstance, db: OpsDatabase): v
       ...(body.leaseMinutes !== undefined && body.leaseMinutes !== null
         ? { leaseMinutes: body.leaseMinutes }
         : {}),
-      ...(body.leaseScope !== undefined ? { leaseScope: body.leaseScope } : {}),
     })
     if (result.outcome === 'not_found') throw new HttpError(404, '审批不存在')
     if (result.outcome === 'expired') throw new HttpError(409, '审批已过期，需要重新发起')
@@ -180,7 +195,11 @@ export function registerApprovalRoutes(app: FastifyInstance, db: OpsDatabase): v
       throw new HttpError(409, '该操作不支持授权租约，请选择仅本次批准')
     }
 
-    if (body.decision === 'approved' && (body.grantDirectory || body.alwaysAllow)) {
+    if (
+      body.decision === 'approved' &&
+      (body.grantDirectory || body.alwaysAllow) &&
+      result.approval?.toolName?.startsWith('local_')
+    ) {
       const arguments_ = isRecord(result.approval?.arguments) ? result.approval.arguments : {}
       const requested = String(arguments_.path ?? '').trim()
       if (requested) {
@@ -193,7 +212,12 @@ export function registerApprovalRoutes(app: FastifyInstance, db: OpsDatabase): v
         } catch {
           directory = dirname(requested)
         }
-        if (!roots.some((item) => item.path === directory)) {
+        const home = process.env.HOME ?? ''
+        const isSensitiveDir = settings.sensitivePaths.some((item) => {
+          const expanded = item.startsWith('~/') && home ? `${home}/${item.slice(2)}` : item
+          return directory === expanded || directory.startsWith(`${expanded}/`)
+        })
+        if (!isSensitiveDir && !roots.some((item) => item.path === directory)) {
           roots.push({ path: directory, read: true, write: false, upload: false })
           service.local.update({ roots })
         }

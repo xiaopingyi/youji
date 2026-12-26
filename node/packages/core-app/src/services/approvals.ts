@@ -1,7 +1,6 @@
 import {
   appendRunEvent,
   decideApproval,
-  finishRun,
   getApproval,
   getRun,
   listApprovals,
@@ -11,8 +10,6 @@ import {
   type DecideApprovalResult,
   type OpsDatabase,
 } from '@ops-agent/core-db'
-
-const REJECTED_MESSAGE = '审批被拒绝，操作不会执行'
 
 /**
  * 待审批记录只有在运行仍停在 waiting_approval 时才可决策。
@@ -56,16 +53,11 @@ export function decideApprovalWithEvents(
       expires_at: result.lease.expiresAt,
     })
   }
-  if (approval.status === 'approved') {
-    // 已批准表示不再等用户，侧栏应马上从「待审批」切到运行中；
-    // 实际恢复要等 worker 扫到这条审批。
-    updateSession(db, approval.sessionId, { lastRunStatus: 'running' })
-  }
-  if (approval.status === 'rejected') {
-    const run = getRun(db, approval.runId)
-    if (run && run.status === 'waiting_approval') {
-      appendRunEvent(db, approval.runId, 'error', { message: REJECTED_MESSAGE })
-      finishRun(db, approval.runId, { status: 'failed', error: REJECTED_MESSAGE })
+  if (approval.status === 'approved' || approval.status === 'rejected') {
+    // 仅当运行仍处于 waiting_approval 时切回 running，防止与取消运行并发时把已取消会话覆写回 running。
+    const currentRun = getRun(db, approval.runId)
+    if (currentRun?.status === 'waiting_approval') {
+      updateSession(db, approval.sessionId, { lastRunStatus: 'running' })
     }
   }
   return result

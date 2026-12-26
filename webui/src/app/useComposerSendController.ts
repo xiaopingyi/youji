@@ -65,9 +65,9 @@ export function useComposerSendController({
   const send = useCallback(async (
     override?: string,
     options?: { interject?: boolean },
-  ) => {
+  ): Promise<boolean> => {
     const text = (override ?? question).trim()
-    if (!text || !activeSessionId || uploadingFiles) return
+    if (!text || !activeSessionId || uploadingFiles) return false
     const sessionId = activeSessionId
     stickToBottomRef.current = true
     setShowScrollToBottom(false)
@@ -123,8 +123,13 @@ export function useComposerSendController({
     } catch (error) {
       setMessages((prev) => prev.filter((item) => item.id !== tempId))
       setRuns((prev) => prev.filter((item) => item.id !== tempRun.id))
+      // 发送失败时恢复未发出的输入与附件；用户已切换会话或重新输入则不覆盖。
+      if (activeSessionIdRef.current === sessionId) {
+        if (!override) setQuestion((prev) => (prev ? prev : text))
+        setAttachments((prev) => (prev.length === 0 ? sentAttachments : prev))
+      }
       message.error(`发送失败：${String(error)}`)
-      return
+      return false
     }
     let interjected = false
     const interjectTarget = runs.find(
@@ -166,6 +171,7 @@ export function useComposerSendController({
     void refreshSessionContext(sessionId)
     void refreshSessions()
     if (!busy && !interjected) showRun(run)
+    return true
   }, [
     activeSessionId,
     activeRun,

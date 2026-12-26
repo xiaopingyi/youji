@@ -30,9 +30,24 @@ const STATUS_COLORS: Record<string, string> = {
 
 function parsePlan(content: string): ConfigPlanInfo | null {
   try {
-    const data = JSON.parse(content) as { plan?: ConfigPlanInfo; ok?: boolean }
-    const plan = data?.plan ?? (data as unknown as ConfigPlanInfo)
-    if (plan && plan.id && Array.isArray(plan.steps)) return plan
+    const data = JSON.parse(content) as {
+      plan?: ConfigPlanInfo & { plan_id?: string }
+      ok?: boolean
+      plan_id?: string
+    }
+    const raw = data?.plan ?? (data as unknown as ConfigPlanInfo & { plan_id?: string })
+    const id = raw?.id || data?.plan_id || raw?.plan_id
+    if (!raw || !id || !Array.isArray(raw.steps)) return null
+    return {
+      ...raw,
+      id,
+      status: raw.status || 'draft',
+      steps: raw.steps.map((step, index) => ({ ...step, seq: step.seq || index + 1 })),
+      missing: raw.missing || [],
+      conflicts: raw.conflicts || [],
+      warnings: raw.warnings || [],
+      secret_requests: raw.secret_requests || [],
+    }
   } catch {
     return null
   }

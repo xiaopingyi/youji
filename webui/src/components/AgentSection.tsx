@@ -6,7 +6,6 @@ import {
   Empty,
   Form,
   Input,
-  InputNumber,
   Modal,
   Popconfirm,
   Select,
@@ -23,6 +22,7 @@ import {
   api,
   type OpsAgentEndpointCreated,
   type OpsAgentEndpointInfo,
+  type OpsAgentInstallResult,
   type OpsAgentJobInfo,
 } from '../api'
 
@@ -48,6 +48,7 @@ export function AgentSection({ workspaceId, servers }: Props) {
   const [busyId, setBusyId] = useState<string | null>(null)
   const [formOpen, setFormOpen] = useState(false)
   const [tokenInfo, setTokenInfo] = useState<OpsAgentEndpointCreated | null>(null)
+  const [installResult, setInstallResult] = useState<OpsAgentInstallResult | null>(null)
   const [jobsEndpoint, setJobsEndpoint] = useState<OpsAgentEndpointInfo | null>(null)
   const [jobs, setJobs] = useState<OpsAgentJobInfo[]>([])
   const [jobsLoading, setJobsLoading] = useState(false)
@@ -73,10 +74,16 @@ export function AgentSection({ workspaceId, servers }: Props) {
   }, [load])
 
   const openCreate = () => {
+    const origin = typeof window === 'undefined' ? '' : window.location.origin
+    const reachable =
+      origin && !/^(https?:\/\/)?(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/i.test(origin)
+        ? origin
+        : ''
     form.setFieldsValue({
       name: '',
       server_alias: servers[0],
       enrollment_ttl_hours: 24,
+      server_url: reachable,
     })
     setFormOpen(true)
   }
@@ -84,22 +91,66 @@ export function AgentSection({ workspaceId, servers }: Props) {
   const submit = async () => {
     if (!workspaceId) return
     const values = await form.validateFields()
-    setSaving(true)
-    try {
-      const created = await api.createAgentEndpoint({
-        workspace_id: workspaceId,
-        name: values.name,
-        server_alias: values.server_alias,
-        enrollment_ttl_hours: values.enrollment_ttl_hours,
-      })
-      setFormOpen(false)
-      setTokenInfo(created)
-      await load()
-    } catch (error) {
-      message.error(error instanceof Error ? error.message : '创建 Agent 端点失败')
-    } finally {
-      setSaving(false)
-    }
+    const ttlLabel =
+      values.enrollment_ttl_hours === 'never'
+        ? '永不过期'
+        : values.enrollment_ttl_hours === 1
+          ? '1 小时'
+          : values.enrollment_ttl_hours === 24
+            ? '24 小时'
+            : values.enrollment_ttl_hours === 168
+              ? '7 天'
+              : '30 天'
+    Modal.confirm({
+      title: '确认安装被控端？',
+      width: 580,
+      content: (
+        <div className="agent-install-confirm">
+          <p>
+            服务器 <b>{values.server_alias}</b>，令牌有效期 <b>{ttlLabel}</b>。
+          </p>
+          <p>回连地址：<code>{values.server_url}</code></p>
+          <p>将通过 SSH 执行以下操作：</p>
+          <ul>
+            <li>上传客户端到 /opt/ops-agent/agent-client.mjs</li>
+            <li>写入 /etc/ops-agent/agent.env 和 systemd 服务 ops-agent-client.service</li>
+            <li>启动并设为开机自启，然后等待心跳</li>
+          </ul>
+          <p className="agent-install-warning">
+            会使用 sudo 写系统目录并启动服务；需要目标机有 Node.js、systemd 和 root / 免密 sudo。
+          </p>
+        </div>
+      ),
+      okText: '开始安装',
+      cancelText: '取消',
+      onOk: async () => {
+        setSaving(true)
+        try {
+          const created = await api.createAgentEndpoint({
+            workspace_id: workspaceId,
+            name: values.name,
+            server_alias: values.server_alias,
+            enrollment_ttl_hours:
+              values.enrollment_ttl_hours === 'never'
+                ? 0
+                : Number(values.enrollment_ttl_hours),
+          })
+          setFormOpen(false)
+          const result = await api.installAgentEndpoint({
+            endpoint_id: created.id,
+            server_url: values.server_url,
+            enrollment_token: created.enrollment_token,
+          })
+          setInstallResult(result)
+          if (result.status !== 'installed') setTokenInfo(created)
+          await load()
+        } catch (error) {
+          message.error(error instanceof Error ? error.message : '安装被控端失败')
+        } finally {
+          setSaving(false)
+        }
+      },
+    })
   }
 
   const toggleEnabled = async (record: OpsAgentEndpointInfo, enabled: boolean) => {
@@ -185,13 +236,13 @@ export function AgentSection({ workspaceId, servers }: Props) {
           <span className="ops-section-sub">可用服务器 {servers.length} 台</span>
         </div>
         <p className="ops-section-help">
-          被控端是可选的反向连接通道：在被控机运行 Agent 客户端并用注册令牌连接，服务器只需能出网，不必开放入站端口。
-          “安装被控端”只创建令牌，不会远程安装软件；注册后该服务器的命令会自动走被控端，不再依赖 SSH。
+          被控端是可选的反向连接通道：服务器只需能出网，不必开放入站端口；注册后该服务器的命令会自动走被控端，不再依赖 SSH。
+          “安装被控端”会通过 SSH 自动上传客户端、写 systemd 服务并启动；目标机需要 Node.js、systemd 和 root / 免密 sudo。
         </p>
       {endpoints.length === 0 ? (
         <Empty
           className="ops-empty-card"
-          description="当前项目还没有被控端。点击“安装被控端”创建令牌，再在被控机上运行 Agent 客户端完成注册。"
+          description="当前项目还没有被控端。点击“安装被控端”填写回连地址后会自动安装并启动。"
         />
       ) : (
         <Table<OpsAgentEndpointInfo>
@@ -245,7 +296,11 @@ export function AgentSection({ workspaceId, servers }: Props) {
                   </Typography.Text>
                   <Typography.Text type="secondary">
                     注册 {record.enrollment_prefix ? `${record.enrollment_prefix}…` : '—'} ·{' '}
-                    {formatTime(record.enrollment_expires_at)}
+                    {record.enrollment_expires_at
+                      ? formatTime(record.enrollment_expires_at)
+                      : record.enrollment_prefix
+                        ? '永不过期'
+                        : '已完成'}
                   </Typography.Text>
                 </Space>
               ),
@@ -308,11 +363,13 @@ export function AgentSection({ workspaceId, servers }: Props) {
         onCancel={() => setFormOpen(false)}
         onOk={() => void submit()}
         confirmLoading={saving}
+        okText="下一步"
+        cancelText="取消"
         width={560}
         destroyOnClose
       >
         <p className="ops-form-hint">
-          这里只生成一次性注册令牌，不会远程安装软件。请把令牌带到目标服务器，用 Agent 客户端完成首次注册；令牌默认 24 小时内有效。
+          将通过 SSH 自动安装：上传客户端、写 systemd 服务并启动，然后等待心跳。需要目标机有 Node.js、systemd，并支持 root 或免密 sudo。
         </p>
         <Form form={form} layout="vertical">
           <Form.Item
@@ -329,10 +386,86 @@ export function AgentSection({ workspaceId, servers }: Props) {
           >
             <Select options={servers.map((item) => ({ value: item, label: item }))} />
           </Form.Item>
-          <Form.Item name="enrollment_ttl_hours" label="注册令牌有效期（小时）">
-            <InputNumber min={1} max={168} />
+          <Form.Item
+            name="server_url"
+            label="回连地址"
+            rules={[
+              { required: true, message: '请填写被控端能访问的 YOUJI 地址' },
+              {
+                pattern: /^https?:\/\//i,
+                message: '必须以 http:// 或 https:// 开头',
+              },
+            ]}
+            extra="目标服务器要能访问这个地址；不能填桌面端的 127.0.0.1。"
+          >
+            <Input placeholder="例如 https://ops.example.com 或 http://100.x.x.x:8899" />
+          </Form.Item>
+          <Form.Item name="enrollment_ttl_hours" label="注册令牌有效期">
+            <Select
+              options={[
+                { value: 1, label: '1 小时' },
+                { value: 24, label: '24 小时' },
+                { value: 168, label: '7 天' },
+                { value: 720, label: '30 天' },
+                { value: 'never', label: '永不过期' },
+              ]}
+            />
           </Form.Item>
         </Form>
+      </Modal>
+
+      <Modal
+        title="被控端安装结果"
+        open={Boolean(installResult)}
+        onCancel={() => setInstallResult(null)}
+        footer={
+          <Space>
+            {installResult?.status === 'failed' ? (
+              <Button
+                onClick={() => {
+                  setInstallResult(null)
+                  setTokenInfo(tokenInfo)
+                }}
+              >
+                查看注册令牌
+              </Button>
+            ) : null}
+            <Button type="primary" onClick={() => setInstallResult(null)}>
+              完成
+            </Button>
+          </Space>
+        }
+        width={720}
+      >
+        {installResult ? (
+          <div className="agent-install-result">
+            <div className="agent-install-result-head">
+              <Tag color={installResult.status === 'installed' ? 'green' : 'red'}>
+                {installResult.status === 'installed' ? '安装成功' : '安装失败'}
+              </Tag>
+              <span>
+                {installResult.server_alias} · {installResult.server_url}
+              </span>
+            </div>
+            {installResult.error ? (
+              <p className="agent-install-error">{installResult.error}</p>
+            ) : null}
+            <div className="agent-install-paths">
+              <div><span>客户端</span><code>{installResult.client_path}</code></div>
+              <div><span>环境文件</span><code>{installResult.env_path}</code></div>
+              <div><span>服务</span><code>{installResult.service_path}</code></div>
+              <div><span>状态目录</span><code>{installResult.state_dir}</code></div>
+            </div>
+            <ol className="agent-install-steps">
+              {installResult.steps.map((step) => (
+                <li key={step.label} className={step.ok ? 'is-ok' : 'is-error'}>
+                  <b>{step.label}</b>
+                  <span>{step.detail}</span>
+                </li>
+              ))}
+            </ol>
+          </div>
+        ) : null}
       </Modal>
 
       <Modal

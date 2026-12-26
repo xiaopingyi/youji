@@ -39,6 +39,15 @@ import {
 } from '../api'
 import type { KnowledgeSection } from './KnowledgePage'
 
+const COVERAGE_LAYERS = [
+  { id: 'L0', label: '控制面/云 API' },
+  { id: 'L1', label: '网络路径/端口' },
+  { id: 'L2', label: '主机可达/身份' },
+  { id: 'L3', label: '主机防火墙/安全' },
+  { id: 'L4', label: '服务/容器/编排' },
+  { id: 'L5', label: '应用/数据' },
+] as const
+
 const ARTIFACT_TYPES: Record<string, string> = {
   file: '文件',
   file_delete: '删除',
@@ -336,6 +345,34 @@ export function WorkbenchPanel({
       ),
     [taskState?.artifacts, keyword],
   )
+  const coverage = useMemo(() => {
+    const layers = new Map<string, { status: string; evidence: number; reason?: string }>()
+    const gaps: Array<{ layer: string; reason: string }> = []
+    for (const event of runEvidence) {
+      const payload = event.payload || {}
+      if (event.kind === 'investigation_layer') {
+        const layer = String(payload.layer ?? '')
+        if (!layer) continue
+        layers.set(layer, {
+          status: String(payload.status ?? 'unknown'),
+          evidence: Number(payload.evidence ?? 0),
+          ...(payload.reason ? { reason: String(payload.reason) } : {}),
+        })
+      } else if (event.kind === 'capability_gap') {
+        const gap = {
+          layer: String(payload.layer ?? ''),
+          reason: String(payload.reason ?? ''),
+        }
+        if (gap.reason && !gaps.some((item) => item.layer === gap.layer && item.reason === gap.reason)) {
+          gaps.push(gap)
+        }
+      }
+    }
+    return { layers, gaps }
+  }, [runEvidence])
+  const verifiedLayers = COVERAGE_LAYERS.filter(
+    (layer) => coverage.layers.get(layer.id)?.status === 'verified',
+  ).length
   const evidence = useMemo(() => {
     return runEvidence
       .filter(
@@ -771,6 +808,49 @@ export function WorkbenchPanel({
                 <span>{evidenceCount}</span>
               </div>
               <div className="workbench-section-scroll">
+                {coverage.layers.size > 0 || coverage.gaps.length > 0 ? (
+                  <div className="workbench-coverage">
+                    <div className="workbench-subhead">
+                      <span>层覆盖</span>
+                      <span>{verifiedLayers}/6</span>
+                    </div>
+                    {COVERAGE_LAYERS.map((layer) => {
+                      const entry = coverage.layers.get(layer.id)
+                      const status = entry?.status ?? 'missing'
+                      const color =
+                        status === 'verified'
+                          ? 'green'
+                          : status === 'unknown'
+                            ? 'orange'
+                            : 'default'
+                      const label =
+                        status === 'verified'
+                          ? '已验证'
+                          : status === 'unknown'
+                            ? '未知'
+                            : status === 'not_applicable'
+                              ? '不适用'
+                              : '未覆盖'
+                      return (
+                        <div className="artifact-row" key={layer.id}>
+                          <Tag color={color}>{label}</Tag>
+                          <span className="artifact-main">
+                            {layer.id} {layer.label}
+                          </span>
+                          {entry ? <small>{entry.evidence} 条证据</small> : null}
+                        </div>
+                      )
+                    })}
+                    {coverage.gaps.map((gap, index) => (
+                      <div className="artifact-row" key={`gap-${index}`}>
+                        <Tag color="red">能力缺口</Tag>
+                        <span className="artifact-main" title={gap.reason}>
+                          {gap.reason.slice(0, 160)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
                 {evidence.length === 0 ? (
                   <div className="workbench-empty">当前运行暂无工具证据</div>
                 ) : (

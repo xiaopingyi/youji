@@ -10,7 +10,28 @@ const MAX_COMMAND_LENGTH = 4000
 // 出现即视为复合命令/重定向/命令替换/变量展开，直接拒绝。
 const FORBIDDEN_SHELL_CHARS = /[|;&<>`$()\\\n\r]/
 
+/** 检测引号之外的花括号展开（如 /etc/{shadow,passwd}），不影响引号内 Go 模板（如 --format '{{.Name}}'）。 */
+export function hasUnquotedBraces(text: string): boolean {
+  let quote: '"' | "'" | null = null
+  for (const char of text) {
+    if (quote) {
+      if (char === quote) quote = null
+      continue
+    }
+    if (char === '"' || char === "'") {
+      quote = char
+      continue
+    }
+    if (char === '{' || char === '}') return true
+  }
+  return false
+}
+
 const ASSIGNMENT_PREFIX = /^[A-Za-z_][A-Za-z0-9_]*=/
+
+// 只允许明确无害的显示/区域环境变量前缀；禁止 LD_PRELOAD/PATH/BASH_ENV 等可劫持执行的变量。
+const SAFE_READONLY_ENV_PREFIX =
+  /^(?:LANG|LANGUAGE|LC_[A-Za-z0-9_]+|TZ|TERM|NO_COLOR|CLICOLOR|COLUMNS|LINES|PAGER|SYSTEMD_PAGER)=/
 
 const SENSITIVE_EXACT_PATHS = new Set([
   '/etc/shadow',
@@ -60,6 +81,19 @@ const SIMPLE_READONLY = new Set([
   'uptime',
   'ps',
   'ss',
+  // 纯系统元信息查询（任何参数均只读、无写盘/修改能力）
+  'uname',
+  'arch',
+  'id',
+  'whoami',
+  'groups',
+  'pwd',
+  'which',
+  'nproc',
+  'lscpu',
+  'lsblk',
+  'realpath',
+  'readlink',
 ])
 
 const FIND_WRITE_FLAGS = new Set([
@@ -280,7 +314,11 @@ export function isSensitivePath(path: string): boolean {
     return false
   }
   const lowered = value.toLowerCase()
-  if (SENSITIVE_EXACT_PATHS.has(lowered) || lowered.startsWith('/etc/sudoers.d/')) {
+  if (
+    SENSITIVE_EXACT_PATHS.has(lowered) ||
+    lowered.startsWith('/etc/sudoers.d/') ||
+    /^\/proc\/[^/]+\/(?:environ|root\/.+|fd\/.+)$/.test(lowered)
+  ) {
     return true
   }
   const segments = lowered.replace(/\/+$/, '').split('/').filter(Boolean)
@@ -339,18 +377,61 @@ function globSegmentRegExp(segment: string): RegExp | null {
   }
 }
 
+const SENSITIVE_PARENT_DIRS = new Set(['/', '/etc', '/etc/sudoers.d', '/root', '/home', '/proc'])
+
+const SENSITIVE_DIR_SAMPLES = ['etc', 'sudoers.d', 'root', 'proc', ...SENSITIVE_DIR_NAMES]
+
 /** 通配符路径是否可能展开到敏感文件；无法解析的通配符按可能命中处理。 */
 export function globMayHitSensitive(path: string): boolean {
   const value = stripQuotes(path)
   if (!GLOB_CHARS.test(value)) return false
   const segments = value.split('/').filter(Boolean)
   const last = segments[segments.length - 1] ?? ''
-  // 只有文件名位置的通配符可能直接展开到敏感文件；目录段交给敏感目录名判断。
+  const parentSegments = segments.slice(0, -1)
+
+  // 目录段出现通配符（如 /et?/shadow、/root/.s*h/id_rsa、/proc/*/environ）时，
+  // 只要目录段可能匹配敏感目录或文件名本身疑似敏感，一律保守拦截。
+  const hasDirGlob = parentSegments.some((segment) => GLOB_CHARS.test(segment))
+  if (hasDirGlob) {
+    for (const seg of parentSegments) {
+      if (!GLOB_CHARS.test(seg)) continue
+      const pattern = globSegmentRegExp(seg)
+      if (!pattern || SENSITIVE_DIR_SAMPLES.some((dir) => pattern.test(dir))) {
+        return true
+      }
+    }
+    if (
+      SENSITIVE_SAMPLE_NAMES.some((name) => name === last.toLowerCase()) ||
+      last.toLowerCase() === 'environ' ||
+      GLOB_CHARS.test(last)
+    ) {
+      return true
+    }
+  }
+
   if (!GLOB_CHARS.test(last)) return false
-  // 目录内容通配（如 conf/*）无法逐一确认，按非敏感处理；明确的文件名通配仍会检查。
-  if (last === '*' || last === '.*') return false
+  // 隐藏文件通配（如 .*）必然命中 .env / .netrc / .ssh 等凭据文件。
+  if (last === '.*') return true
+  if (last === '*') {
+    const parent = value.startsWith('/') ? `/${parentSegments.join('/')}` : parentSegments.join('/')
+    const loweredParent = parent.toLowerCase()
+    if (
+      !loweredParent ||
+      loweredParent === '~' ||
+      loweredParent.startsWith('~/') ||
+      loweredParent.startsWith('/proc') ||
+      SENSITIVE_PARENT_DIRS.has(loweredParent)
+    ) {
+      return true
+    }
+    return false
+  }
   const pattern = globSegmentRegExp(last)
-  return !pattern || SENSITIVE_SAMPLE_NAMES.some((name) => pattern.test(name))
+  return (
+    !pattern ||
+    SENSITIVE_SAMPLE_NAMES.some((name) => pattern.test(name)) ||
+    pattern.test('environ')
+  )
 }
 
 /** 会把文件内容带进输出的命令；通配符可能展开到敏感文件时不能视为安全只读。 */
@@ -400,8 +481,8 @@ export function simpleCommandArgsReadonly(executable: string, args: string[]): b
 }
 
 /**
- * 剥离 env 前缀与裸赋值前缀（FOO=bar cmd、env -i A=1 cmd）。
- * 未知 env 选项返回 null 交给上层拒绝。
+ * 剥离安全的 env 前缀与只读显示类赋值前缀（LANG=C cmd、env -i LC_ALL=C cmd）。
+ * 禁止危险环境变量（LD_PRELOAD/PATH 等）与切换目录（env -C/--chdir），未知选项一律拒绝。
  */
 function stripEnvWrappers(tokens: string[], depth = 0): string[] | null {
   if (depth > 3) {
@@ -409,6 +490,9 @@ function stripEnvWrappers(tokens: string[], depth = 0): string[] | null {
   }
   let index = 0
   while (index < tokens.length && ASSIGNMENT_PREFIX.test(tokens[index]!)) {
+    if (!SAFE_READONLY_ENV_PREFIX.test(tokens[index]!)) {
+      return null
+    }
     index += 1
   }
   const argv = tokens.slice(index)
@@ -428,7 +512,7 @@ function stripEnvWrappers(tokens: string[], depth = 0): string[] | null {
       cursor += 1
       continue
     }
-    if (token === '-u' || token === '--unset' || token === '-C' || token === '--chdir') {
+    if (token === '-u' || token === '--unset') {
       cursor += 2
       continue
     }
@@ -436,6 +520,9 @@ function stripEnvWrappers(tokens: string[], depth = 0): string[] | null {
       return null
     }
     if (ASSIGNMENT_PREFIX.test(token)) {
+      if (!SAFE_READONLY_ENV_PREFIX.test(token)) {
+        return null
+      }
       cursor += 1
       continue
     }
@@ -528,6 +615,19 @@ function dockerIsReadonly(args: string[]): boolean {
   if (subcommand === 'stats' && !args.includes('--no-stream')) {
     return false
   }
+  // 裸 `docker inspect <id>` 会完整输出 Config.Env（含数据库密码/API Key），
+  // 只允许显式带 --format/-f 且不读取 Config.Env 的只读探查。
+  if (subcommand === 'inspect') {
+    const hasFormat = args.some(
+      (arg) =>
+        arg === '-f' ||
+        arg === '--format' ||
+        arg.startsWith('--format=') ||
+        arg.startsWith('-f='),
+    )
+    if (!hasFormat) return false
+    if (args.some((arg) => /\.?Config\.Env\b/i.test(arg))) return false
+  }
   return true
 }
 
@@ -561,7 +661,7 @@ export function readonlyShellCommand(
   if (!text || text.length > MAX_COMMAND_LENGTH) {
     return false
   }
-  if (FORBIDDEN_SHELL_CHARS.test(text)) {
+  if (FORBIDDEN_SHELL_CHARS.test(text) || hasUnquotedBraces(text)) {
     return false
   }
 
@@ -629,40 +729,80 @@ function splitShellSegments(command: string): string[] {
 
 function stripPrivilegePrefixes(tokens: string[]): string[] {
   const remaining = [...tokens]
-  while (remaining.length > 0 && PRIVILEGE_BINARIES.has(remaining[0]!.toLowerCase())) {
-    remaining.shift()
-    while (remaining.length > 0 && remaining[0]!.startsWith('-')) {
-      const option = remaining.shift()!
-      if (
-        [
-          '-u',
-          '--user',
-          '-g',
-          '--group',
-          '-p',
-          '--prompt',
-          '-C',
-          '--close-from',
-          '-h',
-          '--host',
-          '-r',
-          '--role',
-          '-t',
-          '--type',
-          '-U',
-          '--other-user',
-        ].includes(option) &&
-        remaining.length > 0
-      ) {
+  let changed = true
+  while (changed && remaining.length > 0) {
+    changed = false
+    const head = remaining[0]!.toLowerCase()
+    if (PRIVILEGE_BINARIES.has(head)) {
+      remaining.shift()
+      changed = true
+      while (remaining.length > 0 && remaining[0]!.startsWith('-')) {
+        const option = remaining.shift()!
+        if (
+          [
+            '-u',
+            '--user',
+            '-g',
+            '--group',
+            '-p',
+            '--prompt',
+            '-C',
+            '--close-from',
+            '-h',
+            '--host',
+            '-r',
+            '--role',
+            '-t',
+            '--type',
+            '-U',
+            '--other-user',
+          ].includes(option) &&
+          remaining.length > 0
+        ) {
+          remaining.shift()
+        }
+      }
+      continue
+    }
+    if (head === 'env' || head === 'nohup' || head === 'time' || head === 'command') {
+      remaining.shift()
+      changed = true
+      while (remaining.length > 0 && remaining[0]!.startsWith('-')) {
+        const option = remaining.shift()!
+        if (head === 'env' && (option === '-u' || option === '-C' || option === '--chdir') && remaining.length > 0) {
+          remaining.shift()
+        }
+      }
+      continue
+    }
+    if (head === 'nice') {
+      remaining.shift()
+      changed = true
+      if (remaining.length > 0 && (remaining[0] === '-n' || remaining[0] === '--adjustment')) {
+        remaining.shift()
+        if (remaining.length > 0) remaining.shift()
+      } else if (remaining.length > 0 && /^-\d+$/.test(remaining[0]!)) {
         remaining.shift()
       }
+      continue
+    }
+    if (/^[a-z_][a-z0-9_]*=/i.test(remaining[0]!)) {
+      remaining.shift()
+      changed = true
     }
   }
   return remaining
 }
 
+function normalizeTargetPath(raw: string): string {
+  let value = stripQuotes(raw).toLowerCase().replace(/\/{2,}/g, '/')
+  while (value.endsWith('/.')) value = value.slice(0, -2) || '/'
+  if (value.length > 1 && value.endsWith('/')) value = value.slice(0, -1)
+  return value
+}
+
 function isCriticalTarget(target: string): boolean {
-  const value = stripQuotes(target).toLowerCase()
+  const value = normalizeTargetPath(target)
   if (CRITICAL_ROOTS.has(value) || WILDCARD_TARGETS.has(value)) {
     return true
   }

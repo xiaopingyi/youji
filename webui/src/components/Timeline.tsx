@@ -374,13 +374,31 @@ function EventBody({ event }: { event: RunEventInfo }) {
             : ''}
         </div>
       )
-    case 'answer_incomplete':
+    case 'answer_incomplete': {
+      const reason = String(payload.reason ?? '')
+      if (reason === 'output_truncated') {
+        return (
+          <div className="event-title">
+            <Tag color="orange">回答被截断</Tag>
+            已达到模型输出上限，以上结论不完整
+          </div>
+        )
+      }
+      if (reason === 'output_filtered') {
+        return (
+          <div className="event-title">
+            <Tag color="orange">输出被拦截</Tag>
+            回答未完整生成，请调整问题后重试
+          </div>
+        )
+      }
       return (
         <div className="event-title">
           <Tag color="orange">未生成最终结论</Tag>
           已改为展示本次运行的工具摘要
         </div>
       )
+    }
     case 'approval_decided': {
       const decision = String(payload.decision ?? '')
       return (
@@ -428,7 +446,28 @@ export function ApprovalCard({
   const expiresAt = payload.expires_at
     ? Date.parse(String(payload.expires_at))
     : Number.NaN
-  const [open, setOpen] = useState(false)
+  const rawArgs = payload.arguments
+  const rawCommand =
+    typeof rawArgs === 'string'
+      ? rawArgs
+      : rawArgs && typeof rawArgs === 'object'
+        ? String((rawArgs as Record<string, unknown>).command ?? '')
+        : ''
+  const toolName = String(payload.tool_name ?? payload.tool ?? '')
+  const isFileMutationTool = [
+    'remote_file_write',
+    'remote_file_patch',
+    'local_write',
+    'upload_to_server',
+  ].includes(toolName)
+  const initialPolicy = payload.policy as { outside_paths?: string[] } | undefined
+  const defaultOpen = Boolean(
+    payload.dangerous ||
+      isFileMutationTool ||
+      rawCommand.includes('\n') ||
+      (Array.isArray(initialPolicy?.outside_paths) && initialPolicy.outside_paths.length > 0),
+  )
+  const [open, setOpen] = useState(defaultOpen)
   const [stale, setStale] = useState(false)
   const [reopened, setReopened] = useState(false)
   const [now, setNow] = useState(() => Date.now())
@@ -525,6 +564,18 @@ export function ApprovalCard({
       : argsValue && typeof argsValue === 'object'
         ? String((argsValue as Record<string, unknown>).command ?? '')
         : ''
+  const targetHost =
+    policy?.target_host ||
+    (argsValue && typeof argsValue === 'object'
+      ? String(
+          (argsValue as Record<string, unknown>).host ??
+            (argsValue as Record<string, unknown>).target ??
+            '',
+        )
+      : '')
+  const commandLineCount = commandText
+    ? commandText.split('\n').filter((line) => line.trim()).length
+    : 0
   const eventTool = String(payload.tool_name ?? payload.tool ?? payload.name ?? '')
   const planCommands =
     eventTool === 'propose_command_plan' &&
@@ -548,20 +599,37 @@ export function ApprovalCard({
   return (
     <div className={`approval-card ${payload.dangerous ? 'approval-card-danger' : ''}`}>
       <div className="approval-head">
-        <Tag color={payload.dangerous ? 'red' : policyAsk ? 'geekblue' : 'warning'}>
+        <Tag
+          color={
+            payload.dangerous
+              ? 'red'
+              : payload.diagnostic_scope_extension
+                ? 'geekblue'
+                : payload.diagnostic_scope
+                  ? 'cyan'
+                  : policyAsk
+                    ? 'geekblue'
+                    : 'warning'
+          }
+        >
           {payload.dangerous
             ? '灾难性命令二次确认'
-            : planCommands.length
-              ? '执行计划审批'
-              : policyAsk
-                ? '命令策略审批'
-                : '需要审批'}
+            : payload.diagnostic_scope_extension
+              ? '只读范围扩展'
+              : payload.diagnostic_scope
+                ? '只读范围授权'
+                : planCommands.length
+                  ? '执行计划审批'
+                  : policyAsk
+                    ? '命令策略审批'
+                    : '需要审批'}
         </Tag>
         {approvalRiskLevel ? (
           <Tag color={approvalRisk.color}>
             {approvalRiskLabel || approvalRisk.label}
           </Tag>
         ) : null}
+        {targetHost ? <Tag color="blue">@{targetHost}</Tag> : null}
         {decided ? (
           <Tag color={decided === 'approved' ? 'green' : 'red'}>
             {decided === 'approved' ? '已批准' : '已拒绝'}
@@ -577,10 +645,21 @@ export function ApprovalCard({
           className="approval-toggle"
           onClick={() => setOpen((value) => !value)}
         >
-          {open ? '收起' : '查看命令'}
+          {open
+            ? '收起'
+            : isFileMutationTool
+              ? '查看变更'
+              : commandText
+                ? '查看命令'
+                : '查看参数'}
         </Button>
       </div>
-      {riskReview && (riskReview.intent || riskReview.summary) ? (
+      {payload.dangerous ? (
+        <Text type="danger" style={{ fontSize: 12, display: 'block', marginBottom: 4 }}>
+          该命令可能不可逆，请核对目标主机和完整命令后再决定。
+        </Text>
+      ) : null}
+      {riskReview && riskReview.status !== 'unavailable' && (riskReview.intent || riskReview.summary) ? (
         <div className="approval-intent">
           <div className="approval-intent-text">
             {riskReview.intent || riskReview.summary}
@@ -592,12 +671,14 @@ export function ApprovalCard({
           ) : null}
         </div>
       ) : null}
-      {commandText || (payload.summary && !riskReview?.intent) ? (
+      {commandText || (payload.summary && (!riskReview?.intent || riskReview.status === 'unavailable')) ? (
         <div
           className="approval-command"
           title={commandText || String(payload.summary ?? '')}
         >
-          {oneLine(commandText || payload.summary, 110)}
+          {commandLineCount > 1
+            ? `${oneLine(commandText, 110)}（共 ${commandLineCount} 行，见下方完整命令）`
+            : oneLine(commandText || payload.summary, 110)}
         </div>
       ) : null}
       {planCommands.length ? (
@@ -700,15 +781,12 @@ export function ApprovalCard({
               ) : null}
             </div>
           ) : null}
-          {payload.dangerous ? (
-            <Text type="danger" style={{ fontSize: 12 }}>
-              该命令可能不可逆，请再次核对主机和完整命令。
-            </Text>
-          ) : null}
           {payload.arguments ? (
-            <pre className="code approval-code">
-              {JSON.stringify(payload.arguments, null, 2)}
-            </pre>
+            <ApprovalArgumentsPreview
+              toolName={toolName}
+              targetHost={targetHost}
+              argumentsValue={payload.arguments}
+            />
           ) : null}
           {payload.expires_at ? (
             <Text type={expired ? 'danger' : 'secondary'} style={{ fontSize: 12 }}>
@@ -772,7 +850,11 @@ export function ApprovalCard({
               disabled={othersDeciding}
               onClick={() => void submit('approved', 0, rememberRoots)}
             >
-              {planCommands.length
+              {payload.diagnostic_scope_extension === true
+                ? '批准并扩展只读范围'
+                : payload.diagnostic_scope === true
+                  ? '批准本任务只读范围'
+                  : planCommands.length
                 ? '批准并按计划执行'
                 : localGrantTool
                   ? '允许并授权本任务目录'
@@ -816,6 +898,138 @@ export function ApprovalCard({
   )
 }
 
+function ApprovalArgumentsPreview({
+  toolName,
+  targetHost,
+  argumentsValue,
+}: {
+  toolName: string
+  targetHost?: string
+  argumentsValue: unknown
+}) {
+  if (!argumentsValue || typeof argumentsValue !== 'object') {
+    return (
+      <pre className="code approval-code">
+        {typeof argumentsValue === 'string'
+          ? argumentsValue
+          : JSON.stringify(argumentsValue, null, 2)}
+      </pre>
+    )
+  }
+
+  const args = argumentsValue as Record<string, unknown>
+  const filePath = String(args.path ?? args.remote_path ?? args.file_path ?? '').trim()
+  const host = String(args.host ?? targetHost ?? '').trim()
+  const oldText =
+    typeof args.old_text === 'string'
+      ? args.old_text
+      : typeof args.old_string === 'string'
+        ? args.old_string
+        : typeof args.search === 'string'
+          ? args.search
+          : null
+  const newText =
+    typeof args.new_text === 'string'
+      ? args.new_text
+      : typeof args.new_string === 'string'
+        ? args.new_string
+        : typeof args.replace === 'string'
+          ? args.replace
+          : null
+
+  // 1. 文件补丁 Diff 视图：清晰区分删除行与新增行，不再把换行转义成 \n
+  if (oldText !== null && newText !== null) {
+    const oldLines = oldText.split('\n')
+    const newLines = newText.split('\n')
+    return (
+      <div className="approval-preview">
+        {(host || filePath) && (
+          <div className="approval-preview-head">
+            <span>{host ? `@${host}` : '文件补丁'}</span>
+            {filePath ? <code>{filePath}</code> : null}
+            <small>
+              -{oldLines.length} / +{newLines.length} 行
+            </small>
+          </div>
+        )}
+        <div className="approval-diff">
+          {oldLines.map((line, index) => (
+            <div className="approval-diff-line is-del" key={`del-${index}`}>
+              <span className="approval-diff-sign">-</span>
+              <span>{line || ' '}</span>
+            </div>
+          ))}
+          {newLines.map((line, index) => (
+            <div className="approval-diff-line is-add" key={`add-${index}`}>
+              <span className="approval-diff-sign">+</span>
+              <span>{line || ' '}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+    )
+  }
+
+  // 2. 整文件写入视图：原样多行代码预览（带路径与行数），方便人工核对配置
+  if (typeof args.content === 'string' && (filePath || toolName.includes('write'))) {
+    const lines = args.content.split('\n')
+    const maxPreviewLines = 160
+    const truncated = lines.length > maxPreviewLines
+    const previewBody = truncated
+      ? `${lines.slice(0, maxPreviewLines).join('\n')}\n…（共 ${lines.length} 行，已截断其余 ${lines.length - maxPreviewLines} 行）`
+      : args.content
+    return (
+      <div className="approval-preview">
+        <div className="approval-preview-head">
+          <span>{host ? `@${host}` : '写入文件'}</span>
+          {filePath ? <code>{filePath}</code> : null}
+          <small>{lines.length} 行</small>
+        </div>
+        <pre className="code approval-code">{previewBody}</pre>
+      </div>
+    )
+  }
+
+  // 3. Shell 命令视图：直接展示完整未转义命令文本
+  if (typeof args.command === 'string' && args.command.trim()) {
+    return (
+      <div className="approval-preview">
+        {host ? (
+          <div className="approval-preview-head">
+            <span>@{host}</span>
+            <small>{toolName || '命令'}</small>
+          </div>
+        ) : null}
+        <pre className="code approval-code">{args.command}</pre>
+      </div>
+    )
+  }
+
+  return (
+    <pre className="code approval-code">
+      {JSON.stringify(redactSensitiveArgs(argumentsValue), null, 2)}
+    </pre>
+  )
+}
+
+const TIMELINE_SENSITIVE_KEY_RE =
+  /(?:api[_-]?key|password|passwd|pwd|secret|token|private[_-]?key|otp[_-]?secret)/i
+
+function redactSensitiveArgs(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(redactSensitiveArgs)
+  if (!value || typeof value !== 'object') return value
+  const out: Record<string, unknown> = {}
+  for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
+    if (TIMELINE_SENSITIVE_KEY_RE.test(key) && typeof item === 'string' && item.trim()) {
+      const trimmed = item.trim()
+      out[key] = trimmed.length <= 4 ? '****' : `****${trimmed.slice(-4)}`
+    } else {
+      out[key] = redactSensitiveArgs(item)
+    }
+  }
+  return out
+}
+
 function formatByteSize(value: number): string {
   if (!Number.isFinite(value) || value <= 0) return '0 B'
   if (value >= 1024 * 1024 * 1024) return `${(value / (1024 * 1024 * 1024)).toFixed(1)} GB`
@@ -854,7 +1068,7 @@ function traceSummary(event: RunEventInfo): TraceSummary {
     case 'tool_call':
       return {
         title: `调用 ${toolDisplayName(String(payload.name ?? ''))}`,
-        meta: oneLine(payload.arguments),
+        meta: oneLine(redactSensitiveArgs(payload.arguments)),
         expandable: true,
         defaultOpen: false,
       }

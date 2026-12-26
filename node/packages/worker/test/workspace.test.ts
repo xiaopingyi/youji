@@ -14,7 +14,12 @@ import {
   type OpsDatabase,
 } from '@ops-agent/core-db'
 
-import { WORKSPACE_TOOLS, executeWorkspaceTool, workspaceRoot } from '../src/workspace'
+import {
+  WORKSPACE_TOOLS,
+  WorkspaceDiagnosticError,
+  executeWorkspaceTool,
+  workspaceRoot,
+} from '../src/workspace'
 
 const schemaPath = resolve(process.cwd(), '..', 'contracts', 'schema.sql')
 const handles: DatabaseHandle[] = []
@@ -138,13 +143,83 @@ describe('workspace tools', () => {
         'workspace_shell',
         { command: 'sleep 30 & echo $! > child.pid; wait', timeout_seconds: 1 },
         root,
-      )
-      expect(timedOut).toContain('命令超时')
+      ).catch((error: unknown) => error)
+      expect(timedOut).toBeInstanceOf(WorkspaceDiagnosticError)
+      expect((timedOut as WorkspaceDiagnosticError).isError).toBe(true)
+      expect((timedOut as WorkspaceDiagnosticError).diagnostic).toMatchObject({
+        executed: true,
+        ok: false,
+        status: 'timeout',
+        complete: false,
+        data: { exit_code: null },
+      })
+      expect((timedOut as Error).message).toContain('命令超时')
       const pid = Number(
         (await executeWorkspaceTool('workspace_read', { path: 'child.pid' }, root)).trim(),
       )
       await new Promise((resolveDelay) => setTimeout(resolveDelay, 100))
       expect(() => process.kill(pid, 0)).toThrow()
+    },
+  )
+
+  it.skipIf(process.platform === 'win32')(
+    'preserves nonzero exit stdout/stderr and rejects invalid shell timeouts',
+    async () => {
+      const { db, run } = setup()
+      const root = workspaceRoot(db, run.id)
+      mkdirSync(root, { recursive: true })
+      const error = await executeWorkspaceTool(
+        'workspace_shell',
+        {
+          command: "printf 'observed output'; printf 'observed error' >&2; exit 7",
+        },
+        root,
+      ).catch((value: unknown) => value)
+      expect(error).toBeInstanceOf(WorkspaceDiagnosticError)
+      const failure = error as WorkspaceDiagnosticError
+      expect(failure.diagnostic).toMatchObject({
+        executed: true,
+        ok: false,
+        status: 'failed',
+        error_code: 'nonzero_exit',
+        complete: true,
+        data: {
+          stdout: 'observed output',
+          stderr: expect.stringContaining('observed error'),
+          exit_code: 7,
+        },
+      })
+      expect(JSON.parse(failure.message)).toEqual(failure.diagnostic)
+      expect(failure.content).toBe(failure.message)
+      for (const timeout_seconds of [NaN, 0, 601, '1', 1.5]) {
+        await expect(
+          executeWorkspaceTool('workspace_shell', { command: 'true', timeout_seconds }, root),
+        ).rejects.toThrow('timeout_seconds')
+      }
+    },
+  )
+
+  it.skipIf(process.platform === 'win32')(
+    'keeps pipeline failure output and redacts credential assignments',
+    async () => {
+      const { db, run } = setup()
+      const root = workspaceRoot(db, run.id)
+      mkdirSync(root, { recursive: true })
+      const error = await executeWorkspaceTool(
+        'workspace_shell',
+        {
+          command:
+            'printf \'pipeline evidence\' | /bin/sh -c \'read line; printf "%s" "$line"; printf "token=SECRET_TOKEN" >&2; exit 9\'',
+        },
+        root,
+      ).catch((value: unknown) => value)
+      const failure = error as WorkspaceDiagnosticError
+      expect(failure.diagnostic.data).toMatchObject({
+        stdout: 'pipeline evidence',
+        stderr: expect.stringContaining('token=[REDACTED]'),
+        exit_code: 9,
+      })
+      expect(failure.content).not.toContain('SECRET_TOKEN')
     },
   )
 

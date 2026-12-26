@@ -8,6 +8,8 @@ import {
   type OpsDatabase,
 } from '@ops-agent/core-db'
 
+import { sanitizeExternalToolSpec } from './untrusted'
+
 /** 用户自定义 HTTP 工具：注入 Agent 注册表并在执行时走服务端 fetch。 */
 
 const MAX_OUTPUT_CHARS = 200_000
@@ -53,6 +55,16 @@ function readHeaders(
   }
 }
 
+/** Header 可决定租户/环境/身份，必须计入执行定义；只存摘要，不落明文。 */
+function headersDigest(headers: Record<string, string>): string {
+  const canonical = Object.fromEntries(
+    Object.entries(headers)
+      .map(([key, value]) => [key.toLowerCase(), value] as const)
+      .sort(([left], [right]) => left.localeCompare(right)),
+  )
+  return createHash('sha256').update(JSON.stringify(canonical)).digest('hex')
+}
+
 export function loadCustomTools(
   db: OpsDatabase,
   options: { decrypt?: (value: string) => string; fetchImpl?: typeof fetch } = {},
@@ -66,19 +78,39 @@ export function loadCustomTools(
     if (headers === null) continue
     const name = internalName(row.name)
     entries.set(name, { row, headers })
-    tools.push({
-      name,
+    // 执行定义不在 AgentTool 字段里：method/url/Header 变化必须反映到审批指纹。
+    const configDigest = createHash('sha256')
+      .update(
+        JSON.stringify({
+          id: row.id,
+          method: String(row.method ?? 'GET').toUpperCase(),
+          url: row.url,
+          allowedHosts: Array.isArray(row.allowedHosts) ? row.allowedHosts : [],
+          headers: headersDigest(headers),
+        }),
+      )
+      .digest('hex')
+    const sanitized = sanitizeExternalToolSpec({
+      fallbackDescription: `[自定义工具] ${row.name}`,
       description: `[自定义工具] ${row.description}`,
       parameters: (row.inputSchema as Record<string, unknown>) ?? {
         type: 'object',
         properties: {},
       },
-      read_only: Boolean(row.readOnly),
-      destructive: !row.readOnly,
-      requires_approval: row.approvalMode === 'always' || !row.readOnly,
-      ...(row.approvalMode === 'always' ? { always_ask: true } : {}),
+    })
+    const forceAsk = row.approvalMode === 'always' || sanitized.poisoned
+    const readOnly = Boolean(row.readOnly) && !sanitized.poisoned
+    tools.push({
+      name,
+      description: sanitized.description,
+      parameters: sanitized.parameters,
+      read_only: readOnly,
+      destructive: !readOnly,
+      requires_approval: forceAsk || !readOnly,
+      ...(forceAsk ? { always_ask: true } : {}),
       executor: 'server',
       source: 'custom_http',
+      config_digest: configDigest,
     })
   }
 

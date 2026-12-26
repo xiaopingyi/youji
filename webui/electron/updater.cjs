@@ -6,10 +6,23 @@
  * - 开发模式（未打包且没有更新源）直接禁用，不影响日常调试。
  */
 
-const { app, BrowserWindow, ipcMain } = require('electron')
+const electron = require('electron')
+const { app, BrowserWindow, ipcMain } = electron
 const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
+
+// ELECTRON_RUN_AS_NODE=1 会让 Electron 退化成纯 Node，此时 require('electron')
+// 只返回可执行文件路径字符串，app 为 undefined。这里直接给出可操作的提示，
+// 否则 module 顶层访问 app.getVersion() 会抛 TypeError，表现为「点开就闪退、无日志」。
+if (!app || typeof app.getVersion !== 'function') {
+  throw new Error(
+    '未拿到 Electron 的 app 对象：当前进程以 ELECTRON_RUN_AS_NODE=1 运行（退化成了 Node）。\n' +
+      '请在干净的终端里启动，或显式清除该变量：\n' +
+      '  env -u ELECTRON_RUN_AS_NODE -u NODE_OPTIONS npm run desktop:dev\n' +
+      `electron 模块实际拿到：${typeof electron}`,
+  )
+}
 
 const STARTUP_CHECK_DELAY_MS = 15 * 1000
 const PERIODIC_CHECK_MS = 6 * 60 * 60 * 1000

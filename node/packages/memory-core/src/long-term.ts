@@ -11,6 +11,7 @@ import {
   parseEmbedding,
   parseStringList,
   sha256,
+  shortQueryTokens,
   trigramQueryTokens,
 } from './ids'
 import { logOperation } from './oplog'
@@ -941,23 +942,69 @@ export function searchLongTermFts(
   query: string,
   limit = 50,
 ): LongTermHit[] {
-  const match = ftsMatchExpression(trigramQueryTokens(query))
-  if (!match || scopeIds.length === 0) return []
+  if (scopeIds.length === 0) return []
+  const maxRows = Math.max(1, limit)
   const placeholders = scopeIds.map(() => '?').join(',')
-  const rows = sqlite
-    .prepare(
-      `SELECT m.*, bm25(long_term_memory_fts) AS fts_score
-       FROM long_term_memory_fts f
-       JOIN long_term_memory m ON m.id = f.memory_id
-       WHERE long_term_memory_fts MATCH ?
-         AND m.tenant_id = ? AND m.agent_id = ? AND m.status IN ('active', 'conflict')
-         AND m.scope_id IN (${placeholders})
-       ORDER BY fts_score LIMIT ?`,
-    )
-    .all(match, ctx.tenantId, ctx.agentId, ...scopeIds, Math.max(1, limit)) as Array<
-    Record<string, unknown>
-  >
-  return rows.map((row) => ({ memory: toMemory(row), ftsScore: Number(row.fts_score ?? 0) }))
+  const match = ftsMatchExpression(trigramQueryTokens(query))
+  const seen = new Set<string>()
+  const hits: LongTermHit[] = []
+
+  if (match) {
+    const rows = sqlite
+      .prepare(
+        `SELECT m.*, bm25(long_term_memory_fts) AS fts_score
+         FROM long_term_memory_fts f
+         JOIN long_term_memory m ON m.id = f.memory_id
+         WHERE long_term_memory_fts MATCH ?
+           AND m.tenant_id = ? AND m.agent_id = ? AND m.status IN ('active', 'conflict')
+           AND m.scope_id IN (${placeholders})
+         ORDER BY fts_score LIMIT ?`,
+      )
+      .all(match, ctx.tenantId, ctx.agentId, ...scopeIds, maxRows) as Array<
+      Record<string, unknown>
+    >
+    for (const row of rows) {
+      const memory = toMemory(row)
+      seen.add(memory.id)
+      hits.push({ memory, ftsScore: Number(row.fts_score ?? 0) })
+    }
+  }
+
+  // SQLite trigram 分词器无法索引 2 字中文（磁盘/内存/端口/日志）和 2 字符英文（db/ip）；
+  // 当 trigram 无命中时，用短词 LIKE 回退检索 FTS 文本列兜底召回。
+  if (hits.length === 0) {
+    const shortTerms = shortQueryTokens(query, 8)
+    if (shortTerms.length > 0) {
+      const likeClauses = shortTerms
+        .map(() => "(lower(f.title) LIKE ? ESCAPE '\\' OR lower(f.content) LIKE ? ESCAPE '\\' OR lower(f.keywords) LIKE ? ESCAPE '\\')")
+        .join(' OR ')
+      const likeParams = shortTerms.flatMap((term) => {
+        const escaped = `%${term.replace(/[\\%_]/g, '\\$&')}%`
+        return [escaped, escaped, escaped]
+      })
+      const fallbackRows = sqlite
+        .prepare(
+          `SELECT m.*
+           FROM long_term_memory_fts f
+           JOIN long_term_memory m ON m.id = f.memory_id
+           WHERE (${likeClauses})
+             AND m.tenant_id = ? AND m.agent_id = ? AND m.status IN ('active', 'conflict')
+             AND m.scope_id IN (${placeholders})
+           ORDER BY m.updated_at DESC LIMIT ?`,
+        )
+        .all(...likeParams, ctx.tenantId, ctx.agentId, ...scopeIds, maxRows) as Array<
+        Record<string, unknown>
+      >
+      for (const row of fallbackRows) {
+        const memory = toMemory(row)
+        if (seen.has(memory.id)) continue
+        seen.add(memory.id)
+        hits.push({ memory, ftsScore: -0.5 })
+        if (hits.length >= maxRows) break
+      }
+    }
+  }
+  return hits
 }
 
 export function searchLongTermVectors(

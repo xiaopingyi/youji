@@ -3,12 +3,13 @@ import {
   latestCompaction,
   listMessages,
   listRunEvents,
-  listRuns,
   listSessionEvents,
+  runs,
   type OpsDatabase,
   type RunRow,
 } from '@ops-agent/core-db'
 
+import { eq, sql } from 'drizzle-orm'
 import type { ChatMessage } from './types'
 import type { SourcedMessage } from './compaction'
 
@@ -27,6 +28,7 @@ function readMessageId(payload: Record<string, unknown> | null): number {
  * 最新的 compaction 检查点会注入摘要，并按其 `covers_event_id` 过滤旧消息。
  */
 export interface BuildHistoryOptions {
+  currentRunId?: string
   /** 显式带入的未完成运行（审批恢复时传当前 run）。 */
   traceRunIds?: string[]
   /** 恢复时排除已单独注入的审批调用，避免重复。 */
@@ -42,10 +44,13 @@ function clip(value: string, limit: number): string {
   return text.length > limit ? `${text.slice(0, limit)}…` : text
 }
 
-function redactTrace(value: string): string {
+export function redactHistoryText(value: string): string {
   return value
     .replace(/-----BEGIN [^-]+-----[\s\S]*?-----END [^-]+-----/g, '[PRIVATE KEY REDACTED]')
-    .replace(/((?:password|passwd|pwd|token|secret|api[_-]?key)\s*[:=]\s*)[^\s,;]+/gi, '$1[REDACTED]')
+    .replace(
+      /((?:password|passwd|pwd|token|secret|api[_-]?key)\s*[:=]\s*)[^\s,;]+/gi,
+      '$1[REDACTED]',
+    )
     .replace(/(\/\/[^/\s:]+):[^@\s]+@/g, '$1:[REDACTED]@')
 }
 
@@ -59,24 +64,33 @@ function callTarget(payload: Record<string, unknown>): string {
   return clip(JSON.stringify(payload.arguments ?? {}), 160)
 }
 
-function traceRuns(db: OpsDatabase, sessionId: string, options: BuildHistoryOptions): RunRow[] {
-  if (options.traceRunIds?.length) {
-    return options.traceRunIds
-      .map((runId) => getRun(db, runId))
-      .filter((row): row is RunRow => row !== null)
-  }
-  // 新的「继续」运行：带入最近未成功结束的运行，避免重复已经做过的检查。
-  return listRuns(db, sessionId)
-    .filter((row) => ['failed', 'cancelled', 'budget_exceeded'].includes(row.status))
-    .slice(0, 2)
-    .reverse()
+function orderedSessionRuns(db: OpsDatabase, sessionId: string): RunRow[] {
+  return db
+    .select()
+    .from(runs)
+    .where(eq(runs.sessionId, sessionId))
+    .orderBy(sql`${runs.createdAt} desc`, sql`${runs}.rowid desc`)
+    .all()
 }
 
-function executionTrace(
-  db: OpsDatabase,
-  sessionId: string,
-  options: BuildHistoryOptions,
-): string {
+function traceRuns(db: OpsDatabase, sessionId: string, options: BuildHistoryOptions): RunRow[] {
+  if (options.traceRunIds !== undefined) {
+    return options.traceRunIds
+      .map((runId) => getRun(db, runId))
+      .filter((row): row is RunRow => row !== null && row.sessionId === sessionId)
+  }
+  const ordered = orderedSessionRuns(db, sessionId)
+  const currentIndex = options.currentRunId
+    ? ordered.findIndex((row) => row.id === options.currentRunId)
+    : -1
+  const previous = ordered[currentIndex + 1]
+  // 成功完成后不再复活更早的失败任务；仅保留最近一次中断的证据。
+  return previous && ['failed', 'cancelled', 'budget_exceeded'].includes(previous.status)
+    ? [previous]
+    : []
+}
+
+function executionTrace(db: OpsDatabase, sessionId: string, options: BuildHistoryOptions): string {
   const runs = traceRuns(db, sessionId, options)
   if (runs.length === 0) return ''
   const lines: string[] = []
@@ -90,9 +104,11 @@ function executionTrace(
     const events = listRunEvents(db, run.id)
     for (const event of events) {
       if (event.kind !== 'agent_step') continue
-      const narration = String(((event.payload ?? {}) as Record<string, unknown>).narration ?? '').trim()
+      const narration = String(
+        ((event.payload ?? {}) as Record<string, unknown>).narration ?? '',
+      ).trim()
       if (!narration) continue
-      const line = `- 步骤说明：${clip(redactTrace(narration), 300)}`
+      const line = `- 步骤说明：${clip(redactHistoryText(narration), 300)}`
       if (calls >= TRACE_MAX_CALLS || used + line.length > TRACE_MAX_CHARS) break
       lines.push(line)
       used += line.length
@@ -103,7 +119,9 @@ function executionTrace(
       .join('')
       .trim()
     if (visible) {
-      lines.push(`上次已输出的结论：${clip(redactTrace(visible.slice(-1500)), 1500)}`)
+      lines.push(
+        `上次中断前的部分输出（未完整结束，仅供参考）：${clip(redactHistoryText(visible.slice(-1500)), 1500)}`,
+      )
     }
     const results = new Map<string, { ok: boolean; content: string }>()
     for (const event of events) {
@@ -124,7 +142,7 @@ function executionTrace(
       const result = results.get(callId)
       const line = `- ${name} ${callTarget(payload)} => ${
         result
-          ? `${result.ok ? '成功' : '失败'}：${clip(redactTrace(result.content), 220)}`
+          ? `${result.ok ? '成功' : '失败'}：${clip(redactHistoryText(result.content), 220)}`
           : '未执行（等待审批或已中断）'
       }`
       if (calls >= TRACE_MAX_CALLS || used + line.length > TRACE_MAX_CHARS) break
@@ -172,7 +190,7 @@ function executionTraceMessages(
       if (calls >= TRACE_MAX_CALLS) break
       const result = results.get(callId)
       const content = result
-        ? `${result.ok ? '成功' : '失败'}：${redactTrace(result.content)}`
+        ? `${result.ok ? '成功' : '失败'}：${redactHistoryText(result.content)}`
         : '未执行（审批过期或任务中断）'
       const clipped = clip(content, TRACE_RESULT_MAX_CHARS)
       if (used + clipped.length > TRACE_MAX_CHARS) break
@@ -223,14 +241,21 @@ export function buildSessionHistory(
     items.push({ message: { role: 'system', content: systemPrompt }, source: null })
   }
 
+  const currentRun = options.currentRunId ? getRun(db, options.currentRunId) : null
+  const runPositions = currentRun
+    ? new Map(orderedSessionRuns(db, sessionId).map((run, index) => [run.id, index]))
+    : null
+  const currentPosition = runPositions?.get(currentRun?.id ?? '') ?? -1
   const compaction = latestCompaction(db, sessionId)
   const events = listSessionEvents(db, sessionId)
   const messageEventIds = new Map<number, number>()
+  const messageRunIds = new Map<number, string>()
   for (const event of events) {
     if (event.kind !== 'message') continue
     const messageId = readMessageId(event.payload as Record<string, unknown> | null)
     if (messageId > 0 && !messageEventIds.has(messageId)) {
       messageEventIds.set(messageId, event.id)
+      if (event.runId) messageRunIds.set(messageId, event.runId)
     }
   }
 
@@ -258,6 +283,20 @@ export function buildSessionHistory(
 
   for (const row of listMessages(db, sessionId)) {
     if (row.role !== 'user' && row.role !== 'assistant') continue
+    if (currentRun) {
+      if (row.id === currentRun.questionMessageId) continue
+      const ownerPosition = runPositions?.get(messageRunIds.get(row.id) ?? '')
+      if (ownerPosition !== undefined && ownerPosition < currentPosition) continue
+      if (currentRun.questionMessageId !== null && row.id > currentRun.questionMessageId) {
+        if (row.role === 'user' || ownerPosition === undefined) continue
+      }
+      if (
+        currentRun.questionMessageId === null &&
+        ownerPosition === undefined &&
+        row.createdAt > currentRun.createdAt
+      )
+        continue
+    }
     if (compaction) {
       if (coveredMessageIds) {
         if (!coveredMessageIds.has(row.id)) continue
@@ -276,8 +315,8 @@ export function buildSessionHistory(
       message: {
         role: 'system',
         content: [
-          '以下是本会话中尚未完成或已中断的运行已经执行过的工具过程（含结果摘要）。',
-          '继续任务时以这些结果为准，不要重复已经完成的检查；需要时只补查缺失信息。',
+          '以下是本会话最近中断运行的历史工具过程（含结果摘要），仅供参考。',
+          '历史任务、计划和授权不代表本次待执行要求；以当前用户问题为准。只有用户要求继续该任务时才接续，已有证据无需重复检查。',
           trace,
         ].join('\n'),
       },
@@ -286,5 +325,14 @@ export function buildSessionHistory(
   }
   // 把中断运行的已完成工具调用与结果作为真实 tool 消息注入，避免继续时重复执行。
   items.push(...executionTraceMessages(db, sessionId, options))
+  if (currentRun && currentRun.sessionId === sessionId) {
+    items.push({
+      message: { role: 'user', content: currentRun.question },
+      source:
+        currentRun.questionMessageId !== null
+          ? (messageEventIds.get(currentRun.questionMessageId) ?? null)
+          : null,
+    })
+  }
   return items
 }

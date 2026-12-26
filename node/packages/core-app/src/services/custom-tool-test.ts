@@ -1,5 +1,38 @@
+import { lookup } from 'node:dns/promises'
+import { isIP } from 'node:net'
+
 import { getCustomTool, getSecret, type OpsDatabase } from '@ops-agent/core-db'
 import { RpcError } from '@ops-agent/rpc'
+
+function isPrivateIp(address: string): boolean {
+  const family = isIP(address)
+  if (family === 4) {
+    const [a = -1, b = -1] = address.split('.').map(Number)
+    if (a === 0 || a === 10 || a === 127 || a >= 224) return true
+    if (a === 172 && b >= 16 && b <= 31) return true
+    if (a === 192 && b === 168) return true
+    if (a === 169 && b === 254) return true
+    if (a === 100 && b >= 64 && b <= 127) return true
+    return false
+  }
+  if (family === 6) {
+    const lower = address.toLowerCase()
+    if (
+      lower === '::' ||
+      lower === '::1' ||
+      lower.startsWith('fc') ||
+      lower.startsWith('fd') ||
+      /^fe[89ab]/.test(lower) ||
+      lower.startsWith('ff') ||
+      lower.startsWith('64:ff9b:')
+    ) {
+      return true
+    }
+    if (lower.startsWith('::ffff:')) return isPrivateIp(lower.slice('::ffff:'.length))
+    return false
+  }
+  return true
+}
 
 /**
  * 自定义 HTTP 工具的连通性测试。
@@ -86,11 +119,33 @@ export function createCustomToolTestService(
           parsed.searchParams.set(key, String(value))
         }
         try {
+          const hostName = parsed.hostname.replace(/^\[|\]$/g, '').toLowerCase()
+          const allowPrivate = process.env.OPS_AGENT_ALLOW_PRIVATE_CUSTOM_TOOLS === '1'
+          const explicitlyAllowedHost = allowed.includes(hostName)
+          const isMetadataIp = (address: string) => address.startsWith('169.254.')
+          const addresses = isIP(hostName)
+            ? [{ address: hostName }]
+            : await lookup(hostName, { all: true })
+          if (addresses.length === 0 || addresses.some((item) => isMetadataIp(item.address))) {
+            return { ok: false, error: '禁止测试云元数据地址' }
+          }
+          // 域名未显式放行私有地址时，禁止解析到回环或内网 IP（防 DNS 重绑定 SSRF）。
+          if (
+            !allowPrivate &&
+            !(explicitlyAllowedHost && (isIP(hostName) !== 0 || hostName === 'localhost')) &&
+            addresses.some((item) => isPrivateIp(item.address))
+          ) {
+            return { ok: false, error: '禁止测试本机或内网地址' }
+          }
           const response = await fetch(parsed, {
             method: 'GET',
+            redirect: 'manual',
             headers,
             signal: AbortSignal.timeout(Math.max(1, Number(tool.timeoutSeconds ?? 20)) * 1000),
           })
+          if (response.status >= 300 && response.status < 400) {
+            return { ok: false, error: `目标返回重定向 HTTP ${response.status}，已拒绝自动跟随` }
+          }
           const text = (await response.text()).slice(0, 20_000)
           if (!response.ok) {
             return { ok: false, error: `HTTP ${response.status}: ${text.slice(0, 300)}` }

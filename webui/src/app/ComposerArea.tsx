@@ -98,6 +98,7 @@ import {
 } from '../api'
 import type { SectionKey } from '../components/SettingsPage'
 import { getComposerDraft, rememberComposerDraft } from './composerDrafts'
+import { buildNextStepSuggestion } from './nextStepSuggestion'
 import { ContextMeter } from '../components/ContextMeter'
 import { InlineRunProcess } from '../components/InlineRunProcess'
 import { ModelPicker } from '../components/ModelPicker'
@@ -129,6 +130,17 @@ import {
 import { groupResourceOptions, resourcePicker } from '../extensions/registry'
 import { useExtensionsController } from './useExtensionsController'
 import { useAppController, type AppController } from './useAppController'
+import { ComposerSlashMenu, type SlashMenuItem } from './ComposerSlashMenu'
+import {
+  SLASH_TABS,
+  extractSlashToken,
+  loadRecentSlashItems,
+  recordRecentSlashItem,
+  stripSlashToken,
+  type RecentSlashEntry,
+  type SlashTabKey,
+  type SlashToken,
+} from './slashMenuUtils'
 import {
   ContextDrawer,
   SettingsPage,
@@ -189,6 +201,23 @@ const ServerPicker = lazy(() =>
 )
 
 export function ComposerArea({ c }: { c: AppController }) {
+
+  /**
+   * 只读判定：两种来源要区别对待。
+   * - 角色只读（viewer）：这台设备本来就没权限写，提示"当前设备只读"
+   * - 会话被他人占用：可以点"接管"取得写入权
+   * 后端仍会拦截，这里只是让界面提前反映状态。
+   */
+  const capability = c.deviceCapability
+  const lease = c.sessionLease
+  const roleReadonly = capability ? !capability.canWrite && !capability.loading : false
+  const leasedByOther = Boolean(lease && !lease.mine && lease.holder)
+  const composerReadonly = roleReadonly || leasedByOther
+  const readonlyHint = roleReadonly
+    ? '当前设备为只读，可查看但不能发起任务'
+    : leasedByOther
+      ? `「${lease?.holder?.name ?? '其他设备'}」正在操作这个会话`
+      : ''
   const {
     compactCurrentContext,
     messages,
@@ -221,6 +250,7 @@ export function ComposerArea({ c }: { c: AppController }) {
     movingQueuedRunId,
     fileInputRef,
     openSettings,
+    createSession,
     setWorkshopOpen,
     setWorkshopTab,
     scrollMessagesToBottom,
@@ -249,8 +279,21 @@ export function ComposerArea({ c }: { c: AppController }) {
   const [draft, setDraft] = useState(question)
   const draftRef = useRef(question)
   const syncedRef = useRef(question)
+  const composingRef = useRef(false)
   const [inputWhileRunning, setInputWhileRunningState] =
     useState<InputWhileRunning>(getInputWhileRunning)
+
+  const nextStepSuggestion = useMemo(() => {
+    if (busy || activeRunInSession || streamActive) return null
+    for (let i = messages.length - 1; i >= 0; i--) {
+      const item = messages[i]
+      if (item?.role === 'assistant' && item.content?.trim()) {
+        return buildNextStepSuggestion(item.content)
+      }
+      if (item?.role === 'user') break
+    }
+    return null
+  }, [busy, activeRunInSession, streamActive, messages])
 
   useEffect(() => subscribeInputWhileRunning(setInputWhileRunningState), [])
 
@@ -294,6 +337,7 @@ export function ComposerArea({ c }: { c: AppController }) {
   const submit = (mode?: InputWhileRunning) => {
     const text = draftRef.current
     if (!text.trim() || !activeSessionId || uploadingFiles) return
+    const sessionId = activeSessionId
     // 控制器里的 question 可能本来就是空串（草稿只在本地），
     // 不能依赖 setQuestion('') 触发回写，这里显式清空本地草稿。
     draftRef.current = ''
@@ -301,10 +345,23 @@ export function ComposerArea({ c }: { c: AppController }) {
     draftOwnerRef.current = activeSessionId
     setDraft('')
     setQuestion('')
-    if (activeSessionId) rememberComposerDraft(activeSessionId, '')
+    rememberComposerDraft(activeSessionId, '')
     const running = Boolean(activeRunInSession)
     const interject = running && (mode ?? inputWhileRunning) === 'interject'
-    void send(text, { interject })
+    void send(text, { interject }).then((sent) => {
+      if (sent) return
+      // 发送失败：恢复用户原文。已切换会话或用户又开始输入时不覆盖当前内容。
+      if (draftSessionRef.current !== sessionId) {
+        if (!getComposerDraft(sessionId).trim()) rememberComposerDraft(sessionId, text)
+        return
+      }
+      if (draftRef.current.trim()) return
+      draftRef.current = text
+      draftOwnerRef.current = sessionId
+      setDraft(text)
+      setQuestion(text)
+      rememberComposerDraft(sessionId, text)
+    })
   }
 
   // 草稿是本地状态，发送按钮的判断也要用本地值，避免 150ms 的同步延迟
@@ -312,6 +369,11 @@ export function ComposerArea({ c }: { c: AppController }) {
 
   const [permissionOpen, setPermissionOpen] = useState(false)
   const [plusOpen, setPlusOpen] = useState(false)
+  const [slashToken, setSlashToken] = useState<SlashToken | null>(null)
+  const [slashTab, setSlashTab] = useState<SlashTabKey>('recent')
+  const [slashIndex, setSlashIndex] = useState(0)
+  const [recentSlash, setRecentSlash] = useState<RecentSlashEntry[]>(loadRecentSlashItems)
+  const slashOpen = Boolean(slashToken)
   const [librarySkills, setLibrarySkills] = useState<LibraryItemInfo[]>([])
   const [mcpServers, setMcpServers] = useState<McpServerInfo[]>([])
   const [mcpPresets, setMcpPresets] = useState<McpPresetInfo[]>([])
@@ -389,12 +451,12 @@ export function ComposerArea({ c }: { c: AppController }) {
   useEffect(loadLibrarySkills, [loadLibrarySkills])
 
   useEffect(() => {
-    if (!plusOpen) return
+    if (!plusOpen && !slashOpen) return
     return loadLibrarySkills()
-  }, [plusOpen, loadLibrarySkills])
+  }, [plusOpen, slashOpen, loadLibrarySkills])
 
   useEffect(() => {
-    if (!plusOpen) return
+    if (!plusOpen && !slashOpen) return
     let alive = true
     Promise.all([api.listMcpServers(), api.listMcpPresets()])
       .then(([list, presets]) => {
@@ -410,7 +472,11 @@ export function ComposerArea({ c }: { c: AppController }) {
     return () => {
       alive = false
     }
-  }, [plusOpen])
+  }, [plusOpen, slashOpen])
+
+  useEffect(() => {
+    setSlashToken(null)
+  }, [activeSessionId])
 
   const chooseExpert = (nextId: string | undefined) => {
     setAgentId(nextId)
@@ -648,6 +714,281 @@ export function ComposerArea({ c }: { c: AppController }) {
     },
   ]
 
+  const allSlashItems = useMemo<SlashMenuItem[]>(() => {
+    const expertItems: SlashMenuItem[] = publishedAgents.map((item) => ({
+      key: `expert:${item.id}`,
+      kind: 'expert',
+      id: item.id,
+      title: item.name,
+      description: item.description || undefined,
+      icon: expertIconOf(item),
+      selected: agentId === item.id,
+      keywords: [item.name, item.description ?? '', 'expert', '专家'],
+      onSelect: () => {
+        setAgentId(agentId === item.id ? undefined : item.id)
+      },
+    }))
+
+    const skillItems: SlashMenuItem[] = orderedSkills.map((item) => ({
+      key: `skill:${item.id}`,
+      kind: 'skill',
+      id: item.id,
+      title: item.name,
+      description: item.description || undefined,
+      icon: <ReadOutlined />,
+      selected: selectedSkillIds.includes(item.id),
+      keywords: [item.name, item.description ?? '', 'skill', '技能'],
+      onSelect: () => {
+        toggleSkill(item.id)
+      },
+    }))
+
+    const installedMcpItems: SlashMenuItem[] = orderedMcpServers.map((server) => {
+      const preset = server.preset_id ? presetById.get(server.preset_id) : undefined
+      const title = preset?.title ?? server.name
+      return {
+        key: `mcp:${server.id}`,
+        kind: 'mcp',
+        id: server.id,
+        title,
+        description: server.description || server.command || undefined,
+        icon: presetIcon(server.preset_id),
+        selected: selectedMcpIds.includes(server.id),
+        disabled: !server.enabled || mcpBusy === server.id,
+        badge: !server.enabled ? '未启用' : undefined,
+        keywords: [title, server.name, server.description ?? '', 'mcp', '连接器'],
+        onSelect: () => {
+          void toggleSessionMcp(server)
+        },
+      }
+    })
+
+    const presetMcpItems: SlashMenuItem[] = availablePresets.map((preset) => ({
+      key: `mcp-preset:${preset.id}`,
+      kind: 'mcp',
+      id: `preset:${preset.id}`,
+      title: preset.title,
+      description: preset.description,
+      icon: presetIcon(preset.id),
+      disabled: !preset.runtime_available,
+      badge: preset.runtime_available ? '添加' : '不可用',
+      keywords: [preset.title, preset.category, preset.description, 'mcp', '连接器'],
+      onSelect: () => {
+        setPresetTarget(preset)
+      },
+    }))
+
+    const commandItems: SlashMenuItem[] = [
+      {
+        key: 'command:new',
+        kind: 'command',
+        id: 'new',
+        title: '/new · 新建会话',
+        description: '在当前工作区创建一个新的运维会话',
+        icon: <PlusOutlined />,
+        keywords: ['new', '新建', '会话', 'session'],
+        onSelect: () => {
+          void createSession()
+        },
+      },
+      {
+        key: 'command:goal',
+        kind: 'command',
+        id: 'goal',
+        title: '/goal · 目标模式',
+        description: activeSession?.goal_mode ? '当前已开启，点击关闭' : '多轮自主推进直到达成目标',
+        icon: <AimOutlined />,
+        selected: Boolean(activeSession?.goal_mode),
+        disabled: !activeSessionId,
+        keywords: ['goal', '目标', '自动'],
+        onSelect: () => {
+          if (!activeSessionId) return
+          void updateSessionSettings({ goal_mode: !activeSession?.goal_mode })
+        },
+      },
+      {
+        key: 'command:plan',
+        kind: 'command',
+        id: 'plan',
+        title: '/plan · 计划审批模式',
+        description: activeSession?.plan_approval ? '当前已开启，点击关闭' : '执行前先出方案等待人工确认',
+        icon: <UnorderedListOutlined />,
+        selected: Boolean(activeSession?.plan_approval),
+        disabled: !activeSessionId,
+        keywords: ['plan', '计划', '审批'],
+        onSelect: () => {
+          if (!activeSessionId) return
+          void updateSessionSettings({ plan_approval: !activeSession?.plan_approval })
+        },
+      },
+      {
+        key: 'command:compact',
+        kind: 'command',
+        id: 'compact',
+        title: '/compact · 压缩上下文',
+        description: '汇总当前会话历史以释放上下文窗口',
+        icon: <SyncOutlined />,
+        disabled: !activeSessionId || contextCompacting,
+        keywords: ['compact', '压缩', '上下文', 'context'],
+        onSelect: () => {
+          void compactCurrentContext()
+        },
+      },
+      {
+        key: 'command:models',
+        kind: 'command',
+        id: 'models',
+        title: '/models · 模型服务设置',
+        description: '打开「设置 → 模型服务」管理端点与模型目录',
+        icon: <ApiOutlined />,
+        keywords: ['models', 'model', '模型', 'apikey'],
+        onSelect: () => {
+          openSettings(false, 'model')
+        },
+      },
+      {
+        key: 'command:proxy',
+        kind: 'command',
+        id: 'proxy',
+        title: '/proxy · 网络代理设置',
+        description: '配置跟随系统代理或手动 HTTP/SOCKS5 代理（含可选账密）',
+        icon: <GlobalOutlined />,
+        keywords: ['proxy', '代理', '网络', 'clash', 'socks5'],
+        onSelect: () => {
+          openSettings(false, 'proxy')
+        },
+      },
+      {
+        key: 'command:settings',
+        kind: 'command',
+        id: 'settings',
+        title: '/settings · 设置中心',
+        description: '打开应用设置（权限、连接与模型配置）',
+        icon: <SettingOutlined />,
+        keywords: ['settings', '设置', '偏好'],
+        onSelect: () => {
+          openSettings(false, 'policy')
+        },
+      },
+      {
+        key: 'command:clear',
+        kind: 'command',
+        id: 'clear',
+        title: '/clear · 清空输入草稿',
+        description: '清空当前输入框中的未发送内容',
+        icon: <DeleteOutlined />,
+        keywords: ['clear', '清空', '草稿'],
+        onSelect: () => {
+          changeDraft('')
+        },
+      },
+    ]
+
+    return [
+      ...expertItems,
+      ...skillItems,
+      ...installedMcpItems,
+      ...presetMcpItems,
+      ...commandItems,
+    ]
+  }, [
+    activeSession?.goal_mode,
+    activeSession?.plan_approval,
+    activeSessionId,
+    agentId,
+    availablePresets,
+    compactCurrentContext,
+    contextCompacting,
+    createSession,
+    mcpBusy,
+    openSettings,
+    orderedMcpServers,
+    orderedSkills,
+    presetById,
+    publishedAgents,
+    selectedMcpIds,
+    selectedSkillIds,
+    setAgentId,
+    updateSessionSettings,
+  ])
+
+  const slashQuery = (slashToken?.query ?? '').trim().toLowerCase()
+  const crossCategorySearch = Boolean(slashQuery)
+
+  const slashVisibleItems = useMemo(() => {
+    const matchesQuery = (item: SlashMenuItem) => {
+      if (!slashQuery) return true
+      const haystack = [item.title, item.description ?? '', ...(item.keywords ?? [])]
+        .join(' ')
+        .toLowerCase()
+      return haystack.includes(slashQuery)
+    }
+
+    if (crossCategorySearch) {
+      const matched = allSlashItems.filter(matchesQuery)
+      if (slashTab === 'recent') return matched
+      // 当前激活分类的命中项置顶，其余分类命中项紧随其后
+      return [
+        ...matched.filter((item) => item.kind === slashTab),
+        ...matched.filter((item) => item.kind !== slashTab),
+      ]
+    }
+    if (slashTab === 'recent') {
+      const byKey = new Map(allSlashItems.map((item) => [`${item.kind}:${item.id}`, item]))
+      return recentSlash
+        .map((entry) => byKey.get(`${entry.kind}:${entry.id}`))
+        .filter((item): item is SlashMenuItem => Boolean(item))
+    }
+    return allSlashItems.filter((item) => item.kind === slashTab)
+  }, [allSlashItems, crossCategorySearch, recentSlash, slashQuery, slashTab])
+
+  useEffect(() => {
+    setSlashIndex(0)
+  }, [slashTab, slashQuery, slashOpen])
+
+  useEffect(() => {
+    if (slashIndex >= slashVisibleItems.length && slashVisibleItems.length > 0) {
+      setSlashIndex(0)
+    }
+  }, [slashIndex, slashVisibleItems.length])
+
+  const syncSlashFromInput = (value: string, cursor: number) => {
+    const token = extractSlashToken(value, cursor)
+    if (!token) {
+      setSlashToken(null)
+      return
+    }
+    setSlashToken(token)
+    if (!slashToken) {
+      // 首次呼出：有最近使用就默认停在「最近使用」，没有则直接落到「专家」方便立刻回车选
+      setSlashTab(recentSlash.length > 0 ? 'recent' : 'expert')
+      setSlashIndex(0)
+    }
+  }
+
+  const handleSlashSelect = (item: SlashMenuItem) => {
+    const token = slashToken
+    setSlashToken(null)
+    if (token && item.id !== 'clear') {
+      const stripped = stripSlashToken(draftRef.current, token)
+      changeDraft(stripped.text)
+      window.requestAnimationFrame(() => {
+        const el = document.getElementById('composer-input') as HTMLTextAreaElement | null
+        if (el) {
+          el.focus()
+          el.setSelectionRange(stripped.cursor, stripped.cursor)
+        }
+      })
+    } else if (item.id !== 'clear') {
+      window.requestAnimationFrame(() => {
+        const el = document.getElementById('composer-input') as HTMLTextAreaElement | null
+        el?.focus()
+      })
+    }
+    setRecentSlash(recordRecentSlashItem({ kind: item.kind, id: item.id }))
+    item.onSelect()
+  }
+
   const handlePlusClick: MenuProps['onClick'] = ({ key }) => {
     if (key === 'goal') {
       if (!activeSessionId) {
@@ -878,6 +1219,20 @@ export function ComposerArea({ c }: { c: AppController }) {
                   </div>
                 )}
                 <div className="composer-inner">
+                  <ComposerSlashMenu
+                    open={slashOpen}
+                    activeTab={slashTab}
+                    onTabChange={(nextTab) => {
+                      setSlashTab(nextTab)
+                      setSlashIndex(0)
+                    }}
+                    items={slashVisibleItems}
+                    activeIndex={slashIndex}
+                    onActiveIndexChange={setSlashIndex}
+                    query={slashToken?.query ?? ''}
+                    crossCategorySearch={crossCategorySearch}
+                    onSelect={handleSlashSelect}
+                  />
                   <div className="composer-card">
                     <div
                       className="composer-resize-handle"
@@ -930,46 +1285,186 @@ export function ComposerArea({ c }: { c: AppController }) {
                         ))}
                       </div>
                     )}
-                    <Input.TextArea
-                      id="composer-input"
-                      className="composer-input"
-                      value={draft}
-                      onChange={(event) => changeDraft(event.target.value)}
-                      placeholder={
-                        busy || activeRunInSession
-                          ? inputWhileRunning === 'interject'
-                            ? '当前任务执行中，Enter 插话，Shift+Enter 换行'
-                            : '当前任务执行中，Enter 排队；⌘/Ctrl+Enter 直接插话'
-                          : '描述你的运维问题，可拖入或上传日志、配置等附件'
-                      }
-                      autoSize={false}
-                      style={{
-                        height: 'var(--composer-input-height, 78px)',
-                      }}
-                      variant="borderless"
-                      onPaste={handleComposerPaste}
-                      onKeyDown={(event) => {
-                        if (
-                          event.key === 'Tab' &&
-                          event.shiftKey &&
-                          !event.nativeEvent.isComposing
-                        ) {
-                          event.preventDefault()
-                          if (!activeSessionId) {
-                            message.warning('请先新建会话')
+                    <div className="composer-input-wrap">
+                      <Input.TextArea
+                        id="composer-input"
+                        className="composer-input"
+                        value={draft}
+                        onChange={(event) => {
+                          const nextVal = event.target.value
+                          const cursor = event.target.selectionStart ?? nextVal.length
+                          changeDraft(nextVal)
+                          syncSlashFromInput(nextVal, cursor)
+                        }}
+                        disabled={composerReadonly}
+                        placeholder={
+                          composerReadonly
+                            ? readonlyHint
+                            : busy || activeRunInSession
+                              ? inputWhileRunning === 'interject'
+                                ? '当前任务执行中，Enter 插话，Shift+Enter 换行'
+                                : '当前任务执行中，Enter 排队；⌘/Ctrl+Enter 直接插话'
+                              : nextStepSuggestion?.placeholder ||
+                                '描述你的运维问题，输入 / 快速选择专家、技能或命令，也可拖入附件'
+                        }
+                        autoSize={false}
+                        style={{
+                          height: 'var(--composer-input-height, 78px)',
+                        }}
+                        variant="borderless"
+                        onPaste={handleComposerPaste}
+                        onCompositionStart={() => {
+                          composingRef.current = true
+                        }}
+                        onCompositionEnd={(event) => {
+                          composingRef.current = false
+                          const el = event.currentTarget
+                          syncSlashFromInput(el.value, el.selectionStart ?? el.value.length)
+                        }}
+                        onBlur={() => {
+                          composingRef.current = false
+                          setSlashToken(null)
+                        }}
+                        onKeyDown={(event) => {
+                          const isIme =
+                            event.nativeEvent.isComposing ||
+                            composingRef.current ||
+                            event.nativeEvent.keyCode === 229
+                          if (slashOpen && !isIme) {
+                            if (event.key === 'Escape') {
+                              event.preventDefault()
+                              setSlashToken(null)
+                              return
+                            }
+                            if (event.key === 'ArrowDown') {
+                              event.preventDefault()
+                              if (slashVisibleItems.length > 0) {
+                                setSlashIndex((prev) => (prev + 1) % slashVisibleItems.length)
+                              }
+                              return
+                            }
+                            if (event.key === 'ArrowUp') {
+                              event.preventDefault()
+                              if (slashVisibleItems.length > 0) {
+                                setSlashIndex(
+                                  (prev) =>
+                                    (prev - 1 + slashVisibleItems.length) %
+                                    slashVisibleItems.length,
+                                )
+                              }
+                              return
+                            }
+                            if (
+                              (event.key === 'ArrowLeft' || event.key === 'ArrowRight') &&
+                              !slashToken?.query
+                            ) {
+                              event.preventDefault()
+                              const currentPos = SLASH_TABS.findIndex(
+                                (tab) => tab.key === slashTab,
+                              )
+                              const delta = event.key === 'ArrowRight' ? 1 : -1
+                              const nextPos =
+                                (currentPos + delta + SLASH_TABS.length) % SLASH_TABS.length
+                              setSlashTab(SLASH_TABS[nextPos]!.key)
+                              setSlashIndex(0)
+                              return
+                            }
+                            if (event.key === 'Tab' && !event.shiftKey) {
+                              event.preventDefault()
+                              const target = slashVisibleItems[slashIndex]
+                              if (target && !target.disabled) handleSlashSelect(target)
+                              return
+                            }
+                          }
+                          if (
+                            event.key === 'Tab' &&
+                            !event.shiftKey &&
+                            !isIme &&
+                            !draft.trim() &&
+                            nextStepSuggestion &&
+                            !busy &&
+                            !activeRunInSession
+                          ) {
+                            event.preventDefault()
+                            const text = nextStepSuggestion.fillText
+                            changeDraft(text)
+                            const el = event.currentTarget
+                            requestAnimationFrame(() => {
+                              el.setSelectionRange(text.length, text.length)
+                            })
                             return
                           }
-                          void updateSessionSettings({
-                            plan_approval: !activeSession?.plan_approval,
-                          })
-                        }
-                      }}
-                      onPressEnter={(event) => {
-                        if (event.shiftKey) return
-                        event.preventDefault()
-                        submit(event.metaKey || event.ctrlKey ? 'interject' : undefined)
-                      }}
-                    />
+                          if (
+                            event.key === 'Tab' &&
+                            event.shiftKey &&
+                            !isIme
+                          ) {
+                            event.preventDefault()
+                            if (!activeSessionId) {
+                              message.warning('请先新建会话')
+                              return
+                            }
+                            void updateSessionSettings({
+                              plan_approval: !activeSession?.plan_approval,
+                            })
+                          }
+                        }}
+                        onPressEnter={(event) => {
+                          if (event.shiftKey) return
+                          // 输入法确认候选词的 Enter 不能当作发送；
+                          // 部分浏览器 isComposing 不可靠，配合 keyCode 229 兜底。
+                          if (
+                            event.nativeEvent.isComposing ||
+                            composingRef.current ||
+                            event.nativeEvent.keyCode === 229
+                          ) {
+                            return
+                          }
+                          if (slashOpen) {
+                            event.preventDefault()
+                            const target = slashVisibleItems[slashIndex]
+                            if (target && !target.disabled) handleSlashSelect(target)
+                            return
+                          }
+                          event.preventDefault()
+                          submit(event.metaKey || event.ctrlKey ? 'interject' : undefined)
+                        }}
+                      />
+                      {!draft && !slashOpen && nextStepSuggestion && (
+                        <button
+                          type="button"
+                          className="composer-tab-hint"
+                          title="按 Tab 回填下一步建议"
+                          onClick={() => {
+                            const text = nextStepSuggestion.fillText
+                            changeDraft(text)
+                            const el = document.getElementById('composer-input')
+                            if (el instanceof HTMLTextAreaElement) {
+                              el.focus()
+                              requestAnimationFrame(() => {
+                                el.setSelectionRange(text.length, text.length)
+                              })
+                            }
+                          }}
+                        >
+                          Tab
+                        </button>
+                      )}
+                    </div>
+                    {composerReadonly && (
+                      <div className="composer-readonly-hint">
+                        <span>{readonlyHint}</span>
+                        {leasedByOther && (
+                          <Button
+                            size="small"
+                            type="link"
+                            onClick={() => void lease?.takeover()}
+                          >
+                            接管
+                          </Button>
+                        )}
+                      </div>
+                    )}
                     <div className="composer-toolbar">
                       <div className="composer-controls">
                         <input
@@ -999,7 +1494,8 @@ export function ComposerArea({ c }: { c: AppController }) {
                           <button
                             type="button"
                             className="composer-icon-button"
-                            title="添加专家或 MCP"
+                            title="添加附件、专家、技能或工具"
+                            aria-label="添加附件、专家、技能或工具"
                           >
                             <PlusOutlined />
                           </button>
@@ -1023,37 +1519,42 @@ export function ComposerArea({ c }: { c: AppController }) {
                           </span>
                         )}
                         {serverPicker ? (
-                          <Suspense
-                            fallback={
-                              <span className="composer-control composer-server is-static">
-                                <CloudServerOutlined
-                                  className="composer-server-icon"
-                                  aria-hidden="true"
-                                />
-                                <span className="composer-server-value">
-                                  {serverPicker.label}
-                                </span>
-                              </span>
-                            }
+                          <span
+                            className="composer-lockable"
+                            title={busy ? '任务执行中暂不可切换服务器' : undefined}
                           >
-                            <ServerPicker
-                              value={projectAliases}
-                              disabled={busy}
-                              options={groupResourceOptions(
-                                serverPicker.options(
-                                  projects,
-                                  projectAliases[0] ?? projectAlias,
-                                ),
-                              )}
-                              onChange={(values) => {
-                                const selected = values.filter(Boolean)
-                                void updateSessionSettings({
-                                  project_aliases: selected,
-                                  project_alias: selected[0] ?? null,
-                                })
-                              }}
-                            />
-                          </Suspense>
+                            <Suspense
+                              fallback={
+                                <span className="composer-control composer-server is-static">
+                                  <CloudServerOutlined
+                                    className="composer-server-icon"
+                                    aria-hidden="true"
+                                  />
+                                  <span className="composer-server-value">
+                                    {serverPicker.label}
+                                  </span>
+                                </span>
+                              }
+                            >
+                              <ServerPicker
+                                value={projectAliases}
+                                disabled={busy}
+                                options={groupResourceOptions(
+                                  serverPicker.options(
+                                    projects,
+                                    projectAliases[0] ?? projectAlias,
+                                  ),
+                                )}
+                                onChange={(values) => {
+                                  const selected = values.filter(Boolean)
+                                  void updateSessionSettings({
+                                    project_aliases: selected,
+                                    project_alias: selected[0] ?? null,
+                                  })
+                                }}
+                              />
+                            </Suspense>
+                          </span>
                         ) : (
                           <span className="composer-control composer-server is-static">
                             <CloudServerOutlined
@@ -1115,7 +1616,11 @@ export function ComposerArea({ c }: { c: AppController }) {
                                 : ''
                             }`}
                             disabled={busy}
-                            title={permissionChoice.description}
+                            title={
+                              busy
+                                ? '任务执行中暂不可切换权限模式'
+                                : permissionChoice.description
+                            }
                           >
                             {permissionChoice.icon}
                             <span>{permissionChoice.title}</span>
@@ -1147,7 +1652,10 @@ export function ComposerArea({ c }: { c: AppController }) {
                             variant="inline"
                           />
                         )}
-                        <div className="composer-control composer-control-model">
+                        <div
+                          className="composer-control composer-control-model"
+                          title={busy ? '任务执行中暂不可切换模型' : undefined}
+                        >
                           <ModelPicker
                             models={models}
                             value={sessionModelId}
@@ -1160,18 +1668,34 @@ export function ComposerArea({ c }: { c: AppController }) {
                             disabled={busy}
                           />
                         </div>
-                        {showStop && !draft.trim() ? (
+                        {activeRunInSession &&
+                        draft.trim() &&
+                        inputWhileRunning !== 'interject' ? (
+                          <button
+                            type="button"
+                            className="composer-interject-btn"
+                            disabled={uploadingFiles}
+                            title="直接插话（⌘/Ctrl+Enter）"
+                            aria-label="直接插话"
+                            onClick={() => submit('interject')}
+                          >
+                            <SwapOutlined />
+                            <span>插话</span>
+                          </button>
+                        ) : null}
+                        {showStop ? (
                           <Button
                             shape="circle"
                             className="send-button is-stop stop-button"
                             icon={<span className="send-stop-glyph" />}
                             loading={stoppingSession}
                             disabled={stoppingSession}
-                            title="停止当前会话"
-                            aria-label="停止当前会话"
+                            title="停止当前任务（⌘.）"
+                            aria-label="停止当前任务"
                             onClick={() => void stopCurrentSession()}
                           />
-                        ) : (
+                        ) : null}
+                        {(!showStop || draft.trim()) ? (
                           <Button
                             type="primary"
                             shape="circle"
@@ -1185,10 +1709,16 @@ export function ComposerArea({ c }: { c: AppController }) {
                                   : 'Enter 排队；⌘/Ctrl+Enter 直接插话'
                                 : 'Enter 发送，Shift + Enter 换行'
                             }
-                            aria-label="发送消息"
+                            aria-label={
+                              activeRunInSession
+                                ? inputWhileRunning === 'interject'
+                                  ? '发送插话'
+                                  : '加入排队'
+                                : '发送消息'
+                            }
                             onClick={() => submit()}
                           />
-                        )}
+                        ) : null}
                       </div>
                     </div>
                   </div>

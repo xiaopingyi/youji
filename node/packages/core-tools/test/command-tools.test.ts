@@ -13,10 +13,20 @@ function harness(
     permissionMode?: string
   } = {},
 ) {
-  const calls: Array<{ host: string; command: string }> = []
+  const calls: Array<{
+    host: string
+    command: string
+    options?: { jumpHosts?: string[]; timeoutMs?: number }
+  }> = []
   const tools = createCommandTools({
-    exec: async (host, command) => {
-      calls.push({ host, command })
+    exec: async (host, command, execOptions) => {
+      calls.push({
+        host,
+        command,
+        ...(execOptions && Object.keys(execOptions).length > 0
+          ? { options: execOptions }
+          : {}),
+      })
       return {
         stdout: options.stdout ?? 'ok\n',
         stderr: options.stderr ?? '',
@@ -59,6 +69,51 @@ describe('command tools', () => {
     const output = await tools.run_command.execute({ host: 'web-1', command: 'df -h' })
     expect(output).toBe('Filesystem\n')
     expect(calls).toEqual([{ host: 'web-1', command: 'df -h' }])
+  })
+
+  it('passes ad-hoc jump hosts and timeout to exec', async () => {
+    const { tools, calls } = harness({ stdout: 'Status: active\n' })
+    const output = await tools.run_command.execute({
+      host: 'web-1',
+      command: 'ufw status',
+      jump_hosts: ['jump-1', 'jump-2'],
+      timeout_seconds: 12,
+      purpose: '核对目标防火墙',
+    })
+    expect(output).toBe('Status: active\n')
+    expect(calls).toEqual([
+      {
+        host: 'web-1',
+        command: 'ufw status',
+        options: { jumpHosts: ['jump-1', 'jump-2'], timeoutMs: 12000 },
+      },
+    ])
+  })
+
+  it('rejects unsupported dialect and invalid jump lists', async () => {
+    const { tools, calls } = harness()
+    await expect(
+      tools.run_command.execute({
+        host: 'web-1',
+        command: 'Get-Service',
+        dialect: 'powershell',
+      }),
+    ).rejects.toThrow('PowerShell')
+    await expect(
+      tools.run_command.execute({
+        host: 'web-1',
+        command: 'uptime',
+        jump_hosts: ['a', 'b', 'c', 'd', 'e'],
+      }),
+    ).rejects.toThrow('最多 4')
+    await expect(
+      tools.run_command.execute({
+        host: 'web-1',
+        command: 'uptime',
+        jump_hosts: ['a', 'a'],
+      }),
+    ).rejects.toThrow('不能重复')
+    expect(calls).toHaveLength(0)
   })
 
   it('denies commands matched by a deny rule before executing', async () => {

@@ -24,7 +24,7 @@ import {
  * 其余端点走一次性 command 任务；轮询任务到终态后返回输出。
  */
 
-const TERMINAL = new Set(['succeeded', 'failed', 'cancelled', 'expired'])
+const TERMINAL = new Set(['succeeded', 'failed', 'cancelled', 'expired', 'timeout'])
 const SESSION_IDLE_SECONDS = 600
 
 export interface AgentDispatchOptions {
@@ -181,6 +181,12 @@ export async function runAgentCommand(
           .where(eq(agentSessions.id, session.id))
           .run()
       }
+    }
+    if (done.status !== 'succeeded') {
+      const output = jobOutput(done, options.maxOutputChars)
+      throw new Error(
+        `Agent 任务${done.status}${output && output !== '(无输出)' ? `：${output}` : ''}`,
+      )
     }
     return jobOutput(done, options.maxOutputChars)
   } catch (error) {

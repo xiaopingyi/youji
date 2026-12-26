@@ -55,4 +55,16 @@ describe('model provider api key', () => {
     ).toBe('sk-fallback')
     expect(resolveProviderApiKey(db, 'provider-2', { apiKey: 'sk-explicit' })).toBe('sk-explicit')
   })
+
+  it('解密失败且无显式回退值时明确报错，避免伪装成上游 401', () => {
+    const db = createDatabase()
+    upsertSecret(db, 'secret://model/provider-1/apiKey', 'broken')
+    expect(() =>
+      resolveProviderApiKey(db, 'provider-1', {
+        decrypt: () => {
+          throw new Error('bad key')
+        },
+      }),
+    ).toThrow(/解密失败/)
+  })
 })

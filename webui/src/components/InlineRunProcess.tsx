@@ -1,8 +1,21 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Button, Tag, Progress } from 'antd'
-import { CheckOutlined, CloseOutlined, DownOutlined, LoadingOutlined, RightOutlined, StopOutlined, WarningOutlined } from '@ant-design/icons'
+import { Button, Progress } from 'antd'
+import {
+  CheckOutlined,
+  CloseOutlined,
+  DownOutlined,
+  LoadingOutlined,
+  RightOutlined,
+  StopOutlined,
+  WarningOutlined,
+} from '@ant-design/icons'
 
 import type { RunEventInfo, RunInfo } from '../api'
+import {
+  formatUsageInlineMeta,
+  formatUsageTooltip,
+  summarizeRunUsage,
+} from '../app/runUsageSummary'
 import {
   ASK_USER_QUESTION_TOOL,
   parseAskQuestionPayload,
@@ -14,7 +27,6 @@ import { ApprovalCard, ContextRefButton } from './Timeline'
 import { AskUserQuestionCard } from './AskUserQuestionCard'
 import { ConfigPlanCard } from './ConfigPlanCard'
 import { LazyMarkdown } from './LazyMarkdown'
-import { getRunOpen, rememberRunOpen } from '../app/runViewStore'
 
 /** 秒 → 44s / 12m / 1h12m，避免出现 4361s 这种读不出来的数字 */
 function formatBytes(value: number): string {
@@ -36,7 +48,8 @@ function formatElapsed(seconds: number): string {
   return minutes === 0 ? `${hours}h` : `${hours}h${String(minutes).padStart(2, '0')}m`
 }
 
-interface InlineRunProcessProps {  run: RunInfo
+interface InlineRunProcessProps {
+  run: RunInfo
   events: RunEventInfo[]
   deciding: string | null
   continuing: boolean
@@ -70,10 +83,33 @@ interface InlineStepGroup {
   results: Map<string, RunEventInfo>
 }
 
+const SENSITIVE_ARG_KEY_RE =
+  /(?:api[_-]?key|password|passwd|pwd|secret|token|private[_-]?key|otp[_-]?secret)/i
+
+function maskSecretValue(raw: string): string {
+  const trimmed = raw.trim()
+  if (!trimmed) return ''
+  return trimmed.length <= 4 ? '****' : `****${trimmed.slice(-4)}`
+}
+
+function redactArgs(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(redactArgs)
+  if (!value || typeof value !== 'object') return value
+  const out: Record<string, unknown> = {}
+  for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
+    if (SENSITIVE_ARG_KEY_RE.test(key) && typeof item === 'string' && item.trim()) {
+      out[key] = maskSecretValue(item)
+    } else {
+      out[key] = redactArgs(item)
+    }
+  }
+  return out
+}
+
 function argumentsText(value: unknown): string {
-  if (typeof value !== 'string') return JSON.stringify(value ?? {})
+  if (typeof value !== 'string') return JSON.stringify(redactArgs(value ?? {}))
   try {
-    const args = JSON.parse(value) as Record<string, unknown>
+    const args = redactArgs(JSON.parse(value)) as Record<string, unknown>
     return String(args.command ?? args.path ?? JSON.stringify(args))
   } catch {
     return value
@@ -179,10 +215,7 @@ function groupEvents(events: RunEventInfo[]): {
     }
     if (event.kind === 'assistant_thinking') {
       const content = String(event.payload.content ?? '')
-      pending =
-        pending === null
-          ? { seq: event.seq, content }
-          : { seq: pending.seq, content }
+      pending = pending === null ? { seq: event.seq, content } : { seq: pending.seq, content }
       continue
     }
     if (event.kind === 'agent_step') {
@@ -225,8 +258,31 @@ function groupEvents(events: RunEventInfo[]): {
   const visibleIndexByOriginal = new Map<number, number>()
   groups.forEach((group, index) => {
     if (group.calls.length === 0 && !group.narration && !group.thinking) return
+    const previous = visible[visible.length - 1]
+    // 旁白是分段边界：两段旁白之间的连续工具步骤合并成一个活动组，
+    // 避免每一步都出现一条“执行工具 1 次”。
+    if (!group.narration && previous) {
+      previous.calls.push(...group.calls)
+      for (const [key, result] of group.results) previous.results.set(key, result)
+      previous.plannedTools.push(...group.plannedTools)
+      previous.reasoningChars += group.reasoningChars
+      previous.elapsedMs += group.elapsedMs
+      if (group.thinking) {
+        previous.thinking = previous.thinking
+          ? `${previous.thinking}\n\n${group.thinking}`
+          : group.thinking
+      }
+      visibleIndexByOriginal.set(index, visible.length - 1)
+      return
+    }
+    const merged = {
+      ...group,
+      calls: [...group.calls],
+      results: new Map(group.results),
+      plannedTools: [...group.plannedTools],
+    }
     visibleIndexByOriginal.set(index, visible.length)
-    visible.push(group)
+    visible.push(merged)
   })
   const mappedInjections = injections.map((marker) => {
     let after = marker.afterGroup
@@ -259,53 +315,65 @@ function toolLabel(name: unknown) {
   if (value === ASK_USER_QUESTION_TOOL) {
     return '向用户提问'
   }
-  return value || '工具'
+  const labels: Record<string, string> = {
+    network_probe: '端口探测',
+    cloud_read: '云侧查询',
+    ssh_probe: '连接验证',
+    read_connection_config: '连接信息',
+    authorize_diagnostic_scope: '诊断范围授权',
+    model_provider_list: '查看模型服务',
+    model_provider_probe: '探测模型列表',
+    model_provider_upsert: '保存模型服务',
+    model_provider_test: '测试模型连通',
+    model_provider_delete: '删除模型配置',
+  }
+  return labels[value] || value || '工具'
 }
 
-export function InlineRunProcess({ run, events, deciding, continuing, canContinue, onDecide, onContinue, onOpenBudgetSettings, onSendMessage, renderInterjection }: InlineRunProcessProps) {
+export function InlineRunProcess({
+  run,
+  events,
+  deciding,
+  continuing,
+  canContinue,
+  onDecide,
+  onContinue,
+  onOpenBudgetSettings,
+  onSendMessage,
+  renderInterjection,
+}: InlineRunProcessProps) {
   const running = ACTIVE_STATUSES.has(run.status)
-  // 运行中默认展开、结束后自动收回；用户手动点过之后尊重用户选择
-  const [runOpen, setRunOpen] = useState(() => getRunOpen(run.id) ?? running)
-  const [expandedSteps, setExpandedSteps] = useState<Set<number>>(new Set())
-  const [expandedNotes, setExpandedNotes] = useState<Set<string>>(new Set())
-  const [answeredQuestions, setAnsweredQuestions] = useState<Set<string>>(
-    new Set(),
+  // 运行中默认展开工具组，结束后默认收起；单组可以单独点开。
+  const [groupOpenOverrides, setGroupOpenOverrides] = useState<Map<string, boolean>>(
+    () => new Map(),
   )
-  const [batchDeciding, setBatchDeciding] = useState<
-    'approved' | 'rejected' | null
-  >(null)
-  const userToggledRef = useRef(false)
+  const [expandedSteps, setExpandedSteps] = useState<Set<number>>(new Set())
+  const [answeredQuestions, setAnsweredQuestions] = useState<Set<string>>(new Set())
+  const [batchDeciding, setBatchDeciding] = useState<'approved' | 'rejected' | null>(null)
   // 工具开始的本地时刻：事件不带时间戳，按到达时间估算运行时长
   const callStartedRef = useRef(new Map<number, number>())
   const [, setTick] = useState(0)
 
   useEffect(() => {
     setExpandedSteps(new Set())
+    setGroupOpenOverrides(new Map())
     setAnsweredQuestions(new Set())
-    userToggledRef.current = false
     callStartedRef.current.clear()
-    const stored = getRunOpen(run.id)
-    const next = stored ?? ACTIVE_STATUSES.has(run.status)
-    setRunOpen(next)
-    rememberRunOpen(run.id, next)
   }, [run.id])
 
-  // 只有运行状态的「变化」才自动收放；挂载时的初始值由上面的 restore 决定，
-  // 否则重新挂载会把用户手动展开的状态覆盖掉
+  // 运行结束后默认收起各组工具详情；运行中保持展开。
   const runningRef = useRef(running)
   useEffect(() => {
     if (runningRef.current === running) return
     runningRef.current = running
-    if (userToggledRef.current) return
-    setRunOpen(running)
-    rememberRunOpen(run.id, running)
-  }, [running, run.id])
+    setGroupOpenOverrides(new Map())
+  }, [running])
 
-  const toggleRun = () => {
-    userToggledRef.current = true
-    setRunOpen((open) => {
-      rememberRunOpen(run.id, !open)
-      return !open
+  const toggleGroupOpen = (key: string, defaultOpen: boolean) => {
+    setGroupOpenOverrides((previous) => {
+      const next = new Map(previous)
+      next.set(key, !(previous.get(key) ?? defaultOpen))
+      return next
     })
   }
 
@@ -328,15 +396,47 @@ export function InlineRunProcess({ run, events, deciding, continuing, canContinu
   }
 
   const summary = useMemo(() => {
-    const results = new Map(events.filter((event) => event.kind === 'tool_result' && String(event.payload.name || '') !== UPDATE_PLAN_TOOL).map((event) => [String(event.payload.id ?? event.payload.call_id), event]))
-    const calls = events.filter((event) => event.kind === 'tool_call' && String(event.payload.name || '') !== UPDATE_PLAN_TOOL)
-    const failures = [...results.values()].filter((event) => event.payload.ok === false).length
+    const results = new Map(
+      events
+        .filter(
+          (event) =>
+            event.kind === 'tool_result' && String(event.payload.name || '') !== UPDATE_PLAN_TOOL,
+        )
+        .map((event) => [String(event.payload.id ?? event.payload.call_id), event]),
+    )
+    const callsById = new Map<string, RunEventInfo>()
+    for (const event of events) {
+      if (event.kind !== 'tool_call' || String(event.payload.name || '') === UPDATE_PLAN_TOOL)
+        continue
+      const callId = String(event.payload.id ?? event.payload.call_id ?? '')
+      if (callId) callsById.set(callId, event)
+    }
+    const calls = [...callsById.values()]
+    // 只能按实际执行标志统计：被拒绝、跳过、等待审批的调用不算“执行过”。
+    let executedCalls = 0
+    let failedExecutions = 0
+    let notExecutedCalls = 0
+    for (const callId of callsById.keys()) {
+      const result = results.get(callId)
+      if (result?.payload.executed === true) {
+        executedCalls += 1
+        if (result.payload.ok === false) failedExecutions += 1
+      } else {
+        notExecutedCalls += 1
+      }
+    }
     const usage = [...events].reverse().find((event) => event.kind === 'context_usage')?.payload
     const budget = [...events].reverse().find((event) => event.kind === 'budget_exceeded')
     const startedAt = run.started_at ? Date.parse(run.started_at) : Number.NaN
     const finishedAt = run.finished_at ? Date.parse(run.finished_at) : Date.now()
-    const elapsed = Number.isFinite(startedAt) ? Math.max(0, Math.round((finishedAt - startedAt) / 1000)) : 0
-    const decided = new Map(events.filter((event) => event.kind === 'approval_decided').map((event) => [String(event.payload.approval_id), String(event.payload.decision)]))
+    const elapsed = Number.isFinite(startedAt)
+      ? Math.max(0, Math.round((finishedAt - startedAt) / 1000))
+      : 0
+    const decided = new Map(
+      events
+        .filter((event) => event.kind === 'approval_decided')
+        .map((event) => [String(event.payload.approval_id), String(event.payload.decision)]),
+    )
     // 重新发起审批会为同一 approval_id 追加新事件：只保留最新一条，避免过期卡与有效卡并排。
     const latestApprovals = new Map<string, RunEventInfo>()
     for (const event of events) {
@@ -347,9 +447,29 @@ export function InlineRunProcess({ run, events, deciding, continuing, canContinu
     const pending = [...latestApprovals.entries()]
       .filter(([approvalId]) => !decided.has(approvalId))
       .map(([, event]) => event)
-    const incomplete = events.some((event) => event.kind === 'answer_incomplete')
+    const incompleteEvent = [...events]
+      .reverse()
+      .find((event) => event.kind === 'answer_incomplete')
+    const incompleteReason = String(incompleteEvent?.payload.reason ?? '')
+    const incomplete = Boolean(incompleteEvent)
+    const incompleteTruncated =
+      incompleteReason === 'output_truncated' || incompleteReason === 'output_filtered'
     const errorEvent = [...events].reverse().find((event) => event.kind === 'error')
-    return { calls, results, failures, usage, budget, elapsed, pending, incomplete, errorEvent }
+    return {
+      calls,
+      results,
+      executedCalls,
+      failedExecutions,
+      notExecutedCalls,
+      usage,
+      budget,
+      elapsed,
+      pending,
+      incomplete,
+      incompleteReason,
+      incompleteTruncated,
+      errorEvent,
+    }
   }, [events, run.finished_at, run.started_at])
 
   const batchEligibility = useMemo(
@@ -358,6 +478,9 @@ export function InlineRunProcess({ run, events, deciding, continuing, canContinu
   )
 
   const { groups, injections } = useMemo(() => groupEvents(events), [events])
+  const usageMetrics = useMemo(() => summarizeRunUsage(events), [events])
+  const usageInlineMeta = formatUsageInlineMeta(usageMetrics)
+  const usageTooltip = formatUsageTooltip(usageMetrics)
 
   // 运行中的输出预览（tool_output_delta 只保留每个工具的最新一条）
   const previewByCall = useMemo(() => {
@@ -385,10 +508,7 @@ export function InlineRunProcess({ run, events, deciding, continuing, canContinu
     const now = Date.now()
     for (const group of groups) {
       for (const call of group.calls) {
-        if (
-          !group.results.has(eventCallKey(call)) &&
-          !callStartedRef.current.has(call.seq)
-        ) {
+        if (!group.results.has(eventCallKey(call)) && !callStartedRef.current.has(call.seq)) {
           callStartedRef.current.set(call.seq, now)
         }
       }
@@ -412,9 +532,7 @@ export function InlineRunProcess({ run, events, deciding, continuing, canContinu
     return null
   }, [events])
   const visibleQuestion =
-    running &&
-    pendingQuestion &&
-    !answeredQuestions.has(pendingQuestion.callId)
+    running && pendingQuestion && !answeredQuestions.has(pendingQuestion.callId)
       ? pendingQuestion
       : null
   const budgetReasons = Array.isArray(summary.budget?.payload.reasons)
@@ -422,17 +540,11 @@ export function InlineRunProcess({ run, events, deciding, continuing, canContinu
     : []
   const contextPercent = Number(summary.usage?.percent ?? 0)
   const needsCompaction =
-    budgetReasons.some((reason) =>
-      /token|上下文|context/i.test(reason),
-    ) || contextPercent >= 85
+    budgetReasons.some((reason) => /token|上下文|context/i.test(reason)) || contextPercent >= 85
   const compacting = useMemo(() => {
     const latest = [...events]
       .reverse()
-      .find(
-        (event) =>
-          event.kind === 'context_compacting' ||
-          event.kind === 'context_compacted',
-      )
+      .find((event) => event.kind === 'context_compacting' || event.kind === 'context_compacted')
     return running && latest?.kind === 'context_compacting'
   }, [events, running])
   const pendingCall = useMemo(() => {
@@ -448,14 +560,14 @@ export function InlineRunProcess({ run, events, deciding, continuing, canContinu
   const cancelled = !running && run.status === 'cancelled'
   const modelUnavailable =
     failedWithError &&
-    (summary.errorEvent?.payload.model_unavailable === true ||
-      failureMessage.includes('模型'))
+    (summary.errorEvent?.payload.model_unavailable === true || failureMessage.includes('模型'))
   if (
     !running &&
     summary.calls.length === 0 &&
     groups.length === 0 &&
     summary.pending.length === 0 &&
     !summary.budget &&
+    !summary.incomplete &&
     !failedWithError &&
     !cancelled
   ) {
@@ -472,365 +584,364 @@ export function InlineRunProcess({ run, events, deciding, continuing, canContinu
         : compacting
           ? '正在压缩上下文…'
           : pendingCall
-            ? `执行 ${String(pendingCall.call.payload.name || '工具')}…`
+            ? `执行 ${toolLabel(pendingCall.call.payload.name)}…`
             : '推理中…'
 
-  // 收起时的一行摘要：运行中显示「状态 · 正在执行的步骤 · 时长」
-  const waitingState =
-    run.status === 'waiting_approval' ||
-    run.status === 'waiting_client_tool' ||
-    compacting
-  const liveStep = pendingCall ? toolLabel(pendingCall.call.payload.name) : ''
-  const liveDetail = pendingCall ? liveStepDetail(pendingCall.call.payload) : ''
-  const tokenCount = Number(summary.usage?.run_tokens ?? 0)
-  const startedAtMs = run.started_at ? Date.parse(run.started_at) : Number.NaN
-  const liveElapsed = Number.isFinite(startedAtMs)
-    ? Math.max(
-        0,
-        Math.round(
-          ((run.finished_at ? Date.parse(run.finished_at) : Date.now()) -
-            startedAtMs) /
-            1000,
-        ),
+  const waitingLabel = (call: RunEventInfo): string => {
+    if (!running || summary.results.has(eventCallKey(call))) return ''
+    const callId = eventCallKey(call)
+    if (summary.pending.some((event) => String(event.payload.call_id) === callId)) return '等待审批'
+    if (
+      events.some(
+        (event) =>
+          event.kind === 'client_tool_required' && String(event.payload.call_id) === callId,
       )
-    : summary.elapsed
+    )
+      return '等待客户端'
+    if (events.some((event) => event.kind === 'tool_queued' && String(event.payload.id) === callId))
+      return '等待依赖'
+    return ''
+  }
+  // 运行中只默认展开当前这一组，历史组保持收起。
+  const lastActiveGroupIndex = (() => {
+    for (let index = groups.length - 1; index >= 0; index -= 1) {
+      const group = groups[index]
+      if (group.thinking || group.calls.length || group.plannedTools.length) {
+        return index
+      }
+    }
+    return -1
+  })()
 
   return (
     <div className="inline-run-steps">
-      {groups.length > 0 && (
-        <div
-          className={`inline-run inline-run-block${runOpen ? ' is-open' : ''}`}
-        >
-          <button
-            type="button"
-            className="inline-run-summary inline-run-header"
-            aria-expanded={runOpen}
-            onClick={toggleRun}
-          >
-            <span
-              className={`inline-run-toggle${runOpen ? ' is-open' : ''}`}
-              aria-hidden="true"
-            >
-              <span
-                className={`inline-run-toggle-icon${runOpen ? ' is-open' : ''}`}
-              >
-                <DownOutlined />
-              </span>
-            </span>
-            {running ? (
-              <LoadingOutlined spin className="inline-run-spin" />
-            ) : null}
-            <span className="inline-run-title">
-              {running ? (
-                <>
-                  {/* 标题带上正在执行的这一步，具体命令在展开的步骤行里 */}
-                  <span className="inline-run-active-tool">
-                    {waitingState
-                      ? activityLabel
-                      : liveStep
-                        ? `正在执行中 · ${liveStep}`
-                        : '正在执行中'}
-                  </span>
-                  {!waitingState && liveDetail && !runOpen ? (
-                    <span
-                      className="inline-run-active-detail"
-                      title={liveDetail}
-                    >
-                      {liveDetail}
-                    </span>
-                  ) : null}
-                  {liveElapsed > 0 && (
-                    <small> · {formatElapsed(liveElapsed)}</small>
-                  )}
-                </>
-              ) : (
-                <>
-                  {summary.calls.length > 0
-                    ? `执行工具 ${summary.calls.length} 次`
-                    : '已处理'}
-                  {summary.failures > 0 && (
-                    <small>，其中 {summary.failures} 次失败</small>
-                  )}
-                  {summary.elapsed > 0 && (
-                    <small> · {formatElapsed(summary.elapsed)}</small>
-                  )}
-                  {tokenCount > 0 && (
-                    <small> · {(tokenCount / 1000).toFixed(1)}k</small>
-                  )}
-                </>
-              )}
-            </span>
-            {summary.incomplete && <Tag color="orange">未生成结论</Tag>}
-          </button>
-          <div className="inline-run-block-body">
       {groups.map((group, groupIndex) => {
-        const thinkingLive =
-          running && Boolean(group.thinking) && group.calls.length === 0
-        const thinkingPreview =
-          oneLinePreview(group.thinking) || '展开查看思考内容'
+        const thinkingLive = running && Boolean(group.thinking) && group.calls.length === 0
+        const thinkingPreview = oneLinePreview(group.thinking) || '展开查看思考内容'
         const thinkingOpen = expandedSteps.has(group.thinkingSeq)
+        const groupOpen =
+          groupOpenOverrides.get(group.key) ?? (running && groupIndex === lastActiveGroupIndex)
+        const liveCall =
+          [...group.calls]
+            .reverse()
+            .find((call) => !group.results.has(eventCallKey(call)) && !waitingLabel(call)) ??
+          group.calls.find((call) => !group.results.has(eventCallKey(call)))
+        const groupWaiting = liveCall ? waitingLabel(liveCall) : ''
+        const groupRunning =
+          running && (Boolean(liveCall) || (Boolean(group.thinking) && group.calls.length === 0))
+        const groupExecuted = group.calls.filter(
+          (call) => group.results.get(eventCallKey(call))?.payload.executed === true,
+        ).length
+        const groupFailures = group.calls.filter(
+          (call) =>
+            group.results.get(eventCallKey(call))?.payload.executed === true &&
+            group.results.get(eventCallKey(call))?.payload.ok === false,
+        ).length
+        const groupNotExecuted = group.calls.length - groupExecuted
+        const groupDetail = liveCall ? liveStepDetail(liveCall.payload) : ''
+        const liveToolName = String(liveCall?.payload.name ?? '')
+        const liveSummary = liveCall
+          ? ['run_shell', 'run_command', 'workspace_shell'].includes(liveToolName)
+            ? '正在执行命令'
+            : `正在调用 ${toolLabel(liveToolName)}`
+          : ''
+        const groupTitle =
+          groupWaiting ||
+          (groupRunning
+            ? groupOpen
+              ? '正在执行中'
+              : liveSummary || '正在执行'
+            : group.calls.length > 0
+              ? groupExecuted > 0
+                ? `执行工具 ${groupExecuted} 次`
+                : `工具未执行 ${groupNotExecuted} 次`
+              : group.thinking
+                ? '思考过程'
+                : `准备执行${group.plannedTools.length ? `：${group.plannedTools.join('、')}` : ''}`)
         return (
           <Fragment key={group.key}>
-            {runOpen && group.thinking ? (
-              <div
-                className={`inline-tool-step inline-think-step${
-                  thinkingOpen ? ' is-open' : ''
-                }`}
-              >
+            {group.narration && (
+              <div className="run-step-output markdown-body">
+                <LazyMarkdown>{group.narration}</LazyMarkdown>
+              </div>
+            )}
+            {(group.thinking || group.calls.length > 0 || group.plannedTools.length > 0) && (
+              <div className={`inline-run inline-run-block${groupOpen ? ' is-open' : ''}`}>
                 <button
                   type="button"
-                  className="inline-tool-row"
-                  aria-expanded={thinkingOpen}
-                  onClick={() => toggleStep(group.thinkingSeq)}
+                  className="inline-run-summary inline-run-header"
+                  aria-expanded={groupOpen}
+                  onClick={() => toggleGroupOpen(group.key, groupOpen)}
                 >
                   <span
-                    className={`inline-tool-status ${
-                      thinkingLive ? 'is-running' : 'is-success'
-                    }`}
+                    className={`inline-run-toggle${groupOpen ? ' is-open' : ''}`}
+                    aria-hidden="true"
                   >
-                    {thinkingLive ? (
-                      <LoadingOutlined spin />
-                    ) : (
-                      <CheckOutlined />
-                    )}
+                    <span className={`inline-run-toggle-icon${groupOpen ? ' is-open' : ''}`}>
+                      <DownOutlined />
+                    </span>
                   </span>
-                  <span className="inline-tool-name">
-                    {thinkingLive ? '思考中' : '已思考'}
-                  </span>
-                  <span className="inline-tool-dot" aria-hidden="true">
-                    ·
-                  </span>
-                  <span className="inline-tool-command" title={thinkingPreview}>
-                    {thinkingPreview}
-                  </span>
-                  <span className="inline-tool-chevron">
-                    {thinkingOpen ? <DownOutlined /> : <RightOutlined />}
+                  <span className="inline-run-title">
+                    <span className="inline-run-active-tool">{groupTitle}</span>
+                    {!groupOpen && groupDetail ? (
+                      <span className="inline-run-active-detail" title={groupDetail}>
+                        {groupDetail}
+                      </span>
+                    ) : null}
+                    {groupFailures > 0 ? <small>，其中 {groupFailures} 次失败</small> : null}
+                    {groupExecuted > 0 && groupNotExecuted > 0 ? (
+                      <small>，另有 {groupNotExecuted} 次未执行</small>
+                    ) : null}
                   </span>
                 </button>
-                {thinkingOpen && (
-                  <div className="inline-tool-output">
-                    <div className="thinking-content">{group.thinking}</div>
+                {groupOpen ? (
+                  <div className="inline-run-block-body">
+                    {group.thinking ? (
+                      <div
+                        className={`inline-tool-step inline-think-step${
+                          thinkingOpen ? ' is-open' : ''
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          className="inline-tool-row"
+                          aria-expanded={thinkingOpen}
+                          onClick={() => toggleStep(group.thinkingSeq)}
+                        >
+                          <span
+                            className={`inline-tool-status ${
+                              thinkingLive ? 'is-running' : 'is-success'
+                            }`}
+                          >
+                            {thinkingLive ? (
+                              <span className="inline-tool-running-dot" />
+                            ) : (
+                              <CheckOutlined />
+                            )}
+                          </span>
+                          <span className="inline-tool-name">
+                            {thinkingLive ? '思考中' : '已思考'}
+                          </span>
+                          <span className="inline-tool-dot" aria-hidden="true">
+                            ·
+                          </span>
+                          <span className="inline-tool-command" title={thinkingPreview}>
+                            {thinkingPreview}
+                          </span>
+                          <span className="inline-tool-chevron">
+                            {thinkingOpen ? <DownOutlined /> : <RightOutlined />}
+                          </span>
+                        </button>
+                        {thinkingOpen && (
+                          <div className="inline-tool-output">
+                            <div className="thinking-content">{group.thinking}</div>
+                          </div>
+                        )}
+                      </div>
+                    ) : null}
+                    {group.calls.map((call) => {
+                      const result = group.results.get(eventCallKey(call))
+                      const failed = result?.payload.ok === false
+                      const waiting = waitingLabel(call)
+                      const command = argumentsText(call.payload.arguments)
+                      const expanded = expandedSteps.has(call.seq)
+                      const startedAt = callStartedRef.current.get(call.seq)
+                      const runningSeconds =
+                        !result && running && startedAt
+                          ? Math.max(0, Math.round((Date.now() - startedAt) / 1000))
+                          : 0
+                      const preview = result
+                        ? ''
+                        : (previewByCall.get(String(call.payload.id ?? '')) ?? '')
+                      const progress = result
+                        ? undefined
+                        : progressByCall.get(String(call.payload.id ?? ''))
+                      return (
+                        <div
+                          className={`inline-tool-step${failed ? ' is-failed' : ''}${
+                            expanded ? ' is-open' : ''
+                          }`}
+                          key={call.seq}
+                        >
+                          <button
+                            type="button"
+                            className="inline-tool-row"
+                            aria-expanded={expanded}
+                            onClick={() => toggleStep(call.seq)}
+                          >
+                            <span
+                              className={`inline-tool-status ${
+                                failed
+                                  ? 'is-failed'
+                                  : result
+                                    ? 'is-success'
+                                    : running && !waiting
+                                      ? 'is-running'
+                                      : ''
+                              }`}
+                            >
+                              {failed ? (
+                                <CloseOutlined />
+                              ) : result ? (
+                                <CheckOutlined />
+                              ) : running && !waiting ? (
+                                <span className="inline-tool-running-dot" />
+                              ) : null}
+                            </span>
+                            <span className="inline-tool-name">{toolLabel(call.payload.name)}</span>
+                            <span className={`inline-tool-state${failed ? ' is-failed' : ''}`}>
+                              {failed
+                                ? '失败'
+                                : result
+                                  ? '已运行'
+                                  : waiting
+                                    ? waiting
+                                    : running
+                                      ? runningSeconds > 0
+                                        ? `运行中 · ${runningSeconds}s`
+                                        : '运行中'
+                                      : '未完成'}
+                            </span>
+                            <span className="inline-tool-dot" aria-hidden="true">
+                              ·
+                            </span>
+                            <span className="inline-tool-command" title={command}>
+                              {command}
+                            </span>
+                            <span className="inline-tool-chevron">
+                              {expanded ? <DownOutlined /> : <RightOutlined />}
+                            </span>
+                          </button>
+                          {progress ? (
+                            <div style={{ padding: '4px 12px 8px 34px' }}>
+                              <Progress
+                                percent={Number(progress.percent ?? 0)}
+                                size="small"
+                                status={
+                                  String(progress.phase ?? '') === 'done' ? 'success' : 'active'
+                                }
+                              />
+                              <small style={{ opacity: 0.7 }}>
+                                {String(progress.phase ?? '') === 'done'
+                                  ? '上传完成'
+                                  : String(progress.phase ?? '') === 'verifying'
+                                    ? '校验中'
+                                    : Number(progress.resumed_from ?? 0) > 0
+                                      ? '续传中'
+                                      : '上传中'}{' '}
+                                · {formatBytes(Number(progress.uploaded ?? 0))} /{' '}
+                                {formatBytes(Number(progress.total ?? 0))}
+                                {Number(progress.resumed_from ?? 0) > 0
+                                  ? ` · 从 ${formatBytes(Number(progress.resumed_from))} 续传`
+                                  : ''}
+                                {Number(progress.speed_bps ?? 0) > 0
+                                  ? ` · ${formatBytes(Number(progress.speed_bps))}/s`
+                                  : ''}
+                                {String(progress.phase ?? '') === 'done' &&
+                                progress.capabilities &&
+                                typeof progress.capabilities === 'object' ? (
+                                  <span style={{ marginLeft: 6 }}>
+                                    {(progress.capabilities as { random_write?: boolean })
+                                      .random_write
+                                      ? '随机写 '
+                                      : ''}
+                                    {(progress.capabilities as { append?: boolean }).append
+                                      ? '追加 '
+                                      : ''}
+                                    {(progress.capabilities as { posix_rename?: boolean })
+                                      .posix_rename
+                                      ? '原子重命名'
+                                      : ''}
+                                  </span>
+                                ) : null}
+                              </small>
+                            </div>
+                          ) : null}
+                          {preview ? (
+                            <div className="inline-tool-preview">
+                              <div className="inline-tool-preview-label">最新输出预览</div>
+                              <pre className="inline-tool-preview-body">
+                                {preview.length > 1200 ? `…${preview.slice(-1200)}` : preview}
+                              </pre>
+                            </div>
+                          ) : null}
+                          {expanded && (
+                            <div className={`inline-tool-output${failed ? ' is-failed' : ''}`}>
+                              <pre className="code">
+                                {result
+                                  ? String(result.payload.content || '（无输出）')
+                                  : '尚无结果'}
+                              </pre>
+                              {typeof result?.payload.ref === 'string' && result.payload.ref && (
+                                <ContextRefButton
+                                  refId={result.payload.ref}
+                                  sizeBytes={Number(result.payload.size_bytes) || undefined}
+                                />
+                              )}
+                            </div>
+                          )}
+                          {String(call.payload.name) === 'config_plan' &&
+                            result &&
+                            result.payload.ok !== false && (
+                              <ConfigPlanCard
+                                content={String(result.payload.content || '')}
+                                onSendMessage={onSendMessage}
+                              />
+                            )}
+                        </div>
+                      )
+                    })}
+                    {group.calls.length === 0 && group.plannedTools.length > 0 ? (
+                      <div className="inline-step-empty">
+                        准备执行：{group.plannedTools.join('、')}
+                      </div>
+                    ) : null}
                   </div>
-                )}
-              </div>
-            ) : null}
-            {/* 旁白是该轮动手前说的话，排在工具行前面 */}
-            {group.narration && (
-              <div
-                className={`run-step-output markdown-body${
-                  group.narration.length > 240 && !expandedNotes.has(group.key)
-                    ? ' is-clamped'
-                    : ''
-                }`}
-                onClick={() => {
-                  if (group.narration.length <= 240) return
-                  setExpandedNotes((previous) => {
-                    const next = new Set(previous)
-                    if (next.has(group.key)) next.delete(group.key)
-                    else next.add(group.key)
-                    return next
-                  })
-                }}
-              >
-                <LazyMarkdown>{group.narration}</LazyMarkdown>
-                {group.narration.length > 240 ? (
-                  <span className="run-step-more">
-                    {expandedNotes.has(group.key) ? '收起' : '…展开'}
-                  </span>
                 ) : null}
               </div>
             )}
-            {runOpen &&
-              group.calls.map((call) => {
-              const result = group.results.get(eventCallKey(call))
-              const failed = result?.payload.ok === false
-              const command = argumentsText(call.payload.arguments)
-              const expanded = expandedSteps.has(call.seq)
-              const startedAt = callStartedRef.current.get(call.seq)
-              const runningSeconds =
-                !result && running && startedAt
-                  ? Math.max(0, Math.round((Date.now() - startedAt) / 1000))
-                  : 0
-              const preview = result
-                ? ''
-                : previewByCall.get(String(call.payload.id ?? '')) ?? ''
-              const progress = result
-                ? undefined
-                : progressByCall.get(String(call.payload.id ?? ''))
-              return (
-                <div
-                  className={`inline-tool-step${failed ? ' is-failed' : ''}${
-                    expanded ? ' is-open' : ''
-                  }`}
-                  key={call.seq}
-                >
-                  <button
-                    type="button"
-                    className="inline-tool-row"
-                    aria-expanded={expanded}
-                    onClick={() => toggleStep(call.seq)}
-                  >
-                    <span
-                      className={`inline-tool-status ${
-                        failed
-                          ? 'is-failed'
-                          : result
-                            ? 'is-success'
-                            : running
-                              ? 'is-running'
-                              : ''
-                      }`}
-                    >
-                      {failed ? (
-                        <CloseOutlined />
-                      ) : result ? (
-                        <CheckOutlined />
-                      ) : running ? (
-                        <LoadingOutlined spin />
-                      ) : null}
-                    </span>
-                    <span className="inline-tool-name">
-                      {toolLabel(call.payload.name)}
-                    </span>
-                    <span
-                      className={`inline-tool-state${
-                        failed ? ' is-failed' : ''
-                      }`}
-                    >
-                      {failed
-                        ? '失败'
-                        : result
-                          ? '已运行'
-                          : running
-                            ? runningSeconds > 0
-                              ? `运行中 · ${runningSeconds}s`
-                              : '运行中'
-                            : '未完成'}
-                    </span>
-                    <span className="inline-tool-dot" aria-hidden="true">
-                      ·
-                    </span>
-                    <span className="inline-tool-command" title={command}>
-                      {command}
-                    </span>
-                    <span className="inline-tool-chevron">
-                      {expanded ? <DownOutlined /> : <RightOutlined />}
-                    </span>
-                  </button>
-                  {progress ? (
-                    <div style={{ padding: '4px 12px 8px 34px' }}>
-                      <Progress
-                        percent={Number(progress.percent ?? 0)}
-                        size="small"
-                        status={
-                          String(progress.phase ?? '') === 'done'
-                            ? 'success'
-                            : 'active'
-                        }
-                      />
-                      <small style={{ opacity: 0.7 }}>
-                        {String(progress.phase ?? '') === 'done'
-                          ? '上传完成'
-                          : String(progress.phase ?? '') === 'verifying'
-                            ? '校验中'
-                            : Number(progress.resumed_from ?? 0) > 0
-                              ? '续传中'
-                              : '上传中'}{' '}
-                        · {formatBytes(Number(progress.uploaded ?? 0))} /{' '}
-                        {formatBytes(Number(progress.total ?? 0))}
-                        {Number(progress.resumed_from ?? 0) > 0
-                          ? ` · 从 ${formatBytes(Number(progress.resumed_from))} 续传`
-                          : ''}
-                        {Number(progress.speed_bps ?? 0) > 0
-                          ? ` · ${formatBytes(Number(progress.speed_bps))}/s`
-                          : ''}
-                        {String(progress.phase ?? '') === 'done' &&
-                        progress.capabilities &&
-                        typeof progress.capabilities === 'object' ? (
-                          <span style={{ marginLeft: 6 }}>
-                            {(progress.capabilities as { random_write?: boolean }).random_write ? '随机写 ' : ''}
-                            {(progress.capabilities as { append?: boolean }).append ? '追加 ' : ''}
-                            {(progress.capabilities as { posix_rename?: boolean }).posix_rename ? '原子重命名' : ''}
-                          </span>
-                        ) : null}
-                      </small>
-                    </div>
-                  ) : null}
-                  {preview ? (
-                    <div className="inline-tool-preview">
-                      <div className="inline-tool-preview-label">最新输出预览</div>
-                      <pre className="inline-tool-preview-body">
-                        {preview.length > 1200
-                          ? `…${preview.slice(-1200)}`
-                          : preview}
-                      </pre>
-                    </div>
-                  ) : null}
-                  {expanded && (
-                    <div
-                      className={`inline-tool-output${
-                        failed ? ' is-failed' : ''
-                      }`}
-                    >
-                      <pre className="code">
-                        {result
-                          ? String(result.payload.content || '（无输出）')
-                          : '尚无结果'}
-                      </pre>
-                      {typeof result?.payload.ref === 'string' &&
-                        result.payload.ref && (
-                          <ContextRefButton
-                            refId={result.payload.ref}
-                            sizeBytes={
-                              Number(result.payload.size_bytes) || undefined
-                            }
-                          />
-                        )}
-                    </div>
-                  )}
-                  {String(call.payload.name) === 'config_plan' &&
-                    result &&
-                    result.payload.ok !== false && (
-                      <ConfigPlanCard
-                        content={String(result.payload.content || '')}
-                        onSendMessage={onSendMessage}
-                      />
-                    )}
-                </div>
-              )
-            })}
-            {runOpen && group.calls.length === 0 && group.plannedTools.length > 0 ? (
-              <div className="inline-step-empty">
-                准备执行：{group.plannedTools.join('、')}
-              </div>
-            ) : null}
             {injections
               .filter((marker) => marker.afterGroup === groupIndex)
               .map((marker) => (
-                <Fragment key={marker.key}>
-                  {renderInterjection?.(marker.sourceRunIds)}
-                </Fragment>
+                <Fragment key={marker.key}>{renderInterjection?.(marker.sourceRunIds)}</Fragment>
               ))}
           </Fragment>
         )
       })}
-              {injections
-                .filter((marker) => marker.afterGroup === -1)
-                .map((marker) => (
-                  <Fragment key={marker.key}>
-                    {renderInterjection?.(marker.sourceRunIds)}
-                  </Fragment>
-                ))}
-            </div>
-        </div>
-      )}
-      {/* 收起时插话仍然可见，不能跟着执行过程一起藏起来 */}
-      {!runOpen &&
-        injections.map((marker) => (
-          <Fragment key={marker.key}>
-            {renderInterjection?.(marker.sourceRunIds)}
-          </Fragment>
+      {injections
+        .filter((marker) => marker.afterGroup === -1)
+        .map((marker) => (
+          <Fragment key={marker.key}>{renderInterjection?.(marker.sourceRunIds)}</Fragment>
         ))}
+      {!running && (summary.calls.length > 0 || summary.elapsed > 0 || summary.incomplete) ? (
+        <div className="inline-run-total" title={usageTooltip}>
+          {summary.executedCalls > 0
+            ? `共执行工具 ${summary.executedCalls} 次`
+            : summary.notExecutedCalls > 0
+              ? `工具未执行 ${summary.notExecutedCalls} 次`
+              : '已处理'}
+          {summary.executedCalls > 0 && summary.failedExecutions > 0
+            ? `，其中 ${summary.failedExecutions} 次失败`
+            : ''}
+          {summary.executedCalls > 0 && summary.notExecutedCalls > 0
+            ? `，另有 ${summary.notExecutedCalls} 次未执行`
+            : ''}
+          {summary.elapsed > 0 ? ` · ${formatElapsed(summary.elapsed)}` : ''}
+          {usageInlineMeta ? ` · ${usageInlineMeta}` : ''}
+        </div>
+      ) : null}
+      {summary.incomplete ? (
+        <div className="run-incomplete">
+          <WarningOutlined />
+          <span>
+            {summary.incompleteReason === 'output_filtered'
+              ? '回答被内容策略截断，内容不完整'
+              : summary.incompleteTruncated
+                ? '回答达到模型输出上限，内容不完整'
+                : '本次回复未形成最终结论'}
+          </span>
+        </div>
+      ) : null}
       {failedWithError && (
         <div className={`run-failure${modelUnavailable ? ' is-model' : ''}`}>
           <WarningOutlined />
@@ -861,20 +972,24 @@ export function InlineRunProcess({ run, events, deciding, continuing, canContinu
           }
         />
       )}
-      {running && groups.length === 0 && (
-        <div className="inline-run-activity">
+      {running && (
+        <div className="inline-run-activity" title={usageTooltip}>
           <LoadingOutlined spin />
           <span>{activityLabel}</span>
-          {summary.elapsed > 0 && <small>{summary.elapsed}s</small>}
+          {(summary.elapsed > 0 || usageInlineMeta) && (
+            <small>
+              {[summary.elapsed > 0 ? `${summary.elapsed}s` : '', usageInlineMeta]
+                .filter(Boolean)
+                .join(' · ')}
+            </small>
+          )}
         </div>
       )}
       {running && summary.pending.length > 1 ? (
         <div className="inline-approval-batch">
           <span>{summary.pending.length} 项待审批</span>
           {!batchEligibility.eligible ? (
-            <small className="inline-approval-batch-hint">
-              {batchEligibility.reason}
-            </small>
+            <small className="inline-approval-batch-hint">{batchEligibility.reason}</small>
           ) : null}
           <div className="inline-approval-batch-actions">
             {batchEligibility.eligible ? (

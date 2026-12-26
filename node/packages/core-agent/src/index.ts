@@ -1,5 +1,7 @@
 export * from './types'
 export * from './model'
+export * from './tool-fingerprint'
+export * from './tool-batch'
 export * from './loop'
 export * from './approval-context'
 export * from './executor'

@@ -5,6 +5,7 @@ import {
   DeleteOutlined,
   DeploymentUnitOutlined,
   EditOutlined,
+  ImportOutlined,
   MoreOutlined,
   PlusOutlined,
   PlayCircleOutlined,
@@ -57,6 +58,8 @@ export function ModelSection({ c }: { c: SettingsController }) {
     reloadAfterChange,
     openProviderModels,
     openProviderModal,
+    openModelImport,
+    modelImportLoading,
     testProvider,
   } = c
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -132,7 +135,19 @@ export function ModelSection({ c }: { c: SettingsController }) {
         <SettingsEmpty
           icon={<ApiOutlined />}
           title="还没有模型服务"
-          description="使用右上角「添加模型服务」创建第一个端点；添加后即可在此查看连接、模型目录与计费。"
+          description="可以从本机已登录的 Qoder、WorkBuddy、OpenCode、Claude Code 或 Codex 导入自定义端点；也可以使用右上角「添加模型服务」手动创建。"
+          action={
+            window.opsDesktop?.isDesktop ? (
+              <Button
+                type="primary"
+                icon={<ImportOutlined />}
+                loading={modelImportLoading}
+                onClick={openModelImport}
+              >
+                从其他客户端导入
+              </Button>
+            ) : undefined
+          }
         />
       </SettingsPanel>
     )

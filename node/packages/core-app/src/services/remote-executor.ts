@@ -13,11 +13,13 @@ import { homedir } from 'node:os'
 import { isAbsolute, join, posix } from 'node:path'
 
 import {
+  buildSsh2PoolKey,
   createSsh2JumpConnect,
   execSsh2,
   execSshCommand,
   openSftpConnection,
   shellQuote,
+  Ssh2ConnectionPool,
   totp,
   type Ssh2Credentials,
   type Ssh2JumpHop,
@@ -33,8 +35,11 @@ import {
   type OpsDatabase,
   type ServerTargetRow,
 } from '@ops-agent/core-db'
+import { dangerousCommandReason } from '@ops-agent/core-safety'
+import { createBuiltinTools, type BuiltinTool } from '@ops-agent/core-tools'
 
 import { buildTsshConfig, findTssh } from './connect-session'
+import { parseSshConfig, sshConfigPath } from './settings-misc'
 import { createBackupService, type BackupService } from './backup-service'
 import { agentOwnsAlias, runAgentCommand, uploadToAgent } from './agent-dispatch'
 import { RemoteShellGone, runInRemoteShell, truncateOutput } from './remote-session'
@@ -52,6 +57,7 @@ import {
 export interface RemoteToolContext {
   runId?: string | null
   approvalId?: string | null
+  workspaceId?: string | null
 }
 
 export interface RemoteToolResult {
@@ -67,6 +73,8 @@ export interface RemoteExecutorOptions {
   localRoot?: string
   /** 测试注入：覆盖按服务器构建后端。 */
   backendFactory?: (server: ServerTargetRow) => Promise<RemoteFileBackend>
+  /** 测试注入：覆盖按服务器（及可选跳板）构建一次性命令执行器。 */
+  execFactory?: (server: ServerTargetRow, hops: ServerTargetRow[]) => RemoteExec
   /** 测试注入：覆盖 upload_to_server 的上传后端；默认复用 backendFactory/buildBackend。 */
   uploadBackendFactory?: (server: ServerTargetRow) => RemoteFileBackend
   /** 测试注入：覆盖 Agent 通道上传实现；默认使用 agent-dispatch 的 uploadToAgent。 */
@@ -77,8 +85,13 @@ export interface RemoteToolExecutor {
   backupFor(host: string): Promise<BackupService>
   /** 服务器别名或 ID 解析为资产行。 */
   resolveServer(host: string): ServerTargetRow | null
-  /** 在目标主机执行一次命令（监控采样等只读采集使用）。 */
-  exec(host: string, command: string, timeoutMs?: number): Promise<RemoteExecResult>
+  /** 在目标主机执行一次命令（监控采样等只读采集使用）；jumpHosts 为 ad-hoc 跳板链。 */
+  exec(
+    host: string,
+    command: string,
+    timeoutMs?: number,
+    jumpHosts?: string[],
+  ): Promise<RemoteExecResult>
   run(
     toolName: string,
     args: Record<string, unknown>,
@@ -155,6 +168,7 @@ function readLocalUploadFile(raw: string): LocalUploadFile {
   } catch {
     throw new RemoteFileError(`本地文件不存在：${raw}`)
   }
+  assertNotSensitiveUpload(resolved)
   const data = readFileSync(resolved)
   // 读取期间文件可能被追加，落盘前再按实际字节数兜一次。
   if (data.length > UPLOAD_MAX_BYTES) {
@@ -225,6 +239,24 @@ export function createRemoteToolExecutor(options: RemoteExecutorOptions): Remote
   const { db } = options
   const backends = new Map<string, RemoteFileBackend>()
   const execs = new Map<string, RemoteExec>()
+  const backendFingerprints = new Map<string, string>()
+  const serverPoolKeys = new Map<string, string>()
+  const sshPool = new Ssh2ConnectionPool()
+
+  const serverConfigFingerprint = (row: ServerTargetRow): string =>
+    JSON.stringify([
+      row.address,
+      row.sshUser,
+      row.sshPort,
+      row.identityFile,
+      row.authMethod,
+      row.compatMode,
+      row.jumpTargetId,
+      row.passwordCiphertext,
+      row.compatPasswordCiphertext,
+      row.otpCredentialId,
+      row.updatedAt,
+    ])
 
   const resolveServer = (host: string): ServerTargetRow | null => {
     const byId = getServerTarget(db, host)
@@ -244,7 +276,15 @@ export function createRemoteToolExecutor(options: RemoteExecutorOptions): Remote
       throw new RemoteUnsupportedError('服务器未配置地址，无法发起 SSH 连接')
     }
     const credentials: Ssh2Credentials = {}
-    if (row.passwordCiphertext) credentials.password = options.decrypt(row.passwordCiphertext)
+    if (row.passwordCiphertext) {
+      try {
+        credentials.password = options.decrypt(row.passwordCiphertext)
+      } catch {
+        throw new RemoteUnsupportedError(
+          `服务器 ${row.alias} 已保存的 SSH 密码解密失败（本地加密主密钥不匹配），请在「设置 → 服务器」中重新保存密码后再试`,
+        )
+      }
+    }
     if (row.identityFile) {
       try {
         credentials.privateKey = readFileSync(row.identityFile)
@@ -266,7 +306,14 @@ export function createRemoteToolExecutor(options: RemoteExecutorOptions): Remote
     if (!credential) {
       throw new RemoteUnsupportedError('服务器启用了动态口令，但未找到对应的 OTP 凭据')
     }
-    const secret = options.decrypt(credential.secretCiphertext)
+    let secret: string
+    try {
+      secret = options.decrypt(credential.secretCiphertext)
+    } catch {
+      throw new RemoteUnsupportedError(
+        `服务器 ${row.alias} 关联的动态口令（OTP）密钥解密失败（本地加密主密钥不匹配），请在设置中重新保存 OTP 凭据后再试`,
+      )
+    }
     return () => [
       totp(secret, {
         digits: credential.digits,
@@ -292,36 +339,80 @@ export function createRemoteToolExecutor(options: RemoteExecutorOptions): Remote
     return hops
   }
 
+  /** 系统 ssh 可使用 SSH 配置别名；ssh2 必须解析出真实地址。 */
+  const endpointHost = (row: ServerTargetRow): string =>
+    row.address?.trim() || row.configAlias?.trim() || row.alias
+
+  const sshHostAddress = (row: ServerTargetRow): string | null => {
+    const alias = row.configAlias?.trim() || row.alias
+    if (!alias) return null
+    try {
+      const host = parseSshConfig(readFileSync(sshConfigPath(), 'utf8')).find(
+        (item) => item.alias === alias,
+      )
+      return host?.hostname?.trim() || null
+    } catch {
+      return null
+    }
+  }
+
+  const addressOf = (row: ServerTargetRow): string | null =>
+    row.address?.trim() || sshHostAddress(row)
+
   /** 跳板链优先走 ssh2 forwardOut；纯 agent 链路退回系统 ssh -J。 */
+  /** 解析 run_command/run_shell 的 ad-hoc 跳板参数；空数组视为未指定。 */
+  const adHocJumpRows = (row: ServerTargetRow, jumpHosts: unknown): ServerTargetRow[] | null => {
+    if (jumpHosts === undefined || jumpHosts === null) return null
+    if (!Array.isArray(jumpHosts) || jumpHosts.length > 4) {
+      throw new RemoteFileError('jump_hosts 必须为最多 4 个字符串')
+    }
+    const aliases = jumpHosts.map((item) => (typeof item === 'string' ? item.trim() : ''))
+    if (aliases.length === 0) return null
+    if (aliases.some((alias) => !alias || alias.length > 200)) {
+      throw new RemoteFileError('jump_hosts 每项必须为 1-200 字符')
+    }
+    if (new Set(aliases).size !== aliases.length) {
+      throw new RemoteFileError('jump_hosts 不能重复')
+    }
+    const hops = aliases.map((alias) => {
+      const hop = resolveServer(alias)
+      if (!hop || !hop.enabled) throw new RemoteFileError(`跳板服务器不在授权列表：${alias}`)
+      return hop
+    })
+    if (hops.some((hop) => hop.id === row.id)) {
+      throw new RemoteUnsupportedError('ad-hoc 跳板不能包含目标自身')
+    }
+    return hops
+  }
+
   const jumpHost = (rows: ServerTargetRow[]): string =>
     rows
       .map((hop) => {
         const port = hop.sshPort && hop.sshPort !== 22 ? `:${hop.sshPort}` : ''
-        return `${hop.sshUser ? `${hop.sshUser}@` : ''}${hop.address}${port}`
+        return `${hop.sshUser ? `${hop.sshUser}@` : ''}${endpointHost(hop)}${port}`
       })
       .join(',')
 
-  const buildBackend = async (row: ServerTargetRow): Promise<RemoteFileBackend> => {
-    if (options.backendFactory) return options.backendFactory(row)
-    const cached = backends.get(row.id)
-    if (cached) return cached
-
+  /** 按目标 + 显式跳板链构造命令执行器；不写入默认链路缓存。 */
+  const createExec = (row: ServerTargetRow, hops: ServerTargetRow[]): RemoteExec => {
+    if (options.execFactory) return options.execFactory(row, hops)
     const credentials = credentialsFor(row)
     const target = {
-      host: row.address ?? row.configAlias ?? row.alias,
+      host: endpointHost(row),
       user: row.sshUser,
       port: row.sshPort,
       identityFile: row.identityFile,
     }
-    let backend: RemoteFileBackend
-    if (row.jumpTargetId) {
-      const hops = jumpRows(row)
+    if (hops.length > 0) {
       const hopCredentials = hops.map((hop) => credentialsFor(hop))
       const targetCredentials = credentials
       const needsSsh2 =
         Boolean(row.otpCredentialId && row.otpMode !== 'none') ||
         hops.some((hop) =>
-          Boolean(hop.passwordCiphertext || (hop.otpMode && hop.otpMode !== 'none')),
+          Boolean(
+            hop.passwordCiphertext ||
+              (hop.otpCredentialId && hop.otpMode && hop.otpMode !== 'none'),
+          ),
         )
       if (needsSsh2) {
         if (!targetCredentials) {
@@ -335,10 +426,14 @@ export function createRemoteToolExecutor(options: RemoteExecutorOptions): Remote
               `跳板服务器 ${hop.alias} 使用 agent 认证，无法与密码/OTP 链路组合`,
             )
           }
+          const hopAddress = addressOf(hop)
+          if (!hopAddress) {
+            throw new RemoteUnsupportedError(`跳板服务器 ${hop.alias} 未配置地址`)
+          }
           const hopOtp = otpHandler(hop)
           jumpHops.push({
             target: {
-              host: hop.address as string,
+              host: hopAddress,
               user: hop.sshUser,
               port: hop.sshPort,
               identityFile: hop.identityFile,
@@ -347,75 +442,153 @@ export function createRemoteToolExecutor(options: RemoteExecutorOptions): Remote
             ...(hopOtp ? { keyboardInteractive: hopOtp } : {}),
           })
         }
-        const connect = createSsh2JumpConnect(jumpHops)
         const keyboardInteractive = otpHandler(row)
-        const exec: RemoteExec = async (command, timeoutMs = 30_000) => {
+        const connect = createSsh2JumpConnect(jumpHops, undefined, keyboardInteractive)
+        const targetAddress = addressOf(row)
+        if (!targetAddress) throw new RemoteUnsupportedError('目标服务器未配置地址')
+        const resolvedTarget = { ...target, host: targetAddress }
+        const poolKey = buildSsh2PoolKey({
+          target: resolvedTarget,
+          credentials: targetCredentials,
+          hasKeyboardInteractive: Boolean(keyboardInteractive),
+          jumpHops,
+        })
+        serverPoolKeys.set(row.id, poolKey)
+        return async (command, timeoutMs = 30_000) => {
           const result = await execSsh2({
-            target,
+            target: resolvedTarget,
             credentials: targetCredentials,
             command,
             timeoutMs,
             maxOutputBytes: 400_000,
             connect,
+            pool: sshPool,
+            poolKey,
             ...(keyboardInteractive ? { keyboardInteractive } : {}),
           })
-          return { stdout: result.stdout, stderr: result.stderr, code: result.code }
+          return {
+            stdout: result.stdout,
+            stderr: result.stderr,
+            code: result.code,
+            timedOut: result.timedOut,
+          }
         }
-        execs.set(row.id, exec)
-        backend = createCommandBackend(exec)
-      } else {
-        const proxyJump = jumpHost(hops)
-        const jumpTarget = { ...target, proxyJump }
-        const exec: RemoteExec = async (command, timeoutMs = 30_000) => {
-          // 巡检/部署采集脚本输出可达数十 KB，系统 ssh 默认 12 KB 会静默截断后段。
-          const result = await execSshCommand({
-            target: jumpTarget,
-            command,
-            timeoutMs,
-            maxOutputBytes: 1_000_000,
-          })
-          return { stdout: result.stdout, stderr: result.stderr, code: result.code }
-        }
-        execs.set(row.id, exec)
-        backend = createCommandBackend(exec)
       }
-    } else if (credentials) {
+      const proxyJump = jumpHost(hops)
+      const jumpTarget = { ...target, proxyJump }
+      return async (command, timeoutMs = 30_000) => {
+        // 巡检/部署采集脚本输出可达数十 KB，系统 ssh 默认 12 KB 会静默截断后段。
+        const result = await execSshCommand({
+          target: jumpTarget,
+          command,
+          timeoutMs,
+          maxOutputBytes: 1_000_000,
+        })
+        return {
+          stdout: result.stdout,
+          stderr: result.stderr,
+          code: result.code,
+          timedOut: result.timedOut,
+        }
+      }
+    }
+    if (credentials) {
       const keyboardInteractive = otpHandler(row)
-      const exec: RemoteExec = async (command, timeoutMs = 30_000) => {
+      const targetAddress = addressOf(row)
+      if (!targetAddress) throw new RemoteUnsupportedError('目标服务器未配置地址')
+      const resolvedTarget = { ...target, host: targetAddress }
+      const poolKey = buildSsh2PoolKey({
+        target: resolvedTarget,
+        credentials,
+        hasKeyboardInteractive: Boolean(keyboardInteractive),
+      })
+      serverPoolKeys.set(row.id, poolKey)
+      return async (command, timeoutMs = 30_000) => {
         const result = await execSsh2({
-          target,
+          target: resolvedTarget,
           credentials,
           command,
           timeoutMs,
           maxOutputBytes: 400_000,
+          pool: sshPool,
+          poolKey,
           ...(keyboardInteractive ? { keyboardInteractive } : {}),
         })
-        return { stdout: result.stdout, stderr: result.stderr, code: result.code }
+        return {
+          stdout: result.stdout,
+          stderr: result.stderr,
+          code: result.code,
+          timedOut: result.timedOut,
+        }
       }
-      execs.set(row.id, exec)
+    }
+    return async (command, timeoutMs = 30_000) => {
+      const result = await execSshCommand({
+        target,
+        command,
+        timeoutMs,
+        maxOutputBytes: 1_000_000,
+      })
+      return {
+        stdout: result.stdout,
+        stderr: result.stderr,
+        code: result.code,
+        timedOut: result.timedOut,
+      }
+    }
+  }
+
+  const buildBackend = async (
+    row: ServerTargetRow,
+    hopsOverride?: ServerTargetRow[],
+  ): Promise<RemoteFileBackend> => {
+    if (options.backendFactory) return options.backendFactory(row)
+    const fp = serverConfigFingerprint(row)
+    if (!hopsOverride) {
+      const cached = backends.get(row.id)
+      if (cached && backendFingerprints.get(row.id) === fp) return cached
+      if (cached) {
+        backends.delete(row.id)
+        execs.delete(row.id)
+        backendFingerprints.delete(row.id)
+        const oldKey = serverPoolKeys.get(row.id)
+        if (oldKey) {
+          serverPoolKeys.delete(row.id)
+          sshPool.evictKey(oldKey)
+        }
+        await cached.close?.().catch(() => undefined)
+      }
+    }
+    const hops = hopsOverride ?? (row.jumpTargetId ? jumpRows(row) : [])
+    const exec = createExec(row, hops)
+    const credentials = credentialsFor(row)
+    let backend: RemoteFileBackend
+    if (hops.length > 0 || !credentials) {
+      backend = createCommandBackend(exec)
+    } else {
+      const keyboardInteractive = otpHandler(row)
+      const targetAddress = addressOf(row)
+      if (!targetAddress) throw new RemoteUnsupportedError('目标服务器未配置地址')
       backend = createSftpBackend({
         open: () =>
           openSftpConnection({
-            target,
+            target: {
+              host: targetAddress,
+              user: row.sshUser,
+              port: row.sshPort,
+              identityFile: row.identityFile,
+            },
             credentials,
             ...(keyboardInteractive ? { keyboardInteractive } : {}),
           }),
         exec,
       })
-    } else {
-      const exec: RemoteExec = async (command, timeoutMs = 30_000) => {
-        const result = await execSshCommand({
-          target,
-          command,
-          timeoutMs,
-          maxOutputBytes: 1_000_000,
-        })
-        return { stdout: result.stdout, stderr: result.stderr, code: result.code }
-      }
-      execs.set(row.id, exec)
-      backend = createCommandBackend(exec)
     }
-    backends.set(row.id, backend)
+    if (!hopsOverride) {
+      execs.set(row.id, exec)
+      backends.set(row.id, backend)
+      backendFingerprints.set(row.id, fp)
+    }
     return backend
   }
 
@@ -491,18 +664,41 @@ export function createRemoteToolExecutor(options: RemoteExecutorOptions): Remote
     maxOutputChars: number,
     timeoutSeconds: number,
   ): RemoteToolResult => {
-    const text = result.output.trim() || '(无输出)'
-    const truncated = truncateOutput(text, maxOutputChars)
+    const raw = result.output.trim()
+    const truncated = raw ? truncateOutput(raw, maxOutputChars) : ''
     if (result.timedOut) {
       return {
-        ok: true,
-        content: `${truncated}\n（命令 ${timeoutSeconds}s 未结束，已终止；远端 shell 会话已重置）`,
+        ok: false,
+        content: `${truncated || '(无输出)'}\n（命令 ${timeoutSeconds}s 超时未结束，已终止；远端 shell 会话已重置）`,
       }
     }
     if (result.code !== 0) {
-      throw new RemoteFileError(truncated.slice(0, 2000) || `命令失败（${result.code}）`)
+      throw new RemoteFileError(
+        truncated.slice(0, 2000) || `命令失败（退出码 ${result.code}，无输出）`,
+      )
     }
-    return { ok: true, content: truncated }
+    return { ok: true, content: truncated || '(无输出)' }
+  }
+
+  const formatExecResult = (
+    result: RemoteExecResult,
+    maxOutputChars: number,
+    timeoutSeconds: number,
+  ): RemoteToolResult => {
+    const raw = `${result.stdout}${result.stderr}`.trim()
+    const truncated = raw ? truncateOutput(raw, maxOutputChars) : ''
+    if (result.timedOut || result.code === -1) {
+      return {
+        ok: false,
+        content: `${truncated || '(无输出)'}\n（命令 ${timeoutSeconds}s 超时未结束，已终止）`,
+      }
+    }
+    if (result.code !== 0) {
+      throw new RemoteFileError(
+        truncated.slice(0, 2000) || `命令失败（退出码 ${result.code ?? 'unknown'}，无输出）`,
+      )
+    }
+    return { ok: true, content: truncated || '(无输出)' }
   }
 
   /**
@@ -574,6 +770,54 @@ export function createRemoteToolExecutor(options: RemoteExecutorOptions): Remote
     }
   }
 
+  let builtinRegistry: Record<string, BuiltinTool> | null = null
+  const getBuiltinTool = (name: string): BuiltinTool | undefined => {
+    if (!builtinRegistry) {
+      builtinRegistry = createBuiltinTools({
+        exec: async (targetHost, command, execOptions) => {
+          const res = await execOnHost(
+            targetHost,
+            command,
+            execOptions?.timeoutMs ?? 30_000,
+            execOptions?.jumpHosts,
+          )
+          return { stdout: res.stdout, stderr: res.stderr, code: res.code ?? -1 }
+        },
+      })
+    }
+    return builtinRegistry[name]
+  }
+
+  const execOnHost = async (
+    host: string,
+    command: string,
+    timeoutMs = 30_000,
+    jumpHosts?: string[],
+  ) => {
+    const row = resolveServer(host)
+    if (!row) throw new RemoteFileError(`服务器不在授权列表：${host}`)
+    if (!row.enabled) throw new RemoteFileError(`服务器已停用：${host}`)
+    if (jumpHosts !== undefined && jumpHosts.length > 0) {
+      if (jumpHosts.length > 4) throw new RemoteUnsupportedError('ad-hoc 跳板最多 4 跳')
+      const hops = jumpHosts.map((alias) => {
+        const hop = resolveServer(alias)
+        if (!hop || !hop.enabled) throw new RemoteFileError(`跳板服务器不在授权列表：${alias}`)
+        return hop
+      })
+      if (new Set(hops.map((hop) => hop.id)).size !== hops.length) {
+        throw new RemoteUnsupportedError('ad-hoc 跳板不能重复')
+      }
+      if (hops.some((hop) => hop.id === row.id)) {
+        throw new RemoteUnsupportedError('ad-hoc 跳板不能包含目标自身')
+      }
+      return createExec(row, hops)(command, timeoutMs)
+    }
+    if (!execs.has(row.id)) await buildBackend(row)
+    const exec = execs.get(row.id)
+    if (!exec) throw new RemoteUnsupportedError('当前服务器没有可用的命令通道')
+    return exec(command, timeoutMs)
+  }
+
   const runTool = async (
     toolName: string,
     args: Record<string, unknown>,
@@ -581,7 +825,9 @@ export function createRemoteToolExecutor(options: RemoteExecutorOptions): Remote
   ): Promise<RemoteToolResult> => {
     const host = requireString(args, 'host')
     const workspaceId =
-      optionalString(args, 'workspace_id') ?? workspaceFromRun(_context.runId ?? null)
+      optionalString(args, 'workspace_id') ??
+      _context.workspaceId ??
+      workspaceFromRun(_context.runId ?? null)
     const server = resolveServer(host)
     if (!server) throw new RemoteFileError(`服务器不在授权列表：${host}`)
     // 上传分支自己决定走 agent 还是 SFTP，避免纯 agent 链路被 SSH 后端构建拖累。
@@ -594,6 +840,8 @@ export function createRemoteToolExecutor(options: RemoteExecutorOptions): Remote
       case 'run_command':
       case 'run_shell': {
         const command = requireString(args, 'command')
+        const dangerous = dangerousCommandReason(command)
+        if (dangerous) throw new RemoteFileError(`拒绝执行灾难级命令：${dangerous}`)
         const timeoutSeconds = Math.max(
           1,
           Math.min(Math.trunc(Number(args.timeout_seconds ?? 60)) || 60, 600),
@@ -608,6 +856,15 @@ export function createRemoteToolExecutor(options: RemoteExecutorOptions): Remote
         if (!row) throw new RemoteFileError(`服务器不在授权列表：${host}`)
         const runId = _context.runId ?? null
         const agentEndpoint = agentOwnsAlias(db, row.alias)
+        const explicitHops = adHocJumpRows(row, args.jump_hosts)
+        if (explicitHops) {
+          if (agentEndpoint || isTsshCompat(row)) {
+            throw new RemoteUnsupportedError('目标使用 Agent/tssh 通道，暂不支持 ad-hoc 跳板')
+          }
+          const exec = createExec(row, explicitHops)
+          const result = await exec(command, timeoutSeconds * 1000)
+          return formatExecResult(result, maxOutputChars, timeoutSeconds)
+        }
         if (agentEndpoint) {
           try {
             const content = await runAgentCommand(db, row.alias, {
@@ -682,18 +939,17 @@ export function createRemoteToolExecutor(options: RemoteExecutorOptions): Remote
             // 常驻通道建不起来时退回一次性执行，让调用方拿到真实 SSH 错误。
           }
         }
-        if (!execs.has(row.id)) await buildBackend(row)
+        if (!execs.has(row.id)) {
+          if (options.execFactory) {
+            execs.set(row.id, createExec(row, hops))
+          } else {
+            await buildBackend(row)
+          }
+        }
         const exec = execs.get(row.id)
         if (!exec) throw new RemoteUnsupportedError('当前服务器没有可用的命令通道')
         const result = await exec(command, timeoutSeconds * 1000)
-        const output = `${result.stdout}${result.stderr}`.trim() || '(无输出)'
-        const truncated = truncateOutput(output, maxOutputChars)
-        if (result.code !== 0) {
-          throw new RemoteFileError(
-            truncated.slice(0, 2000) || `命令失败（${result.code ?? 'timeout'}）`,
-          )
-        }
-        return { ok: true, content: truncated }
+        return formatExecResult(result, maxOutputChars, timeoutSeconds)
       }
       case 'remote_file_stat': {
         const path = requireString(args, 'path')
@@ -860,8 +1116,14 @@ export function createRemoteToolExecutor(options: RemoteExecutorOptions): Remote
         })
         return { ok: true, content: json({ deleted: true, backup_id: args.backup_id }) }
       }
-      default:
+      default: {
+        const builtin = getBuiltinTool(toolName)
+        if (builtin) {
+          const output = await builtin.execute({ ...args, host: server.alias })
+          return { ok: true, content: output }
+        }
         throw new RemoteUnsupportedError(`Node 执行器尚未支持工具：${toolName}`)
+      }
     }
   }
 
@@ -870,14 +1132,7 @@ export function createRemoteToolExecutor(options: RemoteExecutorOptions): Remote
       return backupForBackend(await backendFor(host))
     },
     resolveServer,
-    async exec(host, command, timeoutMs = 30_000) {
-      const row = resolveServer(host)
-      if (!row) throw new RemoteFileError(`服务器不在授权列表：${host}`)
-      if (!execs.has(row.id)) await buildBackend(row)
-      const exec = execs.get(row.id)
-      if (!exec) throw new RemoteUnsupportedError('当前服务器没有可用的命令通道')
-      return exec(command, timeoutMs)
-    },
+    exec: execOnHost,
     async run(toolName, args, context = {}) {
       try {
         return await runTool(toolName, args, context)
@@ -889,6 +1144,8 @@ export function createRemoteToolExecutor(options: RemoteExecutorOptions): Remote
       }
     },
     async close() {
+      sshPool.closeAll(true)
+      serverPoolKeys.clear()
       for (const backend of backends.values()) {
         await backend.close()
       }

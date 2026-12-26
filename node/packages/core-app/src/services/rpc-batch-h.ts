@@ -109,7 +109,7 @@ export function createRpcBatchHServices(
         code = r.code
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error)
-        stderr = /Unsupported state|authentication|authenticate data|bad decrypt/i.test(message)
+        stderr = /Unsupported state|authentication|authenticate data|bad decrypt|密文格式非法/i.test(message)
           ? '无法解密已保存的密码：密钥可能已轮换，请在服务器编辑里重新输入密码'
           : message
       }

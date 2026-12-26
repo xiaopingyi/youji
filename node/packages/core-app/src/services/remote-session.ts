@@ -274,10 +274,27 @@ class RemoteShellSession {
     }
     this.#alive = false
     try {
-      this.#child.kill('SIGKILL')
+      // 尽量先发 Ctrl-C + exit 促成远端 bash 终止前台子进程，避免直接强杀本机 ssh 后留远端孤儿进程。
+      this.#child.stdin.write('\x03\nexit\n')
+      this.#child.stdin.end()
+    } catch {
+      // stdin 已关闭
+    }
+    try {
+      this.#child.kill('SIGTERM')
     } catch {
       // 进程已退出
     }
+    const timer = setTimeout(() => {
+      try {
+        if (this.#child.exitCode === null && this.#child.signalCode === null) {
+          this.#child.kill('SIGKILL')
+        }
+      } catch {
+        // 进程已退出
+      }
+    }, 150)
+    timer.unref?.()
     this.cleanup?.()
   }
 }
@@ -352,6 +369,18 @@ export function closeRemoteSessions(runId: string): void {
   for (const [key, entry] of sessions) {
     if (!key.startsWith(`${runId}\n`)) continue
     entry.session.close()
+    sessions.delete(key)
+  }
+}
+
+/** 进程退出时关闭全部常驻 SSH/tssh 子进程，避免遗留孤儿进程。 */
+export function closeAllRemoteSessions(): void {
+  for (const [key, entry] of sessions) {
+    try {
+      entry.session.close()
+    } catch {
+      // 子进程已退出时忽略。
+    }
     sessions.delete(key)
   }
 }

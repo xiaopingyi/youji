@@ -23,6 +23,7 @@ import {
   makeContextRef,
   readContextRefContent,
 } from '../src/context-store'
+import { archiveTransform } from '../src/executor'
 
 const schemaPath = resolve(process.cwd(), '..', 'contracts', 'schema.sql')
 const handles: DatabaseHandle[] = []
@@ -72,6 +73,35 @@ describe('context store', () => {
       ContextRefNotFound,
     )
     expect(() => readContextRefContent(db, 'ctx_missing')).toThrow(ContextRefNotFound)
+  })
+
+  it('模型预览包含可回读的引用号，完整结果不需要重新执行工具', () => {
+    const db = createDatabase()
+    const session = createSession(db, { title: '预览引用' })
+    const original = `${'x'.repeat(4500)}MIDDLE_EVIDENCE${'y'.repeat(4500)}`
+    const transform = archiveTransform(db, session.id, 'run-ref')
+    const content = transform({
+      toolName: 'run_shell',
+      callId: 'call-ref',
+      content: original,
+      isError: false,
+    })
+    const ref = makeContextRef('run-ref', 'call-ref')
+    expect(content).toContain(`ref=${ref}`)
+    expect(content).toContain('read_context_ref')
+    expect(content).not.toContain('MIDDLE_EVIDENCE')
+    expect(readContextRefContent(db, ref, session.id)).toBe(original)
+    expect(
+      transform({ toolName: 'run_shell', callId: 'small', content: 'ok', isError: false }),
+    ).toBe('ok')
+    expect(
+      transform({
+        toolName: 'read_context_ref',
+        callId: 'full',
+        content: original,
+        isError: false,
+      }),
+    ).toBe(original)
   })
 
   it('小于阈值不存档', () => {

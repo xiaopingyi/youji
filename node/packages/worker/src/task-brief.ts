@@ -1,17 +1,22 @@
 import { getRun, getSession, taskStates, type OpsDatabase } from '@ops-agent/core-db'
 import { eq } from 'drizzle-orm'
 
-/** 与 Python `core/task_state.render_task_brief` 对齐的稳定任务简报。 */
-export function renderTaskBrief(state: {
-  goal?: string | null
-  constraints?: unknown[]
-  decisions?: unknown[]
-  plan?: unknown[]
-  openQuestions?: unknown[]
-  artifacts?: unknown[]
-}): string {
-  const lines: string[] = ['## 任务简报']
+/** 稳定任务简报，也用于渲染与当前任务分离的会话背景。 */
+export function renderTaskBrief(
+  state: {
+    goal?: string | null
+    longTermGoal?: string | null
+    constraints?: unknown[]
+    decisions?: unknown[]
+    plan?: unknown[]
+    openQuestions?: unknown[]
+    artifacts?: unknown[]
+  },
+  heading = '## 任务简报',
+): string {
+  const lines: string[] = [heading]
   if (state.goal) lines.push(`目标：${state.goal}`)
+  if (state.longTermGoal) lines.push(`会话长期目标（背景）：${state.longTermGoal}`)
   const constraints = (state.constraints ?? [])
     .map((item) =>
       typeof item === 'object' && item !== null
@@ -90,21 +95,31 @@ export function taskBriefForSession(db: OpsDatabase, sessionId: string): string 
   return state ? renderTaskBrief(state) : ''
 }
 
-/** 运行对应的任务简报：没有 task_state 时至少注入会话标题作为目标，与 Python 一致。 */
+/** 当前问题决定运行目标；仅同一运行恢复时继承计划和未决事项。 */
 export function taskBriefForRun(db: OpsDatabase, runId: string): string {
   const run = getRun(db, runId)
   if (!run) return ''
   const session = getSession(db, run.sessionId)
   if (!session) return ''
   const state = db.select().from(taskStates).where(eq(taskStates.sessionId, session.id)).get()
-  const goal = String(state?.goal ?? '').trim() || String(session.title ?? '').trim()
-  return renderTaskBrief({
-    ...(state ?? {}),
-    goal,
-    constraints: state?.constraints ?? [],
-    decisions: state?.decisions ?? [],
-    plan: state?.plan ?? [],
-    openQuestions: state?.openQuestions ?? [],
-    artifacts: state?.artifacts ?? [],
+  const sameRun = state?.lastRunId === run.id
+  const question = run.question.trim()
+  const current = renderTaskBrief({
+    goal:
+      question.length > 1000 ? `${question.slice(0, 1000)}…（完整当前问题见用户消息）` : question,
+    plan: sameRun ? state?.plan : [],
+    openQuestions: sameRun ? state?.openQuestions : [],
   })
+  const background = renderTaskBrief(
+    {
+      longTermGoal: session.goalMode
+        ? String(state?.goal ?? '').trim() || String(session.title ?? '').trim()
+        : null,
+      constraints: state?.constraints,
+      decisions: state?.decisions,
+      artifacts: state?.artifacts,
+    },
+    '## 会话背景（不代表当前待执行任务或授权）',
+  )
+  return [current, background].filter(Boolean).join('\n\n')
 }

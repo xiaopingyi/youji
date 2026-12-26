@@ -181,6 +181,13 @@ function runRestore(dir) {
   mkdirSync(aside, { recursive: true })
   const moved = []
   const targetPaths = new Set(manifest.files.map((file) => join(dataDir, file.path)))
+  // 清理恢复目标数据库残留的 -wal / -shm，防止旧 WAL 重放到新恢复的主库上导致损坏。
+  for (const file of manifest.files) {
+    if (file.path.endsWith('.db')) {
+      targetPaths.add(join(dataDir, `${file.path}-wal`))
+      targetPaths.add(join(dataDir, `${file.path}-shm`))
+    }
+  }
   for (const target of targetPaths) {
     if (!existsSync(target)) continue
     const relative = target.slice(dataDir.length + 1)

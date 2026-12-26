@@ -102,6 +102,7 @@ export function matchPlannedCommand(
         if (item.host !== host) continue
         return item
       }
+      if (item.host !== host) continue
       if (item.path === path) return item
     }
   }

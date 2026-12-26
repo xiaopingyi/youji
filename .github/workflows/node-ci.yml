@@ -28,6 +28,29 @@ jobs:
       - run: npm run typecheck
       - run: npm run lint
       - run: npm test
+      - run: npm run build:backend
+      - name: Built backend start and restart smoke
+        run: |
+          set -euo pipefail
+          data="$(mktemp -d)"
+          start_and_check() {
+            OPS_AGENT_PORT=18899 \
+            OPS_AGENT_DB="$data/ops-agent.db" \
+            OPS_AGENT_DATA_DIR="$data" \
+            node dist/server.mjs >"$data/server.log" 2>&1 &
+            pid=$!
+            for _ in $(seq 1 30); do
+              if curl -fsS http://127.0.0.1:18899/api/health >/dev/null; then
+                break
+              fi
+              sleep 1
+            done
+            curl -fsS http://127.0.0.1:18899/api/health >/dev/null
+            kill "$pid"
+            wait "$pid" 2>/dev/null || true
+          }
+          start_and_check
+          start_and_check
 
   webui:
     runs-on: ubuntu-latest
@@ -45,3 +68,8 @@ jobs:
         env:
           ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
       - run: npm run build
+      - run: npm test
+      - name: Install Playwright Headless Shell
+        run: npx playwright install chromium-headless-shell --with-deps
+      - name: Run Playwright E2E tests
+        run: npm run test:e2e

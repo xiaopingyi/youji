@@ -148,34 +148,27 @@ import { useAttachmentsController } from './useAttachmentsController'
 import { useComposerQueueController } from './useComposerQueueController'
 import { useComposerSendController } from './useComposerSendController'
 import { usePermissionController } from './usePermissionController'
+import {
+  getStoredDefaultPermissionMode,
+  markFullAccessConfirmed,
+  normalizePermissionMode,
+  setStoredDefaultPermissionMode,
+  subscribeDefaultPermissionMode,
+  type PermissionMode,
+} from './permissionPrefs'
 import { useSessionActionsController } from './useSessionActionsController'
 import { useRunStreamController } from './useRunStreamController'
 import { setStreamText, setThinkingText } from './streamStore'
 import { useFeedbackController } from './useFeedbackController'
 import { useLeasesController } from './useLeasesController'
+import { useDeviceCapability, useSessionLease } from './useAccessControl'
 import { useSessionViews } from './useSessionViews'
 import { useScrollController } from './useScrollController'
-import {
-  loadKeepAlive,
-  KEEP_ALIVE_LIMIT,
-  isKeepAliveEligible,
-  saveKeepAlive,
-  type KeepAliveSession,
-} from './sessionKeepAlive'
-import type { OpsSection } from '../components/OpsPage'
-import type { KnowledgeSection } from '../components/KnowledgePage'
-
-// 会话快照缓存：切回最近看过的会话时直接同步渲染，避免“清空 → 加载 → 补滚动”
-const SESSION_SNAPSHOT_LIMIT = 20
-// 启动后预热多少个保活会话（不含当前会话）：切过去时视图已经挂好
-const KEEP_ALIVE_PREWARM_LIMIT = 4
-
-type SessionSnapshot = {
-  messages: MessageInfo[]
-  runs: RunInfo[]
-  runEventHistory: Record<string, RunEventInfo[]>
-  runHistoryStatus: Record<string, string>
-}
+import { useNavigationViews } from './useNavigationViews'
+import { useExternalToolsController } from './useExternalToolsController'
+import { useKeepAliveController } from './useKeepAliveController'
+import { applyContinuedRunToSlice } from './sessionRunStore'
+import { loadKeepAlive } from './sessionKeepAlive'
 
 export function useAppController() {
   const layout = useLayoutController()
@@ -196,15 +189,6 @@ export function useAppController() {
 
   const [sessions, setSessions] = useState<SessionInfo[]>([])
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null)
-  // 保活会话：最近查看过的会话继续持有渲染中的视图，切换时不再重建列表
-  const [keepAliveSessions, setKeepAliveSessions] = useState<KeepAliveSession[]>(
-    () => loadKeepAlive().sessions,
-  )
-  const [keepAliveSnapshots, setKeepAliveSnapshots] = useState<
-    Record<string, SessionSnapshot>
-  >({})
-  const keepAliveRef = useRef(keepAliveSessions)
-  keepAliveRef.current = keepAliveSessions
   const [messages, setMessages] = useState<MessageInfo[]>([])
   const [runs, setRuns] = useState<RunInfo[]>([])
   const [activeRun, setActiveRun] = useState<RunInfo | null>(null)
@@ -219,81 +203,75 @@ export function useAppController() {
   // 切换会话的请求态：点击后立刻盖住旧内容，避免短暂看到上一个会话
   const [sessionSwitching, setSessionSwitching] = useState(false)
   const [deciding, setDeciding] = useState<string | null>(null)
-  const [knowledgeOpen, setKnowledgeOpenState] = useState(false)
-  const [knowledgeTab, setKnowledgeTab] = useState<KnowledgeSection>('memory')
-  const [knowledgeQuery, setKnowledgeQuery] = useState('')
-  const [workshopOpen, setWorkshopOpen] = useState(false)
-  const [workshopTab, setWorkshopTab] = useState<
-    'experts' | 'skills' | 'mcp' | 'custom'
-  >('experts')
-  const [automationOpen, setAutomationOpen] = useState(false)
-  const [workspaceOpen, setWorkspaceOpen] = useState(false)
-  const [workspaceEditingId, setWorkspaceEditingId] = useState<string | null>(null)
-  const openWorkspaceModal = useCallback(
-    (workspaceId: string | null = null) => {
-      setWorkspaceEditingId(workspaceId)
-      setWorkspaceOpen(true)
-    },
-    [],
-  )
-  const [contextOpen, setContextOpen] = useState(false)
   const [sessionContext, setSessionContext] = useState<SessionContextInfo | null>(null)
   const [contextCompacting, setContextCompacting] = useState(false)
-  const [opsOpen, setOpsOpen] = useState(false)
-  /* 运维页当前分组：侧栏「服务器」与页内二级导航共用同一份状态 */
-  const [opsSection, setOpsSection] = useState<OpsSection>('monitoring')
-  const openOps = useCallback((section: OpsSection) => {
-    setOpsSection(section)
-    setOpsOpen(true)
-    /* 运维 / 自动化 / 专家·技能·MCP / 知识四个整页视图互斥 */
-    setWorkshopOpen(false)
-    setAutomationOpen(false)
-    setKnowledgeOpenState(false)
-  }, [])
-  /* 对外暴露的 setter 在「打开」时顺手清掉其它整页视图，调用方无需感知互斥 */
-  const setWorkshopOpenExclusive = useCallback((next: boolean) => {
-    setWorkshopOpen(next)
-    if (next) {
-      setOpsOpen(false)
-      setAutomationOpen(false)
-      setKnowledgeOpenState(false)
-    }
-  }, [])
-  const setAutomationOpenExclusive = useCallback((next: boolean) => {
-    setAutomationOpen(next)
-    if (next) {
-      setOpsOpen(false)
-      setWorkshopOpen(false)
-      setKnowledgeOpenState(false)
-    }
-  }, [])
-  const setKnowledgeOpen = useCallback((next: boolean) => {
-    setKnowledgeOpenState(next)
-    if (next) {
-      setOpsOpen(false)
-      setAutomationOpen(false)
-      setWorkshopOpen(false)
-    }
-  }, [])
-  const [externalTools, setExternalTools] = useState<ExternalToolsConfig | null>(null)
-  const [launchingExternal, setLaunchingExternal] = useState(false)
+
+  const nav = useNavigationViews()
+  const {
+    knowledgeOpen,
+    setKnowledgeOpen,
+    knowledgeTab,
+    setKnowledgeTab,
+    knowledgeQuery,
+    setKnowledgeQuery,
+    workshopOpen,
+    setWorkshopOpen,
+    workshopTab,
+    setWorkshopTab,
+    automationOpen,
+    setAutomationOpen,
+    opsOpen,
+    setOpsOpen,
+    opsSection,
+    setOpsSection,
+    openOps,
+    workspaceOpen,
+    setWorkspaceOpen,
+    workspaceEditingId,
+    openWorkspaceModal,
+    contextOpen,
+    setContextOpen,
+    settingsOpen,
+    setSettingsOpen,
+    settingsFirstRun,
+    setSettingsFirstRun,
+    settingsSection,
+    setSettingsSection,
+    openSettings,
+    closeAllWorkspacePages,
+  } = nav
+
+  const externalToolsState = useExternalToolsController()
+  const {
+    externalTools,
+    setExternalTools,
+    launchingExternal,
+    setLaunchingExternal,
+    refreshExternalTools,
+    launchExternalForTarget,
+    defaultTerminal,
+    defaultSftp,
+    defaultEditor,
+  } = externalToolsState
+
   const [continuingBudget, setContinuingBudget] = useState(false)
   const [workspaces, setWorkspaces] = useState<WorkspaceInfo[]>([])
   const [workspaceId, setWorkspaceId] = useState<string | null>(() => {
     if (typeof window === 'undefined') return null
     return window.localStorage.getItem('ops-agent.workspace') || null
   })
-  const [settingsOpen, setSettingsOpen] = useState(
-    () => typeof window !== 'undefined' && window.location.hash === '#settings',
-  )
-  const [settingsFirstRun, setSettingsFirstRun] = useState(false)
-  const [settingsSection, setSettingsSection] = useState<SectionKey>('model')
   const [setupStatus, setSetupStatus] = useState<SettingsStatus | null>(null)
   const [agents, setAgents] = useState<AgentInfo[]>([])
   const [agentId, setAgentId] = useState<string | undefined>(undefined)
   const [models, setModels] = useState<AvailableModelInfo[]>([])
   const [sessionModelId, setSessionModelId] = useState('')
-  const [permissionMode, setPermissionMode] = useState('auto')
+  const [defaultPermissionMode, setDefaultPermissionMode] = useState<PermissionMode>(() =>
+    getStoredDefaultPermissionMode(),
+  )
+  const defaultPermissionResolvedRef = useRef(false)
+  const [permissionMode, setPermissionMode] = useState<string>(() =>
+    getStoredDefaultPermissionMode(),
+  )
   const [projects, setProjects] = useState<ServerTargetInfo[]>([])
   const [projectAlias, setProjectAlias] = useState('')
   const [sessionStatusFilter, setSessionStatusFilter] = useState<
@@ -308,6 +286,24 @@ export function useAppController() {
   const autoExpandedSessionRef = useRef<string | null>(null)
   const handledClientCalls = useRef<Set<string>>(new Set())
   const bootstrapped = useRef(false)
+
+  const keepAlive = useKeepAliveController({
+    sessions,
+    activeSessionId,
+    activeSessionIdRef,
+    messages,
+    runs,
+    runEventHistory,
+    runHistoryStatusRef,
+  })
+  const {
+    keepAliveSessions,
+    setKeepAliveSessions,
+    keepAliveSnapshots,
+    sessionSnapshotRef,
+    rememberKeepAlive,
+    snapshotBeforeLeave,
+  } = keepAlive
 
   const scroll = useScrollController({
     activeSessionId,
@@ -335,13 +331,10 @@ export function useAppController() {
 
 
   const leasesState = useLeasesController(activeSessionId)
+  // 设备能力与会话写入权：决定界面是否进入只读、是否提示"他人正在操作"。
+  const deviceCapability = useDeviceCapability()
+  const sessionLease = useSessionLease(activeSessionId, { enabled: Boolean(activeSessionId) })
   const { leases, setLeases, loadLeases, revokeLease } = leasesState
-
-  const openSettings = useCallback((firstRun = false, section: SectionKey = 'model') => {
-    setSettingsFirstRun(firstRun)
-    setSettingsSection(section)
-    setSettingsOpen(true)
-  }, [])
 
   const refreshSetupStatus = useCallback(async () => {
     try {
@@ -354,90 +347,9 @@ export function useAppController() {
     }
   }, [])
 
-  useEffect(() => {
-    try {
-      if (settingsOpen) {
-        if (window.location.hash !== '#settings') {
-          window.history.replaceState(null, '', '#settings')
-        }
-      } else if (window.location.hash === '#settings') {
-        window.history.replaceState(null, '', window.location.pathname + window.location.search)
-      }
-    } catch {
-      // file:// 下部分环境不允许改历史记录，不影响设置页本身
-    }
-  }, [settingsOpen])
-
   const sessionsSignatureRef = useRef('')
   const openSessionRequestRef = useRef(0)
-  const sessionSnapshotRef = useRef(new Map<string, SessionSnapshot>())
 
-  useEffect(() => {
-    if (!activeSessionId) return
-    const cache = sessionSnapshotRef.current
-    cache.delete(activeSessionId)
-    cache.set(activeSessionId, {
-      messages,
-      runs,
-      runEventHistory,
-      runHistoryStatus: { ...runHistoryStatusRef.current },
-    })
-    while (cache.size > SESSION_SNAPSHOT_LIMIT) {
-      const oldest = cache.keys().next().value
-      if (oldest === undefined) break
-      cache.delete(oldest)
-    }
-  }, [activeSessionId, messages, runs, runEventHistory])
-
-  // 启动后把最近用过的保活会话预热成隐藏面板：切过去直接是热切换
-  const prewarmedRef = useRef(false)
-  useEffect(() => {
-    if (prewarmedRef.current || !activeSessionId) return
-    const targets = keepAliveSessions
-      .filter((item) => item.id !== activeSessionId)
-      .slice(-KEEP_ALIVE_PREWARM_LIMIT)
-    if (targets.length === 0) return
-    prewarmedRef.current = true
-    let cancelled = false
-
-    const prewarm = async () => {
-      for (const target of targets) {
-        if (cancelled) return
-        // 逐个小间隔加载，避免启动瞬间抢当前会话的请求
-        await new Promise((resolve) => setTimeout(resolve, 250))
-        try {
-          const snapshot = await api.getSessionSnapshot(target.id)
-          if (cancelled) return
-          const pane: SessionSnapshot = {
-            messages: snapshot.messages,
-            runs: snapshot.runs,
-            runEventHistory: snapshot.run_events,
-            runHistoryStatus: Object.fromEntries(
-              snapshot.runs.map((run) => [run.id, run.status]),
-            ),
-          }
-          if (!isKeepAliveEligible(pane)) continue
-          const cache = sessionSnapshotRef.current
-          cache.delete(target.id)
-          cache.set(target.id, pane)
-          while (cache.size > SESSION_SNAPSHOT_LIMIT) {
-            const oldest = cache.keys().next().value
-            if (oldest === undefined || oldest === activeSessionIdRef.current) break
-            cache.delete(oldest)
-          }
-          setKeepAliveSnapshots((prev) =>
-            prev[target.id] === pane ? prev : { ...prev, [target.id]: pane },
-          )
-        } catch (error) {
-          console.warn('[keep-alive] 预热失败', target.id, error)
-        }
-      }
-    }
-    void prewarm()
-    return () => {
-      cancelled = true
-    }
-  }, [activeSessionId, keepAliveSessions])
   const refreshSessions = useCallback(async () => {
     const list = await api.listSessions()
     // 4 秒轮询大多数时候内容没变，避免用新数组触发整页重渲染
@@ -448,34 +360,6 @@ export function useAppController() {
     }
     return list
   }, [])
-
-  useEffect(() => {
-    saveKeepAlive(keepAliveSessions, activeSessionId)
-  }, [keepAliveSessions, activeSessionId])
-
-  // 标题跟随侧栏同步；会话被删除时丢掉它的保活视图与快照
-  useEffect(() => {
-    if (sessions.length === 0) return
-    const byId = new Map(sessions.map((item) => [item.id, item]))
-    setKeepAliveSessions((prev) => {
-      const alive = prev.filter((item) => byId.has(item.id))
-      const next = alive.map((item) => {
-        const title = byId.get(item.id)?.title
-        return title && title !== item.title ? { ...item, title } : item
-      })
-      const same =
-        next.length === prev.length &&
-        next.every((item, index) => item === prev[index])
-      return same ? prev : next
-    })
-    setKeepAliveSnapshots((prev) => {
-      const stale = Object.keys(prev).filter((id) => !byId.has(id))
-      if (stale.length === 0) return prev
-      const next = { ...prev }
-      for (const id of stale) delete next[id]
-      return next
-    })
-  }, [sessions])
 
   const markSessionRead = useCallback(async (sessionId: string) => {
     try {
@@ -564,15 +448,6 @@ export function useAppController() {
       setProjects(await api.listServerTargets())
     } catch (error) {
       console.error(error)
-    }
-  }, [])
-
-  const refreshExternalTools = useCallback(async () => {
-    try {
-      setExternalTools(await api.getExternalToolsConfig())
-    } catch (error) {
-      console.error(error)
-      setExternalTools(null)
     }
   }, [])
 
@@ -679,41 +554,6 @@ export function useAppController() {
     })
   }, [activeRun, runs])
 
-  const rememberKeepAlive = useCallback((sessionId: string, title?: string | null) => {
-    const prev = keepAliveRef.current
-    const existing = prev.find((item) => item.id === sessionId)
-    const entry: KeepAliveSession = {
-      id: sessionId,
-      title: (title || '').trim() || existing?.title || '新会话',
-      lastActiveAt: Date.now(),
-    }
-    let next = existing
-      ? prev.map((item) => (item.id === sessionId ? entry : item))
-      : [...prev, entry]
-    let evicted: string | null = null
-    if (next.length > KEEP_ALIVE_LIMIT) {
-      // 按最近查看时间淘汰，顺序保持不变
-      const victim = next
-        .filter((item) => item.id !== sessionId)
-        .sort((left, right) => left.lastActiveAt - right.lastActiveAt)[0]
-      if (victim) {
-        evicted = victim.id
-        next = next.filter((item) => item.id !== victim.id)
-      }
-    }
-    keepAliveRef.current = next
-    setKeepAliveSessions(next)
-    if (evicted) {
-      const dropped = evicted
-      setKeepAliveSnapshots((snapshots) => {
-        if (!(dropped in snapshots)) return snapshots
-        const remaining = { ...snapshots }
-        delete remaining[dropped]
-        return remaining
-      })
-    }
-  }, [])
-
   const openSession = useCallback(
     async (sessionId: string, workspaceHint?: string | null) => {
       const requestId = openSessionRequestRef.current + 1
@@ -723,21 +563,7 @@ export function useAppController() {
         sessionsRef.current.find((item) => item.id === sessionId)?.title,
       )
       // 离开当前会话前保留其数据，供隐藏视图继续渲染
-      const previousSessionId = activeSessionIdRef.current
-      if (previousSessionId && previousSessionId !== sessionId) {
-        const previousSnapshot = sessionSnapshotRef.current.get(previousSessionId)
-        const keep = previousSnapshot && isKeepAliveEligible(previousSnapshot)
-        setKeepAliveSnapshots((prev) => {
-          if (keep) {
-            if (prev[previousSessionId] === previousSnapshot) return prev
-            return { ...prev, [previousSessionId]: previousSnapshot }
-          }
-          if (!(previousSessionId in prev)) return prev
-          const next = { ...prev }
-          delete next[previousSessionId]
-          return next
-        })
-      }
+      snapshotBeforeLeave(activeSessionIdRef.current, sessionId)
       setSessionSwitching(true)
       // 先同步更新 ref，后续异步回调用它判断会话是否仍然是当前会话
       activeSessionIdRef.current = sessionId
@@ -749,11 +575,7 @@ export function useAppController() {
       }
       void markSessionRead(sessionId)
       /* 打开会话就回到对话视图，否则点了会话页面还停在运维页 */
-      setOpsOpen(false)
-      setWorkshopOpen(false)
-      setAutomationOpen(false)
-      setKnowledgeOpenState(false)
-      setContextOpen(false)
+      closeAllWorkspacePages()
       setSessionContext(null)
       setAttachments([])
       setSelectedRunId(null)
@@ -884,13 +706,13 @@ export function useAppController() {
       const created = await api.createSession(
         '新的运维会话',
         undefined,
-        undefined,
+        defaultPermissionResolvedRef.current ? defaultPermissionMode : undefined,
         target || null,
       )
       await refreshSessions()
       await openSession(created.id, created.workspace_id)
     },
-    [openSession, refreshSessions, workspaceId],
+    [defaultPermissionMode, openSession, refreshSessions, workspaceId],
   )
 
   const branchSession = useCallback(
@@ -1021,6 +843,19 @@ export function useAppController() {
         setSettingsOpen(true)
       }
     })
+    void api
+      .getSettingsDefaults()
+      .then((defaults) => {
+        if (!defaults?.default_permission_mode) return
+        const next = normalizePermissionMode(defaults.default_permission_mode)
+        defaultPermissionResolvedRef.current = true
+        setDefaultPermissionMode(next)
+        setStoredDefaultPermissionMode(next)
+        if (next === 'full') markFullAccessConfirmed()
+      })
+      .catch(() => {
+        // 拉取默认设置失败时保留本地偏好缓存
+      })
     void refreshAgents()
     void refreshModels()
     void refreshProjects()
@@ -1076,11 +911,32 @@ export function useAppController() {
   useEffect(() => () => esRef.current?.close(), [])
 
 
+  useEffect(() => {
+    return subscribeDefaultPermissionMode((next) => {
+      defaultPermissionResolvedRef.current = true
+      setDefaultPermissionMode(next)
+    })
+  }, [])
+
+  const persistDefaultPermissionMode = useCallback(async (mode: PermissionMode) => {
+    defaultPermissionResolvedRef.current = true
+    setDefaultPermissionMode(mode)
+    setStoredDefaultPermissionMode(mode)
+    if (mode === 'full') markFullAccessConfirmed()
+    try {
+      await api.updateSettingsDefaults({ default_permission_mode: mode })
+    } catch (error) {
+      console.error(error)
+    }
+  }, [])
+
   const permission = usePermissionController({
     permissionMode,
+    defaultPermissionMode,
     activeSessionId,
     setPermissionMode,
     updateSessionSettings,
+    persistDefaultPermissionMode,
   })
   const {
     fullAccessConfirmOpen,
@@ -1205,10 +1061,10 @@ export function useAppController() {
       } catch (error) {
         console.error(error)
         if (!silent) message.error(`审批提交失败：${apiErrorMessage(error)}`)
-        // 404/409 说明审批已被处理、过期或服务端已不存在，卡片不能再点
+        // 404/409 说明审批已被处理、过期或服务端已不存在，卡片不能再点（Error 字符串带 "Error: " 前缀）
         const text = String(error)
         const stale =
-          /^404\b/.test(text) || (/^409\b/.test(text) && /审批/.test(text))
+          /\b404\b/.test(text) || (/\b409\b/.test(text) && /审批/.test(text))
         if (activeSessionId) {
           const sessionId = activeSessionId
           void api.listRuns(sessionId).then((list) => {
@@ -1362,66 +1218,32 @@ export function useAppController() {
     }
   }
 
-  const launchExternal = async (
+  const launchExternal = (
     action: 'open_workspace' | 'ssh' | 'sftp',
     folderIndex = 0,
-  ) => {
-    if (action === 'open_workspace' && !activeWorkspace) {
-      message.warning('当前会话未绑定工作区')
-      return
-    }
-    if (action !== 'open_workspace' && !activeEnvironment) {
-      message.warning('当前会话未选择环境')
-      return
-    }
-    setLaunchingExternal(true)
-    try {
-      if (action === 'ssh') {
-        const spec = await api.connectServerTarget(activeEnvironment!.id, {
-          launch: true,
-        })
-        message.success(
-          spec.agent_managed
-            ? `已启动 Agent 托管连接：${spec.display_target}`
-            : `已在默认终端打开 ${spec.display_target}`,
-        )
-        return
-      }
-      const result = await api.launchExternalTool(
-        action === 'open_workspace'
-          ? {
-              action,
-              workspace_id: activeWorkspace!.id,
-              folder_index: folderIndex,
-            }
-          : {
-              action,
-              server_target_id: activeEnvironment!.id,
-            },
-      )
-      const tool = externalTools?.tools.find((item) => item.id === result.tool_id)
-      message.success(`已用 ${tool?.name || result.tool_id} 打开 ${result.display_target}`)
-    } catch (error) {
-      message.error(`打开失败：${apiErrorMessage(error)}`)
-    } finally {
-      setLaunchingExternal(false)
-    }
-  }
+  ) => launchExternalForTarget(action, activeWorkspace, activeEnvironment, folderIndex)
 
   const continueAfterBudget = async (compact = true) => {
     if (!activeSessionId) return
+    const sessionId = activeSessionId
+    const prompt = '请基于上一轮已有结果继续完成任务，不要重复已经完成的检查。'
     setContinuingBudget(true)
     try {
       if (compact) {
-        await api.compactSessionContext(activeSessionId)
+        await api.compactSessionContext(sessionId)
       }
-      const run = await api.createRun(
-        activeSessionId,
-        '请基于上一轮已有结果继续完成任务，不要重复已经完成的检查。',
-        agentId,
-      )
-      setRuns((items) => [run, ...items])
-      showRun(run)
+      const run = await api.createRun(sessionId, prompt, agentId)
+      if (activeSessionIdRef.current === sessionId) {
+        const synced = applyContinuedRunToSlice({ messages, runs }, run, prompt)
+        setRuns(synced.runs)
+        setMessages(synced.messages)
+        showRun(run)
+        void api.listMessages(sessionId).then((list) => {
+          if (activeSessionIdRef.current === sessionId) setMessages(list)
+        })
+      }
+      void refreshSessionContext(sessionId)
+      void refreshSessions()
       message.success(compact ? '上下文已压缩，正在继续运行' : '正在继续运行')
     } catch (error) {
       message.error(`继续运行失败：${apiErrorMessage(error)}`)
@@ -1438,15 +1260,6 @@ export function useAppController() {
     setupStatus?.default_model ||
     '默认模型'
   const activeEnvironmentLabel = activeEnvironment?.name || projectAlias || '全部服务器'
-  const defaultTerminal = externalTools?.tools.find(
-    (tool) => tool.id === externalTools.defaults.terminal,
-  )
-  const defaultSftp = externalTools?.tools.find(
-    (tool) => tool.id === externalTools.defaults.sftp,
-  )
-  const defaultEditor = externalTools?.tools.find(
-    (tool) => tool.id === externalTools.defaults.editor,
-  )
   const permissionLabel =
     PERMISSION_OPTIONS.find((option) => option.value === permissionMode)?.label ||
     '自动审批'
@@ -1498,6 +1311,8 @@ export function useAppController() {
     ...attachmentsState,
     ...views,
     ...leasesState,
+    deviceCapability,
+    sessionLease,
     ...scroll,
     showRunPanel,
     activeModelLabel,
@@ -1545,11 +1360,11 @@ export function useAppController() {
     setKnowledgeQuery,
     setKnowledgeTab,
     workshopOpen,
-    setWorkshopOpen: setWorkshopOpenExclusive,
+    setWorkshopOpen,
     workshopTab,
     setWorkshopTab,
     automationOpen,
-    setAutomationOpen: setAutomationOpenExclusive,
+    setAutomationOpen,
     workspaceOpen,
     setWorkspaceOpen,
     workspaceEditingId,

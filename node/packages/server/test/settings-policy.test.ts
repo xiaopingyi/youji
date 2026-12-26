@@ -12,7 +12,10 @@ import {
   type DatabaseHandle,
 } from '@ops-agent/core-db'
 
+import { createRpcGateway } from '@ops-agent/rpc'
+
 import { buildApp } from '../src/app'
+import { createRpcServices } from '../src/rpc-registry'
 
 const schemaPath = resolve(process.cwd(), '..', 'contracts', 'schema.sql')
 const handles: DatabaseHandle[] = []
@@ -298,13 +301,48 @@ describe('defaults and embedding settings', () => {
     const { db } = createDatabase()
     const app = buildApp({ db, apiToken: null })
     const initial = await app.inject({ method: 'GET', url: '/api/settings/defaults' })
-    expect(initial.json()).toMatchObject({ default_max_iterations: 100, approval_ttl_minutes: 30 })
+    expect(initial.json()).toMatchObject({
+      default_permission_mode: 'auto',
+      default_max_iterations: 100,
+      approval_ttl_minutes: 30,
+    })
     const updated = await app.inject({
       method: 'PUT',
       url: '/api/settings/defaults',
-      payload: { context_max_tokens: 20000, run_max_tool_calls: 50 },
+      payload: {
+        default_permission_mode: 'full',
+        context_max_tokens: 20000,
+        run_max_tool_calls: 50,
+      },
     })
-    expect(updated.json()).toMatchObject({ context_max_tokens: 20000, run_max_tool_calls: 50 })
+    expect(updated.json()).toMatchObject({
+      default_permission_mode: 'full',
+      context_max_tokens: 20000,
+      run_max_tool_calls: 50,
+    })
+
+    const createdDefault = await app.inject({
+      method: 'POST',
+      url: '/api/sessions',
+      payload: { title: '继承默认完全访问' },
+    })
+    expect(createdDefault.statusCode).toBe(201)
+    expect(createdDefault.json()).toMatchObject({ permission_mode: 'full' })
+
+    const createdOverride = await app.inject({
+      method: 'POST',
+      url: '/api/sessions',
+      payload: { title: '显式覆盖权限', permission_mode: 'always_ask' },
+    })
+    expect(createdOverride.statusCode).toBe(201)
+    expect(createdOverride.json()).toMatchObject({ permission_mode: 'always_ask' })
+
+    const invalid = await app.inject({
+      method: 'PUT',
+      url: '/api/settings/defaults',
+      payload: { default_permission_mode: 'root' },
+    })
+    expect(invalid.statusCode).toBe(422)
     await app.close()
   })
 
@@ -324,6 +362,73 @@ describe('defaults and embedding settings', () => {
     const read = await app.inject({ method: 'GET', url: '/api/settings/embedding' })
     expect(read.json()).toMatchObject({ enabled: true })
     await app.close()
+  })
+
+  it('reads and updates outbound proxy settings without exposing password', async () => {
+    const { db } = createDatabase()
+    const app = buildApp({ db, apiToken: null })
+    const initial = await app.inject({ method: 'GET', url: '/api/settings/proxy' })
+    expect(initial.statusCode).toBe(200)
+    expect(initial.json()).toMatchObject({ mode: 'system', has_password: false })
+
+    const updated = await app.inject({
+      method: 'PUT',
+      url: '/api/settings/proxy',
+      payload: {
+        mode: 'custom',
+        url: 'http://127.0.0.1:7897',
+        username: 'dev',
+        password: 'proxy-password-123',
+        no_proxy: '10.0.0.0/8',
+      },
+    })
+    expect(updated.statusCode).toBe(200)
+    expect(updated.body).not.toContain('proxy-password-123')
+    expect(updated.json()).toMatchObject({
+      mode: 'custom',
+      url: 'http://127.0.0.1:7897',
+      username: 'dev',
+      has_password: true,
+      no_proxy: '10.0.0.0/8',
+    })
+
+    const bad = await app.inject({
+      method: 'PUT',
+      url: '/api/settings/proxy',
+      payload: { mode: 'custom', url: '' },
+    })
+    expect(bad.statusCode).toBe(422)
+    await app.close()
+  })
+
+  it('dispatches settings.proxy.list/update/test through the RPC gateway', async () => {
+    const { db } = createDatabase()
+    const gateway = createRpcGateway({ services: createRpcServices(db) })
+
+    const initial = await gateway.invoke('settings.proxy.list', {})
+    expect(initial).toMatchObject({ mode: 'system', has_password: false })
+
+    const updated = await gateway.invoke('settings.proxy.update', {
+      mode: 'custom',
+      url: 'socks5h://127.0.0.1:7897',
+      username: 'alice',
+      password: 'rpc-secret-password',
+      no_proxy: '192.168.0.0/16',
+    })
+    expect(JSON.stringify(updated)).not.toContain('rpc-secret-password')
+    expect(updated).toMatchObject({
+      mode: 'custom',
+      url: 'socks5h://127.0.0.1:7897',
+      username: 'alice',
+      has_password: true,
+      no_proxy: '192.168.0.0/16',
+    })
+
+    const tested = await gateway.invoke('settings.proxy.test', {
+      mode: 'custom',
+      url: '',
+    })
+    expect(tested).toMatchObject({ ok: false })
   })
 
   it('returns a settings status', async () => {

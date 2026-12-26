@@ -489,12 +489,29 @@ export class AgentClient {
             await this.heartbeat()
             lastHeartbeat = now
           } catch (error) {
-            if (error instanceof AgentAuthExpired) await this.refresh()
-            else console.error(`心跳失败：${error instanceof Error ? error.message : error}`)
+            if (error instanceof AgentAuthExpired) {
+              try {
+                await this.refresh()
+              } catch (refreshError) {
+                if (refreshError instanceof AgentAuthExpired && this.#enrollmentToken) {
+                  await this.enroll(this.#enrollmentToken)
+                } else {
+                  console.error(
+                    `心跳刷新凭据失败：${refreshError instanceof Error ? refreshError.message : refreshError}`,
+                  )
+                }
+              }
+            } else {
+              console.error(`心跳失败：${error instanceof Error ? error.message : error}`)
+            }
           }
         }
         try {
-          await this.runOnce(options.claimWaitSeconds)
+          const startedAt = Date.now()
+          const worked = await this.runOnce(options.claimWaitSeconds)
+          if (!worked && Date.now() - startedAt < 500) {
+            await sleep(1000)
+          }
         } catch (error) {
           if (error instanceof AgentAuthExpired) throw error
           console.error(`领取/上报任务失败：${error instanceof Error ? error.message : error}`)

@@ -1,6 +1,7 @@
 /* 会话消息视口：每个保活会话一份，隐藏时保留 DOM 与滚动位置。 */
 
 import {
+  memo,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -29,7 +30,7 @@ export type ViewportApi = {
   scrollToMessage: (messageId: number) => boolean
 }
 
-export function SessionMessageViewport({
+function SessionMessageViewportInner({
   sessionId,
   active,
   settling,
@@ -332,3 +333,14 @@ export function SessionMessageViewport({
     </div>
   )
 }
+
+export const SessionMessageViewport = memo(
+  SessionMessageViewportInner,
+  (prev, next) => {
+    // 后台保活面板不可见时跳过重绘，避免当前会话每次按键或流式分片带动 7 个隐藏视口全量重渲染。
+    if (!prev.active && !next.active) {
+      return prev.sessionId === next.sessionId && prev.snapshot === next.snapshot
+    }
+    return false
+  },
+)

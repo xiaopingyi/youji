@@ -1,6 +1,7 @@
 import {
   CONTENT_READERS,
   globMayHitSensitive,
+  hasUnquotedBraces,
   isSensitivePath,
   readonlyShellCommand,
   simpleCommandArgsReadonly,
@@ -65,7 +66,7 @@ const DOCKER_READ_SUBCOMMANDS = new Set([
   'history',
 ])
 
-const DOCKER_COMPOSE_READ = new Set(['ps', 'config', 'logs', 'version', 'images', 'top'])
+const DOCKER_COMPOSE_READ = new Set(['ps', 'logs', 'version', 'images', 'top'])
 
 const PSQL_READ_SQL =
   /^(?:select|with|show|explain|values|table)\b|^\\(?:l|dt|dv|dm|ds|d|du|dn|conninfo|encoding)\b/i
@@ -292,12 +293,28 @@ function dockerReadonly(args: string[]): boolean {
   const sub = args[0]
   if (!sub) return false
   if (sub === 'stats') return args.includes('--no-stream')
+  if (sub === 'inspect') {
+    const hasFormat = args.some(
+      (arg) =>
+        arg === '-f' ||
+        arg === '--format' ||
+        arg.startsWith('--format=') ||
+        arg.startsWith('-f='),
+    )
+    if (!hasFormat) return false
+    if (args.some((arg) => /\.?Config\.Env\b/i.test(arg))) return false
+    return true
+  }
   if (DOCKER_READ_SUBCOMMANDS.has(sub)) return true
   if (sub === 'image') return ['ls', 'inspect', 'history'].includes(args[1] ?? '')
   if (sub === 'volume' || sub === 'network') {
     return ['ls', 'inspect'].includes(args[1] ?? '')
   }
-  if (sub === 'compose') return DOCKER_COMPOSE_READ.has(args[1] ?? '')
+  if (sub === 'compose') {
+    // docker compose config 默认会展开并打印 .env 明文密钥，除非显式 --no-interpolate，否则强制审批。
+    if (args[1] === 'config') return args.includes('--no-interpolate')
+    return DOCKER_COMPOSE_READ.has(args[1] ?? '')
+  }
   if (sub === 'system') return ['df', 'info'].includes(args[1] ?? '')
   if (sub === 'exec') {
     const psqlIndex = args.findIndex((arg) => basename(arg) === 'psql')
@@ -410,6 +427,113 @@ function ufwReadonly(args: string[]): boolean {
   return args[0] === 'status'
 }
 
+function fail2banReadonly(args: string[]): boolean {
+  if (args[0] === 'status') return true
+  if (['--version', '-V'].includes(args[0] ?? '')) return true
+  // get <jail> <parameter> 也是只读；set/start/stop/reload 会修改状态。
+  return args[0] === 'get' && args.length >= 3
+}
+
+function commandReadonly(args: string[]): boolean {
+  return ['-v', '-V'].includes(args[0] ?? '')
+}
+
+function sedScriptSafe(script: string): boolean {
+  // GNU sed 的 e 命令（1e id / $e / s/.../.../e）、w/W 写文件与 r/R 读文件均不可视为只读。
+  if (/(?:^|[;:\n\s0-9$,/!~])e(?:\s|$|;)/.test(script)) return false
+  if (/\/[a-zA-Z0-9]*e[a-zA-Z0-9]*(?:\s|$|;)/.test(script)) return false
+  if (/(?:^|[;:\n\s0-9$,/!~])[wWrR]\s+\S/.test(script)) return false
+  if (/\/[a-zA-Z0-9]*w\s+\S/.test(script)) return false
+  return true
+}
+
+function sedReadonly(args: string[]): boolean {
+  const scripts: string[] = []
+  let hasExplicitScript = false
+  for (let index = 0; index < args.length; index += 1) {
+    const arg = args[index]!
+    if (arg === '--') break
+    if (arg === '--in-place' || arg.startsWith('--in-place=')) return false
+    if (arg === '-f' || arg === '--file' || arg.startsWith('--file=')) return false
+    if (arg === '-e' || arg === '--expression') {
+      hasExplicitScript = true
+      const next = args[index + 1]
+      if (!next) return false
+      scripts.push(next)
+      index += 1
+      continue
+    }
+    if (arg.startsWith('--expression=')) {
+      hasExplicitScript = true
+      scripts.push(arg.slice('--expression='.length))
+      continue
+    }
+    if (arg.startsWith('-') && !arg.startsWith('--')) {
+      const flags = arg.slice(1)
+      if (flags.includes('i') || flags.includes('f')) return false
+      const eIndex = flags.indexOf('e')
+      if (eIndex >= 0) {
+        hasExplicitScript = true
+        const attached = flags.slice(eIndex + 1)
+        const expr = attached || args[index + 1]
+        if (!expr) return false
+        scripts.push(expr)
+        if (!attached) index += 1
+      }
+      continue
+    }
+    if (!hasExplicitScript && scripts.length === 0) {
+      scripts.push(arg)
+    }
+  }
+  if (scripts.length === 0) return false
+  return scripts.every(sedScriptSafe)
+}
+
+function awkReadonly(args: string[]): boolean {
+  if (args.some((arg) => arg.startsWith('-f'))) return false
+  const program = args.find((arg) => !arg.startsWith('-') && arg !== '-')
+  if (!program) return false
+  // awk 可通过 system()/getline/close()/双引号管道或重定向执行外部程序；
+  // NR>1 之类的比较运算不是重定向。
+  if (/system\s*\(|getline|close\s*\(|\bENVIRON\b|"/.test(program)) return false
+  return !/>>|>\s*["'/]|\|\s*"/.test(program)
+}
+
+function iptablesReadonly(args: string[]): boolean {
+  const list = args.some((arg) => ['-L', '--list', '-S', '--list-rules'].includes(arg))
+  if (!list) return false
+  return !args.some(
+    (arg) =>
+      /^-(?:A|I|D|R|F|X|P|N|E|Z|W)$/.test(arg) ||
+      /^--(?:append|insert|delete|replace|flush|policy|new-chain|delete-chain|zero)$/.test(arg),
+  )
+}
+
+function nftReadonly(args: string[]): boolean {
+  const first = args.find((arg) => !arg.startsWith('-'))
+  return first === 'list'
+}
+
+function sshdReadonly(args: string[]): boolean {
+  return args.some((arg) => ['-T', '-t', '-V'].includes(arg))
+}
+
+function hostnamectlReadonly(args: string[]): boolean {
+  if (args.some((arg) => arg.startsWith('set-'))) return false
+  const first = args.find((arg) => !arg.startsWith('-'))
+  return first === undefined || first === 'status'
+}
+
+function timedatectlReadonly(args: string[]): boolean {
+  if (args.some((arg) => arg.startsWith('set-'))) return false
+  const first = args.find((arg) => !arg.startsWith('-'))
+  return (
+    first === undefined ||
+    ['show', 'status', 'timesync-status', 'list-timezones'].includes(first)
+  )
+}
+
 function opensslReadonly(args: string[]): boolean {
   const sub = args[0]
   if (sub !== 'x509' && sub !== 's_client' && sub !== 'version' && sub !== 'verify') return false
@@ -423,7 +547,9 @@ function opensslReadonly(args: string[]): boolean {
 function segmentReadonly(segment: string): boolean {
   const clean = stripPrivilege(segment)
   if (!clean) return false
-  if (/[<>`]|\$\(/.test(clean)) return false
+  // 单引号内的 > < 是程序文本（如 awk 的 NR>1），不是 Shell 重定向。
+  const structure = clean.replace(/'[^']*'/g, "''")
+  if (/[<>`]|\$\(/.test(structure)) return false
   if (hasExpansion(clean)) return false
   const words = splitWords(clean)
   if (words.length === 0) return false
@@ -439,8 +565,17 @@ function segmentReadonly(segment: string): boolean {
   if (bin === 'netstat' || bin === 'vmstat' || bin === 'iostat') return true
   if (bin === 'crontab') return crontabReadonly(args)
   if (bin === 'ufw') return ufwReadonly(args)
+  if (bin === 'fail2ban-client') return fail2banReadonly(args)
+  if (bin === 'iptables' || bin === 'ip6tables') return iptablesReadonly(args)
+  if (bin === 'command') return commandReadonly(args)
+  if (['id', 'whoami', 'groups', 'uname', 'which'].includes(bin)) return true
+  if (bin === 'awk') return awkReadonly(args)
+  if (bin === 'sed') return sedReadonly(args)
+  if (bin === 'nft') return nftReadonly(args)
+  if (bin === 'sshd') return sshdReadonly(args)
+  if (bin === 'hostnamectl') return hostnamectlReadonly(args)
+  if (bin === 'timedatectl') return timedatectlReadonly(args)
   if (bin === 'openssl') return opensslReadonly(args)
-  if (bin === 'timedatectl') return args[0] === 'show' || args[0] === 'status'
   return false
 }
 
@@ -452,7 +587,7 @@ function splitSegments(text: string): string[] {
   for (let index = 0; index < text.length; index += 1) {
     const char = text[index]!
     if (quote) {
-      if (char === '\\' && index + 1 < text.length) {
+      if (quote === '"' && char === '\\' && index + 1 < text.length) {
         current += char + text[index + 1]
         index += 1
         continue
@@ -520,6 +655,7 @@ function normalizeCommand(command: string): string {
   return command
     .replace(/\d?>>?\s*\/dev\/null\b/g, '')
     .replace(/2>&1/g, '')
+    .replace(/\$\?/g, '0')
     .trim()
 }
 
@@ -534,12 +670,12 @@ function shellQuoteWord(word: string): string {
  * 就视为只读批处理。灾难级命令仍由命令策略单独拦截。
  */
 const SCRIPT_WRITE_PATTERN =
-  /\b(?:rm|mv|cp|tee|dd|truncate|shred|install|mkdir|rmdir|touch|chmod|chown|chgrp|ln|kill|pkill|killall|mount|umount|swapoff|useradd|usermod|userdel|groupadd|passwd|visudo|swapon(?!\s+--show))\b|\bsystemctl\s+(?:start|stop|restart|reload|try-restart|force-reload|enable|disable|mask|unmask|daemon-reload|set-|edit|link)\b|\bservice\s+\S+\s+(?:start|stop|restart|reload)\b|\bdocker\s+(?:rm|rmi|stop|start|restart|kill|run|create|update)\b|\bdocker\s+compose\s+(?:up|down|restart|pull|build|start|stop)\b|\bkubectl\s+(?:apply|create|delete|scale|edit|patch|replace|drain|cordon|exec)\b|\b(?:iptables|ip6tables)\b[^;&|]*\s-(?:A|I|D|R|F|X|P|N|E|Z|W)\b|\b(?:iptables|ip6tables)\b[^;&|]*--(?:append|insert|delete|replace|flush|policy|new-chain|delete-chain|zero)\b|\bufw\s+(?!status)\b|\bgit\s+(?:checkout|reset|clean|commit|push|pull|merge|rebase|add|stash)\b|\bnpm\s+(?:install|ci|run)\b|\bpip\s+install\b|\bapt(?:-get)?\s+(?:install|remove|purge|upgrade)\b|\byum\s+(?:install|remove|update)\b|\bdnf\s+(?:install|remove|update)\b|\bsed\s+-i\b|\b(?:psql|mysql|mariadb|mongo|mongosh|redis-cli|sqlite3|clickhouse-client)\b|\bfind\b[^\n]*\s(?:-delete|-exec|-execdir|-ok|-okdir|-fprint|-fprintf|-fprint0)\b/i
+  /\b(?:rm|mv|cp|tee|dd|truncate|shred|install|mkdir|rmdir|touch|chmod|chown|chgrp|ln|kill|pkill|killall|mount|umount|swapoff|useradd|usermod|userdel|groupadd|passwd|visudo|swapon(?!\s+--show))\b|\bsystemctl\b[^;&|\n]*\b(?:start|stop|restart|reload|try-restart|force-reload|enable|disable|mask|unmask|daemon-reload|set-|edit|link)\b|\bservice\s+\S+\s+(?:start|stop|restart|reload)\b|\bdocker\b[^;&|\n]*\b(?:rm|rmi|stop|start|restart|kill|run|create|update|cp|push)\b|\bdocker\b[^;&|\n]*\bcompose\b[^;&|\n]*\b(?:up|down|restart|pull|build|start|stop|rm|exec)\b|\b(?:podman|crictl)\b[^;&|\n]*\b(?:rm|rmi|rmp|stop|stopp|start|restart|kill|run|create|exec|pull)\b|\bkubectl\b[^;&|\n]*\b(?:apply|create|delete|scale|edit|patch|replace|drain|cordon|uncordon|taint|exec|cp|rollout\s+(?:restart|undo))\b|\bip\b[^;&|\n]*\b(?:add|del|delete|change|replace|set|flush|append|prepend)\b|\bgrub-editenv\b[^;&|\n]*\b(?:set|unset|create)\b|\biscsiadm\b[^;&|\n]*(?:--login|--logout|\s-[lu]\b|--op\s*(?:=| )?\s*(?:new|delete|update)\b)|\blxc\b[^;&|\n]*\b(?:launch|start|stop|restart|delete|exec|move|copy|push|pull|set|unset|add|remove)\b|\b(?:iptables|ip6tables)\b[^;&|]*\s-(?:A|I|D|R|F|X|P|N|E|Z|W)\b|\b(?:iptables|ip6tables)\b[^;&|]*--(?:append|insert|delete|replace|flush|policy|new-chain|delete-chain|zero)\b|\bufw\s+(?!status)\b|\bgit\s+(?:checkout|reset|clean|commit|push|pull|merge|rebase|add|stash)\b|\bnpm\s+(?:install|ci|run)\b|\bpip\s+install\b|\bapt(?:-get)?\s+(?:install|remove|purge|upgrade)\b|\byum\s+(?:install|remove|update)\b|\bdnf\s+(?:install|remove|update)\b|\bsed\b[^;&|\n]*(?:--in-place|\s-[a-zA-Z]*i\b|\bw\s+\S|\/e\b)|\b(?:psql|mysql|mariadb|mongo|mongosh|redis-cli|sqlite3|clickhouse-client)\b|\bfind\b[^\n]*\s(?:-delete|-exec|-execdir|-ok|-okdir|-fprint|-fprintf|-fprint0)\b/i
 
 /** 只在命令位置出现才视为关机类操作，避免 `last reboot` 之类误判。 */
 const SCRIPT_POWER_PATTERN = /(?:^|[\n;&|({]\s*)(?:reboot|shutdown|halt|poweroff)\b/
 /** 会执行外部程序或遍历敏感目录的只读命令参数。 */
-const SCRIPT_UNSAFE_ARGS_PATTERN = /\brg\b[^;&|]*--pre\b|\bcrontab\b[^;&|]*\s-(?:[a-z]*[eri][a-z]*)\b|\bss\b[^;&|]*\s-[a-z]*[KD]|\bss\b[^;&|]*--(?:kill|diag)\b|\bopenssl\b[^;&|]*\s-(?:out|keyout)\b|\bacme\.sh\b[^;&|]*\s--(?:issue|renew|revoke|install|install-cert|remove|uninstall|reloadcmd|deploy|registeraccount|cron)\b|\bsysctl\b[^;&|]*\s-w\b|\bsysctl\b[^;&|]*\S+=|\btailscale\b[^;&|]*\s(?:up|down|set|login|logout|serve|funnel|file|switch|refresh|bugreport)\b/
+const SCRIPT_UNSAFE_ARGS_PATTERN = /\brg\b[^;&|]*--pre\b|\bcrontab\b[^;&|]*\s-(?:[a-z]*[eri][a-z]*)\b|\bss\b[^;&|]*\s-[a-z]*[KD]|\bss\b[^;&|]*--(?:kill|diag)\b|\bopenssl\b[^;&|]*\s-(?:out|keyout)\b|\bacme\.sh\b[^;&|]*\s--(?:issue|renew|revoke|install|install-cert|remove|uninstall|reloadcmd|deploy|registeraccount|cron)\b|\bsysctl\b[^;&|]*\s-w\b|\bsysctl\b[^;&|]*\S+=|\btailscale\b[^;&|]*\s(?:up|down|set|login|logout|serve|funnel|file|switch|refresh|bugreport)\b|\bfail2ban-client\s+(?:set|start|stop|restart|reload|ban|unban|add|del)\b|\bnft\b[^;&|]*\s(?:add|delete|flush|insert|replace|create|destroy|rename)\b|\bnft\b[^;&|]*\s-[fF]\b|\bhostnamectl\b[^;&|]*\sset-|\btimedatectl\b[^;&|]*\sset-|\bdpkg\b[^;&|]*\s-(?:i|r|P|--install|--remove|--purge|--configure|--unpack)\b|\brpm\b[^;&|]*\s-(?:i|U|F|e|--install|--upgrade|--erase)\b|\bsnap\b[^;&|]*\s(?:install|remove|refresh|revert|disable|enable)\b|\bawk\b[^;&|]*\s(?:-f|--file)\b|\bawk\b[^;&|]*\b(?:system|getline|close)\b|\bsudo\b[^;&|]*\s-(?:i|s|e)\b|\bsudo\b\s*--(?:login|shell|edit)\b|\bsudo\b[^;&|]*\s(?:su|bash|sh|zsh|dash|python3?|perl|ruby|node)\b|\bdmesg\b[^;&|]*\s(?:-[a-zA-Z]*[cCDEnw][a-zA-Z]*|--(?:clear|read-clear|console-(?:on|off|level)|follow))\b/
 
 /** 允许出现在只读批处理里的命令；未知命令一律拒绝，避免借批处理绕过技能策略。 */
 const BATCH_READONLY_BINS = new Set([
@@ -547,14 +683,41 @@ const BATCH_READONLY_BINS = new Set([
   'netstat','vmstat','iostat','mpstat','readlink','realpath','findmnt','lsblk','blkid','lsof','jq',
   'getent','dig','nslookup','host','hostname','uname','date','who','last','whoami','id','groups','file',
   'sort','uniq','cut','tr','column','paste','comm','expr','seq','base64','md5sum','sha1sum','sha256sum',
-  'find','command','which','type','xargs','dirname','basename','xxd','od','strings','tailscale','sysctl','hostname',
+  'find','which','type','xargs','dirname','basename','xxd','od','strings','tailscale','sysctl','hostname',
   'sed','awk','swapon','dpkg-query','dpkg','rpm','iscsiadm','lxc','grub-editenv','timedatectl','journalctl',
   'systemctl','service','docker','podman','kubectl','crictl','psql','openssl','curl','crontab','iptables',
-  'ip6tables','ip','ufw','timeout','echo','printf','true','test','[','sleep','set','acme.sh',
+  'ip6tables','ip','ufw','fail2ban-client','nft','sshd','hostnamectl','w','lscpu','lsb_release',
+  'getconf','timeout','echo','printf','true','test','[','sleep','set','acme.sh','nproc','dmesg',
 ])
 
 const SCRIPT_FORBIDDEN_PATTERN =
-  /\bsudo\b|\bdoas\b|\b(?:bash|sh|zsh|dash)\s+-c\b|\b(?:python3?|perl|ruby|node)\s+-[ec]\b|\beval\b|\bsource\b|\b(?:wget|scp|rsync|sftp|nc|ncat|socat)\b|(^|[^0-9=])>{1,2}(?!&)|docker\s+exec\b[^;&|]*\b(?:rm|mv|cp|dd|tee|bash|sh|python3?|node|perl)\b/
+  /\bdoas\b|\b(?:bash|sh|zsh|dash)\s+-c\b|\b(?:python3?|perl|ruby|node)\s+-[ec]\b|\beval\b|\bsource\b|\b(?:wget|scp|rsync|sftp|nc|ncat|socat)\b|(?:^|[^=])>{1,2}(?!&)|docker\s+exec\b[^;&|]*\b(?:rm|mv|cp|dd|tee|bash|sh|python3?|node|perl)\b/
+
+const XARGS_VALUE_FLAGS = new Set(['-I', '-L', '-n', '-P', '-s', '-d', '-a', '-E', '-R', '-e', '-i', '-l'])
+const TIMEOUT_VALUE_FLAGS = new Set(['-k', '-s', '--kill-after', '--signal'])
+
+function extractWrappedBin(wrapper: 'xargs' | 'timeout', words: string[]): string {
+  const valueFlags = wrapper === 'xargs' ? XARGS_VALUE_FLAGS : TIMEOUT_VALUE_FLAGS
+  let index = 1
+  while (index < words.length) {
+    const word = words[index]!
+    if (word === '--') {
+      index += 1
+      break
+    }
+    if (word.startsWith('-')) {
+      if (valueFlags.has(word)) index += 2
+      else index += 1
+      continue
+    }
+    break
+  }
+  if (wrapper === 'timeout') {
+    // 跳过时长参数（如 8、10s）
+    if (index < words.length) index += 1
+  }
+  return basename(words[index] ?? '')
+}
 
 function readonlyBatchScript(text: string): { ok: boolean; reason: string } {
   if (!text.trim()) return { ok: false, reason: '空命令' }
@@ -577,12 +740,20 @@ function readonlyBatchScript(text: string): { ok: boolean; reason: string } {
     const words = splitWords(stripPrivilege(segment))
     const bin = basename(words[0] ?? '')
     if (!bin) continue
-    if (bin === 'xargs') {
-      // xargs 只允许执行批处理允许集合里的命令。
-      const rest = words.slice(1).filter((word) => !word.startsWith('-'))
-      const inner = basename(rest[0] ?? '')
+    // bare sshd 会启动守护进程；只有 -T/-t/-V 是只读查询。
+    if (bin === 'sshd' && !words.slice(1).some((arg) => /^-(?:T|t|V)(?:$|=)/.test(arg))) {
+      return { ok: false, reason: 'sshd 仅允许 -T/-t/-V 只读查询' }
+    }
+    if (bin === 'sed' && !sedReadonly(words.slice(1))) {
+      return { ok: false, reason: 'sed 包含执行外部命令或写文件参数' }
+    }
+    if (bin === 'docker' && !dockerReadonly(words.slice(1))) {
+      return { ok: false, reason: 'docker 命令可能包含写操作或暴露容器密钥' }
+    }
+    if (bin === 'xargs' || bin === 'timeout') {
+      const inner = extractWrappedBin(bin, words)
       if (!inner || (!BATCH_READONLY_BINS.has(inner) && !NEUTRAL_COMMANDS.has(inner))) {
-        return { ok: false, reason: 'xargs 需要执行只读命令' }
+        return { ok: false, reason: `${bin} 需要执行只读命令` }
       }
       continue
     }
@@ -611,6 +782,9 @@ function readonlyBatchScript(text: string): { ok: boolean; reason: string } {
 function analyzeShellReadonlyDepth(command: string, depth: number): ReadonlyAnalysis {
   const text = normalizeCommand(command ?? '')
   if (!text) return { readOnly: false, sensitive: false, reason: '空命令' }
+  if (hasUnquotedBraces(text)) {
+    return { readOnly: false, sensitive: false, reason: '包含花括号展开，无法静态确认' }
+  }
   const sensitive = sensitiveReason(text)
   if (sensitive) return { readOnly: false, sensitive: true, reason: sensitive }
   const prepared = expandForAnalysis(stripShellOptions(text), depth)

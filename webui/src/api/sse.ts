@@ -42,8 +42,13 @@ async function readStream(
   try {
     while (true) {
       const { value, done } = await reader.read()
-      if (done) break
-      buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, '\n')
+      if (done) {
+        buffer = `${buffer}${decoder.decode()}`.replace(/\r\n/g, '\n')
+        const tail = parseBlock(buffer)
+        if (tail) onEvent(tail)
+        break
+      }
+      buffer = `${buffer}${decoder.decode(value, { stream: true })}`.replace(/\r\n/g, '\n')
       let index = buffer.indexOf('\n\n')
       while (index !== -1) {
         const event = parseBlock(buffer.slice(0, index))
@@ -60,12 +65,13 @@ async function readStream(
 export function openSse(
   url: string,
   onEvent: (event: SseEvent) => void,
-  options: { onError?: (error: unknown) => void } = {},
+  options: { onError?: (error: unknown) => void; onEnd?: () => void } = {},
 ): SseHandle {
   const controller = new AbortController()
   let closed = false
   let lastId = ''
   let attempt = 0
+  let eofCount = 0
 
   const sleep = (ms: number) =>
     new Promise<void>((resolve) => setTimeout(resolve, ms))
@@ -87,16 +93,24 @@ export function openSse(
         attempt = 0
         await readStream(response.body, (event) => {
           if (event.id) lastId = event.id
+          eofCount = 0
           onEvent(event)
         })
         if (closed) return
-        // 服务端正常关闭（例如运行已结束）时短暂等待；终态会由 status 事件关闭
+        eofCount += 1
+        if (eofCount >= 3) {
+          options.onEnd?.()
+          return
+        }
         await sleep(1000)
       } catch (error) {
         if (closed || controller.signal.aborted) return
         options.onError?.(error)
         attempt += 1
-        if (attempt >= MAX_RETRIES) return
+        if (attempt >= MAX_RETRIES) {
+          options.onEnd?.()
+          return
+        }
         await sleep(Math.min(5000, 500 * 2 ** attempt))
       }
     }

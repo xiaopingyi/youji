@@ -105,4 +105,19 @@ describe('usage reporter', () => {
     const usage = listRunEvents(db, runId).filter((event) => event.kind === 'context_usage')
     expect(usage.at(-1)?.payload).toMatchObject({ run_tokens: 500 })
   })
+
+  it('恢复运行时活动时长从累计值继续，不从零重新计时', () => {
+    const { db, runId } = setup()
+    const report = createUsageReporter({
+      db,
+      runId,
+      sessionId: 's-1',
+      model: 'm-1',
+      contextBudgetTokens: 1000,
+      baselineActiveSeconds: 120,
+    })
+    report({ inputTokens: 10, outputTokens: 5 }, 10)
+    const usage = listRunEvents(db, runId).filter((event) => event.kind === 'context_usage')
+    expect(Number(usage.at(-1)?.payload.run_active_seconds)).toBeGreaterThanOrEqual(120)
+  })
 })

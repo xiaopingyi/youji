@@ -26,6 +26,7 @@ import {
   type OpsDatabase,
 } from '@ops-agent/core-db'
 import { executeRun } from '../src/executor'
+import { createAnthropicClient, createOpenAIClient } from '../src/model'
 import type { AgentTool, ChatRequest, ChatResponse } from '../src/types'
 
 const schemaPath = resolve(process.cwd(), '..', 'contracts', 'schema.sql')
@@ -111,6 +112,63 @@ afterEach(() => {
 })
 
 describe('executeRun', () => {
+  it('截断回答一次续答后完整落库，不再标记不完整', async () => {
+    const db = createDatabase()
+    addSession(db)
+    const run = createRun(db, { sessionId: 's-1', question: '给出结论' })
+    const requests: ChatRequest[] = []
+    const result = await executeRun({
+      db,
+      runId: run.id,
+      tools: [],
+      model: fakeModel(
+        [
+          { ...answer('已有证据：'), finishReason: 'length' },
+          { ...answer('路径异常，具体节点未知。'), finishReason: 'stop' },
+        ],
+        requests,
+      ),
+      callTool: async () => {
+        throw new Error('续答不得执行工具')
+      },
+    })
+    expect(result.status).toBe('succeeded')
+    expect(getRun(db, run.id)?.answer).toBe('已有证据：路径异常，具体节点未知。')
+    expect(requests).toHaveLength(2)
+    expect(requests[1]).toMatchObject({ tools: [], answerOnly: true })
+    expect(listRunEvents(db, run.id).some((event) => event.kind === 'answer_incomplete')).toBe(
+      false,
+    )
+    expect(db.select().from(usageRecords).all()).toHaveLength(2)
+    expect(
+      db
+        .select()
+        .from(messages)
+        .all()
+        .filter((message) => message.role === 'assistant'),
+    ).toHaveLength(1)
+  })
+
+  it('证据收口回调经执行器传入，不消耗剩余工具预算', async () => {
+    const db = createDatabase()
+    addSession(db)
+    const run = createRun(db, { sessionId: 's-1', question: '已完成必要核验' })
+    const requests: ChatRequest[] = []
+    const result = await executeRun({
+      db,
+      runId: run.id,
+      tools: [tool],
+      model: fakeModel([answer('形成受限结论。')], requests),
+      completionHint: () => '已经具备必要诊断证据',
+      callTool: async () => {
+        throw new Error('不得再执行工具')
+      },
+    })
+    expect(result.status).toBe('succeeded')
+    expect(requests[0]).toMatchObject({ tools: [], answerOnly: true })
+    expect(listRunEvents(db, run.id).some((event) => event.kind === 'answer_finalizing')).toBe(true)
+  })
+
   it('persists a simple answer', async () => {
     const db = createDatabase()
     addSession(db)
@@ -141,13 +199,21 @@ describe('executeRun', () => {
       db,
       runId: run.id,
       model: fakeModel([
-        { content: '先查磁盘使用率，确认是否接近阈值。', toolCalls: [{ id: 'call-1', name: 'run_command', arguments: { command: 'df -h' } }], usage: { inputTokens: 5, outputTokens: 3 } },
+        {
+          content: '先查磁盘使用率，确认是否接近阈值。',
+          toolCalls: [{ id: 'call-1', name: 'run_command', arguments: { command: 'df -h' } }],
+          usage: { inputTokens: 5, outputTokens: 3 },
+        },
         answer('磁盘 45%，正常'),
       ]),
       tools: [tool],
       callTool: async () => ({ content: '45%' }),
     })
-    const step = db.select().from(sessionEvents).all().find((row) => row.kind === 'agent_step')
+    const step = db
+      .select()
+      .from(sessionEvents)
+      .all()
+      .find((row) => row.kind === 'agent_step')
     expect(step?.content).toContain('先查磁盘使用率')
     const hits = searchSessionEvents(db, 's-1', '先查磁盘使用率')
     expect(hits.length).toBeGreaterThan(0)
@@ -238,6 +304,45 @@ describe('executeRun', () => {
     expect(getRun(db, run.id)?.error).toContain('模型不可用')
   })
 
+  it.each(['openai', 'anthropic'] as const)(
+    'HTTP 200 的 %s 流内错误落为失败且不执行工具',
+    async (protocol) => {
+      const db = createDatabase()
+      addSession(db)
+      const run = createRun(db, { sessionId: 's-1', question: '读取状态' })
+      const payload =
+        protocol === 'anthropic'
+          ? 'event: content_block_start\ndata: {"type":"content_block_start","index":0,"content_block":{"type":"tool_use","id":"partial","name":"run_command","input":{}}}\n\nevent: error\ndata: {"type":"error","error":{"type":"permission_error","message":"stream rejected"}}\n\n'
+          : 'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"partial","function":{"name":"run_command","arguments":"{}"}}]}}]}\n\nevent: error\ndata: {"error":{"code":403,"message":"stream rejected"}}\n\n'
+      const options = {
+        baseUrl: 'http://127.0.0.1',
+        model: 'test',
+        fetchImpl: async () =>
+          new Response(payload, { status: 200, headers: { 'content-type': 'text/event-stream' } }),
+      }
+      const model =
+        protocol === 'anthropic' ? createAnthropicClient(options) : createOpenAIClient(options)
+      let operations = 0
+      const result = await executeRun({
+        db,
+        runId: run.id,
+        model,
+        tools: [tool],
+        callTool: async () => {
+          operations++
+          return { content: '不应执行' }
+        },
+      })
+      expect(result.status).toBe('failed')
+      expect(operations).toBe(0)
+      const events = listRunEvents(db, run.id)
+      expect(
+        events.some((event) => event.kind === 'error' && event.payload?.phase === 'model'),
+      ).toBe(true)
+      expect(events.some((event) => event.kind === 'answer')).toBe(false)
+    },
+  )
+
   it('模型鉴权失败时返回友好提示与错误事件', async () => {
     const db = createDatabase()
     addSession(db)
@@ -292,6 +397,172 @@ describe('executeRun', () => {
     expect(getRun(db, run.id)?.status).toBe('cancelled')
   })
 
+  it('模型请求客户端工具时收到取消，不下发新的 pending', async () => {
+    const db = createDatabase()
+    addSession(db)
+    const run = createRun(db, { sessionId: 's-1', question: '读取本地文件' })
+    const clientTool: AgentTool = { name: 'local_read', executor: 'client', read_only: true }
+    const result = await executeRun({
+      db,
+      runId: run.id,
+      tools: [clientTool],
+      model: {
+        async chat() {
+          db.update(runs).set({ cancelRequested: true }).where(eq(runs.id, run.id)).run()
+          return {
+            content: null,
+            toolCalls: [{ id: 'cancelled-client', name: clientTool.name, arguments: {} }],
+            usage: { inputTokens: 1, outputTokens: 1 },
+          }
+        },
+      },
+      callTool: async () => {
+        throw new Error('不得执行客户端工具')
+      },
+    })
+    const { clientToolCalls } = await import('@ops-agent/core-db')
+    expect(result.status).toBe('cancelled')
+    expect(db.select().from(clientToolCalls).all()).toHaveLength(0)
+    expect(listRunEvents(db, run.id).some((event) => event.kind === 'client_tool_required')).toBe(
+      false,
+    )
+  })
+
+  it('工具成功返回时即使收到取消，也保留结果并停止后续调用', async () => {
+    const db = createDatabase()
+    addSession(db)
+    const run = createRun(db, { sessionId: 's-1', question: '执行两步' })
+    let operations = 0
+    let modelCalls = 0
+    const result = await executeRun({
+      db,
+      runId: run.id,
+      tools: [tool],
+      model: {
+        async chat() {
+          modelCalls += 1
+          return {
+            content: null,
+            toolCalls: [
+              { id: 'completed', name: tool.name, arguments: {} },
+              { id: 'next', name: tool.name, arguments: {} },
+            ],
+            usage: { inputTokens: 1, outputTokens: 1 },
+          }
+        },
+      },
+      callTool: async () => {
+        operations += 1
+        db.update(runs).set({ cancelRequested: true }).where(eq(runs.id, run.id)).run()
+        return { content: 'OPERATION_COMPLETED' }
+      },
+    })
+    expect(operations).toBe(1)
+    expect(modelCalls).toBe(1)
+    expect(result.status).toBe('cancelled')
+    const results = listRunEvents(db, run.id).filter((event) => event.kind === 'tool_result')
+    expect(results).toHaveLength(1)
+    expect(results[0]?.payload).toMatchObject({
+      id: 'completed',
+      ok: true,
+      executed: true,
+      content: 'OPERATION_COMPLETED',
+    })
+  })
+
+  it.each([false, true])('最终回答返回时取消，summary=%s，不保存成功答复', async (summary) => {
+    const db = createDatabase()
+    addSession(db)
+    const run = createRun(db, { sessionId: 's-1', question: '回答取消边界' })
+    let calls = 0
+    const result = await executeRun({
+      db,
+      runId: run.id,
+      tools: [tool],
+      maxSteps: summary ? 1 : 100,
+      model: {
+        async chat() {
+          calls++
+          if (summary && calls === 1) return toolCall(tool.name, {})
+          db.update(runs).set({ cancelRequested: true }).where(eq(runs.id, run.id)).run()
+          return answer('不应保存的最终答复')
+        },
+      },
+      callTool: async () => ({ content: 'ok' }),
+    })
+    expect(result.status).toBe('cancelled')
+    expect(getRun(db, run.id)?.answer).toBeNull()
+    expect(listRunEvents(db, run.id).some((event) => event.kind === 'answer')).toBe(false)
+    expect(
+      db
+        .select()
+        .from(messages)
+        .all()
+        .some((message) => message.content === '不应保存的最终答复'),
+    ).toBe(false)
+  })
+
+  it('动态 Schema 大于预算时不触发模型调用，且当前问题保持完整', async () => {
+    const db = createDatabase()
+    addSession(db)
+    const run = createRun(db, { sessionId: 's-1', question: '不能截断的当前问题' })
+    let requests = 0
+    const result = await executeRun({
+      db,
+      runId: run.id,
+      contextBudgetTokens: 1200,
+      tools: [],
+      dynamicTools: () => [{ name: 'dynamic', description: 'x'.repeat(8000) }],
+      model: {
+        async chat() {
+          requests++
+          return answer('不应请求')
+        },
+      },
+      callTool: async () => ({ content: '不应执行' }),
+    })
+    expect(result.status).toBe('failed')
+    expect(requests).toBe(0)
+    expect(getRun(db, run.id)?.question).toBe(run.question)
+    expect(latestCompaction(db, 's-1')).toBeNull()
+  })
+
+  it('包括回合上限总结在内的模型请求全部满足最终上下文预算', async () => {
+    const db = createDatabase()
+    addSession(db)
+    seedLongHistory(db, 4)
+    const run = createRun(db, { sessionId: 's-1', question: '查看状态' })
+    const requests: ChatRequest[] = []
+    const { estimateMessageTokens, estimateToolSchemaTokens } = await import('../src/compaction')
+    await executeRun({
+      db,
+      runId: run.id,
+      contextBudgetTokens: 1200,
+      maxSteps: 1,
+      tools: [tool],
+      dynamicTools: () => [{ name: 'dynamic', description: 'x'.repeat(200) }],
+      enrichMessages: async (messages) => [{ role: 'system', content: '召回资料' }, ...messages],
+      model: {
+        async chat(request) {
+          requests.push(structuredClone(request))
+          if (request.temperature === 0) return answer('旧记录已压缩')
+          return requests.filter((item) => item.temperature !== 0).length === 1
+            ? toolCall(tool.name, {})
+            : answer('上限总结')
+        },
+      },
+      callTool: async () => ({ content: '日志'.repeat(6000) }),
+    })
+    expect(requests.filter((request) => request.temperature !== 0)).toHaveLength(2)
+    for (const request of requests) {
+      const used =
+        request.messages.reduce((sum, message) => sum + estimateMessageTokens(message), 0) +
+        estimateToolSchemaTokens(request.tools ?? []) +
+        (request.maxOutputTokens ?? 0)
+      expect(used).toBeLessThanOrEqual(1200)
+    }
+  })
+
   it('stops on the token budget', async () => {
     const db = createDatabase()
     addSession(db)
@@ -329,6 +600,96 @@ describe('executeRun', () => {
     const events = listRunEvents(db, run.id)
     expect(events.some((event) => event.kind === 'limit_reached')).toBe(true)
     expect(events.some((event) => event.kind === 'answer')).toBe(true)
+  })
+
+  it('回合上限总结把运行推过 Token 预算时保留总结但不记成功', async () => {
+    const db = createDatabase()
+    addSession(db)
+    const run = createRun(db, { sessionId: 's-1', question: '循环' })
+    const result = await executeRun({
+      db,
+      runId: run.id,
+      model: fakeModel([
+        toolCall('run_command', { command: 'df' }),
+        {
+          content: '总结不应算成功',
+          toolCalls: [],
+          usage: { inputTokens: 300, outputTokens: 50 },
+        },
+      ]),
+      tools: [tool],
+      callTool: async () => ({ content: 'ok' }),
+      maxSteps: 1,
+      maxTotalTokens: 100,
+    })
+    expect(result.status).toBe('budget_exceeded')
+    expect(result.answer).toContain('总结不应算成功')
+    expect(getRun(db, run.id)?.status).toBe('budget_exceeded')
+    expect(getRun(db, run.id)?.answer).toContain('总结不应算成功')
+    const events = listRunEvents(db, run.id)
+    expect(events.some((event) => event.kind === 'answer')).toBe(false)
+    const budget = events.find((event) => event.kind === 'budget_exceeded')
+    expect(budget?.payload?.phase).toBe('max_steps_summary')
+  })
+
+  it('自动压缩的摘要用量进入运行账本与 Token 预算', async () => {
+    const db = createDatabase()
+    addSession(db)
+    seedLongHistory(db, 4)
+    const run = createRun(db, { sessionId: 's-1', question: '当前问题' })
+    const requests: ChatRequest[] = []
+    const result = await executeRun({
+      db,
+      runId: run.id,
+      model: fakeModel(
+        [
+          {
+            content: '模型压缩摘要',
+            toolCalls: [],
+            usage: { inputTokens: 2000, outputTokens: 50 },
+          },
+        ],
+        requests,
+      ),
+      tools: [],
+      callTool: async () => ({ content: '' }),
+      contextBudgetTokens: 800,
+      maxOutputTokens: 200,
+      maxTotalTokens: 500,
+    })
+    expect(result.status).toBe('budget_exceeded')
+    expect(requests).toHaveLength(1)
+    const ledger = db.select().from(usageRecords).all()
+    expect(ledger.reduce((sum, row) => sum + row.totalTokens, 0)).toBe(2050)
+    const usageEvents = listRunEvents(db, run.id).filter((event) => event.kind === 'context_usage')
+    expect(usageEvents.at(-1)?.payload).toMatchObject({ run_tokens: 2050 })
+  })
+
+  it('输出达到上限的最终回答保留内容但标记为不完整', async () => {
+    const db = createDatabase()
+    addSession(db)
+    const run = createRun(db, { sessionId: 's-1', question: '长回答' })
+    const result = await executeRun({
+      db,
+      runId: run.id,
+      model: fakeModel([
+        {
+          content: '只写了一半的结论',
+          toolCalls: [],
+          usage: { inputTokens: 10, outputTokens: 2 },
+          finishReason: 'length',
+        },
+      ]),
+      tools: [],
+      callTool: async () => ({ content: '' }),
+    })
+    expect(result.status).toBe('succeeded')
+    const events = listRunEvents(db, run.id)
+    expect(events.some((event) => event.kind === 'answer')).toBe(true)
+    expect(events.find((event) => event.kind === 'answer_incomplete')?.payload).toMatchObject({
+      reason: 'output_truncated',
+      finish_reason: 'length',
+    })
   })
 
   it('passes prior messages to the model', async () => {
@@ -419,6 +780,30 @@ describe('executeRun', () => {
     })
     expect(result.status).toBe('waiting_approval')
     expect(db.select().from(approvals).all()[0]?.summary).toBe('需要确认')
+  })
+
+  it('风险评估期间取消运行，不再创建审批或回到等待状态', async () => {
+    const db = createDatabase()
+    addSession(db)
+    const run = createRun(db, { sessionId: 's-1', question: '执行脚本' })
+    const result = await executeRun({
+      db,
+      runId: run.id,
+      model: fakeModel([toolCall('run_command', { command: 'ls', host: 'web-1' })]),
+      tools: [tool],
+      callTool: async () => ({ content: 'should not run' }),
+      evaluate: () => ({ effect: 'ask', code: 'needs_review', reason: '需要确认' }),
+      reviewApproval: async () => {
+        db.update(runs).set({ cancelRequested: true }).where(eq(runs.id, run.id)).run()
+        return { summary: '复核完成' }
+      },
+    })
+    expect(result.status).toBe('cancelled')
+    expect(getRun(db, run.id)?.status).toBe('cancelled')
+    expect(db.select().from(approvals).all()).toHaveLength(0)
+    expect(listRunEvents(db, run.id).some((event) => event.kind === 'approval_required')).toBe(
+      false,
+    )
   })
 
   it('records a gate denial and continues to the answer', async () => {

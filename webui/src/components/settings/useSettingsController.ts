@@ -74,6 +74,7 @@ import {
   type InteractionRecording,
   type ModelProviderInfo,
   type ModelProviderPayload,
+  type ModelImportScanResult,
   type ProviderModelPayload,
   type OtpCredentialInfo,
   type ProviderTestResult,
@@ -165,6 +166,14 @@ export function useSettingsController(props: SettingsPageProps) {
   const [sshImportError, setSshImportError] = useState<string | null>(null)
   const [sshImportGroup, setSshImportGroup] = useState('')
   const [selectedSshAliases, setSelectedSshAliases] = useState<string[]>([])
+  const [modelImportOpen, setModelImportOpen] = useState(false)
+  const [modelImportLoading, setModelImportLoading] = useState(false)
+  const [modelImporting, setModelImporting] = useState(false)
+  const [modelImportResult, setModelImportResult] =
+    useState<ModelImportScanResult | null>(null)
+  const [modelImportError, setModelImportError] = useState<string | null>(null)
+  const [selectedImportIds, setSelectedImportIds] = useState<string[]>([])
+  const modelImportAutoTried = useRef(false)
   const [testModal, setTestModal] = useState<TestModalState | null>(null)
   const [providerForm] = Form.useForm()
   const [serverForm] = Form.useForm()
@@ -508,6 +517,10 @@ export function useSettingsController(props: SettingsPageProps) {
       const updated = await api.updateSettingsDefaults({
         default_provider_id:
           values.default_provider_id || defaults?.default_provider_id || undefined,
+        default_permission_mode:
+          values.default_permission_mode ??
+          defaults?.default_permission_mode ??
+          'auto',
         default_max_iterations: Number(
           values.default_max_iterations ?? defaults?.default_max_iterations ?? 100,
         ),
@@ -525,14 +538,6 @@ export function useSettingsController(props: SettingsPageProps) {
         ),
         run_max_total_tokens: Number(
           values.run_max_total_tokens ?? defaults?.run_max_total_tokens ?? 200000,
-        ),
-        run_max_active_seconds: Number(
-          values.run_max_active_seconds ??
-            defaults?.run_max_active_seconds ??
-            900,
-        ),
-        run_max_tool_calls: Number(
-          values.run_max_tool_calls ?? defaults?.run_max_tool_calls ?? 30,
         ),
         run_max_cost_usd: Number(
           values.run_max_cost_usd ?? defaults?.run_max_cost_usd ?? 0,
@@ -807,6 +812,92 @@ export function useSettingsController(props: SettingsPageProps) {
     }
   }
 
+  const selectableImportIds = (modelImportResult?.sources ?? [])
+    .flatMap((group) => group.models)
+    .filter((model) => !model.already_added)
+    .map((model) => model.id)
+
+  const applyImportResult = (result: ModelImportScanResult) => {
+    setModelImportResult(result)
+    setModelImportError(null)
+    setSelectedImportIds(
+      result.sources
+        .flatMap((group) => group.models)
+        .filter((model) => !model.already_added)
+        .map((model) => model.id),
+    )
+  }
+
+  const loadModelImports = async () => {
+    setModelImportLoading(true)
+    setModelImportError(null)
+    try {
+      applyImportResult(await api.scanModelImports())
+    } catch (error) {
+      setModelImportResult(null)
+      setSelectedImportIds([])
+      setModelImportError(errorText(error))
+    } finally {
+      setModelImportLoading(false)
+    }
+  }
+
+  const openModelImport = () => {
+    setModelImportOpen(true)
+    void loadModelImports()
+  }
+
+  const submitModelImport = async () => {
+    if (selectedImportIds.length === 0) {
+      message.warning('请选择要导入的模型')
+      return
+    }
+    setModelImporting(true)
+    try {
+      const result = await api.applyModelImports(selectedImportIds)
+      const skipped = result.skipped_models
+      const summary = `已导入 ${result.imported_providers} 个服务、${result.imported_models} 个模型${
+        skipped ? `，跳过 ${skipped} 个已存在模型` : ''
+      }`
+      if (result.errors.length > 0) {
+        message.warning(`${summary}；${result.errors.length} 项配置未能读取`)
+      } else {
+        message.success(summary)
+      }
+      setModelImportOpen(false)
+      await reloadAfterChange()
+    } catch (error) {
+      message.error(`导入失败：${errorText(error)}`)
+    } finally {
+      setModelImporting(false)
+    }
+  }
+
+  useEffect(() => {
+    if (loading || !firstRun || providers.length > 0 || modelImportAutoTried.current) return
+    if (!window.opsDesktop?.isDesktop) return
+    if (window.sessionStorage?.getItem('ops-agent.model-import.auto-opened') === '1') return
+    modelImportAutoTried.current = true
+    void (async () => {
+      setModelImportLoading(true)
+      try {
+        const result = await api.scanModelImports()
+        applyImportResult(result)
+        if (
+          result.available &&
+          result.sources.some((group) => group.models.length > 0)
+        ) {
+          window.sessionStorage?.setItem('ops-agent.model-import.auto-opened', '1')
+          setModelImportOpen(true)
+        }
+      } catch {
+        // 首次启动扫描失败不打断配置流程，空状态仍可手动打开导入
+      } finally {
+        setModelImportLoading(false)
+      }
+    })()
+  }, [loading, firstRun, providers.length])
+
   const saveGroupRename = async () => {
     if (!renamingGroup) return
     const nextName = renamingGroup.value.trim()
@@ -942,6 +1033,18 @@ export function useSettingsController(props: SettingsPageProps) {
     setSshImportGroup,
     selectedSshAliases,
     setSelectedSshAliases,
+    modelImportOpen,
+    setModelImportOpen,
+    modelImportLoading,
+    modelImporting,
+    modelImportResult,
+    modelImportError,
+    selectedImportIds,
+    setSelectedImportIds,
+    selectableImportIds,
+    loadModelImports,
+    openModelImport,
+    submitModelImport,
     testModal,
     setTestModal,
     serverAuthMethod,

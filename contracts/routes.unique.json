@@ -1835,6 +1835,20 @@
   },
   {
     "method": "GET",
+    "path": "/api/settings/model-imports",
+    "handlers": [
+      "settings.list_model_imports"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/settings/model-imports/import",
+    "handlers": [
+      "settings.import_model_imports"
+    ]
+  },
+  {
+    "method": "GET",
     "path": "/api/settings/otp-credentials",
     "handlers": [
       "otp.list_otp_credentials"

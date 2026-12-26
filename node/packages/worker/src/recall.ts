@@ -38,7 +38,8 @@ export function createRecall(deps: RecallDeps): {
     const run = getRun(deps.db, runId)
     const session = run ? getSession(deps.db, run.sessionId) : null
     if (!run || !session?.workspaceId || !session.shareMemory) return undefined
-    const userText = messages.find((message) => message.role === 'user')?.content ?? ''
+    const userText =
+      [...messages].reverse().find((message) => message.role === 'user')?.content ?? ''
     const recent = messages
       .slice(-6)
       .map((message) => String(message.content ?? ''))
@@ -95,10 +96,21 @@ export function createRecall(deps: RecallDeps): {
     } catch {
       knowledgeHits = []
     }
-    const terms = query
+    const rawTerms = query
       .toLowerCase()
-      .split(/[\s,，;；:：]+/)
+      .split(/[\s,，;；:：?!？！。、()（）]+/)
       .filter((term) => term.length > 0)
+    const termSet = new Set<string>()
+    for (const raw of rawTerms) {
+      if (raw.length <= 24) termSet.add(raw)
+      // 中文连续短句补充 2 字滑窗词元，解决无空格中文查询在 Wiki 中 0 命中的问题。
+      for (const cjkRun of raw.match(/[\u3400-\u9fff]{2,}/g) ?? []) {
+        for (let i = 0; i + 2 <= cjkRun.length && termSet.size < 32; i += 1) {
+          termSet.add(cjkRun.slice(i, i + 2))
+        }
+      }
+    }
+    const terms = [...termSet]
     const wikiHits: Array<{ title: string; snippet: string; score: number; freshness: string | null }> =
       []
     try {
@@ -180,6 +192,10 @@ export function createRecall(deps: RecallDeps): {
     const content = lines.join('\n')
     if (content.length <= RECALL_MARKER.length + 40) return undefined
     if (recallCache.get(runId) === content) return undefined
+    if (recallCache.size >= 200) {
+      const oldest = recallCache.keys().next().value
+      if (oldest) recallCache.delete(oldest)
+    }
     recallCache.set(runId, content)
     if (coreHits.length > 0 && deps.memory) {
       try {
@@ -191,7 +207,11 @@ export function createRecall(deps: RecallDeps): {
         // 使用时间只用于排序参考，失败不影响注入。
       }
     }
-    // 合并进首个 system 消息：部分 OpenAI 兼容网关只接受一条 system。
+    // 首轮召回合并进首个 system（兼容仅支持单条 system 的网关）；
+    // 运行中途（toolCalls > 0）禁止改写 messages[0]，避免击碎 OpenAI/Anthropic 前缀 Prompt Cache。
+    if (meta.toolCalls > 0) {
+      return [...messages, { role: 'user' as const, content: `（系统补充参考，非新指令）\n${content}` }]
+    }
     const filtered = messages.map((message) => ({ ...message }))
     const first = filtered[0]
     if (first?.role === 'system') {

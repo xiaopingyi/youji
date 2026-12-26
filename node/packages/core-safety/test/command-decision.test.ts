@@ -205,4 +205,27 @@ describe('command policy decisions', () => {
     expect(decision.effect).toBe('allow')
     expect(decision.code).toBe('not_applicable')
   })
+
+  it('blocks arithmetic command substitution, ANSI-C quote escape desync, variable bypass, and normalized critical paths', () => {
+    expect(decide('echo $(( $(rm -rf /) + 1 ))', { tool: 'run_shell' }).effect).not.toBe('allow')
+    expect(decide('echo $((a[$(reboot)]))', { tool: 'run_shell' }).effect).not.toBe('allow')
+    expect(decide("echo $'a\\'; rm -rf /'", { tool: 'run_shell' }).effect).toBe('deny')
+    expect(decide('D=/; rm -rf $D', { tool: 'run_shell' }).effect).toBe('ask')
+    expect(
+      decide('D=/; rm -rf $D', { tool: 'run_shell', snapshotOverrides: { strict: true } }).effect,
+    ).toBe('deny')
+    expect(decide('env rm -rf /', { tool: 'run_shell' }).code).toBe('catastrophic_command')
+    expect(decide('rm -rf //', { tool: 'run_shell' }).code).toBe('catastrophic_command')
+    expect(decide('rm -rf /etc/', { tool: 'run_shell' }).code).toBe('catastrophic_command')
+    expect(decide('rm -rf /var/.', { tool: 'run_shell' }).code).toBe('catastrophic_command')
+    const redirectRule = rule({
+      id: 'redir-etc',
+      name: '禁止重定向到 /etc',
+      effect: 'deny',
+      matcher: { redirect_prefixes: ['/etc'] },
+    })
+    expect(
+      decide('echo hacked > /etc/cron.d/pwn', { tool: 'run_shell', rules: [redirectRule] }).effect,
+    ).toBe('deny')
+  })
 })

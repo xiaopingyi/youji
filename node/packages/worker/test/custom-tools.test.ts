@@ -11,6 +11,7 @@ import {
   openDatabase,
   readSchemaFile,
   sessions,
+  updateCustomTool,
   upsertSecret,
   type DatabaseHandle,
   type OpsDatabase,
@@ -18,6 +19,7 @@ import {
 
 import { loadCustomTools } from '../src/custom-tools'
 import { buildRunRuntime } from '../src/runtime'
+import { createToolDispatcher } from '../src/tools'
 
 const schemaPath = resolve(process.cwd(), '..', 'contracts', 'schema.sql')
 const handles: DatabaseHandle[] = []
@@ -74,6 +76,97 @@ function addTool(db: OpsDatabase, overrides: Record<string, unknown> = {}) {
 }
 
 describe('custom http tools', () => {
+  it('执行定义摘要覆盖 method/url/Header，供审批绑定实际定义', () => {
+    const db = createDatabase()
+    const row = addTool(db)
+    upsertSecret(db, `secret://custom_tool/${row.id}/headers`, 'cipher')
+    let payload = '{"X-Environment":"test"}'
+    const load = () => loadCustomTools(db, { decrypt: () => payload }).tools[0]!
+    const before = load()
+    expect(before.config_digest).toMatch(/^[0-9a-f]{64}$/)
+
+    updateCustomTool(db, row.id, { method: 'POST' })
+    const changed = load()
+    expect(changed.name).toBe(before.name)
+    expect(changed.config_digest).not.toBe(before.config_digest)
+
+    updateCustomTool(db, row.id, { method: 'GET', description: '描述变化' })
+    const descriptionOnly = load()
+    expect(descriptionOnly.config_digest).toBe(before.config_digest)
+
+    payload = '{"X-Environment":"production"}'
+    const headerChanged = load()
+    expect(headerChanged.config_digest).not.toBe(before.config_digest)
+
+    payload = '{"x-environment":"production"}'
+    expect(load().config_digest).toBe(headerChanged.config_digest)
+  })
+
+  it('审批执行时发现配置已变化，不再改用新定义', async () => {
+    const db = createDatabase()
+    const row = addTool(db)
+    const approvedDefinition = loadCustomTools(db).tools[0]!
+    let fetchCalls = 0
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        fetchCalls += 1
+        return new Response('ok', { status: 200 })
+      }),
+    )
+    updateCustomTool(db, row.id, { method: 'POST' })
+    const dispatcher = createToolDispatcher({
+      db,
+      tools: [approvedDefinition],
+      discoveredTools: new Map(),
+      builtins: {} as never,
+      configTools: { execute: {}, definitions: [] } as never,
+      localToolNames: new Set(),
+      workspaceToolNames: new Set(),
+    })
+    const blocked = await dispatcher(approvedDefinition, { city: '北京' }, null, 'approval-1', null)
+    expect(blocked.isError).toBe(true)
+    expect(blocked.content).toContain('已变更')
+    expect(fetchCalls).toBe(0)
+
+    const refreshed = loadCustomTools(db).tools[0]!
+    const allowed = await dispatcher(refreshed, { city: '北京' }, null, 'approval-1', null)
+    expect(allowed.isError).toBeUndefined()
+    expect(fetchCalls).toBe(1)
+  })
+
+  it('审批执行时 Header 变化同样拒绝执行', async () => {
+    const db = createDatabase()
+    const row = addTool(db)
+    upsertSecret(db, `secret://custom_tool/${row.id}/headers`, 'cipher')
+    let payload = '{"X-Environment":"test"}'
+    const decrypt = () => payload
+    const approvedDefinition = loadCustomTools(db, { decrypt }).tools[0]!
+    let fetchCalls = 0
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        fetchCalls += 1
+        return new Response('ok', { status: 200 })
+      }),
+    )
+    payload = '{"X-Environment":"production"}'
+    const dispatcher = createToolDispatcher({
+      db,
+      tools: [approvedDefinition],
+      discoveredTools: new Map(),
+      builtins: {} as never,
+      configTools: { execute: {}, definitions: [] } as never,
+      localToolNames: new Set(),
+      workspaceToolNames: new Set(),
+      decrypt,
+    })
+    const blocked = await dispatcher(approvedDefinition, { city: '北京' }, null, 'approval-1', null)
+    expect(blocked.isError).toBe(true)
+    expect(blocked.content).toContain('已变更')
+    expect(fetchCalls).toBe(0)
+  })
+
   it('renders URL/query and executes through fetch', async () => {
     const db = createDatabase()
     addTool(db)

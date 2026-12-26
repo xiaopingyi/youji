@@ -4,6 +4,7 @@ import type {
   ChatResponse,
   ChatUsage,
   ModelClient,
+  ThinkingBlock,
   ToolCall,
 } from './types'
 
@@ -121,7 +122,11 @@ interface RawChoice {
 
 interface RawCompletion {
   choices?: RawChoice[]
-  usage?: { prompt_tokens?: number; completion_tokens?: number }
+  usage?: {
+    prompt_tokens?: number
+    completion_tokens?: number
+    prompt_tokens_details?: { cached_tokens?: number }
+  }
 }
 
 function endpoint(baseUrl: string): string {
@@ -132,7 +137,10 @@ function toolCall(id: string, name: string, raw: string | undefined): ToolCall {
   if (!raw || !raw.trim()) return { id, name, arguments: {} }
   try {
     const parsed = JSON.parse(raw)
-    return { id, name, arguments: parsed && typeof parsed === 'object' ? parsed : {} }
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      return { id, name, arguments: parsed as Record<string, unknown> }
+    }
+    return { id, name, arguments: {}, invalidArguments: raw }
   } catch {
     return { id, name, arguments: {}, invalidArguments: raw }
   }
@@ -140,14 +148,20 @@ function toolCall(id: string, name: string, raw: string | undefined): ToolCall {
 
 function parseToolCalls(raw: RawToolCall[] | undefined): ToolCall[] {
   return (raw ?? []).map((item, index) =>
-    toolCall(String(item.id ?? `call_${index}`), String(item.function?.name ?? ''), item.function?.arguments),
+    toolCall(
+      String(item.id ?? `call_${index}`),
+      String(item.function?.name ?? ''),
+      item.function?.arguments,
+    ),
   )
 }
 
 function parseUsage(raw: RawCompletion['usage']): ChatUsage {
+  const cached = Number(raw?.prompt_tokens_details?.cached_tokens ?? 0)
   return {
     inputTokens: Number(raw?.prompt_tokens ?? 0),
     outputTokens: Number(raw?.completion_tokens ?? 0),
+    ...(cached > 0 ? { cachedInputTokens: cached } : {}),
   }
 }
 
@@ -165,15 +179,33 @@ function messagePayload(message: ChatMessage): Record<string, unknown> {
   return payload
 }
 
+/**
+ * 严格的 OpenAI 兼容网关（vLLM、DeepSeek、Qwen、Mistral 等）要求 system 消息只能出现在开头。
+ * 中断恢复或上下文压缩注入的非首条 system 消息统一合并到首条 system，避免 400 BadRequestError。
+ */
+function normalizeOpenAIMessages(messages: ChatMessage[]): ChatMessage[] {
+  const systemParts: string[] = []
+  const rest: ChatMessage[] = []
+  for (const message of messages) {
+    if (message.role === 'system') {
+      if (message.content?.trim()) systemParts.push(message.content)
+      continue
+    }
+    rest.push(message)
+  }
+  if (systemParts.length === 0) return rest
+  return [{ role: 'system', content: systemParts.join('\n\n') }, ...rest]
+}
+
 function buildBody(
   request: ChatRequest,
   options: OpenAIClientOptions,
   stream: boolean,
   includeUsage = false,
 ): Record<string, unknown> {
-  return {
+  const payload: Record<string, unknown> = {
     model: options.model,
-    messages: request.messages.map(messagePayload),
+    messages: normalizeOpenAIMessages(request.messages).map(messagePayload),
     ...(request.tools?.length
       ? {
           tools: request.tools.map((tool) => ({
@@ -195,7 +227,28 @@ function buildBody(
       ? { reasoning_budget_tokens: options.reasoningBudgetTokens }
       : {}),
     ...(options.extraBody ?? {}),
+    ...(request.maxOutputTokens ? { max_tokens: request.maxOutputTokens } : {}),
   }
+  if (request.answerOnly) {
+    delete payload.tools
+    delete payload.tool_choice
+    delete payload.functions
+    delete payload.function_call
+    delete payload.parallel_tool_calls
+    if (
+      options.reasoningEffort ||
+      (typeof payload.reasoning_effort === 'string' && payload.reasoning_effort)
+    ) {
+      payload.reasoning_effort = 'low'
+    }
+    if (
+      typeof payload.reasoning_budget_tokens === 'number' &&
+      payload.reasoning_budget_tokens > 0
+    ) {
+      payload.reasoning_budget_tokens = Math.min(payload.reasoning_budget_tokens, 1024)
+    }
+  }
+  return payload
 }
 
 async function errorFrom(response: Response): Promise<ModelRequestError> {
@@ -308,104 +361,261 @@ export function createOpenAIClient(options: OpenAIClientOptions): StreamingClien
   return { chat, chatStream }
 }
 
+interface SSEFrame {
+  event: string
+  data: string
+}
+
+/** 按帧聚合 data 行；兼容 CRLF、跨 chunk 的 UTF-8 和省略末尾空行的网关。 */
+async function readSSE(
+  response: Response,
+  touch: () => void,
+  handleFrame: (frame: SSEFrame) => boolean,
+): Promise<void> {
+  const reader = response.body?.getReader()
+  if (!reader) throw new ModelRequestError('模型没有返回流式响应', { code: 'empty_stream' })
+  const decoder = new TextDecoder()
+  let buffer = ''
+  let event = ''
+  let data: string[] = []
+  let stopped = false
+  let ended = false
+  const dispatch = () => {
+    if (event || data.length) stopped = handleFrame({ event, data: data.join('\n') })
+    event = ''
+    data = []
+  }
+  const line = (value: string) => {
+    if (!value) return dispatch()
+    const colon = value.indexOf(':')
+    const field = colon < 0 ? value : value.slice(0, colon)
+    let text = colon < 0 ? '' : value.slice(colon + 1)
+    if (text.startsWith(' ')) text = text.slice(1)
+    if (field === 'event') event = text
+    else if (field === 'data') data.push(text)
+  }
+  const consume = (eof: boolean) => {
+    while (!stopped) {
+      const index = buffer.search(/[\r\n]/)
+      if (index < 0) break
+      if (!eof && buffer[index] === '\r' && index === buffer.length - 1) break
+      const size = buffer[index] === '\r' && buffer[index + 1] === '\n' ? 2 : 1
+      const value = buffer.slice(0, index)
+      buffer = buffer.slice(index + size)
+      line(value)
+    }
+    if (eof && !stopped) {
+      if (buffer) line(buffer)
+      if (!stopped) dispatch()
+    }
+  }
+  try {
+    while (!stopped) {
+      const { done, value } = await reader.read()
+      if (done) {
+        ended = true
+        buffer += decoder.decode()
+        consume(true)
+        break
+      }
+      touch()
+      buffer += decoder.decode(value, { stream: true })
+      consume(false)
+    }
+  } finally {
+    if (!ended) await reader.cancel().catch(() => {})
+    reader.releaseLock()
+  }
+}
+
+function record(value: unknown): Record<string, unknown> {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {}
+}
+
+const STREAM_ERROR_TYPES: Record<string, { code: string; status: number }> = {
+  rate_limit_error: { code: 'rate_limited', status: 429 },
+  rate_limit_exceeded: { code: 'rate_limited', status: 429 },
+  rate_limited: { code: 'rate_limited', status: 429 },
+  overloaded_error: { code: 'upstream_error', status: 529 },
+  api_error: { code: 'upstream_error', status: 500 },
+  server_error: { code: 'upstream_error', status: 500 },
+  internal_server_error: { code: 'upstream_error', status: 500 },
+  upstream_error: { code: 'upstream_error', status: 502 },
+  timeout_error: { code: 'request_timeout', status: 408 },
+  request_timeout: { code: 'request_timeout', status: 408 },
+  authentication_error: { code: 'unauthorized', status: 401 },
+  invalid_api_key: { code: 'unauthorized', status: 401 },
+  unauthorized: { code: 'unauthorized', status: 401 },
+  permission_error: { code: 'request_failed', status: 403 },
+  invalid_request_error: { code: 'request_failed', status: 400 },
+  not_found_error: { code: 'request_failed', status: 404 },
+  request_too_large: { code: 'request_failed', status: 413 },
+}
+
+function streamErrorFrom(payload: unknown, response: Response): ModelRequestError {
+  const body = record(payload)
+  const error = record(body.error)
+  const rawCode = error.code ?? error.type ?? body.code ?? body.type
+  const type = typeof rawCode === 'string' && rawCode !== 'error' ? rawCode : ''
+  const mapped =
+    STREAM_ERROR_TYPES[type] ?? STREAM_ERROR_TYPES[String(error.type ?? body.type ?? '')]
+  const rawStatus = error.status ?? error.status_code ?? body.status ?? body.status_code ?? rawCode
+  const numericStatus = Number(rawStatus)
+  const explicitStatus =
+    Number.isInteger(numericStatus) && numericStatus >= 400 && numericStatus <= 599
+      ? numericStatus
+      : undefined
+  const status = explicitStatus ?? mapped?.status
+  let code = mapped?.code ?? (type || 'request_failed')
+  // 显式状态优先于 timeout 类型推断，不能把客户端错误变成自动重试。
+  if (explicitStatus !== undefined && explicitStatus !== 408 && code === 'request_timeout') {
+    code = 'request_failed'
+  }
+  const detail =
+    error.message ??
+    body.message ??
+    (typeof body.error === 'string' ? body.error : typeof payload === 'string' ? payload : '')
+  const retryAfterMs = parseRetryAfter(response.headers.get('retry-after'))
+  return new ModelRequestError(
+    `模型流式请求失败${detail ? `：${String(detail).slice(0, 500)}` : ''}`,
+    {
+      code,
+      ...(status !== undefined ? { status } : {}),
+      ...(retryAfterMs !== undefined ? { retryAfterMs } : {}),
+    },
+  )
+}
+
+function streamPayload(frame: SSEFrame, response: Response): Record<string, unknown> | null {
+  let payload: unknown
+  try {
+    payload = JSON.parse(frame.data)
+  } catch {
+    if (frame.event === 'error') throw streamErrorFrom(frame.data, response)
+    if (!frame.data.trim()) return null
+    throw new ModelRequestError('模型流式响应包含无效数据帧', { code: 'invalid_stream' })
+  }
+  const body = record(payload)
+  if (frame.event === 'error' || body.type === 'error' || 'error' in body) {
+    throw streamErrorFrom(payload, response)
+  }
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+    throw new ModelRequestError('模型流式响应包含无效数据帧', { code: 'invalid_stream' })
+  }
+  return body
+}
+
+const OPENAI_FINISH_REASONS = new Set([
+  'stop',
+  'length',
+  'tool_calls',
+  'content_filter',
+  'function_call',
+])
+
 async function readOpenAIStream(
   response: Response,
   onDelta: (delta: { content?: string; thinking?: string }) => void,
   touch: () => void,
 ): Promise<ChatResponse> {
-  {
-    const reader = response.body?.getReader()
-    if (!reader) throw new ModelRequestError('模型没有返回流式响应', { code: 'empty_stream' })
+  let content = ''
+  let thinking = ''
+  const calls = new Map<number, { id: string; name: string; arguments: string }>()
+  let finishReason: string | undefined
+  let completed = false
+  let received = false
+  const usage: ChatUsage = { inputTokens: 0, outputTokens: 0 }
 
-    const decoder = new TextDecoder()
-    let buffer = ''
-    let content = ''
-    let thinking = ''
-    const calls = new Map<number, { id: string; name: string; arguments: string }>()
-    let finishReason: string | undefined
-    const usage: ChatUsage = { inputTokens: 0, outputTokens: 0 }
-
-    const handleLine = (line: string): void => {
-      const trimmed = line.trim()
-      if (!trimmed.startsWith('data:')) return
-      const data = trimmed.slice(5).trim()
-      if (!data || data === '[DONE]') return
-      let chunk: {
-        choices?: Array<{
-          delta?: {
-            content?: string
-            reasoning_content?: string
-            reasoning?: string
-            tool_calls?: RawToolCall[]
-          }
-          finish_reason?: string
-        }>
-        usage?: { prompt_tokens?: number; completion_tokens?: number }
-      }
-      try {
-        chunk = JSON.parse(data)
-      } catch {
-        return
-      }
-      if (chunk.usage) {
-        usage.inputTokens = Number(chunk.usage.prompt_tokens ?? usage.inputTokens)
-        usage.outputTokens = Number(chunk.usage.completion_tokens ?? usage.outputTokens)
-      }
-      const choice = chunk.choices?.[0]
-      if (!choice) return
-      const delta = choice.delta ?? {}
-      if (delta.content) {
-        content += delta.content
-        onDelta({ content: delta.content })
-      }
-      const reasoning = delta.reasoning_content ?? delta.reasoning
-      if (reasoning) {
-        thinking += reasoning
-        // 事件契约是“到目前为止的全文”，历史折叠只保留最后一条快照。
-        onDelta({ thinking })
-      }
-      for (const item of delta.tool_calls ?? []) {
-        const index = Number(item.index ?? calls.size)
-        const current = calls.get(index) ?? { id: '', name: '', arguments: '' }
-        if (item.id) current.id = item.id
-        if (item.function?.name) current.name = item.function.name
-        if (item.function?.arguments) current.arguments += item.function.arguments
-        calls.set(index, current)
-      }
-      if (choice.finish_reason) finishReason = choice.finish_reason
+  await readSSE(response, touch, (frame) => {
+    if (frame.event !== 'error' && frame.data.trim() === '[DONE]') {
+      completed = true
+      return true
     }
-
-    for (;;) {
-      const { done, value } = await reader.read()
-      if (done) break
-      touch()
-      buffer += decoder.decode(value, { stream: true })
-      let index = buffer.indexOf('\n')
-      while (index !== -1) {
-        handleLine(buffer.slice(0, index))
-        buffer = buffer.slice(index + 1)
-        index = buffer.indexOf('\n')
+    const payload = streamPayload(frame, response)
+    if (!payload) return false
+    received = true
+    const chunk = payload as {
+      choices?: Array<{
+        delta?: {
+          content?: string
+          reasoning_content?: string
+          reasoning?: string
+          tool_calls?: RawToolCall[]
+        }
+        finish_reason?: string
+      }>
+      usage?: { prompt_tokens?: number; completion_tokens?: number }
+    }
+    if (chunk.usage) {
+      usage.inputTokens = Number(chunk.usage.prompt_tokens ?? usage.inputTokens)
+      usage.outputTokens = Number(chunk.usage.completion_tokens ?? usage.outputTokens)
+    }
+    const choice = chunk.choices?.[0]
+    if (!choice) return false
+    const delta = choice.delta ?? {}
+    if (
+      OPENAI_FINISH_REASONS.has(finishReason ?? '') &&
+      (delta.content || delta.reasoning_content || delta.reasoning || delta.tool_calls?.length)
+    ) {
+      throw new ModelRequestError('模型在完成信号后继续返回输出', { code: 'invalid_stream' })
+    }
+    if (delta.content) {
+      content += delta.content
+      onDelta({ content: delta.content })
+    }
+    const reasoning = delta.reasoning_content ?? delta.reasoning
+    if (reasoning) {
+      thinking += reasoning
+      // 事件契约是“到目前为止的全文”，历史折叠只保留最后一条快照。
+      onDelta({ thinking })
+    }
+    for (const item of delta.tool_calls ?? []) {
+      const index =
+        item.index !== undefined
+          ? Number(item.index)
+          : !item.id && calls.size > 0
+            ? Math.max(...calls.keys())
+            : calls.size
+      const current = calls.get(index) ?? { id: '', name: '', arguments: '' }
+      if (item.id) current.id = item.id
+      if (item.function?.name) {
+        current.name =
+          current.name && item.function.name !== current.name
+            ? `${current.name}${item.function.name}`
+            : item.function.name
       }
+      if (item.function?.arguments) current.arguments += item.function.arguments
+      calls.set(index, current)
     }
-    if (buffer) handleLine(buffer)
+    if (choice.finish_reason) finishReason = choice.finish_reason
+    return false
+  })
+  // 兼容省略 [DONE] 的网关，但 finish_reason 后仍读取 usage/error，不能提前成功。
+  if (!completed && !OPENAI_FINISH_REASONS.has(finishReason ?? '')) {
+    throw new ModelRequestError('模型流式响应未完整结束', {
+      code: received ? 'incomplete_stream' : 'empty_stream',
+    })
+  }
+  const toolCalls: ToolCall[] = [...calls.entries()]
+    .sort(([left], [right]) => left - right)
+    .map(([, value], index) => toolCall(value.id || `call_${index}`, value.name, value.arguments))
 
-    const toolCalls: ToolCall[] = [...calls.entries()]
-      .sort(([left], [right]) => left - right)
-      .map(([, value], index) => toolCall(value.id || `call_${index}`, value.name, value.arguments))
-
-    return {
-      content: content || null,
-      thinking: thinking || null,
-      toolCalls,
-      usage,
-      finishReason,
-    }
+  return {
+    content: content || null,
+    thinking: thinking || null,
+    toolCalls,
+    usage,
+    finishReason,
   }
 }
 
 export interface AnthropicClientOptions extends OpenAIClientOptions {
   anthropicVersion?: string
   maxOutputTokens?: number
+  /** 默认启用 Anthropic ephemeral Prompt Caching 断点（系统提示词、工具列表、历史前缀）。 */
+  promptCaching?: boolean
 }
 
 interface AnthropicTextBlock {
@@ -415,6 +625,11 @@ interface AnthropicTextBlock {
 interface AnthropicThinkingBlock {
   type: 'thinking'
   thinking?: string
+  signature?: string
+}
+interface AnthropicRedactedThinkingBlock {
+  type: 'redacted_thinking'
+  data?: string
 }
 interface AnthropicToolUseBlock {
   type: 'tool_use'
@@ -422,12 +637,21 @@ interface AnthropicToolUseBlock {
   name?: string
   input?: Record<string, unknown>
 }
-type AnthropicBlock = AnthropicTextBlock | AnthropicThinkingBlock | AnthropicToolUseBlock
+type AnthropicBlock =
+  | AnthropicTextBlock
+  | AnthropicThinkingBlock
+  | AnthropicRedactedThinkingBlock
+  | AnthropicToolUseBlock
 
 interface AnthropicResponse {
   content?: AnthropicBlock[]
   stop_reason?: string
-  usage?: { input_tokens?: number; output_tokens?: number }
+  usage?: {
+    input_tokens?: number
+    output_tokens?: number
+    cache_read_input_tokens?: number
+    cache_creation_input_tokens?: number
+  }
 }
 
 const ANTHROPIC_STOP_REASONS: Record<string, string> = {
@@ -519,6 +743,17 @@ function anthropicMessages(messages: ChatMessage[]): {
     }
     if (message.role === 'assistant') {
       const blocks: unknown[] = []
+      for (const block of message.thinking_blocks ?? []) {
+        if (block.type === 'thinking') {
+          blocks.push({
+            type: 'thinking',
+            thinking: block.thinking,
+            ...(block.signature ? { signature: block.signature } : {}),
+          })
+        } else if (block.type === 'redacted_thinking') {
+          blocks.push({ type: 'redacted_thinking', data: block.data })
+        }
+      }
       if (message.content) blocks.push({ type: 'text', text: message.content })
       for (const call of message.tool_calls ?? []) {
         blocks.push({ type: 'tool_use', id: call.id, name: call.name, input: call.arguments ?? {} })
@@ -546,35 +781,107 @@ const ANTHROPIC_EFFORT_BUDGETS: Record<string, number> = {
   xhigh: 16384,
 }
 
+const EPHEMERAL_CACHE = { type: 'ephemeral' } as const
+const PROMPT_CACHE_MIN_SYSTEM_CHARS = 1024
+
+function applyMessageCacheBreakpoint(messages: AnthropicMessage[]): AnthropicMessage[] {
+  if (messages.length < 3) return messages
+  const targetIndex = messages.length - 2
+  const target = messages[targetIndex]!
+  const cloned = [...messages]
+  if (typeof target.content === 'string') {
+    cloned[targetIndex] = {
+      ...target,
+      content: [{ type: 'text', text: target.content, cache_control: EPHEMERAL_CACHE }],
+    }
+    return cloned
+  }
+  if (Array.isArray(target.content) && target.content.length > 0) {
+    const blocks = [...target.content]
+    for (let i = blocks.length - 1; i >= 0; i -= 1) {
+      const block = blocks[i] as Record<string, unknown> | null
+      if (!block || typeof block !== 'object') continue
+      if (block.type === 'thinking' || block.type === 'redacted_thinking') continue
+      blocks[i] = { ...block, cache_control: EPHEMERAL_CACHE }
+      cloned[targetIndex] = { ...target, content: blocks }
+      return cloned
+    }
+  }
+  return messages
+}
+
 function anthropicBody(
   request: ChatRequest,
   options: AnthropicClientOptions,
 ): Record<string, unknown> {
+  const cachingEnabled = options.promptCaching !== false
   const converted = anthropicMessages(request.messages)
   const maxTokens = Math.max(1, request.maxOutputTokens ?? options.maxOutputTokens ?? 4096)
   const payload: Record<string, unknown> = {
     model: options.model,
     max_tokens: maxTokens,
-    messages: converted.messages,
+    messages: cachingEnabled ? applyMessageCacheBreakpoint(converted.messages) : converted.messages,
   }
-  if (converted.system) payload.system = converted.system
+  if (converted.system) {
+    payload.system =
+      cachingEnabled && converted.system.length >= PROMPT_CACHE_MIN_SYSTEM_CHARS
+        ? [{ type: 'text', text: converted.system, cache_control: EPHEMERAL_CACHE }]
+        : converted.system
+  }
   if (request.temperature !== undefined) payload.temperature = request.temperature
   const tools = anthropicTools(request.tools)
-  if (tools.length > 0) payload.tools = tools
+  if (tools.length > 0) {
+    if (cachingEnabled) {
+      tools[tools.length - 1] = { ...tools[tools.length - 1]!, cache_control: EPHEMERAL_CACHE }
+    }
+    payload.tools = tools
+  }
   if (options.extraBody) Object.assign(payload, options.extraBody)
+  if (request.answerOnly) {
+    delete payload.tools
+    delete payload.tool_choice
+    delete payload.functions
+    delete payload.function_call
+    delete payload.parallel_tool_calls
+  }
   const explicit = Number(options.reasoningBudgetTokens ?? 0)
   let budget =
     explicit > 0
       ? explicit
       : (ANTHROPIC_EFFORT_BUDGETS[String(options.reasoningEffort ?? '').toLowerCase()] ?? 0)
   // 强度档位按输出上限收敛，避免把 max_tokens 顶到模型上限之外。
-  if (budget > 0 && explicit <= 0 && maxTokens > 1024) budget = Math.min(budget, maxTokens - 1024)
+  if (budget > 0 && explicit <= 0 && !request.answerOnly) {
+    budget = maxTokens >= 2048 ? Math.min(budget, maxTokens - 1024) : 0
+  }
   if (budget > 0 && !('thinking' in payload)) {
     payload.thinking = { type: 'enabled', budget_tokens: budget }
   }
-  const thinking = payload.thinking as { type?: string } | undefined
+  if (request.maxOutputTokens !== undefined) payload.max_tokens = maxTokens
+  let thinking = payload.thinking as { type?: string; budget_tokens?: number } | undefined
+  if (request.answerOnly && thinking?.type === 'enabled') {
+    if (Number(payload.max_tokens) <= 1024) {
+      delete payload.thinking
+      thinking = undefined
+    } else {
+      thinking = { ...thinking, budget_tokens: 1024 }
+      payload.thinking = thinking
+    }
+  }
   if (thinking?.type === 'enabled') {
-    payload.max_tokens = Math.max(Number(payload.max_tokens), budget > 0 ? budget + 1024 : 1024)
+    const actualBudget = Number(thinking.budget_tokens ?? budget)
+    if (
+      request.maxOutputTokens !== undefined &&
+      (actualBudget < 1024 || actualBudget >= maxTokens)
+    ) {
+      throw new ModelRequestError('思考预算无法容纳在已验证的输出上限内', {
+        code: 'output_budget_exceeded',
+      })
+    }
+    if (request.maxOutputTokens === undefined && !request.answerOnly)
+      payload.max_tokens = Math.max(
+        Number(payload.max_tokens),
+        actualBudget > 0 ? actualBudget + 1024 : 1024,
+      )
     // Anthropic 扩展思考只接受 temperature=1。
     if (payload.temperature !== undefined && payload.temperature !== 1) payload.temperature = 1
   }
@@ -583,6 +890,18 @@ function anthropicBody(
 
 function anthropicResponse(payload: AnthropicResponse): ChatResponse {
   const blocks = payload.content ?? []
+  const thinkingBlocks: ThinkingBlock[] = []
+  for (const block of blocks) {
+    if (block.type === 'thinking') {
+      thinkingBlocks.push({
+        type: 'thinking',
+        thinking: block.thinking ?? '',
+        ...(block.signature ? { signature: block.signature } : {}),
+      })
+    } else if (block.type === 'redacted_thinking' && typeof block.data === 'string') {
+      thinkingBlocks.push({ type: 'redacted_thinking', data: block.data })
+    }
+  }
   const toolCalls: ToolCall[] = blocks
     .filter((block): block is AnthropicToolUseBlock => block.type === 'tool_use')
     .map((block, index) => ({
@@ -590,13 +909,19 @@ function anthropicResponse(payload: AnthropicResponse): ChatResponse {
       name: String(block.name ?? ''),
       arguments: block.input ?? {},
     }))
+  const baseInput = Number(payload.usage?.input_tokens ?? 0)
+  const cacheRead = Number(payload.usage?.cache_read_input_tokens ?? 0)
+  const cacheCreation = Number(payload.usage?.cache_creation_input_tokens ?? 0)
   return {
     content: anthropicText(blocks) || null,
     thinking: anthropicThinking(blocks) || null,
+    ...(thinkingBlocks.length > 0 ? { thinkingBlocks } : {}),
     toolCalls,
     usage: {
-      inputTokens: Number(payload.usage?.input_tokens ?? 0),
+      inputTokens: baseInput + cacheRead + cacheCreation,
       outputTokens: Number(payload.usage?.output_tokens ?? 0),
+      ...(cacheRead > 0 ? { cachedInputTokens: cacheRead } : {}),
+      ...(cacheCreation > 0 ? { cacheCreationTokens: cacheCreation } : {}),
     },
     finishReason: ANTHROPIC_STOP_REASONS[String(payload.stop_reason ?? '')] ?? 'stop',
   }
@@ -695,80 +1020,115 @@ async function readAnthropicStream(
   onDelta: (delta: { content?: string; thinking?: string }) => void,
   touch: () => void,
 ): Promise<ChatResponse> {
-  {
-    const reader = response.body?.getReader()
-    if (!reader) throw new ModelRequestError('模型没有返回流式响应', { code: 'empty_stream' })
-    const decoder = new TextDecoder()
-    let buffer = ''
-    let content = ''
-    let thinking = ''
-    let finishReason = 'stop'
-    let inputTokens = 0
-    let outputTokens = 0
-    const tools = new Map<number, { id: string; name: string; arguments: string }>()
-    while (true) {
-      const { value, done } = await reader.read()
-      if (done) break
-      touch()
-      buffer += decoder.decode(value, { stream: true })
-      const lines = buffer.split('\n')
-      buffer = lines.pop() ?? ''
-      for (const line of lines) {
-        if (!line.startsWith('data:')) continue
-        const raw = line.slice(5).trim()
-        if (!raw || raw === '[DONE]') continue
-        let event: Record<string, unknown>
-        try {
-          event = JSON.parse(raw) as Record<string, unknown>
-        } catch {
-          continue
-        }
-        const kind = String(event.type ?? '')
-        if (kind === 'message_start') {
-          const message = (event.message ?? {}) as AnthropicResponse
-          inputTokens = Number(message.usage?.input_tokens ?? 0)
-        } else if (kind === 'content_block_start') {
-          const index = Number(event.index ?? 0)
-          const block = (event.content_block ?? {}) as AnthropicToolUseBlock
-          if (block.type === 'tool_use') {
-            tools.set(index, {
-              id: String(block.id ?? `call_${index}`),
-              name: String(block.name ?? ''),
-              arguments: '',
-            })
-          }
-        } else if (kind === 'content_block_delta') {
-          const index = Number(event.index ?? 0)
-          const delta = (event.delta ?? {}) as Record<string, unknown>
-          if (delta.type === 'text_delta' && typeof delta.text === 'string') {
-            content += delta.text
-            onDelta({ content: delta.text })
-          } else if (delta.type === 'thinking_delta' && typeof delta.thinking === 'string') {
-            thinking += delta.thinking
-            onDelta({ thinking })
-          } else if (delta.type === 'input_json_delta') {
-            const tool = tools.get(index)
-            if (tool && typeof delta.partial_json === 'string') tool.arguments += delta.partial_json
-          }
-        } else if (kind === 'message_delta') {
-          const usage = (event.usage ?? {}) as { output_tokens?: number }
-          outputTokens = Number(usage.output_tokens ?? outputTokens)
-          const stop = String(
-            (event.delta as { stop_reason?: string } | undefined)?.stop_reason ?? '',
-          )
-          if (stop) finishReason = ANTHROPIC_STOP_REASONS[stop] ?? 'stop'
-        }
+  let content = ''
+  let thinking = ''
+  let finishReason: string | undefined
+  let completed = false
+  let received = false
+  let inputTokens = 0
+  let outputTokens = 0
+  let cachedInputTokens = 0
+  let cacheCreationTokens = 0
+  const tools = new Map<number, { id: string; name: string; arguments: string }>()
+  const thinkingByIndex = new Map<
+    number,
+    { type: 'thinking'; thinking: string; signature: string } | { type: 'redacted_thinking'; data: string }
+  >()
+  await readSSE(response, touch, (frame) => {
+    const event = streamPayload(frame, response)
+    if (!event) return false
+    received = true
+    const kind = String(event.type ?? frame.event)
+    if (kind === 'message_stop') {
+      completed = true
+      return true
+    }
+    if (kind === 'message_start') {
+      const message = (event.message ?? {}) as AnthropicResponse
+      const base = Number(message.usage?.input_tokens ?? 0)
+      cachedInputTokens = Number(message.usage?.cache_read_input_tokens ?? 0)
+      cacheCreationTokens = Number(message.usage?.cache_creation_input_tokens ?? 0)
+      inputTokens = base + cachedInputTokens + cacheCreationTokens
+    } else if (kind === 'content_block_start') {
+      const index = Number(event.index ?? 0)
+      const block = (event.content_block ?? {}) as Record<string, unknown>
+      if (block.type === 'tool_use') {
+        tools.set(index, {
+          id: String(block.id ?? `call_${index}`),
+          name: String(block.name ?? ''),
+          arguments: '',
+        })
+      } else if (block.type === 'thinking') {
+        thinkingByIndex.set(index, {
+          type: 'thinking',
+          thinking: typeof block.thinking === 'string' ? block.thinking : '',
+          signature: typeof block.signature === 'string' ? block.signature : '',
+        })
+      } else if (block.type === 'redacted_thinking' && typeof block.data === 'string') {
+        thinkingByIndex.set(index, { type: 'redacted_thinking', data: block.data })
       }
+    } else if (kind === 'content_block_delta') {
+      const index = Number(event.index ?? 0)
+      const delta = (event.delta ?? {}) as Record<string, unknown>
+      if (delta.type === 'text_delta' && typeof delta.text === 'string') {
+        content += delta.text
+        onDelta({ content: delta.text })
+      } else if (delta.type === 'thinking_delta' && typeof delta.thinking === 'string') {
+        thinking += delta.thinking
+        const existing = thinkingByIndex.get(index)
+        if (existing?.type === 'thinking') {
+          existing.thinking += delta.thinking
+        } else {
+          thinkingByIndex.set(index, { type: 'thinking', thinking: delta.thinking, signature: '' })
+        }
+        onDelta({ thinking })
+      } else if (delta.type === 'signature_delta' && typeof delta.signature === 'string') {
+        const existing = thinkingByIndex.get(index)
+        if (existing?.type === 'thinking') {
+          existing.signature += delta.signature
+        }
+      } else if (delta.type === 'input_json_delta') {
+        const tool = tools.get(index)
+        if (tool && typeof delta.partial_json === 'string') tool.arguments += delta.partial_json
+      }
+    } else if (kind === 'message_delta') {
+      const usage = (event.usage ?? {}) as { output_tokens?: number }
+      outputTokens = Number(usage.output_tokens ?? outputTokens)
+      const stop = String((event.delta as { stop_reason?: string } | undefined)?.stop_reason ?? '')
+      if (stop) finishReason = ANTHROPIC_STOP_REASONS[stop] ?? 'stop'
     }
-    return {
-      content: content || null,
-      thinking: thinking || null,
-      toolCalls: [...tools.entries()]
-        .sort(([left], [right]) => left - right)
-        .map(([, tool]) => toolCall(tool.id, tool.name, tool.arguments)),
-      usage: { inputTokens, outputTokens },
-      finishReason,
-    }
+    return false
+  })
+  if (!completed) {
+    throw new ModelRequestError('模型流式响应未完整结束（缺少 message_stop）', {
+      code: received ? 'incomplete_stream' : 'empty_stream',
+    })
+  }
+  const thinkingBlocks: ThinkingBlock[] = [...thinkingByIndex.entries()]
+    .sort(([left], [right]) => left - right)
+    .map(([, block]) =>
+      block.type === 'thinking'
+        ? {
+            type: 'thinking' as const,
+            thinking: block.thinking,
+            ...(block.signature ? { signature: block.signature } : {}),
+          }
+        : block,
+    )
+  return {
+    content: content || null,
+    thinking: thinking || null,
+    ...(thinkingBlocks.length > 0 ? { thinkingBlocks } : {}),
+    toolCalls: [...tools.entries()]
+      .sort(([left], [right]) => left - right)
+      .map(([, tool]) => toolCall(tool.id, tool.name, tool.arguments)),
+    usage: {
+      inputTokens,
+      outputTokens,
+      ...(cachedInputTokens > 0 ? { cachedInputTokens } : {}),
+      ...(cacheCreationTokens > 0 ? { cacheCreationTokens } : {}),
+    },
+    finishReason: finishReason ?? 'stop',
   }
 }
 

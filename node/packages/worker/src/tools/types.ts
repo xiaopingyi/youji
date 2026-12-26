@@ -5,6 +5,7 @@ import type { createBuiltinTools } from '@ops-agent/core-tools'
 import type { OpsMemoryRuntime } from '@ops-agent/memory-ops-adapter'
 
 import type { buildConfigTools } from '../config-tools'
+import type { buildModelConfigTools } from '../model-config-tools'
 import type { McpToolSet } from '../mcp-runtime'
 
 /** 单次工具调用的运行上下文：由 buildRunRuntime 在每次调用时传入。 */
@@ -27,6 +28,7 @@ export interface ToolDeps {
   discoveredTools: Map<string, AgentTool>
   builtins: ReturnType<typeof createBuiltinTools>
   configTools: ReturnType<typeof buildConfigTools>
+  modelConfigTools?: ReturnType<typeof buildModelConfigTools>
   localToolNames: Set<string>
   workspaceToolNames: Set<string>
   memory?: OpsMemoryRuntime

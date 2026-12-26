@@ -9,6 +9,7 @@ import {
   type OpsDatabase,
   type ProviderModelRow,
 } from '@ops-agent/core-db'
+import { formatErrorWithCause } from '@ops-agent/core-agent'
 import { RpcError } from '@ops-agent/rpc'
 
 import { ModelMetadataError, detectModelCapabilities, fetchModels } from './model-metadata'
@@ -57,11 +58,7 @@ function defaultEntry(db: OpsDatabase, provider: ModelProviderRow): ProviderMode
 }
 
 function failure(error: unknown): string {
-  return error instanceof ModelMetadataError
-    ? error.message
-    : error instanceof Error
-      ? error.message
-      : String(error)
+  return error instanceof ModelMetadataError ? error.message : formatErrorWithCause(error)
 }
 
 async function chatPing(options: {
@@ -121,7 +118,7 @@ async function chatPing(options: {
     return {
       ok: false,
       latency_ms: Date.now() - startedAt,
-      error: error instanceof Error ? error.message : String(error),
+      error: formatErrorWithCause(error),
     }
   }
 }

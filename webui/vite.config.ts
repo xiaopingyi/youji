@@ -99,8 +99,7 @@ export default defineConfig({
   build: {
     rollupOptions: {
       output: {
-        // 只拆「首屏就会用到」的大依赖，便于长期缓存；
-        // Table/Tree 这类只在懒加载页面里出现的依赖保持默认分块，避免被提前拉进首屏
+        // 拆分无环基础依赖：保持主入口 < 400 KB、懒加载页不拉进首屏，且零循环分块警告
         manualChunks(id) {
           if (!id.includes('node_modules')) return
           if (
@@ -109,6 +108,9 @@ export default defineConfig({
             id.includes('/scheduler/')
           ) {
             return 'react'
+          }
+          if (id.includes('@ant-design/icons-svg')) {
+            return 'antd-icons-svg'
           }
           if (
             id.includes('react-markdown') ||
@@ -121,6 +123,33 @@ export default defineConfig({
             id.includes('vfile')
           ) {
             return 'markdown'
+          }
+          if (
+            id.includes('/@ant-design/cssinjs') ||
+            id.includes('/@ant-design/colors') ||
+            id.includes('/@ant-design/fast-color')
+          ) {
+            return 'antd-theme'
+          }
+          if (
+            id.includes('/antd/es/config-provider/') ||
+            id.includes('/antd/es/theme/') ||
+            id.includes('/antd/es/layout/') ||
+            id.includes('/antd/es/button/') ||
+            id.includes('/antd/es/input/') ||
+            id.includes('/antd/es/modal/') ||
+            id.includes('/antd/es/dropdown/') ||
+            id.includes('/antd/es/popover/') ||
+            id.includes('/antd/es/tooltip/') ||
+            id.includes('/antd/es/select/') ||
+            id.includes('/antd/es/message/') ||
+            id.includes('/antd/es/spin/') ||
+            id.includes('/antd/es/tag/') ||
+            id.includes('/antd/es/space/') ||
+            id.includes('/antd/es/menu/') ||
+            id.includes('/antd/es/typography/')
+          ) {
+            return 'antd-core'
           }
         },
       },

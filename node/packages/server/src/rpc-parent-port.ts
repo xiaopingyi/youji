@@ -4,6 +4,10 @@ import { createRpcGateway, httpStatusForRpc, RpcError } from '@ops-agent/rpc'
 
 import { createRpcServices } from './rpc-registry'
 import { createSubscriptionRegistry } from './rpc-subscriptions'
+import { loadOrCreateApiToken } from './auth'
+import { findDeviceByToken } from './device-auth'
+import { rpcRequiresWrite } from './rpc-access'
+import { canWrite, checkWrite } from './access-control'
 
 /**
  * Electron utilityProcess ↔ 主进程的 MessagePort 适配器。
@@ -23,6 +27,7 @@ interface RpcRequest {
   id: string | number
   method?: string
   payload?: unknown
+  authorization?: string
 }
 
 function errorPayload(error: unknown) {
@@ -36,9 +41,13 @@ function errorPayload(error: unknown) {
   }
 }
 
-export function startParentPortRpc(port: ParentPortLike, db: OpsDatabase): void {
+export function startParentPortRpc(
+  port: ParentPortLike,
+  db: OpsDatabase,
+  remoteExecutor?: Parameters<typeof createRpcServices>[1],
+): void {
   const gateway = createRpcGateway({
-    services: createRpcServices(db),
+    services: createRpcServices(db, remoteExecutor),
     // 桌面流走 MessagePort，没有 HTTP 一跳，轮询可以更密；审批卡片等交互事件
     // 之前受 SSE 1s 轮询影响，体感会“卡一下”。
     streams: { 'runs.events': createRunEventsStreamHandler(db, { pollMs: 250 }) },
@@ -46,6 +55,15 @@ export function startParentPortRpc(port: ParentPortLike, db: OpsDatabase): void 
   // 主进程 id → subscription 登记表；end/cancel 后立即失效，port 关闭时整体释放。
   const registry = createSubscriptionRegistry(gateway)
   let closed = false
+  const apiToken = loadOrCreateApiToken()
+  const resolveDevice = (authorization: unknown) => {
+    const header = typeof authorization === 'string' ? authorization : ''
+    if (apiToken && header === `Bearer ${apiToken}`) {
+      return { deviceId: 'api-token', name: 'API', role: 'admin' as const, viaDevice: false }
+    }
+    const token = header.startsWith('Bearer ') ? header.slice(7) : ''
+    return token ? findDeviceByToken(db, token) ?? undefined : undefined
+  }
 
   const post = (data: Record<string, unknown>, transfer?: unknown[]) => {
     if (closed) return
@@ -63,10 +81,16 @@ export function startParentPortRpc(port: ParentPortLike, db: OpsDatabase): void 
     const request = message?.data as RpcRequest | undefined
     if (!request || typeof request !== 'object' || request.id === undefined) return
     const id = request.id
+    const device = resolveDevice(request.authorization)
     if (request.type === 'rpc') {
       void (async () => {
         try {
-          const result = await gateway.invoke(String(request.method ?? ''), request.payload)
+          const method = String(request.method ?? '')
+          const device = resolveDevice(request.authorization)
+          if (rpcRequiresWrite(method) && device && !canWrite(device)) {
+            throw new RpcError('permission_denied', '当前设备为只读，不能执行操作')
+          }
+          const result = await gateway.invoke(method, request.payload)
           if (Buffer.isBuffer(result)) {
             const buffer = result.buffer.slice(
               result.byteOffset,
@@ -83,6 +107,17 @@ export function startParentPortRpc(port: ParentPortLike, db: OpsDatabase): void 
       return
     }
     if (request.type === 'rpc-subscribe') {
+      if (
+        device &&
+        !canWrite(device) &&
+        String(request.method ?? '') !== 'runs.events'
+      ) {
+        reply(id, {
+          ok: false,
+          error: errorPayload(new RpcError('permission_denied', '当前设备为只读，不能执行操作')),
+        })
+        return
+      }
       const key = String(id)
       // 流可能在 rpc-result 之前就自行结束（如运行已终态），也可能被 cancel 打断。
       // 用 endRequested/resultSent 两个标记把「终态先到」推迟到 result 回包之后，

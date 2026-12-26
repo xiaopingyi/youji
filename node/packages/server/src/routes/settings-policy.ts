@@ -11,6 +11,7 @@ import {
   listServerTargets,
   type OpsDatabase,
 } from '@ops-agent/core-db'
+import { validatePolicyMatcher } from '@ops-agent/core-safety'
 import type { FastifyInstance } from 'fastify'
 import {
   commandPolicyView,
@@ -35,13 +36,16 @@ import {
   draftCommandPolicyRules,
   embeddingView,
   previewCommandPolicyRules,
+  proxySettingsView,
+  saveProxySettings,
+  testProxySettingsPayload,
   validateDraftRules,
 } from '@ops-agent/core-app'
 import { decideCommandPolicy, PARSER_VERSION } from '@ops-agent/core-safety'
 
 import commandSystemRules from '../../../../../contracts/command-system-rules.json'
 
-import { decryptSecret } from '../secret-box'
+import { decryptSecret, encryptSecret } from '../secret-box'
 import { HttpError } from '../views'
 
 type Body = Record<string, unknown>
@@ -177,6 +181,10 @@ export function registerSettingsPolicyRoutes(app: FastifyInstance, db: OpsDataba
     const body = bodyOf(request)
     const effect = String(body.effect ?? '')
     if (!['allow', 'ask', 'deny'].includes(effect)) throw new HttpError(422, 'effect 非法')
+    if (body.matcher !== undefined) {
+      const matcherErrors = validatePolicyMatcher(body.matcher as Record<string, unknown>)
+      if (matcherErrors.length > 0) throw new HttpError(422, matcherErrors.join('；'))
+    }
     const rule = createCommandPolicyRule(db, {
       name: required(body, 'name'),
       reason: required(body, 'reason'),
@@ -196,6 +204,10 @@ export function registerSettingsPolicyRoutes(app: FastifyInstance, db: OpsDataba
 
   app.patch('/api/settings/command-policy/rules/:ruleId', async (request: any) => {
     const body = bodyOf(request)
+    if (body.matcher !== undefined) {
+      const matcherErrors = validatePolicyMatcher(body.matcher as Record<string, unknown>)
+      if (matcherErrors.length > 0) throw new HttpError(422, matcherErrors.join('；'))
+    }
     const rule = updateCommandPolicyRule(db, String(request.params.ruleId), {
       ...(body.name !== undefined ? { name: String(body.name) } : {}),
       ...(body.description !== undefined ? { description: body.description as string | null } : {}),
@@ -307,7 +319,16 @@ export function registerSettingsPolicyRoutes(app: FastifyInstance, db: OpsDataba
 
   app.put('/api/settings/defaults', async (request: any) => {
     const body = bodyOf(request)
-    const settings = upsertAppSettings(db, {
+    let defaultPermissionMode: string | undefined
+    if (body.default_permission_mode !== undefined) {
+      const candidate = String(body.default_permission_mode).trim()
+      if (!['always_ask', 'auto', 'full'].includes(candidate)) {
+        throw new HttpError(422, 'default_permission_mode 仅支持 always_ask / auto / full')
+      }
+      defaultPermissionMode = candidate
+    }
+    upsertAppSettings(db, {
+      ...(defaultPermissionMode !== undefined ? { defaultPermissionMode } : {}),
       ...(body.default_max_iterations !== undefined
         ? { defaultMaxIterations: Number(body.default_max_iterations) }
         : {}),
@@ -349,6 +370,27 @@ export function registerSettingsPolicyRoutes(app: FastifyInstance, db: OpsDataba
       ...(body.model !== undefined ? { embeddingModel: body.model as string | null } : {}),
     })
     return embeddingView(db)
+  })
+
+  app.get('/api/settings/proxy', async () =>
+    proxySettingsView(db, { forceRefreshSystem: true }),
+  )
+
+  app.put('/api/settings/proxy', async (request: any) => {
+    const body = bodyOf(request)
+    try {
+      return saveProxySettings(db, body as never, {
+        encrypt: encryptSecret,
+        decrypt: decryptSecret,
+      })
+    } catch (error) {
+      throw new HttpError(422, error instanceof Error ? error.message : String(error))
+    }
+  })
+
+  app.post('/api/settings/proxy/test', async (request: any) => {
+    const body = bodyOf(request)
+    return testProxySettingsPayload(db, body as never, { decrypt: decryptSecret })
   })
 
   app.get('/api/settings/status', async () => appStatusView(db))

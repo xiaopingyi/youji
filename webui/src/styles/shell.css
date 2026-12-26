@@ -401,8 +401,8 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  flex-wrap: nowrap;
+  gap: 6px 8px;
+  flex-wrap: wrap;
   min-width: 0;
 }
 
@@ -410,9 +410,9 @@ body {
   display: flex;
   align-items: center;
   flex: 1 1 auto;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
+  row-gap: 4px;
   min-width: 0;
-  overflow: hidden;
 }
 
 .composer-control {
@@ -2726,8 +2726,8 @@ body {
 /* 知识·记忆：文档型工作台 */
 .knowledge-content {
   width: 100%;
-  max-width: 1240px;
-  margin: 0 auto;
+  max-width: none;
+  margin: 0;
 }
 
 .kb-toolbar-row {

@@ -119,22 +119,35 @@ export function transitionChange(
   status: string,
   patch: Partial<ChangeRow> = {},
 ): ChangeRow | null {
-  const existing = getChange(db, id)
-  if (!existing) return null
-  if (!allowedFrom.includes(existing.status)) {
-    throw new Error(`当前状态 ${existing.status} 不允许切换到 ${status}`)
-  }
-  const now = sqliteNow()
-  return updateChange(db, id, {
-    status,
-    ...(status === 'executing' || status === 'rolling_back' ? { startedAt: now } : {}),
-    ...(status === 'executed' ||
-    status === 'rolled_back' ||
-    status === 'failed' ||
-    status === 'cancelled'
-      ? { finishedAt: now }
-      : {}),
-    ...patch,
+  return db.transaction((tx) => {
+    const existing = tx.select().from(changeRecords).where(eq(changeRecords.id, id)).get() as
+      | ChangeRow
+      | undefined
+    if (!existing) return null
+    if (!allowedFrom.includes(existing.status)) {
+      throw new Error(`当前状态 ${existing.status} 不允许切换到 ${status}`)
+    }
+    const now = sqliteNow()
+    const res = tx
+      .update(changeRecords)
+      .set({
+        status,
+        ...(status === 'executing' || status === 'rolling_back' ? { startedAt: now } : {}),
+        ...(status === 'executed' ||
+        status === 'rolled_back' ||
+        status === 'failed' ||
+        status === 'cancelled'
+          ? { finishedAt: now }
+          : {}),
+        ...patch,
+        updatedAt: now,
+      })
+      .where(and(eq(changeRecords.id, id), inArray(changeRecords.status, allowedFrom)))
+      .run()
+    if (res.changes === 0) {
+      throw new Error(`当前状态已变更，不允许切换到 ${status}`)
+    }
+    return tx.select().from(changeRecords).where(eq(changeRecords.id, id)).get() as ChangeRow
   })
 }
 
@@ -190,4 +203,31 @@ export function resetRunningSteps(db: OpsDatabase, changeId: string): number {
     .where(and(eq(changeSteps.changeId, changeId), inArray(changeSteps.status, ['running'])))
     .run()
   return Number(result.changes ?? 0)
+}
+
+/**
+ * 进程重启恢复：把重启前遗留在 executing / verifying / rolling_back 的变更单转为 executing_unknown，
+ * 并重置其残留 running 步骤，防止变更单永久卡死。
+ */
+export function recoverInterruptedChanges(db: OpsDatabase): number {
+  const stuck = db
+    .select()
+    .from(changeRecords)
+    .where(inArray(changeRecords.status, ['executing', 'verifying', 'rolling_back']))
+    .all() as ChangeRow[]
+  if (stuck.length === 0) return 0
+  const now = sqliteNow()
+  for (const row of stuck) {
+    resetRunningSteps(db, row.id)
+    db.update(changeRecords)
+      .set({
+        status: 'executing_unknown',
+        error: '服务重启中断了进行中的变更，远端状态未知；请核查后决定回滚或取消',
+        finishedAt: now,
+        updatedAt: now,
+      })
+      .where(eq(changeRecords.id, row.id))
+      .run()
+  }
+  return stuck.length
 }

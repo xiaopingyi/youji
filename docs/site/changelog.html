@@ -4,8 +4,20 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>更新日志｜YOUJI</title>
-  <meta name="description" content="YOUJI更新日志：0.1.0 内测构建的接入、服务器 Wiki、批量变更、审批、审计、模型与验收记录。">
+  <meta name="description" content="YOUJI 更新日志：2026-11-25 SSH2 连接池、红绿 Diff 审批、MCP 投毒清洗、WASM Bash AST 加固与全链路 CI 门禁，以及历史基线记录。">
   <meta name="theme-color" content="#ffffff">
+  <link rel="canonical" href="https://youji.iagents.cloud/changelog.html">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="YOUJI">
+  <meta property="og:locale" content="zh_CN">
+  <meta property="og:title" content="更新日志｜YOUJI">
+  <meta property="og:description" content="记录每一次核心架构升级、安全加固、体验打磨与真实回归评测结果。">
+  <meta property="og:url" content="https://youji.iagents.cloud/changelog.html">
+  <meta property="og:image" content="https://youji.iagents.cloud/assets/og-cover.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="更新日志｜YOUJI">
+  <meta name="twitter:description" content="YOUJI 更新日志与全链路回归验收记录。">
+  <meta name="twitter:image" content="https://youji.iagents.cloud/assets/og-cover.png">
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
   <link rel="stylesheet" href="assets/site.css">
   <script>
@@ -31,9 +43,9 @@
 
   <header class="site-head">
     <div class="shell head-inner">
-      <a class="brand" href="index.html" aria-label="YOUJI首页">
+      <a class="brand" href="index.html" aria-label="YOUJI 首页">
         <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 64 64" aria-hidden="true"><line x1="17" y1="45" x2="47" y2="19" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" opacity=".5"/><circle cx="17" cy="45" r="4" fill="currentColor"/><circle cx="32" cy="32" r="4" fill="currentColor"/><rect x="41.5" y="13.5" width="11" height="11" rx="2.5" fill="currentColor"/></svg></span>
-        <span class="brand-text"><span class="brand-name">YOUJI</span><span class="brand-en">YOUJI</span></span>
+        <span class="brand-text"><span class="brand-name">YOUJI</span><span class="brand-en">OPS AGENT</span></span>
         <span class="brand-cn">运维智能体</span>
       </a>
       <nav class="site-nav" aria-label="主导航">
@@ -66,11 +78,96 @@
     <section class="section section--tight">
       <div class="shell">
         <div class="log">
+          <article class="log-entry" id="build-2026-11-25">
+            <div class="log-side">
+              <span class="log-version">0.1 内测构建</span>
+              <span class="log-date">2026-11-25</span>
+              <span class="pill ok log-status">最新验证</span>
+            </div>
+
+            <div class="log-body">
+              <h2>SSH2 连接池、Diff 审批、MCP 投毒防护与全链路 CI 门禁</h2>
+              <p>完成多轮工程审计后的系统性升级：涵盖底层连接复用、安全纵深加固、核心审批与急停交互打磨、前端架构解耦以及端到端自动化验收。</p>
+
+              <div class="log-group">
+                <h3>连接与运行效率</h3>
+                <ul>
+                  <li>新增会话级 <code>Ssh2ConnectionPool</code>：按目标地址、账号、跳板链与凭据指纹严格隔离，支持 singleflight 首连合并、多 channel 并发复用、断连静默重建与空闲 TTL/LRU 回收；真实 Docker SSH 靶机实测连接复用率 94.7%。</li>
+                  <li>Prompt Caching 前缀缓存与实时成本透明：真实多步运维会话实测命中率 71.8% ~ 75.8%；会话单行运行汇总实时显示 Token、缓存命中率与预估费用，悬停查看节省明细。</li>
+                  <li>新增 Doom-Loop / 震荡检测熔断机制与预算触顶无感续跑，防止连续失败空转烧 Token。</li>
+                </ul>
+              </div>
+
+              <div class="log-group">
+                <h3>安全纵深加固</h3>
+                <ul>
+                  <li><code>web-tree-sitter</code> WASM Bash AST 引擎防绕过加固，完整覆盖管道、重定向、反引号与命令替换子表达式。</li>
+                  <li>新增远端脏日志提示词注入检测：命中注入特征自动标记会话污染并收紧高风险写工具的自动放行权限。</li>
+                  <li>新增第三方 MCP 与自定义 HTTP 工具描述 / JSON Schema 投毒清洗：拦截 <code>&lt;IMPORTANT&gt;</code>、Unicode Tag 隐写、BiDi 控制符与凭证窃取诱导，命中异常立即撤销只读信任并强制人工审批。</li>
+                  <li>桌面端凭据主密钥优先托管至 macOS Keychain / Windows DPAPI（Electron <code>safeStorage</code>）。</li>
+                </ul>
+              </div>
+
+              <div class="log-group">
+                <h3>审批与交互体验升级</h3>
+                <ul>
+                  <li>文件写/改审批卡（<code>remote_file_patch</code> / <code>write</code> 等）原生渲染红绿变更 Diff 与多行预览，并消除重复高危警告噪声。</li>
+                  <li>急停按钮全程常驻（输入框有草稿时不再被发送按钮顶掉），并新增全局 <code>⌘.</code> / <code>Ctrl+.</code> 急停快捷键。</li>
+                  <li>运行中提供显式可点击「插话」按钮与 <code>⌘/Ctrl+Enter</code> 快捷键（Enter 排队），补齐工具栏禁用原因提示、窄窗换行与顶栏菜单去重。</li>
+                  <li>WebUI 状态层按职责解耦并精细化分包，主包体积从 1,018 KB 瘦身至 396 KB（下降 62%），零循环 chunk 依赖。</li>
+                </ul>
+              </div>
+
+              <div class="log-group">
+                <h3>全链路验证与三平台打包发布</h3>
+                <ul>
+                  <li>后端 209 个测试文件 / 2,300 项全部通过（<code>tsc</code> 0 错误），已在 macOS ARM64 与 Linux ARM64（Ubuntu 24.04）真机完整通过。</li>
+                  <li>前端与桌面端：WebUI Vitest 16 项单测 + Playwright 6 项 E2E + macOS / Windows 11 x64 / Linux ARM64 三平台 Electron 真壳（<code>utilityProcess</code> / <code>better_sqlite3</code> / <code>MessagePort RPC</code>）冒烟全通。</li>
+                  <li>修复跨平台实测暴露的关键问题：Windows Electron IPC 来源校验（<code>fileURLToPath</code> 替代 <code>parsed.pathname</code>）、Linux <code>ssh2</code> 可选 <code>sshcrypto.node</code> 打包冲突、非 macOS 跳过 <code>xcrun</code> 探针与纯 Node 版 <code>make-bootstrap-env.mjs</code>。</li>
+                  <li>正式产出并发布四份带 SHA256 校验的安装包：macOS <code>.dmg</code>（arm64）、Windows <code>.exe</code>（x64 NSIS）、Linux <code>.AppImage</code> 与 <code>.deb</code>（arm64）。</li>
+                  <li>真实大模型 15 场景 Live Eval 14/15（93.3%）+ 真实 Docker SSH 靶机 5/5（100%）。</li>
+                </ul>
+              </div>
+            </div>
+          </article>
+
+          <article class="log-entry" id="dev-2026-11-23">
+            <div class="log-side">
+              <span class="log-version">0.1 开发里程碑</span>
+              <span class="log-date">2026-11-23</span>
+              <span class="pill log-status">已并入构建</span>
+            </div>
+
+            <div class="log-body">
+              <h2>只读诊断闭环、5 客户端模型导入与 Agent 收口修复</h2>
+              <p>只读连接诊断、客户端模型导入与自然语言禁止规则已合入当前最新构建。流程说明见<a href="features.html#diagnosis">只读连接诊断</a>。</p>
+
+              <div class="log-group">
+                <h3>诊断与执行</h3>
+                <ul>
+                  <li><code>read_connection_config</code> 先核对目标与云 profile；必要跨来源访问一次申请运行级 readonly scope，只允许查询，不扩大写权限。</li>
+                  <li>串联本机 / 来源网络、云控制面、SSH 身份与必要主机取证，按已有事实收口；未知、权限不足与能力缺口如实说明。</li>
+                  <li>修复旧证据导致的错误收口与多目标比较误用单目标自动停止；最多两路独立只读调用并发，同资源串行。</li>
+                  <li>审批保留尚未执行的参数，批准后继续批次；结果未知的执行不自动重跑。</li>
+                </ul>
+              </div>
+
+              <div class="log-group">
+                <h3>接入与配置</h3>
+                <ul>
+                  <li>支持从 Qoder / Qoder CN、WorkBuddy / WorkBuddy AI、OpenCode、Claude Code、Codex 导入本机自定义端点与模型；重复自动跳过，密钥加密保存。</li>
+                  <li>自然语言生成禁止规则：用一句话和示例命令生成 deny 规则，先对示例与最近判定试跑（不执行命令），勾选后批量保存。</li>
+                  <li>修复配置计划卡片显示与工作区资源按服务器别名写入问题。</li>
+                </ul>
+              </div>
+            </div>
+          </article>
+
           <article class="log-entry">
             <div class="log-side">
               <span class="log-version">0.1.0</span>
               <span class="log-date">2026-11-07</span>
-              <span class="pill ok log-status">当前内测</span>
+              <span class="pill log-status">历史内测基线</span>
             </div>
 
             <div class="log-body">
@@ -78,72 +175,19 @@
               <p>首个内测基线。工作区围绕任务、运行与服务器组织；接入、Wiki、批量变更、审批与审计进入同一条事件流。</p>
 
               <div class="log-group">
-                <h3>品牌</h3>
+                <h3>核心基线</h3>
                 <ul>
-                  <li>产品名更新为「YOUJI」；站点与客户端品牌、标题、文档称呼同步切换。</li>
-                  <li>客户端新增「松绿」配色；官网支持浅色/深色切换，截图与「原图」链接会随站点主题自动切换。</li>
-                  <li>标识确定为一条带检查点的路径：起点、事件、可核对的记录；品牌标识页见页脚。</li>
-                </ul>
-              </div>
-
-              <div class="log-group">
-                <h3>接入与运行</h3>
-                <ul>
-                  <li>服务器、堡垒机、链路与交互流程分层管理；支持从 ~/.ssh/config 导入。</li>
-                  <li>拉取式 Agent 接入通道，支持常驻端点。</li>
-                  <li>config_plan 只读生成计划；config_apply 写入前再次审批。</li>
-                </ul>
-              </div>
-
-              <div class="log-group">
-                <h3>运维与事实</h3>
-                <ul>
-                  <li>服务器 Wiki 采集端口归属、证书、cron、防火墙、补丁、容器、compose 与依赖；事实带采集时间和证据哈希。</li>
-                  <li>检查规则库与发现生命周期；Prometheus 与 Zabbix 指标接入。</li>
-                  <li>确定性报表、MTTR 与容量趋势；容量预测只在拟合度足够时输出结论。</li>
-                </ul>
-              </div>
-
-              <div class="log-group">
-                <h3>变更与处置</h3>
-                <ul>
-                  <li>统一变更中心：分阶段审批与回滚。</li>
-                  <li>多主机批量变更：逐台执行、核验与回滚，结果按主机记录。</li>
-                  <li>受控自动处置：白名单动作自动执行，其余进入审批。</li>
-                  <li>版本化备份：保留版本与天数可配置，例如 10 个版本、30 天。</li>
-                </ul>
-              </div>
-
-              <div class="log-group">
-                <h3>安全与记录</h3>
-                <ul>
-                  <li>权限三档（只读 / 自动 / 完全）与命令策略（allow / ask / deny）。</li>
-                  <li>工具级审批策略与风险标注；审批范围、命令原文与结果落库。</li>
-                  <li>序号事件、SSE 续传、停止与重启终态、审计查询导出。</li>
-                  <li>凭据加密存储、界面掩码、不写日志；主机密钥变化拒绝，认证失败不自动重试。</li>
-                </ul>
-              </div>
-
-              <div class="log-group">
-                <h3>模型与扩展</h3>
-                <ul>
-                  <li>OpenAI 兼容模型服务：URL + Key 拉取模型目录、测试连接、默认模型、Token 用量与费用。</li>
-                  <li>专家、技能与 MCP 目录；外部工具默认只读，破坏性工具单独开启。</li>
-                </ul>
-              </div>
-
-              <div class="log-group">
-                <h3>验收</h3>
-                <ul>
-                  <li>927 个后端用例；A–F 六套件 34 项通过、12 项因环境缺失显式跳过；真实模型 4/4。</li>
-                  <li>停止请求 3 秒内进入 cancelled；会话、事件、配置与 Wiki 保存在一个 SQLite 文件。</li>
+                  <li>产品名确立为「YOUJI」，新增「松绿」配色与浅色/深色主题自动切换。</li>
+                  <li>服务器、堡垒机、链路与交互流程分层管理；支持 <code>~/.ssh/config</code> 导入、常驻 Agent 端点与 <code>config_plan</code> / <code>config_apply</code>。</li>
+                  <li>服务器 Wiki 八类采集、Prometheus / Zabbix 指标接入、统一变更中心、多主机批量变更、受控自动处置与版本化备份。</li>
+                  <li>当时验收基线：927 个后端用例、A–F 六套件 34 项通过 / 12 项显式跳过、真实模型 4/4、3 秒内停止。</li>
                 </ul>
               </div>
             </div>
           </article>
         </div>
 
-        <p class="log-foot">0.1.0 基线建立于 2026-10-26；当前内测构建更新于 2026-11-07。更早的内部提交不单独列出；公开发布后，每个版本会同时提供安装包、校验值与更新说明。</p>
+        <p class="log-foot">0.1.0 基线建立于 2026-10-26，11-07 记录保留为历史基线；2026-11-25 为当前最新内测构建与全链路 CI 验收状态，公开下载前仍待完成 macOS 公证签名与 Windows 打包验证。</p>
       </div>
     </section>
 
@@ -165,7 +209,7 @@
     <div class="shell">
       <div class="foot-grid">
         <div>
-          <a class="foot-brand" href="index.html"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 64 64" aria-hidden="true"><line x1="17" y1="45" x2="47" y2="19" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" opacity=".5"/><circle cx="17" cy="45" r="4" fill="currentColor"/><circle cx="32" cy="32" r="4" fill="currentColor"/><rect x="41.5" y="13.5" width="11" height="11" rx="2.5" fill="currentColor"/></svg></span><span class="brand-text"><span class="brand-name">YOUJI</span><span class="brand-en">YOUJI</span></span></a>
+          <a class="foot-brand" href="index.html"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 64 64" aria-hidden="true"><line x1="17" y1="45" x2="47" y2="19" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" opacity=".5"/><circle cx="17" cy="45" r="4" fill="currentColor"/><circle cx="32" cy="32" r="4" fill="currentColor"/><rect x="41.5" y="13.5" width="11" height="11" rx="2.5" fill="currentColor"/></svg></span><span class="brand-text"><span class="brand-name">YOUJI</span><span class="brand-en">OPS AGENT</span></span></a>
           <p class="foot-note">YOUJI：让每一次运维都留下可回看的痕迹。本地优先的运维智能体；截图使用虚构主机 10.20.0.x 与示例模型，不含真实基础设施信息。</p>
         </div>
         <div class="foot-col">

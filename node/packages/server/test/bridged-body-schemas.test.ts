@@ -43,11 +43,11 @@ function bridgedWriteRpcs(): string[] {
 describe('bridged body schemas', () => {
   it('覆盖每条桥接写路由：有请求体的逐字段校验，无请求体的单独登记', () => {
     const bridged = bridgedWriteRpcs()
-    expect(bridged.length).toBe(69)
+    expect(bridged.length).toBe(70)
     expect(Object.keys(GENERATED_BRIDGED_BODY_SCHEMAS).length).toBe(41)
     expect(BRIDGED_WRITE_ROUTES_WITHOUT_BODY.length).toBe(28)
     const covered = new Set([
-      ...Object.keys(GENERATED_BRIDGED_BODY_SCHEMAS),
+      ...Object.keys(BRIDGED_BODY_SCHEMAS),
       ...BRIDGED_WRITE_ROUTES_WITHOUT_BODY,
     ])
     expect(bridged.filter((rpc) => !covered.has(rpc))).toEqual([])

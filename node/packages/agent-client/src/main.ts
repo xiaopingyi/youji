@@ -25,9 +25,11 @@ function multiArg(args: string[], name: string): string[] {
 
 async function main(): Promise<void> {
   const args = process.argv.slice(2)
-  const stateDir = argValue(args, '--state-dir') ?? '~/.ops-agent/agent'
-  const server = argValue(args, '--server') ?? ''
-  const enrollment = argValue(args, '--enrollment-token')
+  const stateDir =
+    argValue(args, '--state-dir') ?? process.env.OPS_AGENT_STATE_DIR ?? '~/.ops-agent/agent'
+  const server = argValue(args, '--server') ?? process.env.OPS_AGENT_SERVER_URL ?? ''
+  const enrollment =
+    argValue(args, '--enrollment-token') ?? process.env.OPS_AGENT_ENROLLMENT_TOKEN ?? null
   const allow = multiArg(args, '--allow')
   const deny = multiArg(args, '--deny')
   const hostname = argValue(args, '--hostname') ?? undefined
@@ -38,8 +40,9 @@ async function main(): Promise<void> {
     argValue(args, '--claim-wait-seconds') ?? DEFAULT_CLAIM_WAIT_SECONDS,
   )
 
+  const hasState = existsSync(statePath(stateDir))
   let client: AgentClient
-  if (existsSync(statePath(stateDir))) {
+  if (hasState) {
     client = AgentClient.fromState(stateDir, {
       ...(server ? { server } : {}),
       ...(enrollment ? { enrollmentToken: enrollment } : {}),
@@ -59,12 +62,19 @@ async function main(): Promise<void> {
       ...(hostname ? { hostname } : {}),
     })
   }
-  if (enrollment) await client.enroll(enrollment)
+  // 服务重启时 state 已存在，不再重复消耗一次性注册令牌。
+  if (enrollment && !hasState) await client.enroll(enrollment)
   if (args.includes('--once')) {
     const worked = await client.runOnce(claimWaitSeconds)
     console.log(worked ? '已执行一个任务' : '暂无任务')
     return
   }
+  const shutdown = () => {
+    client.closeSessions()
+    process.exit(0)
+  }
+  process.once('SIGINT', shutdown)
+  process.once('SIGTERM', shutdown)
   await client.runForever({ heartbeatSeconds, claimWaitSeconds })
 }
 

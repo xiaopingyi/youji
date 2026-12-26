@@ -10,7 +10,7 @@ const MAX_COMMAND_CHARS = 8000
 const MAX_ARGUMENT_CHARS = 6000
 const MAX_HISTORY_ITEMS = 6
 const MAX_HISTORY_CHARS = 2400
-const DEFAULT_TIMEOUT_MS = 10000
+const DEFAULT_TIMEOUT_MS = 20000
 const RETRY_HINT =
   '上一次输出不是合法 JSON。请只输出一个 JSON 对象，不要 Markdown、不要解释；所有字符串使用双引号并正确转义，不要直接引用命令原文中的双引号。'
 
@@ -464,11 +464,19 @@ export async function reviewToolApproval(input: {
     }
   } catch (error) {
     const message = error instanceof Error ? `${error.name}: ${error.message}` : String(error)
+    const target = String(
+      input.arguments.command ??
+        input.arguments.path ??
+        input.arguments.remote_path ??
+        input.arguments.name ??
+        '',
+    ).trim()
     return unavailable(
       input.model,
       started,
       controller.signal.aborted ? '审查超时' : message,
       0,
+      `${input.tool}${host ? ` @${host}` : ''}：${excerpt(redact(target || serialized), 140)}`,
     )
   } finally {
     clearTimeout(timer)

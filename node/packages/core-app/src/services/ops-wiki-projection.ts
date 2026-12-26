@@ -58,13 +58,7 @@ const CATEGORY_FACT_KEYS: Record<ServerWikiCategory, string[]> = {
     'app_processes',
     'container_env',
   ],
-  security: [
-    'world_writable',
-    'suid',
-    'sudoers_nopasswd',
-    'authorized_keys',
-    'selinux',
-  ],
+  security: ['world_writable', 'suid', 'sudoers_nopasswd', 'authorized_keys', 'selinux'],
   monitoring: [],
   changes: ['deploy_scripts', 'startup_scripts', 'app_artifacts', 'rc_local'],
 }
@@ -100,7 +94,12 @@ function table(headers: string[], rows: string[][]): string {
 }
 
 function latestObserved(rows: FactRow[]): string | null {
-  return rows.map((row) => row.observedAt).sort().at(-1) ?? null
+  return (
+    rows
+      .map((row) => row.observedAt)
+      .sort()
+      .at(-1) ?? null
+  )
 }
 
 function valuesOf(rows: FactRow[]): Map<string, unknown> {
@@ -147,15 +146,14 @@ function sshValue(ssh: Record<string, unknown>, key: string): unknown {
   return undefined
 }
 
-function sourceJsonFor(rows: FactRow[], extra: Record<string, unknown> = {}): Record<string, unknown> {
-  const observed = rows
-    .map((row) => row.observedAt)
-    .sort()
+function sourceJsonFor(
+  rows: FactRow[],
+  extra: Record<string, unknown> = {},
+): Record<string, unknown> {
+  const observed = rows.map((row) => row.observedAt).sort()
   return {
     batches: [...new Set(rows.map((row) => row.batchId))],
-    collectors: [
-      ...new Set(rows.map((row) => `${row.collectorId}@${row.collectorVersion}`)),
-    ],
+    collectors: [...new Set(rows.map((row) => `${row.collectorId}@${row.collectorVersion}`))],
     observed_from: observed[0] ?? null,
     observed_to: observed.at(-1) ?? null,
     ...extra,
@@ -280,7 +278,9 @@ function renderServices(rows: FactRow[]): string {
           .map(([key, value]) => `- ${key}: \`${cell(value)}\``)
           .join('\n')
       : '> 未发现 Nginx 运行参数（或未安装 Nginx）。',
-    nginxFiles.length > 0 ? `- 配置路径：${nginxFiles.map((path) => `\`${path}\``).join('、')}` : '',
+    nginxFiles.length > 0
+      ? `- 配置路径：${nginxFiles.map((path) => `\`${path}\``).join('、')}`
+      : '',
     nginxTFiles.length > 0
       ? `- 实际加载：${nginxTFiles.map((path) => `\`${path}\``).join('、')}`
       : '',
@@ -505,11 +505,7 @@ function renderRuntime(rows: FactRow[]): string {
     containerEnv.length > 0
       ? table(
           ['容器', '环境变量', '值'],
-          containerEnv.map((item) => [
-            cell(item.container),
-            cell(item.key),
-            cell(item.value),
-          ]),
+          containerEnv.map((item) => [cell(item.container), cell(item.key), cell(item.value)]),
         )
       : '',
     '',
@@ -540,7 +536,9 @@ function renderSecurity(rows: FactRow[]): string {
     }`,
     `- world-writable 文件：${worldWritable.length}`,
     `- SUID 文件：${suid.length}`,
-    `- sudo NOPASSWD 规则：${sudoNopasswd.length}`,
+    `- sudo NOPASSWD 规则：${
+      missingFact(status, 'sudoers_nopasswd') ? MISSING_TEXT : sudoNopasswd.length
+    }`,
     `- authorized_keys 条目：${authorizedKeys.length}`,
     '',
     worldWritable.length > 0
@@ -578,7 +576,11 @@ function renderMonitoring(
     .orderBy(desc(alertInstances.lastFiredAt))
     .limit(20)
     .all()
-  const freshnessAt = alerts.map((alert) => alert.lastFiredAt ?? '').sort().at(-1) || latestObserved(rows)
+  const freshnessAt =
+    alerts
+      .map((alert) => alert.lastFiredAt ?? '')
+      .sort()
+      .at(-1) || latestObserved(rows)
   return {
     content: [
       `# ${CATEGORY_TITLES.monitoring}`,
@@ -625,7 +627,13 @@ function renderChanges(
   const startupScripts = asArray(values.get('startup_scripts')).map(asRecord)
   const rcLocal = asArray(values.get('rc_local')).map((item) => String(item))
   const freshnessAt =
-    [latestObserved(rows), operations.map((item) => item.createdAt).sort().at(-1) ?? null]
+    [
+      latestObserved(rows),
+      operations
+        .map((item) => item.createdAt)
+        .sort()
+        .at(-1) ?? null,
+    ]
       .filter((value): value is string => Boolean(value))
       .sort()
       .at(-1) ?? null
@@ -724,7 +732,10 @@ export function projectServerWikiPages(
         freshnessAt: latestObserved(categoryRows),
       }
     } else if (definition.code === 'services') {
-      rendered = { content: renderServices(categoryRows), freshnessAt: latestObserved(categoryRows) }
+      rendered = {
+        content: renderServices(categoryRows),
+        freshnessAt: latestObserved(categoryRows),
+      }
     } else if (definition.code === 'network') {
       rendered = { content: renderNetwork(categoryRows), freshnessAt: latestObserved(categoryRows) }
     } else if (definition.code === 'storage') {
@@ -732,7 +743,10 @@ export function projectServerWikiPages(
     } else if (definition.code === 'runtime') {
       rendered = { content: renderRuntime(categoryRows), freshnessAt: latestObserved(categoryRows) }
     } else if (definition.code === 'security') {
-      rendered = { content: renderSecurity(categoryRows), freshnessAt: latestObserved(categoryRows) }
+      rendered = {
+        content: renderSecurity(categoryRows),
+        freshnessAt: latestObserved(categoryRows),
+      }
     } else if (definition.code === 'monitoring') {
       rendered = renderMonitoring(db, workspaceId, serverId, categoryRows)
     } else {
@@ -807,7 +821,9 @@ export function projectProjectOverview(
       cell(values.get('os.name'), '—'),
       `${failed.length} / ${alerts.length}`,
       maxDisk > 0 ? `${maxDisk}%` : '—',
-      ['yes', 'prohibit-password'].includes(String(sshValue(ssh, 'PermitRootLogin') ?? '').toLowerCase())
+      ['yes', 'prohibit-password'].includes(
+        String(sshValue(ssh, 'PermitRootLogin') ?? '').toLowerCase(),
+      )
         ? '是'
         : '否/未知',
     ])

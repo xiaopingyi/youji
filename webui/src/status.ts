@@ -1,5 +1,10 @@
-export const TERMINAL_STATUSES = new Set(['succeeded', 'failed', 'cancelled'])
-export const ACTIVE_STATUSES = new Set(['queued', 'running', 'waiting_approval', 'waiting_client_tool'])
+export const TERMINAL_STATUSES = new Set(['succeeded', 'failed', 'cancelled', 'budget_exceeded'])
+export const ACTIVE_STATUSES = new Set([
+  'queued',
+  'running',
+  'waiting_approval',
+  'waiting_client_tool',
+])
 
 export const STATUS_TEXT: Record<string, string> = {
   queued: '排队中',
@@ -9,6 +14,7 @@ export const STATUS_TEXT: Record<string, string> = {
   succeeded: '已完成',
   failed: '失败',
   cancelled: '已取消',
+  budget_exceeded: '预算停止',
   interjected: '已插话',
 }
 
@@ -25,6 +31,7 @@ export const STATUS_COLOR: Record<string, string> = {
   succeeded: 'success',
   failed: 'error',
   cancelled: 'default',
+  budget_exceeded: 'warning',
   interjected: 'default',
 }
 
@@ -43,9 +50,7 @@ export function formatTime(value: string | null): string {
   if (!value) return ''
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return value
-  return cachedFormat(`dt:${value}`, () =>
-    date.toLocaleString('zh-CN', { hour12: false }),
-  )
+  return cachedFormat(`dt:${value}`, () => date.toLocaleString('zh-CN', { hour12: false }))
 }
 
 export function formatMessageTime(value: string | null): string {

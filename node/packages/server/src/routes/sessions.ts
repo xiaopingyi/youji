@@ -1,4 +1,4 @@
-import type { OpsDatabase, SessionRow, UpdateSessionPatch } from '@ops-agent/core-db'
+import { getAppSettings, type OpsDatabase, type SessionRow, type UpdateSessionPatch } from '@ops-agent/core-db'
 import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 
@@ -19,7 +19,7 @@ const createSessionBody = z.object({
   workspace_id: z.string().nullish(),
   project_alias: z.string().nullish(),
   project_aliases: z.array(z.string()).max(64).optional(),
-  permission_mode: permissionMode.default('auto'),
+  permission_mode: permissionMode.optional(),
   plan_approval: z.boolean().default(false),
   goal_mode: z.boolean().default(false),
   goal_max_rounds: z.number().int().min(1).max(100).default(10),
@@ -153,6 +153,8 @@ export function registerSessionRoutes(app: FastifyInstance, db: OpsDatabase): vo
       if (!entry) throw new HttpError(400, '所选模型不存在')
       providerId = entry.providerId
     }
+    const resolvedPermissionMode =
+      body.permission_mode ?? getAppSettings(db).defaultPermissionMode ?? 'auto'
     const row = writeSessionService.create({
       title: body.title ?? null,
       modelProviderId: providerId,
@@ -160,7 +162,7 @@ export function registerSessionRoutes(app: FastifyInstance, db: OpsDatabase): vo
       workspaceId: body.workspace_id ?? null,
       projectAlias: body.project_alias ?? null,
       projectAliases: body.project_aliases ?? [],
-      permissionMode: body.permission_mode,
+      permissionMode: resolvedPermissionMode,
       planApproval: body.plan_approval,
       goalMode: body.goal_mode,
       goalMaxRounds: body.goal_max_rounds,

@@ -1767,7 +1767,16 @@ const opsP0Api = {
       `/api/ops/agent-endpoints/${encodeURIComponent(endpointId)}`,
       { method: 'PATCH', body: JSON.stringify(payload) },
     ),
-  rotateAgentEndpoint: (endpointId: string, enrollmentTtlHours = 24) =>
+  installAgentEndpoint: (payload: {
+    endpoint_id: string
+    server_url: string
+    enrollment_token: string
+  }) =>
+    request<OpsAgentInstallResult>('/api/ops/agent-endpoints/install', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  rotateAgentEndpoint: (endpointId: string, enrollmentTtlHours: number | null = 24) =>
     request<OpsAgentEndpointCreated>(
       `/api/ops/agent-endpoints/${encodeURIComponent(endpointId)}/rotate`,
       {
@@ -1849,7 +1858,27 @@ export interface OpsAgentEndpointPayload {
   workspace_id: string
   name: string
   server_alias: string
-  enrollment_ttl_hours?: number
+  enrollment_ttl_hours?: number | null
+}
+
+export interface OpsAgentInstallStep {
+  label: string
+  ok: boolean
+  detail: string
+}
+
+export interface OpsAgentInstallResult {
+  endpoint_id: string
+  server_alias: string
+  server_url: string
+  status: 'installed' | 'failed'
+  node_path: string | null
+  client_path: string
+  env_path: string
+  service_path: string
+  state_dir: string
+  steps: OpsAgentInstallStep[]
+  error?: string
 }
 
 export interface OpsAgentJobInfo {

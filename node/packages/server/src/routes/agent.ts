@@ -1,6 +1,9 @@
-import { createReadStream, statSync } from 'node:fs'
+import { createReadStream, existsSync, statSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 import type { OpsDatabase } from '@ops-agent/core-db'
+import { createRemoteToolExecutor, installAgentEndpoint } from '@ops-agent/core-app'
 import type { FastifyInstance } from 'fastify'
 import {
   AgentAuthError,
@@ -16,6 +19,7 @@ import {
 } from '@ops-agent/core-agent'
 import { getEndpoint, listEndpoints, listJobs, setJobProgress } from '@ops-agent/core-db'
 
+import { decryptSecret, encryptSecret } from '../secret-box'
 import { HttpError } from '../views'
 
 function bearer(request: any): string {
@@ -81,7 +85,40 @@ function transportError(error: unknown): never {
   throw new HttpError(400, error instanceof Error ? error.message : String(error))
 }
 
+function agentClientPath(): string {
+  const candidates = [
+    process.env.OPS_AGENT_AGENT_CLIENT,
+    join(process.cwd(), 'dist', 'agent-client.mjs'),
+    join(process.cwd(), '.node-backend', 'agent-client.mjs'),
+    join(dirname(fileURLToPath(import.meta.url)), 'agent-client.mjs'),
+    resolve(process.cwd(), 'agent-client.mjs'),
+  ].filter((value): value is string => Boolean(value))
+  return candidates.find((candidate) => existsSync(candidate)) ?? ''
+}
+
 export function registerAgentRoutes(app: FastifyInstance, db: OpsDatabase): void {
+  const remoteExecutor = createRemoteToolExecutor({
+    db,
+    encrypt: encryptSecret,
+    decrypt: decryptSecret,
+  })
+
+  app.post('/api/ops/agent-endpoints/install', async (request: any) => {
+    const body = request.body ?? {}
+    const endpointId = String(body.endpoint_id ?? '').trim()
+    const serverUrl = String(body.server_url ?? '').trim()
+    const enrollmentToken = String(body.enrollment_token ?? '').trim()
+    if (!endpointId || !serverUrl || !enrollmentToken) {
+      throw new HttpError(422, 'endpoint_id、server_url、enrollment_token 不能为空')
+    }
+    return installAgentEndpoint(db, remoteExecutor, {
+      endpointId,
+      serverUrl,
+      enrollmentToken,
+      agentClientPath: agentClientPath(),
+    })
+  })
+
   app.post('/api/agent/enroll', async (request: any) => {
     const body = request.body ?? {}
     try {
@@ -136,8 +173,34 @@ export function registerAgentRoutes(app: FastifyInstance, db: OpsDatabase): void
 
   app.post('/api/agent/jobs/claim', async (request: any) => {
     try {
-      const job = claimJobFor(db, bearer(request))
-      return { job: job ? jobView(job) : null }
+      const token = bearer(request)
+      const body =
+        request.body && typeof request.body === 'object'
+          ? (request.body as Record<string, unknown>)
+          : {}
+      const rawWait = Number(body.wait_seconds ?? 0)
+      const waitMs = Number.isFinite(rawWait)
+        ? Math.max(0, Math.min(Math.trunc(rawWait), 25)) * 1000
+        : 0
+      const deadline = Date.now() + waitMs
+      let closed = false
+      const onClose = () => {
+        closed = true
+      }
+      request.raw?.once?.('close', onClose)
+      try {
+        while (true) {
+          const job = claimJobFor(db, token)
+          if (job || closed || Date.now() >= deadline) {
+            return { job: job ? jobView(job) : null }
+          }
+          await new Promise((resolve) =>
+            setTimeout(resolve, Math.min(250, Math.max(20, deadline - Date.now()))),
+          )
+        }
+      } finally {
+        request.raw?.off?.('close', onClose)
+      }
     } catch (error) {
       transportError(error)
     }

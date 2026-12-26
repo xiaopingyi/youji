@@ -48,6 +48,7 @@ export interface RemoteExecResult {
   stdout: string
   stderr: string
   code: number | null
+  timedOut?: boolean
 }
 
 export type RemoteExec = (command: string, timeoutMs?: number) => Promise<RemoteExecResult>
@@ -68,9 +69,24 @@ export interface RemoteFileBackend {
   close(): Promise<void>
 }
 
+const SENSITIVE_DIR_SEGMENTS = new Set(['.ssh', '.aws', '.ops-agent', '.gnupg', '.kube', '.oci'])
+const EXTRA_SENSITIVE_NAMES = new Set([
+  'api-token',
+  'ops-agent.db',
+  'settings.key',
+  'kubeconfig',
+  'credentials',
+  'authorized_keys',
+])
+
 export function ensureNotSensitive(path: string): void {
-  const name = path.slice(path.lastIndexOf('/') + 1).toLowerCase()
-  if (SENSITIVE_NAMES.has(name) || name.startsWith('.env.')) {
+  const normalized = path.replace(/\\/g, '/')
+  const segments = normalized.split('/').filter(Boolean).map((segment) => segment.toLowerCase())
+  if (segments.some((segment) => SENSITIVE_DIR_SEGMENTS.has(segment))) {
+    throw new RemoteFileError('敏感文件默认禁止读取/写入/备份')
+  }
+  const name = segments.at(-1) ?? ''
+  if (SENSITIVE_NAMES.has(name) || EXTRA_SENSITIVE_NAMES.has(name) || name.startsWith('.env.')) {
     throw new RemoteFileError('敏感文件默认禁止读取/写入/备份')
   }
   if (SENSITIVE_SUFFIXES.some((suffix) => name.endsWith(suffix))) {
@@ -271,20 +287,38 @@ export function createSftpBackend(options: SftpBackendOptions): RemoteFileBacken
   let session: SftpFileHandle | null = null
   let opening: Promise<SftpFileHandle> | null = null
 
+  const resetSession = () => {
+    session = null
+    opening = null
+  }
+
   const handle = (): Promise<SftpFileHandle> => {
     if (session) return Promise.resolve(session)
     if (!opening) {
-      opening = options.open().then((opened) => {
-        session = opened
-        return opened
-      })
+      opening = options
+        .open()
+        .then((opened) => {
+          session = opened
+          return opened
+        })
+        .catch((error) => {
+          opening = null
+          throw error
+        })
     }
     return opening
   }
 
   const stat = async (path: string): Promise<RemoteStat> => {
     const sftp = await handle()
-    return toRemoteStat(path, await sftp.stat(path))
+    try {
+      return toRemoteStat(path, await sftp.stat(path))
+    } catch (error) {
+      if (error instanceof Error && /关闭|closed|disconnected/i.test(error.message)) {
+        resetSession()
+      }
+      throw error
+    }
   }
 
   return {

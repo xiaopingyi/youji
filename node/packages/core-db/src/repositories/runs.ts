@@ -3,9 +3,10 @@ import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm'
 
 import type { OpsDatabase } from '../client'
 import { messages, runEvents, runs, sessionEvents, sessions } from '../schema'
+import { runInjections } from '../schema.generated'
 
 export const ACTIVE_STATUSES = ['running', 'waiting_approval', 'waiting_client_tool'] as const
-export const TERMINAL_STATUSES = ['succeeded', 'failed', 'cancelled'] as const
+export const TERMINAL_STATUSES = ['succeeded', 'failed', 'cancelled', 'budget_exceeded'] as const
 
 export type RunRow = typeof runs.$inferSelect
 export type RunEventRow = typeof runEvents.$inferSelect
@@ -262,6 +263,8 @@ export function finishRun(
   db.transaction((tx) => {
     const row = tx.select().from(runs).where(eq(runs.id, runId)).get() as RunRow | undefined
     if (!row) return
+    // CAS 守卫：已进入终态的运行不可被延迟收尾覆写（例如看门狗已判 failed 后旧循环返回 succeeded）。
+    if ((TERMINAL_STATUSES as readonly string[]).includes(row.status)) return
     tx.update(runs)
       .set({
         status: options.status,
@@ -314,6 +317,76 @@ export function listActiveRuns(db: OpsDatabase): RunRow[] {
     .where(inArray(runs.status, [...ACTIVE_STATUSES]))
     .orderBy(asc(runs.createdAt))
     .all() as RunRow[]
+}
+
+export function listChildRuns(db: OpsDatabase, parentRunId: string): RunRow[] {
+  return db
+    .select()
+    .from(runs)
+    .where(eq(runs.parentRunId, parentRunId))
+    .orderBy(asc(runs.createdAt))
+    .all() as RunRow[]
+}
+
+export interface RunInjectionRow {
+  id: string
+  runId: string
+  sessionId: string
+  sourceRunId: string | null
+  content: string
+  status: string
+  createdAt: string
+  deliveredAt: string | null
+}
+
+/** 写入一条运行中实时纠偏指令（供 /steer 与 /interject 共用）。 */
+export function enqueueRunInjection(
+  db: OpsDatabase,
+  input: { runId: string; sessionId: string; content: string; sourceRunId?: string | null },
+): RunInjectionRow {
+  const id = randomUUID()
+  const now = sqliteNow()
+  db.insert(runInjections)
+    .values({
+      id,
+      runId: input.runId,
+      sessionId: input.sessionId,
+      sourceRunId: input.sourceRunId ?? null,
+      content: input.content,
+      status: 'pending',
+      createdAt: now,
+      deliveredAt: null,
+    })
+    .run()
+  return db
+    .select()
+    .from(runInjections)
+    .where(eq(runInjections.id, id))
+    .get() as RunInjectionRow
+}
+
+/** 原子消费并标记某次运行所有待送达的插话/纠偏指令（status: pending -> delivered）。 */
+export function consumePendingRunInjections(db: OpsDatabase, runId: string): RunInjectionRow[] {
+  return db.transaction((tx) => {
+    const pending = tx
+      .select()
+      .from(runInjections)
+      .where(and(eq(runInjections.runId, runId), eq(runInjections.status, 'pending')))
+      .orderBy(asc(runInjections.createdAt), asc(runInjections.id))
+      .all() as RunInjectionRow[]
+    if (pending.length === 0) return []
+    const now = sqliteNow()
+    tx.update(runInjections)
+      .set({ status: 'delivered', deliveredAt: now })
+      .where(
+        inArray(
+          runInjections.id,
+          pending.map((item) => item.id),
+        ),
+      )
+      .run()
+    return pending.map((item) => ({ ...item, status: 'delivered', deliveredAt: now }))
+  })
 }
 
 /** 运行最近一条事件的创建时间（用于卡死检测）。 */

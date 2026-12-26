@@ -108,7 +108,7 @@ function parseJsonObject(raw: string): unknown {
 }
 
 function normalizeFact(record: Record<string, unknown>): ExtractedFact | null {
-  const allowed = ['fact', 'preference', 'decision', 'environment', 'pitfall']
+  const allowed = ['fact', 'preference', 'decision', 'environment', 'pitfall', 'architecture']
   const kind = allowed.includes(String(record.kind ?? 'fact'))
     ? String(record.kind ?? 'fact')
     : 'fact'

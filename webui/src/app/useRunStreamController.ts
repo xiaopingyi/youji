@@ -17,6 +17,7 @@ import {
   EVENT_KINDS,
   reportClientToolResult,
 } from './shared'
+import { appendUniqueRunEvent } from './sessionRunStore'
 import { getStreamText } from './streamStore'
 
 // 状态心跳、用量等穿插事件不切分思考段
@@ -162,11 +163,7 @@ export function useRunStreamController({
           setThinkingText('')
         }
         if (sameSession) {
-          setEvents((prev) =>
-            prev.some((item) => item.seq === seq)
-              ? prev
-              : [...prev, { seq, kind, payload }],
-          )
+          setEvents((prev) => appendUniqueRunEvent(prev, { seq, kind, payload }))
         }
         if (kind === 'client_tool_required') {
           const callId = String(payload.call_id ?? '')
@@ -223,12 +220,15 @@ export function useRunStreamController({
                 setMessages(list)
                 setStreamText('')
                 setThinkingText('')
+              }).catch(() => {
+                setStreamText('')
+                setThinkingText('')
               })
               void api.listRuns(run.session_id).then((list) => {
                 if (activeSessionIdRef.current === run.session_id) {
                   setRuns(list)
                 }
-              })
+              }).catch(() => undefined)
             }
             void refreshSessionContext(run.session_id)
             void refreshSessions()
@@ -240,6 +240,26 @@ export function useRunStreamController({
             }
           }
         }
+    }, {
+      onEnd: () => {
+        if (esRef.current !== stream) return
+        void api
+          .getRun(run.id)
+          .then((latest) => {
+            if (esRef.current !== stream) return
+            if (activeSessionIdRef.current === run.session_id) {
+              setActiveRun(latest)
+              if (TERMINAL_STATUSES.has(latest.status)) {
+                setBusy(false)
+                setStreamText('')
+                setThinkingText('')
+              }
+            }
+          })
+          .catch(() => {
+            if (activeSessionIdRef.current === run.session_id) setBusy(false)
+          })
+      },
     })
     esRef.current = stream
   }, [

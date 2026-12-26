@@ -1,8 +1,14 @@
 import { describe, expect, it } from 'vitest'
 
-import { parseCommand } from '../src/parser'
+import { isTreeSitterReady, parseCommand } from '../src/parser'
 
 describe('shell parser', () => {
+  it('uses real web-tree-sitter Bash AST parser', () => {
+    expect(isTreeSitterReady()).toBe(true)
+    const parsed = parseCommand('df -h /')
+    expect(parsed.parser_version).toBe('ts-bash-1')
+  })
+
   it('parses a simple command', () => {
     const parsed = parseCommand('df -h /')
     expect(parsed.status).toBe('parsed')
@@ -98,5 +104,23 @@ describe('shell parser', () => {
     const parsed = parseCommand('mytool --mode fast')
     expect(parsed.status).toBe('parsed')
     expect(parsed.nodes[0]?.subcommand_state).toBe('none')
+  })
+
+  it('strips env/sudo options with values and flags brace expansion & dangerous env overrides', () => {
+    const envChdir = parseCommand('env -C / rm -rf /var/app')
+    expect(envChdir.status).toBe('parsed')
+    expect(envChdir.nodes[0]?.executable).toBe('rm')
+
+    const envUnset = parseCommand('env -u FOO rm -rf /var/app')
+    expect(envUnset.status).toBe('parsed')
+    expect(envUnset.nodes[0]?.executable).toBe('rm')
+
+    const sudoUser = parseCommand('sudo -u root rm -rf /var/app')
+    expect(sudoUser.status).toBe('parsed')
+    expect(sudoUser.nodes[0]?.executable).toBe('rm')
+
+    expect(parseCommand('cat /etc/{shadow,passwd}').status).toBe('unresolved')
+    expect(parseCommand('LD_PRELOAD=/tmp/evil.so ls').status).toBe('unresolved')
+    expect(parseCommand('PATH=/tmp/evil ls').status).toBe('unresolved')
   })
 })

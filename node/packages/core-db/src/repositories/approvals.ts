@@ -10,7 +10,7 @@
  * 行数据按表结构原样返回（snake_case 列名经 Drizzle 映射为 camelCase 字段）。
  */
 import { randomUUID } from 'node:crypto'
-import { and, asc, desc, eq, gt, isNull, lte } from 'drizzle-orm'
+import { and, asc, desc, eq, gt, inArray, isNull, lte } from 'drizzle-orm'
 
 import type { OpsDatabase } from '../client'
 import { approvals, capabilityLeases, runs } from '../schema'
@@ -400,6 +400,18 @@ export function markApprovalExecuted(db: OpsDatabase, approvalId: string): Appro
   return getApproval(db, approvalId)
 }
 
+/** 标记已拒绝的审批已被恢复流程回传给模型，保留 rejected 状态同时避免重复消费。 */
+export function markApprovalConsumed(db: OpsDatabase, approvalId: string): ApprovalRow | null {
+  const row = getApproval(db, approvalId)
+  if (!row) return null
+  const now = sqliteNow()
+  db.update(approvals)
+    .set({ consumedAt: now })
+    .where(eq(approvals.id, approvalId))
+    .run()
+  return getApproval(db, approvalId)
+}
+
 /** 列出已批准、但运行仍停在 waiting_approval 的审批，供 Worker 恢复扫描。 */
 export function listApprovedWaiting(db: OpsDatabase): ApprovalRow[] {
   return db
@@ -407,6 +419,23 @@ export function listApprovedWaiting(db: OpsDatabase): ApprovalRow[] {
     .from(approvals)
     .innerJoin(runs, eq(approvals.runId, runs.id))
     .where(and(eq(approvals.status, 'approved'), eq(runs.status, 'waiting_approval')))
+    .all()
+    .map((row: any) => row.approvals as ApprovalRow)
+}
+
+/** 列出已决策（批准或拒绝）且尚未被恢复消费、运行仍停在 waiting_approval 的审批。 */
+export function listDecidedWaiting(db: OpsDatabase): ApprovalRow[] {
+  return db
+    .select()
+    .from(approvals)
+    .innerJoin(runs, eq(approvals.runId, runs.id))
+    .where(
+      and(
+        inArray(approvals.status, ['approved', 'rejected']),
+        isNull(approvals.consumedAt),
+        eq(runs.status, 'waiting_approval'),
+      ),
+    )
     .all()
     .map((row: any) => row.approvals as ApprovalRow)
 }

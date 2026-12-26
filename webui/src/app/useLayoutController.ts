@@ -29,7 +29,14 @@ export function useLayoutController() {
   const [panelWidth, setPanelWidth] = useState(() =>
     storedNumber('ops-agent.panel-width', 320),
   )
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
+  // 窄窗口默认收起，展开时以浮层显示完整列表（见 responsive.css）。
+  // 内嵌/隐藏视图可能报告 0 宽，此时不做自动收起，避免误判。
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(
+    () =>
+      typeof window !== 'undefined' &&
+      window.innerWidth > 0 &&
+      Boolean(window.matchMedia?.('(max-width: 980px)').matches),
+  )
 
   const startComposerResize = useCallback(
     (event: ReactPointerEvent<HTMLDivElement>) => {

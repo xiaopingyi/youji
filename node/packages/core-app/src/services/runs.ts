@@ -7,6 +7,7 @@ import {
   getSession,
   listActiveRuns,
   listApprovals,
+  listChildRuns,
   listRunEvents,
   listRuns,
   type OpsDatabase,
@@ -15,10 +16,15 @@ import {
 import { projectRunHistory } from '@ops-agent/core-context'
 
 /**
- * 停止运行并作废它还在等待的审批。
- * 运行停止后恢复链路不会再消费这些审批，留着可点击只会让用户批准一个永远不会执行的命令。
+ * 停止运行、作废待审批，并级联取消该运行派发的所有活跃子运行（防止父运行取消后子代理继续在后台消费资源）。
  */
-export function cancelRunWithApprovals(db: OpsDatabase, runId: string): RunRow | null {
+export function cancelRunWithApprovals(
+  db: OpsDatabase,
+  runId: string,
+  visited: Set<string> = new Set(),
+): RunRow | null {
+  if (visited.has(runId)) return getRun(db, runId)
+  visited.add(runId)
   const row = cancelRun(db, runId)
   if (!row) return null
   for (const approval of listApprovals(db, runId)) {
@@ -33,6 +39,9 @@ export function cancelRunWithApprovals(db: OpsDatabase, runId: string): RunRow |
       decision: 'rejected',
       decided_by: 'system:stop',
     })
+  }
+  for (const child of listChildRuns(db, runId)) {
+    cancelRunWithApprovals(db, child.id, visited)
   }
   return row
 }

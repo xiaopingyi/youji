@@ -32,7 +32,7 @@ export interface ReadonlyOptions {
   allowedRoots?: string[]
 }
 
-export const PARSER_VERSION = 'node-1'
+export const PARSER_VERSION = 'ts-bash-1'
 
 export function emptyNode(raw: string, overrides: Partial<CommandNode> = {}): CommandNode {
   return {

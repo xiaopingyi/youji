@@ -40,14 +40,15 @@ import { providerModelView as sharedEntryView } from '@ops-agent/core-app'
 import { HttpError, iso } from '../views'
 
 const appSettingsPatchBody = z.object({
+  default_permission_mode: z.enum(['full', 'auto', 'always_ask']).optional(),
   default_max_iterations: z.number().int().min(1).max(100).optional(),
   default_system_prompt: z.string().max(20000).nullish(),
   approval_ttl_minutes: z.number().int().min(1).max(1440).optional(),
   context_max_tokens: z.number().int().min(1000).max(2_000_000).optional(),
   context_ref_retention_days: z.number().int().min(1).max(3650).optional(),
   run_max_total_tokens: z.number().int().min(0).max(10_000_000).optional(),
-  run_max_active_seconds: z.number().int().min(10).max(86400).optional(),
-  run_max_tool_calls: z.number().int().min(1).max(500).optional(),
+  run_max_active_seconds: z.number().int().min(0).max(86400).optional(),
+  run_max_tool_calls: z.number().int().min(0).max(500).optional(),
   run_max_cost_usd: z.number().min(0).max(1000).optional(),
   embedding_enabled: z.boolean().optional(),
   embedding_base_url: z.string().max(500).nullish(),
@@ -113,6 +114,7 @@ function parse<T extends z.ZodTypeAny>(schema: T, value: unknown): z.infer<T> {
 export function appSettingsView(row: AppSettingsRow): Record<string, unknown> {
   return {
     id: row.id,
+    default_permission_mode: row.defaultPermissionMode || 'auto',
     default_max_iterations: row.defaultMaxIterations,
     default_system_prompt: row.defaultSystemPrompt,
     approval_ttl_minutes: row.approvalTtlMinutes,
@@ -180,6 +182,8 @@ export function registerSettingsRoutes(app: FastifyInstance, db: OpsDatabase): v
   app.put('/api/settings/app', async (request: any) => {
     const body = parse(appSettingsPatchBody, request.body)
     const patch: AppSettingsPatch = {}
+    if (body.default_permission_mode !== undefined)
+      patch.defaultPermissionMode = body.default_permission_mode
     if (body.default_max_iterations !== undefined)
       patch.defaultMaxIterations = body.default_max_iterations
     if (body.default_system_prompt !== undefined)

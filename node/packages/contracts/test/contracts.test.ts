@@ -14,8 +14,8 @@ describe('frozen contracts', () => {
       path: string
       handlers: string[]
     }>
-    expect(routes.length).toBe(301)
-    expect(new Set(routes.map((route) => route.path)).size).toBe(237)
+    expect(routes.length).toBe(303)
+    expect(new Set(routes.map((route) => route.path)).size).toBe(239)
     expect(routes.every((route) => route.path.startsWith('/api/'))).toBe(true)
     expect(routes.every((route) => route.handlers.length > 0)).toBe(true)
   })

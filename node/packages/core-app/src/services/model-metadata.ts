@@ -1,3 +1,5 @@
+import { formatErrorWithCause } from '@ops-agent/core-agent'
+
 /**
  * OpenAI 兼容端点的模型元数据读取（移植 backend/src/core/model_metadata.py）。
  *
@@ -140,7 +142,7 @@ export async function fetchModels(options: {
         redirect: 'follow',
       })
     } catch (error) {
-      errors.push(`${url}: ${error instanceof Error ? error.message : String(error)}`)
+      errors.push(`${url}: ${formatErrorWithCause(error)}`)
       continue
     }
     if (response.status === 401 || response.status === 403) {
@@ -206,9 +208,7 @@ export async function detectModelCapabilities(options: {
       redirect: 'follow',
     })
   } catch (error) {
-    throw new ModelMetadataError(
-      `读取模型元数据失败：${error instanceof Error ? error.message : String(error)}`,
-    )
+    throw new ModelMetadataError(`读取模型元数据失败：${formatErrorWithCause(error)}`)
   }
   if (response.status >= 400) {
     throw new ModelMetadataError(`模型服务 /models 返回 HTTP ${response.status}`)

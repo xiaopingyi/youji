@@ -9,6 +9,7 @@ import {
   normalizeText,
   nowIso,
   parseStringList,
+  shortQueryTokens,
   trigramQueryTokens,
 } from './ids'
 import { logOperation } from './oplog'
@@ -416,23 +417,70 @@ export function searchShortTermFts(
   query: string,
   limit = 50,
 ): ShortTermHit[] {
-  const match = ftsMatchExpression(trigramQueryTokens(query))
-  if (!match || scopeIds.length === 0) return []
+  if (scopeIds.length === 0) return []
+  const maxRows = Math.max(1, limit)
   const placeholders = scopeIds.map(() => '?').join(',')
-  const rows = sqlite
-    .prepare(
-      `SELECT s.*, bm25(short_term_memory_fts, 2.0, 2.0, 4.0, 2.0) AS fts_score
-       FROM short_term_memory_fts f
-       JOIN short_term_memory s ON s.id = f.memory_id
-       WHERE short_term_memory_fts MATCH ?
-         AND s.tenant_id = ? AND s.agent_id = ? AND s.status = 'active'
-         AND s.scope_id IN (${placeholders})
-       ORDER BY fts_score LIMIT ?`,
-    )
-    .all(match, ctx.tenantId, ctx.agentId, ...scopeIds, Math.max(1, limit)) as Array<
-    Record<string, unknown>
-  >
-  return rows.map((row) => ({ memory: toShortTerm(row), ftsScore: Number(row.fts_score ?? 0) }))
+  const match = ftsMatchExpression(trigramQueryTokens(query))
+  const seen = new Set<string>()
+  const hits: ShortTermHit[] = []
+
+  if (match) {
+    const rows = sqlite
+      .prepare(
+        `SELECT s.*, bm25(short_term_memory_fts, 2.0, 2.0, 4.0, 2.0) AS fts_score
+         FROM short_term_memory_fts f
+         JOIN short_term_memory s ON s.id = f.memory_id
+         WHERE short_term_memory_fts MATCH ?
+           AND s.tenant_id = ? AND s.agent_id = ? AND s.status = 'active'
+           AND s.scope_id IN (${placeholders})
+         ORDER BY fts_score LIMIT ?`,
+      )
+      .all(match, ctx.tenantId, ctx.agentId, ...scopeIds, maxRows) as Array<
+      Record<string, unknown>
+    >
+    for (const row of rows) {
+      const memory = toShortTerm(row)
+      seen.add(memory.id)
+      hits.push({ memory, ftsScore: Number(row.fts_score ?? 0) })
+    }
+  }
+
+  if (hits.length === 0) {
+    const shortTerms = shortQueryTokens(query, 8)
+    if (shortTerms.length > 0) {
+      const likeClauses = shortTerms
+        .map(
+          () =>
+            "(lower(f.title) LIKE ? ESCAPE '\\' OR lower(f.keywords) LIKE ? ESCAPE '\\' OR lower(f.digest) LIKE ? ESCAPE '\\' OR lower(f.summary) LIKE ? ESCAPE '\\')",
+        )
+        .join(' OR ')
+      const likeParams = shortTerms.flatMap((term) => {
+        const escaped = `%${term.replace(/[\\%_]/g, '\\$&')}%`
+        return [escaped, escaped, escaped, escaped]
+      })
+      const fallbackRows = sqlite
+        .prepare(
+          `SELECT s.*
+           FROM short_term_memory_fts f
+           JOIN short_term_memory s ON s.id = f.memory_id
+           WHERE (${likeClauses})
+             AND s.tenant_id = ? AND s.agent_id = ? AND s.status = 'active'
+             AND s.scope_id IN (${placeholders})
+           ORDER BY s.updated_at DESC LIMIT ?`,
+        )
+        .all(...likeParams, ctx.tenantId, ctx.agentId, ...scopeIds, maxRows) as Array<
+        Record<string, unknown>
+      >
+      for (const row of fallbackRows) {
+        const memory = toShortTerm(row)
+        if (seen.has(memory.id)) continue
+        seen.add(memory.id)
+        hits.push({ memory, ftsScore: -0.5 })
+        if (hits.length >= maxRows) break
+      }
+    }
+  }
+  return hits
 }
 
 export function forgetShortTermMemory(

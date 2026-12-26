@@ -36,7 +36,6 @@ import {
   DollarOutlined,
   DownloadOutlined,
   EditOutlined,
-  FieldTimeOutlined,
   FileTextOutlined,
   FilterOutlined,
   FolderOpenOutlined,
@@ -52,7 +51,6 @@ import {
   SlidersOutlined,
   StarFilled,
   ThunderboltOutlined,
-  ToolOutlined,
   UserOutlined,
   VideoCameraOutlined,
 } from '@ant-design/icons'
@@ -166,21 +164,6 @@ export function ApprovalSection({ c }: { c: SettingsController }) {
     label: value === 0 ? '不限制' : `${formatContextSize(value)} tokens`,
   }))
 
-  const durationLabel = (value: number) =>
-    value >= 3600 && value % 3600 === 0
-      ? `${value / 3600} 小时`
-      : `${Math.round(value / 60)} 分钟`
-
-  const durationOptions = withCurrent(
-    [300, 600, 900, 1800, 3600, 7200, 14400, 86400],
-    defaults?.run_max_active_seconds ?? 900,
-  ).map((value) => ({ value, label: durationLabel(value) }))
-
-  const toolCallOptions = withCurrent(
-    [10, 20, 30, 50, 100, 200],
-    defaults?.run_max_tool_calls ?? 30,
-  ).map((value) => ({ value, label: `${value} 次` }))
-
   return (
     <Form
       form={defaultsForm}
@@ -235,32 +218,6 @@ export function ApprovalSection({ c }: { c: SettingsController }) {
                   <Select
                     aria-label="Token 上限"
                     options={tokenOptions}
-                  />
-                </Form.Item>
-              }
-            />
-            <SettingsRow
-              icon={<FieldTimeOutlined />}
-              title="执行时长上限"
-              description="只计算模型和工具执行时间，不包含等待审批。"
-              control={
-                <Form.Item name="run_max_active_seconds" noStyle>
-                  <Select
-                    aria-label="执行时长上限"
-                    options={durationOptions}
-                  />
-                </Form.Item>
-              }
-            />
-            <SettingsRow
-              icon={<ToolOutlined />}
-              title="工具调用上限"
-              description="超限后不再执行新的工具。"
-              control={
-                <Form.Item name="run_max_tool_calls" noStyle>
-                  <Select
-                    aria-label="工具调用上限"
-                    options={toolCallOptions}
                   />
                 </Form.Item>
               }

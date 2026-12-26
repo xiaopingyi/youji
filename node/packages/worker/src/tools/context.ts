@@ -1,4 +1,4 @@
-import { readContextRefContent, type AgentTool } from '@ops-agent/core-agent'
+import { readContextRefContent, redactHistoryText, type AgentTool } from '@ops-agent/core-agent'
 import {
   createKnowledgeService,
   embedTexts,
@@ -7,6 +7,7 @@ import {
   searchProjectMemories,
 } from '@ops-agent/core-app'
 import {
+  getContextRef,
   getDocument,
   getDocumentChunk,
   getPage,
@@ -276,7 +277,9 @@ export function contextHandlers(deps: ToolDeps): Record<string, ToolHandler> {
       const ref = String(arguments_.ref ?? '').trim()
       if (!ref) return { content: 'ref 不能为空', isError: true }
       try {
-        const content = readContextRefContent(deps.db, ref, session?.id ?? null)
+        const original = readContextRefContent(deps.db, ref, session?.id ?? null)
+        const historical = getContextRef(deps.db, ref)?.runId !== runId
+        const content = historical ? redactHistoryText(original) : original
         const offset = Math.max(0, Math.trunc(Number(arguments_.offset ?? 0)) || 0)
         const maxChars = Math.max(
           500,
@@ -286,7 +289,7 @@ export function contextHandlers(deps: ToolDeps): Record<string, ToolHandler> {
         const end = offset + chunk.length
         return {
           content:
-            `[ref=${ref}，原文 ${content.length} 字符，本次返回 ${offset}-${end}]\n` +
+            `[ref=${ref}，${historical ? '历史结果已脱敏，' : ''}原文 ${content.length} 字符，本次返回 ${offset}-${end}]\n` +
             chunk +
             (end < content.length ? '\n…（还有更多内容，可用 offset 继续读取）' : ''),
         }
@@ -328,10 +331,20 @@ export function contextHandlers(deps: ToolDeps): Record<string, ToolHandler> {
       const requested = Array.isArray(arguments_.types)
         ? (arguments_.types as unknown[]).map(String)
         : ['memory', 'knowledge', 'wiki', 'history']
-      const terms = query
+      const rawTerms = query
         .toLowerCase()
-        .split(/[\s,，;；:：]+/)
+        .split(/[\s,，;；:：?!？！。、()（）]+/)
         .filter((term) => term.length > 0)
+      const termSet = new Set<string>()
+      for (const raw of rawTerms) {
+        if (raw.length <= 24) termSet.add(raw)
+        for (const cjkRun of raw.match(/[\u3400-\u9fff]{2,}/g) ?? []) {
+          for (let i = 0; i + 2 <= cjkRun.length && termSet.size < 32; i += 1) {
+            termSet.add(cjkRun.slice(i, i + 2))
+          }
+        }
+      }
+      const terms = [...termSet]
       const items: Array<Record<string, unknown>> = []
       if (requested.includes('memory')) {
         const config = resolveEmbeddingConfig(deps.db)
@@ -389,10 +402,7 @@ export function contextHandlers(deps: ToolDeps): Record<string, ToolHandler> {
             `${page.title} ${page.contentMd} ${page.category} ${page.scopeId}`.toLowerCase()
           const matched = terms.filter((term) => haystack.includes(term)).length
           if (matched === 0) continue
-          const occurrences = terms.reduce(
-            (sum, term) => sum + haystack.split(term).length - 1,
-            0,
-          )
+          const occurrences = terms.reduce((sum, term) => sum + haystack.split(term).length - 1, 0)
           const index = terms
             .map((term) => page.contentMd.toLowerCase().indexOf(term))
             .filter((value) => value >= 0)

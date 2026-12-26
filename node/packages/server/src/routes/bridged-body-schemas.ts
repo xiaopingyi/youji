@@ -24,6 +24,9 @@ const MANUAL_BRIDGED_BODY_SCHEMAS: Record<string, z.ZodTypeAny> = {
   'settings.ssh-config.import': z
     .object({ aliases: z.array(z.string().min(1)).min(1, '请选择要导入的 SSH 主机') })
     .passthrough(),
+  'settings.model-imports.import': z
+    .object({ ids: z.array(z.string().trim().min(1)).min(1, '请选择要导入的模型') })
+    .passthrough(),
   'settings.model-candidates.fetch': z
     .object({
       base_url: z.string().trim().optional(),

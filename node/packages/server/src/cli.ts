@@ -37,12 +37,19 @@ import {
   createNotificationService,
   createRemoteAgentTools,
   createRemoteToolExecutor,
+  installGlobalProxyFetch,
   notifyRunFinished,
   recordInteraction,
   runCheckScan,
   seedBuiltinExperts,
 } from '@ops-agent/core-app'
-import { buildRunRuntime, loadMcpTools, runWorkerOnce, runtimeBudget } from '@ops-agent/worker'
+import {
+  buildRunRuntime,
+  loadMcpTools,
+  closeMcpPool,
+  runWorkerOnce,
+  runtimeBudget,
+} from '@ops-agent/worker'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { eq } from 'drizzle-orm'
 import { dirname, join, resolve } from 'node:path'
@@ -73,6 +80,7 @@ function openRuntimeDb(env: NodeJS.ProcessEnv = process.env) {
   const memoryIndexed = migrateMemorySearch(sqlite)
   if (memoryIndexed > 0) console.log(`[db] 记忆全文索引已重建：${memoryIndexed} 条`)
   migrateRetiredFeatures(sqlite)
+  installGlobalProxyFetch(db, decryptSecret)
   return { sqlite, db }
 }
 
@@ -224,6 +232,7 @@ async function runAsk(question: string, env: NodeJS.ProcessEnv): Promise<number>
     const budget = runtimeBudget(db)
     const runtime = buildRunRuntime({
       db,
+      encrypt: encryptSecret,
       decrypt: decryptSecret,
       systemPrompt: env.OPS_AGENT_SYSTEM_PROMPT,
       maxSteps: budget.maxSteps,
@@ -247,6 +256,7 @@ async function runAsk(question: string, env: NodeJS.ProcessEnv): Promise<number>
     console.log(finished.answer ?? '')
     return 0
   } finally {
+    closeMcpPool(db)
     await remoteExecutor.close().catch(() => undefined)
     sqlite.close()
   }
@@ -277,12 +287,13 @@ async function runWorkerOnceMode(env: NodeJS.ProcessEnv): Promise<number> {
     try {
       runtime = buildRunRuntime({
         db,
+        encrypt: encryptSecret,
         decrypt: decryptSecret,
         systemPrompt: env.OPS_AGENT_SYSTEM_PROMPT,
         maxSteps: budget.maxSteps,
         maxTotalTokens: budget.maxTotalTokens,
         remoteTools: createRemoteAgentTools(remoteExecutor),
-        mcpTools: () => loadMcpTools(db, { decrypt: decryptSecret }),
+        mcpTools: (options) => loadMcpTools(db, { decrypt: decryptSecret, ...options }),
         scanWorkspace: (input) => runCheckScan(db, remoteExecutor, input),
       })
     } catch (error) {
@@ -311,6 +322,7 @@ async function runWorkerOnceMode(env: NodeJS.ProcessEnv): Promise<number> {
     console.log(`已执行运行 ${run.id}`)
     return 0
   } finally {
+    closeMcpPool(db)
     await remoteExecutor.close().catch(() => undefined)
     sqlite.close()
   }
@@ -415,6 +427,7 @@ async function runEvalAgents(args: string[], env: NodeJS.ProcessEnv): Promise<nu
     const budget = runtimeBudget(db)
     const runtime = buildRunRuntime({
       db,
+      encrypt: encryptSecret,
       decrypt: decryptSecret,
       systemPrompt: env.OPS_AGENT_SYSTEM_PROMPT,
       maxSteps: budget.maxSteps,
@@ -516,6 +529,7 @@ async function runEvalAgents(args: string[], env: NodeJS.ProcessEnv): Promise<nu
     console.log(JSON.stringify(summary, null, 2))
     return 0
   } finally {
+    closeMcpPool(db)
     await remoteExecutor.close().catch(() => undefined)
     sqlite.close()
   }

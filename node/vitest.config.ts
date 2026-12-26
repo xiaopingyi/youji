@@ -25,6 +25,7 @@ export default defineConfig({
   },
   test: {
     include: ['packages/**/*.test.ts'],
+    setupFiles: ['./scripts/vitest-setup.ts'],
     environment: 'node',
     // 全量并行时 shell/agent-client 用例会 spawn 进程，5s 默认超时在负载下会误报。
     testTimeout: 20_000,

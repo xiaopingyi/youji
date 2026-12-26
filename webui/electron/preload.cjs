@@ -12,6 +12,11 @@ contextBridge.exposeInMainWorld('opsDesktop', {
   openSessionWindow: (sessionId) =>
     ipcRenderer.invoke('ops-agent:open-session-window', String(sessionId)),
   getApiToken: () => ipcRenderer.invoke('ops-agent:api-token'),
+  getBootstrapToken: () => ipcRenderer.invoke('ops-agent:bootstrap-token'),
+  getConnection: () => ipcRenderer.invoke('ops-agent:connection'),
+  saveConnection: (input) => ipcRenderer.invoke('ops-agent:connection-save', input ?? {}),
+  getDeviceToken: () => ipcRenderer.invoke('ops-agent:device-token'),
+  getApiOrigin: () => ipcRenderer.invoke('ops-agent:api-origin'),
   rpcInvoke: (method, payload) =>
     ipcRenderer.invoke('ops-agent:rpc-invoke', String(method), payload ?? {}),
   rpcSubscribe: (method, payload) =>

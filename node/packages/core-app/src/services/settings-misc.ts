@@ -40,11 +40,19 @@ const DEFAULT_LOCAL_TOOLS: LocalToolsSettings = {
   sensitivePaths: [
     '~/.ssh',
     '~/.aws',
+    '~/.azure',
+    '~/.oci',
+    '~/.docker',
+    '~/.npmrc',
+    '~/.git-credentials',
+    '~/.netrc',
     '~/.config/gcloud',
     '~/.kube',
     '~/.gnupg',
     '~/.ops-agent',
     '~/Library/Keychains',
+    '~/Library/Cookies',
+    '~/Library/Application Support/Google/Chrome',
   ],
 }
 

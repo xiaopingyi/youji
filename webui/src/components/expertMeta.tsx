@@ -1,7 +1,9 @@
 import type { ComponentType } from 'react'
 import {
   AlertOutlined,
+  ApiOutlined,
   BugOutlined,
+  CloudServerOutlined,
   DashboardOutlined,
   DatabaseOutlined,
   DeploymentUnitOutlined,
@@ -17,6 +19,7 @@ import type { AgentInfo } from '../api'
 
 /** 分类 → 图标键；专家表单按分类自动取图标 */
 export const CATEGORY_ICON_KEYS: Record<string, string> = {
+  配置: 'api',
   巡检: 'monitor',
   故障诊断: 'bug',
   日志分析: 'log',
@@ -28,6 +31,8 @@ export const CATEGORY_ICON_KEYS: Record<string, string> = {
 }
 
 export const EXPERT_ICONS: Record<string, ComponentType> = {
+  api: ApiOutlined,
+  server: CloudServerOutlined,
   monitor: DashboardOutlined,
   disk: DatabaseOutlined,
   bug: BugOutlined,

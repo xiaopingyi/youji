@@ -43,9 +43,8 @@ export function createRunEventsStreamHandler(
       }
       const run = getRun(db, runId)
       if (
-        run &&
-        (TERMINAL_STATUSES as readonly string[]).includes(run.status) &&
-        events.length === 0
+        !run ||
+        ((TERMINAL_STATUSES as readonly string[]).includes(run.status) && events.length === 0)
       ) {
         stopped = true
         end?.()
@@ -54,7 +53,8 @@ export function createRunEventsStreamHandler(
       timer = setTimeout(tick, pollMs)
     }
 
-    tick()
+    // 推迟到下一宏任务首轮回放，确保 RPC subscribe 先向桌面端返回 { ok: true } 再推送事件，避免竞态丢事件。
+    timer = setTimeout(tick, 0)
     return () => {
       stopped = true
       if (timer) clearTimeout(timer)

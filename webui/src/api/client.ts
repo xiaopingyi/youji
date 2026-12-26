@@ -105,6 +105,13 @@ async function tryRpcFetch(url: string, options: RequestInit): Promise<Response 
 function resolveApiToken(): Promise<string | null> {
   const bridge = window.opsDesktop
   if (bridge?.getApiToken) {
+    // 远程模式下设备凭证优先：本机 api-token 对远程后端无效。
+    if (remoteMode && bridge.getDeviceToken) {
+      return bridge.getDeviceToken().then(
+        (token) => token || null,
+        () => null,
+      )
+    }
     return bridge.getApiToken().then(
       (token) => token || null,
       () => null,
@@ -163,16 +170,58 @@ export async function request<T>(url: string, options?: RequestInit): Promise<T>
   return (await response.json()) as T
 }
 
-// 浏览器里走 Vite 代理（相对路径）；Electron 以 file:// 加载时直连本机 API
+/**
+ * 后端地址。
+ *
+ * 三种来源，优先级从高到低：
+ * 1. 桌面端连远程服务器：由主进程从 connection.json 给出（启动时已确定）
+ * 2. 构建期 VITE_API_BASE（自定义部署）
+ * 3. 浏览器走相对路径（同源/Vite 代理）；Electron 本机模式连 127.0.0.1
+ *
+ * 注意：不能在模块顶层同步读取 —— IPC 是异步的，而 withBase 被大量同步调用。
+ * 所以启动时先 `await initApiBase()`（见 main.tsx），之后所有调用都能拿到正确值。
+ */
 const CONFIGURED_API_BASE = import.meta.env.VITE_API_BASE as string | undefined
-const API_BASE =
-  CONFIGURED_API_BASE ??
-  (typeof window !== 'undefined' && window.location.protocol === 'file:'
-    ? 'http://127.0.0.1:8787'
-    : '')
+let resolvedApiBase: string | null = null
+
+function fallbackApiBase(): string {
+  if (CONFIGURED_API_BASE) return CONFIGURED_API_BASE
+  if (typeof window !== 'undefined' && window.location.protocol === 'file:') {
+    return 'http://127.0.0.1:8787'
+  }
+  return ''
+}
+
+/** 启动时调用一次：桌面端向主进程确认实际后端地址。 */
+export async function initApiBase(): Promise<void> {
+  if (resolvedApiBase !== null) return
+  const bridge = typeof window === 'undefined' ? undefined : window.opsDesktop
+  if (bridge?.getApiOrigin) {
+    try {
+      const origin = await bridge.getApiOrigin()
+      resolvedApiBase = typeof origin === 'string' && origin ? origin.replace(/\/+$/, '') : fallbackApiBase()
+      return
+    } catch {
+      // IPC 失败时退回默认，不让整个应用起不来。
+    }
+  }
+  resolvedApiBase = fallbackApiBase()
+}
 
 export function withBase(path: string): string {
-  return `${API_BASE}${path}`
+  // 未调用 initApiBase 时（测试、旧入口）退回同步可得的默认值。
+  return `${resolvedApiBase ?? fallbackApiBase()}${path}`
+}
+
+/** 当前是否连接远程服务器（决定是否携带设备凭证、是否隐藏本机专属功能）。 */
+let remoteMode = false
+
+export function isRemoteConnection(): boolean {
+  return remoteMode
+}
+
+export function setRemoteMode(value: boolean): void {
+  remoteMode = value
 }
 
 export function auditQuery(

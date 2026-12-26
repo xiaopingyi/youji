@@ -98,6 +98,27 @@ describe('context tools', () => {
     expect(denied.content).toContain('不属于当前会话')
   })
 
+  it('跨运行回读历史引用保持脱敏，而当前运行可读取已获准结果', async () => {
+    const db = createDatabase()
+    const session = createSession(db, { title: '历史引用' })
+    const previous = createRun(db, { sessionId: session.id, question: '读取配置' })
+    const stored = archiveToolResult(db, {
+      sessionId: session.id,
+      runId: previous.id,
+      callId: 'sensitive-read',
+      content: `password=synthetic-secret\n${'x'.repeat(9000)}`,
+    })
+    const runtime = buildRunRuntime({ db, model, permissionMode: 'auto' })
+    const tool = runtime.tools.find((item) => item.name === 'read_context_ref')!
+    const sameRun = await runtime.callTool(tool, { ref: stored.ref }, previous.id)
+    expect(sameRun.content).toContain('synthetic-secret')
+    const current = createRun(db, { sessionId: session.id, question: '看历史结论' })
+    const historical = await runtime.callTool(tool, { ref: stored.ref }, current.id)
+    expect(historical.content).not.toContain('synthetic-secret')
+    expect(historical.content).toContain('[REDACTED]')
+    expect(historical.content).toContain('历史结果已脱敏')
+  })
+
   it('search_session_history 检索本会话历史并排除当前运行', async () => {
     const db = createDatabase()
     const session = createSession(db, { title: '检索' })

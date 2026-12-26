@@ -142,6 +142,15 @@ export function retrieve(
     }
   }
 
+  // 过期/需核实的长期记忆降权（0.5×），保证新鲜活跃记忆优先排在前面。
+  for (const item of fused.values()) {
+    if (item.kind !== 'long_term') continue
+    const memory = getMemoryRecord(sqlite, ctx, item.id)
+    if (!memory) continue
+    const view = buildView(sqlite, ctx, memory, now)
+    if (view.needsVerification) item.score *= 0.5
+  }
+
   const ranked = [...fused.values()].sort((a, b) => b.score - a.score)
   const hits: RetrievalHit[] = []
   let usedTokens = 0

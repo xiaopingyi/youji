@@ -6,9 +6,12 @@ import {
   BarChartOutlined,
   BgColorsOutlined,
   BookOutlined,
+  CloudServerOutlined,
   FileProtectOutlined,
+  LaptopOutlined,
   FolderOpenOutlined,
   GatewayOutlined,
+  GlobalOutlined,
   InfoCircleOutlined,
   SafetyCertificateOutlined,
 } from '@ant-design/icons'
@@ -16,6 +19,7 @@ import {
 export type SectionKey =
   | 'model'
   | 'connections'
+  | 'proxy'
   | 'servers'
   | 'nodes'
   | 'links'
@@ -27,6 +31,9 @@ export type SectionKey =
   | 'local'
   | 'monitor'
   | 'appearance'
+  | 'devices'
+  | 'remote'
+  | 'remote-access'
   | 'advanced'
 
 export interface NavItem {
@@ -63,6 +70,15 @@ export const NAV_ITEMS: NavItem[] = [
       '统一管理目标服务器、跳板机/堡垒机节点、连接链路和动态口令（SSH 主机与凭据）；四类配置在同一页面完成。',
     group: 'connection',
     icon: <GatewayOutlined />,
+  },
+  {
+    key: 'proxy',
+    label: '网络代理',
+    hint: '模型请求与出站代理',
+    description:
+      '配置大模型调用、模型拉取与联网请求使用的出站代理，支持跟随系统代理或手动填写 HTTP/HTTPS/SOCKS5 代理（账号密码选填）。',
+    group: 'connection',
+    icon: <GlobalOutlined />,
   },
   {
     key: 'external',
@@ -108,6 +124,33 @@ export const NAV_ITEMS: NavItem[] = [
       '查看 Token 与费用趋势、消耗去向和运行预算，并检索本机操作、审批与配置变更记录。',
     group: 'system',
     icon: <BarChartOutlined />,
+  },
+  {
+    key: 'remote',
+    label: '远程连接',
+    hint: '本机或已部署的服务器',
+    description:
+      '选择使用本机内置后端，还是连接一台已部署的 YOUJI 服务器；多台设备可共用同一台服务器。',
+    group: 'system',
+    icon: <CloudServerOutlined />,
+  },
+  {
+    key: 'remote-access',
+    label: '远程访问',
+    hint: '访问范围与安全前置条件',
+    description:
+      '查看当前访问范围（仅本机 / 局域网 / 公网），并在开启公网前确认安全条件是否满足。',
+    group: 'system',
+    icon: <GlobalOutlined />,
+  },
+  {
+    key: 'devices',
+    label: '设备',
+    hint: '已授权设备与接入请求',
+    description:
+      '查看并管理已授权设备；新设备接入需要在这里批准，并选择其权限级别。',
+    group: 'system',
+    icon: <LaptopOutlined />,
   },
   {
     key: 'appearance',

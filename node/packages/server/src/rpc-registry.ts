@@ -19,6 +19,7 @@ import {
   createSessionExtrasService,
   createSettingsConnectionsWriteService,
   createSettingsModelsService,
+  createModelImportService,
   createSettingsMiscService,
   createSettingsOtpService,
   createOpsBackupService,
@@ -62,6 +63,10 @@ import {
   refreshWikiForWorkspace,
   alertRuleView,
   checkRuleView,
+  defaultsView,
+  proxySettingsView,
+  saveProxySettings,
+  testProxySettingsPayload,
 } from '@ops-agent/core-app'
 import type { OpsDatabase, ScheduledTaskInput } from '@ops-agent/core-db'
 import {
@@ -70,6 +75,7 @@ import {
   createRule,
   deleteSecret,
   getAppSettings,
+  getApproval,
   getDocument,
   listDeliveries,
   listScheduledTasks,
@@ -86,6 +92,8 @@ import {
 import type { FastifyInstance } from 'fastify'
 
 import { HttpError, messageViews } from './views'
+import { checkWrite } from './access-control'
+import type { DeviceContext } from './device-auth'
 import { taskStateView } from './routes/session-extras'
 import { decryptSecret, encryptSecret } from './secret-box'
 import { approvalView } from './routes/approvals'
@@ -93,12 +101,30 @@ import { documentView } from './routes/knowledge'
 import { changeView } from './routes/ops-changes'
 import { pageView, versionView } from './routes/ops-wiki'
 import { customView, mcpView } from './routes/settings-tooling'
-import { accessNodeViews, nodeView, serverDetailView, serverView } from './routes/settings-connections'
+import {
+  accessNodeViews,
+  nodeView,
+  serverDetailView,
+  serverView,
+} from './routes/settings-connections'
 import { linkView, profileView } from './routes/settings-links'
 import { runView } from './routes/runs'
 import { buildSessionPatch, sessionView } from './routes/sessions'
 import { modelProviderView } from './routes/settings'
 import { endpointView, jobView } from './routes/agent'
+
+function requireDeviceWrite(
+  db: OpsDatabase,
+  device: DeviceContext | undefined,
+  sessionId: string | null = null,
+): void {
+  const result = checkWrite(db, device, sessionId)
+  if (result.allowed) return
+  throw new RpcError(
+    result.reason === 'lease' ? 'conflict' : 'permission_denied',
+    result.detail ?? '当前设备无权执行操作',
+  )
+}
 
 function storeProviderSecrets(
   db: OpsDatabase,
@@ -163,7 +189,11 @@ function scheduledInput(payload: Record<string, unknown>): Partial<ScheduledTask
   return out
 }
 
-export function createRpcServices(db: OpsDatabase): RpcServiceRegistry {
+export function createRpcServices(
+  db: OpsDatabase,
+  sharedExecutor?: ReturnType<typeof createRemoteToolExecutor>,
+  requestDevice?: DeviceContext,
+): RpcServiceRegistry {
   const sessions = createSessionService(db)
   const runs = createRunService(db)
   const approvals = createApprovalService(db)
@@ -178,6 +208,12 @@ export function createRpcServices(db: OpsDatabase): RpcServiceRegistry {
   const cipher = { encrypt: encryptSecret, decrypt: decryptSecret }
   const settingsConnections = createSettingsConnectionsWriteService(db, cipher)
   const settingsModels = createSettingsModelsService(db)
+  const modelImport = createModelImportService(db, {
+    isDesktop: process.env.OPS_AGENT_DESKTOP === '1',
+    storeApiKey: (providerId, apiKey) => {
+      upsertSecret(db, `secret://model/${providerId}/apiKey`, encryptSecret(apiKey))
+    },
+  })
   const settingsMisc = createSettingsMiscService(db)
   const settingsOtp = createSettingsOtpService(db, cipher)
   const opsBackup = createOpsBackupService(db)
@@ -382,6 +418,7 @@ export function createRpcServices(db: OpsDatabase): RpcServiceRegistry {
       create: (payload: any) => {
         const approvalId = String(payload?.approval_id ?? '')
         if (!approvalId) throw new RpcError('invalid_argument', 'approval_id 不能为空')
+        requireDeviceWrite(db, requestDevice, getApproval(db, approvalId)?.sessionId ?? null)
         const inactiveReason = inactiveApprovalRunReason(db, approvalId)
         if (inactiveReason) throw new RpcError('conflict', inactiveReason)
         const result = approvals.decide(approvalId, {
@@ -416,7 +453,7 @@ export function createRpcServices(db: OpsDatabase): RpcServiceRegistry {
       workspaceId: p.workspace_id ?? null,
       projectAlias: p.project_alias ?? null,
       projectAliases: p.project_aliases ?? [],
-      permissionMode: p.permission_mode ?? null,
+      permissionMode: p.permission_mode ?? getAppSettings(db).defaultPermissionMode ?? null,
       planApproval: p.plan_approval ?? null,
       goalMode: p.goal_mode ?? null,
       goalMaxRounds: p.goal_max_rounds ?? null,
@@ -494,36 +531,39 @@ export function createRpcServices(db: OpsDatabase): RpcServiceRegistry {
       try {
         return linkView(
           writeSettings.connections.create({
-          name,
-          targetId,
-          ...(payload?.description !== undefined
-            ? { description: payload.description as string | null }
-            : {}),
-          ...(payload?.group_name !== undefined
-            ? { groupName: payload.group_name as string | null }
-            : {}),
-          ...(payload?.node_ids !== undefined ? { nodeIds: payload.node_ids as string[] } : {}),
-          ...(payload?.resource_strategy !== undefined
-            ? { resourceStrategy: payload.resource_strategy as string | null }
-            : {}),
-          ...(payload?.resource_value !== undefined
-            ? { resourceValue: payload.resource_value as string | null }
-            : {}),
-          ...(payload?.resource_pattern !== undefined
-            ? { resourcePattern: payload.resource_pattern as string | null }
-            : {}),
-          ...(payload?.expected_address !== undefined
-            ? { expectedAddress: payload.expected_address as string | null }
-            : {}),
-          ...(payload?.is_default !== undefined
-            ? { isDefault: Boolean(payload.is_default) }
-            : {}),
+            name,
+            targetId,
+            ...(payload?.description !== undefined
+              ? { description: payload.description as string | null }
+              : {}),
+            ...(payload?.group_name !== undefined
+              ? { groupName: payload.group_name as string | null }
+              : {}),
+            ...(payload?.node_ids !== undefined ? { nodeIds: payload.node_ids as string[] } : {}),
+            ...(payload?.resource_strategy !== undefined
+              ? { resourceStrategy: payload.resource_strategy as string | null }
+              : {}),
+            ...(payload?.resource_value !== undefined
+              ? { resourceValue: payload.resource_value as string | null }
+              : {}),
+            ...(payload?.resource_pattern !== undefined
+              ? { resourcePattern: payload.resource_pattern as string | null }
+              : {}),
+            ...(payload?.expected_address !== undefined
+              ? { expectedAddress: payload.expected_address as string | null }
+              : {}),
+            ...(payload?.is_default !== undefined
+              ? { isDefault: Boolean(payload.is_default) }
+              : {}),
             ...(payload?.enabled !== undefined ? { enabled: Boolean(payload.enabled) } : {}),
           }),
         )
       } catch (error) {
         if (error instanceof RpcError) throw error
-        throw new RpcError('invalid_argument', error instanceof Error ? error.message : String(error))
+        throw new RpcError(
+          'invalid_argument',
+          error instanceof Error ? error.message : String(error),
+        )
       }
     },
     update: (payload: any) => {
@@ -789,23 +829,27 @@ export function createRpcServices(db: OpsDatabase): RpcServiceRegistry {
         writeOps.dataSources.create({
           name,
           workspaceId,
-        ...(payload?.kind !== undefined ? { kind: payload.kind as string | null } : {}),
-        ...(payload?.endpoint !== undefined ? { endpoint: payload.endpoint as string | null } : {}),
-        ...(payload?.port !== undefined ? { port: payload.port as number | null } : {}),
-        ...(payload?.database !== undefined
-          ? { database: payload.database as string | null }
-          : {}),
-        ...(payload?.username !== undefined
-          ? { username: payload.username as string | null }
-          : {}),
-        ...(payload?.password_ciphertext !== undefined
-          ? { passwordCiphertext: payload.password_ciphertext as string | null }
-          : {}),
-        ...(payload?.options !== undefined
-          ? { options: payload.options as Record<string, unknown> }
-          : {}),
-        ...(payload?.server_id !== undefined ? { serverId: payload.server_id as string | null } : {}),
-        ...(payload?.enabled !== undefined ? { enabled: Boolean(payload.enabled) } : {}),
+          ...(payload?.kind !== undefined ? { kind: payload.kind as string | null } : {}),
+          ...(payload?.endpoint !== undefined
+            ? { endpoint: payload.endpoint as string | null }
+            : {}),
+          ...(payload?.port !== undefined ? { port: payload.port as number | null } : {}),
+          ...(payload?.database !== undefined
+            ? { database: payload.database as string | null }
+            : {}),
+          ...(payload?.username !== undefined
+            ? { username: payload.username as string | null }
+            : {}),
+          ...(payload?.password_ciphertext !== undefined
+            ? { passwordCiphertext: payload.password_ciphertext as string | null }
+            : {}),
+          ...(payload?.options !== undefined
+            ? { options: payload.options as Record<string, unknown> }
+            : {}),
+          ...(payload?.server_id !== undefined
+            ? { serverId: payload.server_id as string | null }
+            : {}),
+          ...(payload?.enabled !== undefined ? { enabled: Boolean(payload.enabled) } : {}),
           ...(payload?.read_only !== undefined ? { readOnly: Boolean(payload.read_only) } : {}),
         }),
       )
@@ -816,19 +860,17 @@ export function createRpcServices(db: OpsDatabase): RpcServiceRegistry {
         ...(payload?.kind !== undefined ? { kind: payload.kind as string | null } : {}),
         ...(payload?.endpoint !== undefined ? { endpoint: payload.endpoint as string | null } : {}),
         ...(payload?.port !== undefined ? { port: payload.port as number | null } : {}),
-        ...(payload?.database !== undefined
-          ? { database: payload.database as string | null }
-          : {}),
-        ...(payload?.username !== undefined
-          ? { username: payload.username as string | null }
-          : {}),
+        ...(payload?.database !== undefined ? { database: payload.database as string | null } : {}),
+        ...(payload?.username !== undefined ? { username: payload.username as string | null } : {}),
         ...(payload?.password_ciphertext !== undefined
           ? { passwordCiphertext: payload.password_ciphertext as string | null }
           : {}),
         ...(payload?.options !== undefined
           ? { options: payload.options as Record<string, unknown> }
           : {}),
-        ...(payload?.server_id !== undefined ? { serverId: payload.server_id as string | null } : {}),
+        ...(payload?.server_id !== undefined
+          ? { serverId: payload.server_id as string | null }
+          : {}),
         ...(payload?.enabled !== undefined ? { enabled: Boolean(payload.enabled) } : {}),
         ...(payload?.read_only !== undefined ? { readOnly: Boolean(payload.read_only) } : {}),
       })
@@ -1038,6 +1080,10 @@ export function createRpcServices(db: OpsDatabase): RpcServiceRegistry {
       return { id, deleted: true }
     },
   }
+  services['settings.model-imports'] = {
+    list: () => modelImport.scan(),
+    import: (payload: any) => modelImport.apply(payload ?? {}),
+  }
   services['settings.model-providers.set-default'] = {
     create: (payload: any) => {
       const row = settingsModels.providers.setDefault(String(payload?.provider_id ?? ''))
@@ -1047,9 +1093,7 @@ export function createRpcServices(db: OpsDatabase): RpcServiceRegistry {
   }
   services['settings.model-providers.models'] = {
     create: (payload: any) => {
-      const providerId = String(
-        payload?.provider_id ?? payload?.providerId ?? '',
-      )
+      const providerId = String(payload?.provider_id ?? payload?.providerId ?? '')
       if (!providerId) throw new RpcError('invalid_argument', 'provider_id 不能为空')
       const input = (item: any) => ({
         id: item?.id ?? null,
@@ -1059,18 +1103,14 @@ export function createRpcServices(db: OpsDatabase): RpcServiceRegistry {
         protocol: item?.protocol ?? null,
         contextWindow: item?.context_window ?? item?.contextWindow ?? null,
         maxOutputTokens: item?.max_output_tokens ?? item?.maxOutputTokens ?? null,
-        contextBudgetTokens:
-          item?.context_budget_tokens ?? item?.contextBudgetTokens ?? null,
+        contextBudgetTokens: item?.context_budget_tokens ?? item?.contextBudgetTokens ?? null,
         contextSource: item?.context_source ?? item?.contextSource ?? null,
-        inputPricePerMillion:
-          item?.input_price_per_million ?? item?.inputPricePerMillion ?? null,
+        inputPricePerMillion: item?.input_price_per_million ?? item?.inputPricePerMillion ?? null,
         outputPricePerMillion:
           item?.output_price_per_million ?? item?.outputPricePerMillion ?? null,
         reasoningMode: item?.reasoning_mode ?? item?.reasoningMode ?? null,
-        reasoningEffort:
-          item?.reasoning_effort ?? item?.reasoningEffort ?? null,
-        reasoningBudgetTokens:
-          item?.reasoning_budget_tokens ?? item?.reasoningBudgetTokens ?? null,
+        reasoningEffort: item?.reasoning_effort ?? item?.reasoningEffort ?? null,
+        reasoningBudgetTokens: item?.reasoning_budget_tokens ?? item?.reasoningBudgetTokens ?? null,
         extraBodyJson: item?.extra_body_json ?? item?.extraBodyJson ?? null,
         supportsTools: item?.supports_tools ?? item?.supportsTools ?? null,
         enabled: item?.enabled ?? null,
@@ -1099,8 +1139,33 @@ export function createRpcServices(db: OpsDatabase): RpcServiceRegistry {
     },
   }
   services['settings.model-entries'] = {
-    update: (payload: any) =>
-      settingsModels.models.update(String(payload?.entry_id ?? ''), payload ?? {}),
+    update: (payload: any) => {
+      const id = String(payload?.entry_id ?? '')
+      // REST 桥透传的是蛇形字段，仓储层只认驼峰；这里逐项归一，避免保存被静默忽略。
+      const patch = {
+        displayName: payload?.display_name ?? payload?.displayName,
+        protocol: payload?.protocol,
+        contextWindow: payload?.context_window ?? payload?.contextWindow,
+        maxOutputTokens: payload?.max_output_tokens ?? payload?.maxOutputTokens,
+        contextBudgetTokens: payload?.context_budget_tokens ?? payload?.contextBudgetTokens,
+        contextSource: payload?.context_source ?? payload?.contextSource,
+        inputPricePerMillion: payload?.input_price_per_million ?? payload?.inputPricePerMillion,
+        outputPricePerMillion: payload?.output_price_per_million ?? payload?.outputPricePerMillion,
+        reasoningMode: payload?.reasoning_mode ?? payload?.reasoningMode,
+        reasoningEffort: payload?.reasoning_effort ?? payload?.reasoningEffort,
+        reasoningBudgetTokens: payload?.reasoning_budget_tokens ?? payload?.reasoningBudgetTokens,
+        extraBodyJson:
+          typeof payload?.extra_body === 'object' && payload.extra_body !== null
+            ? JSON.stringify(payload.extra_body)
+            : (payload?.extra_body_json ?? payload?.extraBodyJson),
+        supportsTools: payload?.supports_tools ?? payload?.supportsTools,
+        enabled: payload?.enabled,
+        isDefault: payload?.is_default ?? payload?.isDefault,
+      }
+      const row = settingsModels.models.update(id, patch)
+      if (!row) throw new RpcError('not_found', '模型条目不存在')
+      return row
+    },
     delete: (payload: any) => {
       const id = String(payload?.entry_id ?? '')
       if (!settingsModels.models.remove(id)) throw new RpcError('not_found', '模型条目不存在')
@@ -1116,11 +1181,82 @@ export function createRpcServices(db: OpsDatabase): RpcServiceRegistry {
   }
   services['settings.defaults'] = {
     ...(services['settings.defaults'] ?? {}),
-    update: (payload: any) => settingsModels.defaults.update(payload ?? {}),
+    update: (payload: any) => {
+      const p = (payload ?? {}) as Record<string, unknown>
+      const rawPermission = p.default_permission_mode ?? p.defaultPermissionMode
+      let defaultPermissionMode: string | undefined
+      if (rawPermission !== undefined) {
+        const candidate = String(rawPermission).trim()
+        if (!['always_ask', 'auto', 'full'].includes(candidate)) {
+          throw new RpcError(
+            'invalid_argument',
+            'default_permission_mode 仅支持 always_ask / auto / full',
+          )
+        }
+        defaultPermissionMode = candidate
+      }
+      settingsModels.defaults.update({
+        ...(defaultPermissionMode !== undefined ? { defaultPermissionMode } : {}),
+        ...(p.default_max_iterations !== undefined || p.defaultMaxIterations !== undefined
+          ? { defaultMaxIterations: Number(p.default_max_iterations ?? p.defaultMaxIterations) }
+          : {}),
+        ...(p.default_system_prompt !== undefined || p.defaultSystemPrompt !== undefined
+          ? {
+              defaultSystemPrompt: (p.default_system_prompt ?? p.defaultSystemPrompt) as
+                | string
+                | null,
+            }
+          : {}),
+        ...(p.approval_ttl_minutes !== undefined || p.approvalTtlMinutes !== undefined
+          ? { approvalTtlMinutes: Number(p.approval_ttl_minutes ?? p.approvalTtlMinutes) }
+          : {}),
+        ...(p.context_max_tokens !== undefined || p.contextMaxTokens !== undefined
+          ? { contextMaxTokens: Number(p.context_max_tokens ?? p.contextMaxTokens) }
+          : {}),
+        ...(p.context_ref_retention_days !== undefined || p.contextRefRetentionDays !== undefined
+          ? {
+              contextRefRetentionDays: Number(
+                p.context_ref_retention_days ?? p.contextRefRetentionDays,
+              ),
+            }
+          : {}),
+        ...(p.run_max_total_tokens !== undefined || p.runMaxTotalTokens !== undefined
+          ? { runMaxTotalTokens: Number(p.run_max_total_tokens ?? p.runMaxTotalTokens) }
+          : {}),
+        ...(p.run_max_active_seconds !== undefined || p.runMaxActiveSeconds !== undefined
+          ? { runMaxActiveSeconds: Number(p.run_max_active_seconds ?? p.runMaxActiveSeconds) }
+          : {}),
+        ...(p.run_max_tool_calls !== undefined || p.runMaxToolCalls !== undefined
+          ? { runMaxToolCalls: Number(p.run_max_tool_calls ?? p.runMaxToolCalls) }
+          : {}),
+        ...(p.run_max_cost_usd !== undefined || p.runMaxCostUsd !== undefined
+          ? { runMaxCostUsd: Number(p.run_max_cost_usd ?? p.runMaxCostUsd) }
+          : {}),
+      })
+      return defaultsView(db)
+    },
   }
   services['settings.embedding'] = {
     ...(services['settings.embedding'] ?? {}),
     update: (payload: any) => settingsModels.embedding.update(payload ?? {}),
+  }
+  services['settings.proxy'] = {
+    list: () => proxySettingsView(db, { forceRefreshSystem: true }),
+    update: (payload: any) => {
+      try {
+        return saveProxySettings(db, (payload ?? {}) as never, {
+          encrypt: encryptSecret,
+          decrypt: decryptSecret,
+        })
+      } catch (error) {
+        throw new RpcError(
+          'invalid_argument',
+          error instanceof Error ? error.message : String(error),
+        )
+      }
+    },
+    test: (payload: any) =>
+      testProxySettingsPayload(db, (payload ?? {}) as never, { decrypt: decryptSecret }),
   }
   services['settings.otp-credentials'] = {
     ...(services['settings.otp-credentials'] ?? {}),
@@ -1188,9 +1324,7 @@ export function createRpcServices(db: OpsDatabase): RpcServiceRegistry {
           ? { pathGlob: payload.path_glob as string | null }
           : {}),
         ...(payload?.kind !== undefined ? { kind: String(payload.kind) } : {}),
-        ...(payload?.destination !== undefined
-          ? { destination: String(payload.destination) }
-          : {}),
+        ...(payload?.destination !== undefined ? { destination: String(payload.destination) } : {}),
         namePattern,
         ...(payload?.max_size_bytes !== undefined
           ? { maxSizeBytes: Number(payload.max_size_bytes) }
@@ -1221,9 +1355,7 @@ export function createRpcServices(db: OpsDatabase): RpcServiceRegistry {
           ? { pathGlob: payload.path_glob as string | null }
           : {}),
         ...(payload?.kind !== undefined ? { kind: String(payload.kind) } : {}),
-        ...(payload?.destination !== undefined
-          ? { destination: String(payload.destination) }
-          : {}),
+        ...(payload?.destination !== undefined ? { destination: String(payload.destination) } : {}),
         ...(payload?.name_pattern !== undefined
           ? { namePattern: String(payload.name_pattern) }
           : {}),
@@ -1525,7 +1657,14 @@ export function createRpcServices(db: OpsDatabase): RpcServiceRegistry {
         name: String(payload?.name ?? '').trim(),
         serverAlias: String(payload?.server_alias ?? '').trim(),
         ...(payload?.enrollment_ttl_hours !== undefined
-          ? { ttlHours: Number(payload.enrollment_ttl_hours) }
+          ? {
+              ttlHours:
+                payload.enrollment_ttl_hours === null ||
+                payload.enrollment_ttl_hours === 'never' ||
+                Number(payload.enrollment_ttl_hours) === 0
+                  ? null
+                  : Number(payload.enrollment_ttl_hours),
+            }
           : {}),
       })
       return { ...endpointView(result.endpoint), enrollment_token: result.enrollmentToken }
@@ -1560,7 +1699,16 @@ export function createRpcServices(db: OpsDatabase): RpcServiceRegistry {
     create: (payload: any) => {
       const result = opsEndpoints.endpoints.rotate(
         String(payload?.endpoint_id ?? ''),
-        payload ?? {},
+        payload?.enrollment_ttl_hours !== undefined
+          ? {
+              ttlHours:
+                payload.enrollment_ttl_hours === null ||
+                payload.enrollment_ttl_hours === 'never' ||
+                Number(payload.enrollment_ttl_hours) === 0
+                  ? null
+                  : Number(payload.enrollment_ttl_hours),
+            }
+          : {},
       )
       if (!result) throw new RpcError('not_found', 'Agent 端点不存在')
       return { ...endpointView(result.endpoint), enrollment_token: result.enrollmentToken }
@@ -1641,23 +1789,16 @@ export function createRpcServices(db: OpsDatabase): RpcServiceRegistry {
     list: (payload: any) => {
       const workspaceId = String(payload?.workspace_id ?? '')
       const coverage = opsProjects.checkCoverage(workspaceId)
-      return checkCoverageView(
-        coverage,
-        opsProjects.findings(workspaceId, { status: 'active' }),
-      )
+      return checkCoverageView(coverage, opsProjects.findings(workspaceId, { status: 'active' }))
     },
   }
   services['ops.projects.findings'] = {
     list: (payload: any) =>
-      opsProjects
-        .findings(String(payload?.workspace_id ?? ''), payload ?? {})
-        .map(findingView),
+      opsProjects.findings(String(payload?.workspace_id ?? ''), payload ?? {}).map(findingView),
   }
   services['ops.projects.metrics'] = {
     list: (payload: any) =>
-      opsProjects
-        .metrics(String(payload?.workspace_id ?? ''), payload ?? {})
-        .map(metricSampleView),
+      opsProjects.metrics(String(payload?.workspace_id ?? ''), payload ?? {}).map(metricSampleView),
   }
   services['ops.projects.monitoring'] = {
     list: (payload: any) => opsProjects.monitoring(String(payload?.workspace_id ?? '')),
@@ -1742,11 +1883,13 @@ export function createRpcServices(db: OpsDatabase): RpcServiceRegistry {
       }),
   }
   const merged = createReadServiceRegistry(db)
-  const remoteExecutor = createRemoteToolExecutor({
-    db,
-    encrypt: encryptSecret,
-    decrypt: decryptSecret,
-  })
+  const remoteExecutor =
+    sharedExecutor ??
+    createRemoteToolExecutor({
+      db,
+      encrypt: encryptSecret,
+      decrypt: decryptSecret,
+    })
   for (const [service, operations] of Object.entries(services)) {
     merged[service] = { ...(merged[service] ?? {}), ...operations }
   }

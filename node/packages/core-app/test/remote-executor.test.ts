@@ -118,6 +118,33 @@ describe('remote tool executor', () => {
     expect(executor.resolveServer('missing')).toBeNull()
   })
 
+  it('validates ad-hoc jump hosts for run_command', async () => {
+    const { executor } = setup()
+    for (const [jumps, message] of [
+      [['missing'], '跳板服务器不在授权列表'],
+      [['web-1'], '跳板不能包含目标自身'],
+      [['web-1', 'web-1'], 'jump_hosts 不能重复'],
+    ] as const) {
+      const result = await executor.run('run_command', {
+        host: 'web-1',
+        command: 'uptime',
+        jump_hosts: [...jumps],
+      })
+      expect(result.ok).toBe(false)
+      expect(result.content).toContain(message)
+    }
+  })
+
+  it('rejects ad-hoc jump chains outside the authorized target list', async () => {
+    const { executor } = setup()
+    await expect(executor.exec('web-1', 'uptime', 1000, ['missing'])).rejects.toThrow(
+      '跳板服务器不在授权列表',
+    )
+    await expect(executor.exec('web-1', 'uptime', 1000, ['web-1'])).rejects.toThrow(
+      '跳板不能包含目标自身',
+    )
+  })
+
   it('returns ok=false instead of throwing for unknown hosts and tools', async () => {
     const { executor } = setup()
     await expect(
@@ -287,5 +314,60 @@ describe('remote tool executor', () => {
     })
     expect(cleaned.ok).toBe(true)
     expect(listBackups(db, { serverId: server.id })).toHaveLength(1)
+  })
+
+  it('reports explicit timeout and exit-code details instead of bare empty output', async () => {
+    const { db, dir, backend } = setup()
+    createServerTarget(db, {
+      alias: 'jump-1',
+      name: 'jump-1',
+      address: '10.0.0.10',
+      sshUser: 'ops',
+      sshPort: 22,
+      passwordCiphertext: 'cipher',
+    })
+    let nextResult: { stdout: string; stderr: string; code: number | null; timedOut?: boolean } = {
+      stdout: '',
+      stderr: '',
+      code: null,
+      timedOut: true,
+    }
+    const executor = createRemoteToolExecutor({
+      db,
+      encrypt: (plaintext) => `enc:${plaintext}`,
+      decrypt: (payload) => (payload.startsWith('enc:') ? payload.slice(4) : 'password'),
+      localRoot: join(dir, 'ops_backups'),
+      backendFactory: async () => backend,
+      execFactory: () => async () => nextResult,
+    })
+
+    const jumpTimeout = await executor.run('run_shell', {
+      host: 'web-1',
+      jump_hosts: ['jump-1'],
+      command: 'sleep 999',
+      timeout_seconds: 120,
+    })
+    expect(jumpTimeout.ok).toBe(false)
+    expect(jumpTimeout.content).toContain('120s 超时未结束，已终止')
+
+    nextResult = { stdout: 'step 1 ok\n', stderr: '', code: null, timedOut: true }
+    const directTimeout = await executor.run('run_shell', {
+      host: 'web-1',
+      command: 'sleep 999',
+      timeout_seconds: 45,
+    })
+    expect(directTimeout.ok).toBe(false)
+    expect(directTimeout.content).toContain('step 1 ok')
+    expect(directTimeout.content).toContain('45s 超时未结束，已终止')
+
+    nextResult = { stdout: '', stderr: '', code: 2, timedOut: false }
+    const silentFail = await executor.run('run_shell', {
+      host: 'web-1',
+      jump_hosts: ['jump-1'],
+      command: 'false',
+      timeout_seconds: 30,
+    })
+    expect(silentFail.ok).toBe(false)
+    expect(silentFail.content).toContain('退出码 2')
   })
 })

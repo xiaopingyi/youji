@@ -22,6 +22,7 @@ import {
 } from '@ops-agent/core-db'
 
 import {
+  CHECK_COMMAND,
   CHECK_TYPES,
   enqueueCheckScan,
   evaluateRule,
@@ -117,6 +118,8 @@ const DIRTY = [
   '640 root shadow /etc/shadow',
   '__OPS_CHECK_SUDOERS__',
   'root ALL=(ALL) NOPASSWD: ALL',
+  '__OPS_CHECK_SUDOERS_STATUS__',
+  'ok',
   '__OPS_CHECK_AUTHKEYS__',
   '666 root /root/.ssh/authorized_keys',
   '__OPS_CHECK_CRON_PERMS__',
@@ -195,6 +198,8 @@ const CLEAN = [
   '640 root shadow /etc/shadow',
   '__OPS_CHECK_SUDOERS__',
   '',
+  '__OPS_CHECK_SUDOERS_STATUS__',
+  'ok',
   '__OPS_CHECK_AUTHKEYS__',
   '600 root /root/.ssh/authorized_keys',
   '__OPS_CHECK_CRON_PERMS__',
@@ -291,6 +296,39 @@ describe('parseCheckOutput', () => {
     expect(ctx.raw).not.toContain('supersecret')
     expect(ctx.raw).not.toContain('Bearer abc')
   })
+
+  it('识别被行数上限截断的采集段', () => {
+    const truncated = CLEAN.replace(
+      '__OPS_CHECK_INODE__',
+      '__OPS_CHECK_TRUNC_DISK__\n__OPS_CHECK_INODE__',
+    )
+    expect(parseCheckOutput(truncated).truncated_sections).toEqual(['DISK'])
+  })
+
+  it('采集脚本为所有可截断段输出覆盖标记', () => {
+    const sections = [
+      'SSH',
+      'EMPTY_PW',
+      'SUDOERS',
+      'AUTHKEYS',
+      'CRON_PERMS',
+      'WORLD_WRITABLE',
+      'SUID',
+      'PORTS',
+      'DISK',
+      'INODE',
+      'FAILED',
+      'RO',
+      'TMP_EXEC',
+      'TMP_HIDDEN',
+      'LDPRELOAD',
+      'MINER',
+      'CRON_SUSPICIOUS',
+    ]
+    for (const section of sections) {
+      expect(CHECK_COMMAND).toContain(`__OPS_CHECK_TRUNC_${section}__`)
+    }
+  })
 })
 
 describe('evaluateRule', () => {
@@ -342,10 +380,35 @@ describe('evaluateRule', () => {
     })
   }
 
+  it('sudoers 段缺失或读取失败时跳过，不判定为安全', () => {
+    const missing = parseCheckOutput('__OPS_CHECK_ID__\n0\n')
+    expect(evaluateRule(rule('sudoers_nopasswd', {}), missing)[0]).toMatchObject({
+      status: 'skipped',
+      summary: 'sudoers 段未采集',
+    })
+    const unreadable = parseCheckOutput(
+      CLEAN.replace('__OPS_CHECK_SUDOERS_STATUS__\nok', '__OPS_CHECK_SUDOERS_STATUS__\nerror'),
+    )
+    expect(evaluateRule(rule('sudoers_nopasswd', {}), unreadable)[0]).toMatchObject({
+      status: 'skipped',
+      summary: '无法确认 sudoers 读取状态',
+    })
+  })
+
   it('marks unknown check types as error', () => {
     const outcomes = evaluateRule(rule('not_a_check'), ctx)
     expect(outcomes[0]).toMatchObject({ status: 'error' })
     expect(outcomes[0]?.summary).toContain('未知检查类型')
+  })
+
+  it('采集段被截断时不能把未出现的项目判为正常', () => {
+    const truncated = parseCheckOutput(
+      CLEAN.replace('__OPS_CHECK_INODE__', '__OPS_CHECK_TRUNC_DISK__\n__OPS_CHECK_INODE__'),
+    )
+    const outcomes = evaluateRule(rule('disk_usage', { warning: 80, critical: 90 }), truncated)
+    expect(outcomes).toHaveLength(1)
+    expect(outcomes[0]).toMatchObject({ status: 'skipped' })
+    expect(outcomes[0]?.summary).toContain('截断')
   })
 })
 
@@ -368,7 +431,13 @@ describe('runCheckScan', () => {
     const observations = db.select().from(opsObservations).all()
     expect(observations.length).toBeGreaterThan(0)
     expect(observations.every((row) => batchIds.has(row.batchId))).toBe(true)
-    expect(db.select().from(opsFacts).all().every((row) => batchIds.has(row.batchId))).toBe(true)
+    expect(
+      db
+        .select()
+        .from(opsFacts)
+        .all()
+        .every((row) => batchIds.has(row.batchId)),
+    ).toBe(true)
 
     const clean = await runCheckScan(db, executor(CLEAN), { workspaceId: workspace.id })
     expect(clean.status).toBe('succeeded')
@@ -389,6 +458,66 @@ describe('runCheckScan', () => {
     })
     expect(result.status).toBe('partial')
     expect(result.progress).toMatchObject({ planned: 1, skipped: 1 })
+  })
+
+  it('未采集到磁盘数据时保留已有隐患，恢复采集后才解除', async () => {
+    const { db, workspace } = setup()
+    await runCheckScan(db, executor(DIRTY), { workspaceId: workspace.id })
+    const diskFinding = () =>
+      listFindings(db, { host: 's1' }).find((item) =>
+        String(item.title ?? '').includes('磁盘使用率'),
+      )
+    expect(diskFinding()?.status).toBe('open')
+
+    // 第二轮没有磁盘段落：规则跳过，不能把上一轮的隐患当成已恢复。
+    const noDisk = CLEAN.split('\n')
+      .filter((line) => !line.startsWith('/dev/sda1'))
+      .join('\n')
+    await runCheckScan(db, executor(noDisk), { workspaceId: workspace.id })
+    expect(diskFinding()?.status).toBe('open')
+
+    // 第三轮正常采集到低使用率，才允许解除。
+    await runCheckScan(db, executor(CLEAN), { workspaceId: workspace.id })
+    expect(diskFinding()?.status).toBe('resolved')
+  })
+
+  it('磁盘采集被截断时，未出现在结果中的旧隐患保持未解决', async () => {
+    const { db, workspace } = setup()
+    const crowded = CLEAN.replace(
+      '/dev/sda1 ext4 100 10 90 10% /',
+      '/dev/sda1 ext4 100 10 90 10% /\n/dev/sdb1 ext4 100 95 5 95% /data',
+    ).replace(
+      '/dev/sda1 100 10 90 10% /',
+      '/dev/sda1 100 10 90 10% /\n/dev/sdb1 100 95 5 95% /data',
+    )
+    await runCheckScan(db, executor(crowded), { workspaceId: workspace.id })
+    const dataFinding = () =>
+      listFindings(db, { host: 's1' }).find(
+        (item) =>
+          item.ruleId === 'builtin:disk_usage_high' && String(item.title ?? '').includes('/data'),
+      )
+    expect(dataFinding()?.status).toBe('open')
+
+    // 第二轮只采集到前 50 行：/data 被挤掉，但整段带有截断标记。
+    const truncated = CLEAN.replace(
+      '__OPS_CHECK_INODE__',
+      '__OPS_CHECK_TRUNC_DISK__\n__OPS_CHECK_INODE__',
+    )
+    const second = await runCheckScan(db, executor(truncated), { workspaceId: workspace.id })
+    expect(second.status).toBe('succeeded')
+    expect(dataFinding()?.status).toBe('open')
+    expect(
+      db
+        .select()
+        .from(checkResults)
+        .all()
+        .filter((row) => row.ruleId === 'builtin:disk_usage_high')
+        .at(-1)?.status,
+    ).toBe('skipped')
+
+    // 第三轮完整采集且低使用率，才解除。
+    await runCheckScan(db, executor(CLEAN), { workspaceId: workspace.id })
+    expect(dataFinding()?.status).toBe('resolved')
   })
 
   it('records per-rule errors when collection fails', async () => {
@@ -448,7 +577,7 @@ describe('巡检接口视图', () => {
   it('“待处理”筛选包含 open 状态，视图字段为下划线命名', async () => {
     const { db, workspace } = setup()
     await runCheckScan(db, executor(DIRTY), { workspaceId: workspace.id })
-    const findings = createOpsProjectsService(db).findings(workspace.id, { status: "active" })
+    const findings = createOpsProjectsService(db).findings(workspace.id, { status: 'active' })
     expect(findings.length).toBeGreaterThan(0)
     const view = findingView(findings[0]!)
     expect(view).toMatchObject({
@@ -465,7 +594,10 @@ describe('巡检接口视图', () => {
     )
     expect(coverage.workspace_id).toBe(workspace.id)
     expect(coverage.last_checked_at).toBeTruthy()
-    expect(coverage.summary.findings).toMatchObject({ open: findings.length, active: findings.length })
+    expect(coverage.summary.findings).toMatchObject({
+      open: findings.length,
+      active: findings.length,
+    })
     expect(coverage.rules[0]).toHaveProperty('rule_id')
   })
 })

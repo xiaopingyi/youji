@@ -24,6 +24,22 @@ export interface AppSettingsPatch {
   embeddingBaseUrl?: string | null
   embeddingModel?: string | null
   opsMonitoringEnabled?: boolean
+  defaultPermissionMode?: string
+  proxyMode?: string
+  proxyUrl?: string | null
+  proxyUsername?: string | null
+  proxyNoProxy?: string | null
+}
+
+const VALID_PERMISSION_MODES = new Set(['always_ask', 'auto', 'full'])
+const VALID_PROXY_MODES = new Set(['system', 'custom', 'direct'])
+
+function normalizePermissionMode(value: string | null | undefined): string {
+  return value && VALID_PERMISSION_MODES.has(value) ? value : 'auto'
+}
+
+function normalizeProxyModeValue(value: string | null | undefined): string {
+  return value && VALID_PROXY_MODES.has(value) ? value : 'system'
 }
 
 export const DEFAULT_APP_SETTINGS: AppSettingsRow = {
@@ -35,29 +51,52 @@ export const DEFAULT_APP_SETTINGS: AppSettingsRow = {
   contextMaxTokens: 12000,
   contextRefRetentionDays: 30,
   runMaxTotalTokens: 200000,
-  runMaxActiveSeconds: 900,
-  runMaxToolCalls: 30,
+  runMaxActiveSeconds: 0,
+  runMaxToolCalls: 0,
   runMaxCostUsd: 0,
   embeddingEnabled: false,
   embeddingBaseUrl: null,
   embeddingModel: null,
   opsMonitoringEnabled: false,
+  defaultPermissionMode: 'auto',
+  proxyMode: 'system',
+  proxyUrl: null,
+  proxyUsername: null,
+  proxyNoProxy: null,
   updatedAt: '1970-01-01 00:00:00',
 }
 
 export function getAppSettings(db: OpsDatabase): AppSettingsRow {
   const row = db.select().from(appSettings).where(eq(appSettings.id, 'default')).get() as
     AppSettingsRow | undefined
-  return row ?? { ...DEFAULT_APP_SETTINGS }
+  if (!row) return { ...DEFAULT_APP_SETTINGS }
+  return {
+    ...row,
+    defaultPermissionMode: normalizePermissionMode(row.defaultPermissionMode),
+    proxyMode: normalizeProxyModeValue(row.proxyMode),
+  }
 }
 
 export function upsertAppSettings(db: OpsDatabase, patch: AppSettingsPatch): AppSettingsRow {
   return db.transaction((tx) => {
     const existing = tx.select().from(appSettings).where(eq(appSettings.id, 'default')).get() as
       AppSettingsRow | undefined
+    const normalizedPatch: AppSettingsPatch = {
+      ...patch,
+      ...(patch.defaultPermissionMode !== undefined
+        ? { defaultPermissionMode: normalizePermissionMode(patch.defaultPermissionMode) }
+        : {}),
+      ...(patch.proxyMode !== undefined
+        ? { proxyMode: normalizeProxyModeValue(patch.proxyMode) }
+        : {}),
+    }
     const merged = {
       ...(existing ?? DEFAULT_APP_SETTINGS),
-      ...patch,
+      ...normalizedPatch,
+      defaultPermissionMode: normalizePermissionMode(
+        normalizedPatch.defaultPermissionMode ?? existing?.defaultPermissionMode,
+      ),
+      proxyMode: normalizeProxyModeValue(normalizedPatch.proxyMode ?? existing?.proxyMode),
       id: 'default',
       updatedAt: sqliteNow(),
     } as AppSettingsRow

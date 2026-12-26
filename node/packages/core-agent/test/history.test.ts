@@ -5,9 +5,11 @@ import { afterEach, describe, expect, it } from 'vitest'
 
 import {
   appendRunEvent,
+  appendSessionEvent,
   applySchema,
   createRun,
   finishRun,
+  messages,
   openDatabase,
   readSchemaFile,
   sessions,
@@ -77,9 +79,7 @@ function failedRunWithTrace(db: OpsDatabase): string {
 function traceMessage(db: OpsDatabase, options: Parameters<typeof buildSessionHistory>[3]) {
   const items = buildSessionHistory(db, 's-1', 'system', options)
   return items
-    .filter((item) =>
-      String(item.message.content ?? '').includes('工具过程'),
-    )
+    .filter((item) => String(item.message.content ?? '').includes('工具过程'))
     .map((item) => String(item.message.content ?? ''))
     .join('\n')
 }
@@ -153,6 +153,149 @@ describe('buildSessionHistory 执行过程回填', () => {
     const trace = traceMessage(db, { traceRunIds: [run.id] })
     expect(trace).not.toContain('supersecret')
     expect(trace).toContain('[REDACTED]')
+  })
+})
+
+describe('当前问题与历史任务隔离', () => {
+  it('当前用户问题排在历史工具记录之后且只出现一次', () => {
+    const db = setup()
+    failedRunWithTrace(db)
+    const current = createRun(db, { sessionId: 's-1', question: '3849的密码是什么呢' })
+    const items = buildSessionHistory(db, 's-1', 'system', { currentRunId: current.id })
+    expect(items.at(-1)?.message).toEqual({ role: 'user', content: current.question })
+    expect(items.filter((item) => item.message.content === current.question)).toHaveLength(1)
+    const trace = items.find((item) => item.message.content?.includes('历史工具过程'))
+    expect(trace?.message.content).toContain('以当前用户问题为准')
+    expect(items.some((item) => item.message.role === 'tool')).toBe(true)
+  })
+
+  it('上一任务成功后不再注入更早的失败任务工具链', () => {
+    const db = setup()
+    failedRunWithTrace(db)
+    const completed = createRun(db, { sessionId: 's-1', question: '迁移已经完成' })
+    finishRun(db, completed.id, { status: 'succeeded', answer: '完成' })
+    const current = createRun(db, { sessionId: 's-1', question: '3849的密码是什么呢' })
+    const items = buildSessionHistory(db, 's-1', 'system', { currentRunId: current.id })
+    expect(items.some((item) => item.message.role === 'tool')).toBe(false)
+    expect(items.some((item) => item.message.content?.includes('历史工具过程'))).toBe(false)
+    expect(items.at(-1)?.message.content).toBe(current.question)
+  })
+
+  it('当前运行不读取之后排队问题及其回答', () => {
+    const db = setup()
+    const current = createRun(db, { sessionId: 's-1', question: '查询密码' })
+    const later = createRun(db, { sessionId: 's-1', question: '下一任务重置密码' })
+    const inserted = db
+      .insert(messages)
+      .values({
+        sessionId: 's-1',
+        role: 'assistant',
+        content: '后续任务回答',
+        attachmentIds: [],
+      })
+      .run()
+    appendSessionEvent(db, {
+      sessionId: 's-1',
+      runId: later.id,
+      kind: 'message',
+      role: 'assistant',
+      content: '后续任务回答',
+      payload: { message_id: Number(inserted.lastInsertRowid) },
+    })
+    const items = buildSessionHistory(db, 's-1', 'system', { currentRunId: current.id })
+    const contents = items.map((item) => item.message.content ?? '').join('\n')
+    expect(contents).not.toContain(later.question)
+    expect(contents).not.toContain('后续任务回答')
+    expect(items.at(-1)?.message.content).toBe(current.question)
+  })
+
+  it('无用户消息编号的自动续跑失败也保留为紧邻中断证据', () => {
+    const db = setup()
+    const earlier = createRun(db, { sessionId: 's-1', question: '开始目标任务' })
+    finishRun(db, earlier.id, { status: 'succeeded', answer: '阶段完成' })
+    const automatic = createRun(db, {
+      sessionId: 's-1',
+      question: '继续目标',
+      recordUserMessage: false,
+      autoContinue: true,
+    })
+    appendRunEvent(db, automatic.id, 'tool_call', {
+      id: 'automatic-read',
+      name: 'run_shell',
+      arguments: { command: 'read status' },
+    })
+    appendRunEvent(db, automatic.id, 'tool_result', {
+      id: 'automatic-read',
+      name: 'run_shell',
+      ok: true,
+      content: 'AUTOMATIC_EVIDENCE',
+    })
+    finishRun(db, automatic.id, { status: 'failed', error: '中断' })
+    const current = createRun(db, { sessionId: 's-1', question: '继续' })
+    const items = buildSessionHistory(db, 's-1', 'system', { currentRunId: current.id })
+    expect(items.some((item) => item.message.content?.includes('AUTOMATIC_EVIDENCE'))).toBe(true)
+    expect(items.at(-1)?.message.content).toBe(current.question)
+  })
+
+  it('自动续跑晚到的回答仍保留，但不读取之后排队的问题', () => {
+    const db = setup()
+    const automatic = createRun(db, {
+      sessionId: 's-1',
+      question: '继续目标',
+      recordUserMessage: false,
+      autoContinue: true,
+    })
+    const current = createRun(db, { sessionId: 's-1', question: '查询密码' })
+    const later = createRun(db, { sessionId: 's-1', question: '以后的任务' })
+    const inserted = db
+      .insert(messages)
+      .values({
+        sessionId: 's-1',
+        role: 'assistant',
+        content: 'AUTOMATIC_LATE_ANSWER',
+        attachmentIds: [],
+      })
+      .run()
+    appendSessionEvent(db, {
+      sessionId: 's-1',
+      runId: automatic.id,
+      kind: 'message',
+      role: 'assistant',
+      content: 'AUTOMATIC_LATE_ANSWER',
+      payload: { message_id: Number(inserted.lastInsertRowid) },
+    })
+    const items = buildSessionHistory(db, 's-1', 'system', { currentRunId: current.id })
+    expect(items.map((item) => item.message.content)).toContain('AUTOMATIC_LATE_ANSWER')
+    expect(items.map((item) => item.message.content)).not.toContain(later.question)
+    const automaticItems = buildSessionHistory(db, 's-1', 'system', { currentRunId: automatic.id })
+    expect(automaticItems.map((item) => item.message.content)).not.toContain(current.question)
+    expect(automaticItems.at(-1)?.message.content).toBe(automatic.question)
+  })
+
+  it('排队期间完成的上一任务回答仍作为背景保留', () => {
+    const db = setup()
+    const previous = createRun(db, { sessionId: 's-1', question: '迁移容器' })
+    const current = createRun(db, { sessionId: 's-1', question: '查询密码' })
+    const inserted = db
+      .insert(messages)
+      .values({
+        sessionId: 's-1',
+        role: 'assistant',
+        content: '上一任务迁移完成',
+        attachmentIds: [],
+      })
+      .run()
+    appendSessionEvent(db, {
+      sessionId: 's-1',
+      runId: previous.id,
+      kind: 'message',
+      role: 'assistant',
+      content: '上一任务迁移完成',
+      payload: { message_id: Number(inserted.lastInsertRowid) },
+    })
+    const items = buildSessionHistory(db, 's-1', 'system', { currentRunId: current.id })
+    expect(items.map((item) => item.message.content)).toContain('上一任务迁移完成')
+    expect(items.at(-1)?.message.content).toBe(current.question)
   })
 })
 

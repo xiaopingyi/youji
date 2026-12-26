@@ -83,13 +83,18 @@ import {
   type SettingsStatus,
 } from '../api'
 import { AboutSection } from './settings/AboutSection'
+import { DevicesSection } from './settings/DevicesSection'
+import { RemoteConnectionSection } from './settings/RemoteConnectionSection'
+import { RemoteAccessSection } from './settings/RemoteAccessSection'
 import { AppearanceSection } from './settings/AppearanceSection'
 import { ConnectionsSection } from './settings/ConnectionsSection'
 import { CommandPolicySection } from './settings/CommandPolicySection'
 import { ApprovalSection } from './settings/ApprovalSection'
 import { LocalResourcesSection } from './settings/LocalResourcesSection'
 import { ModelSection } from './settings/ModelSection'
+import { ProxySection } from './settings/ProxySection'
 import { UsageAuditSection } from './settings/UsageAuditSection'
+import { ModelImportModal } from './settings/modals/ModelImportModal'
 import { ProviderModal } from './settings/modals/ProviderModal'
 import { ServerModal } from './settings/modals/ServerModal'
 import { RecordingModal } from './settings/modals/RecordingModal'
@@ -249,6 +254,8 @@ export function SettingsPage(props: SettingsPageProps) {
     reloadAfterChange,
     openProviderModels,
     openProviderModal,
+    openModelImport,
+    modelImportLoading,
     saveProvider,
     openServerModal,
     saveServer,
@@ -306,6 +313,8 @@ export function SettingsPage(props: SettingsPageProps) {
         return <ModelSection c={c} />
       case 'connections':
         return <ConnectionsSection c={c} />
+      case 'proxy':
+        return <ProxySection />
       case 'external':
         return <ExternalToolsSettings onChanged={onChanged} />
       case 'approval':
@@ -326,6 +335,12 @@ export function SettingsPage(props: SettingsPageProps) {
             onColorPaletteChange={props.onColorPaletteChange}
           />
         )
+      case 'devices':
+        return <DevicesSection />
+      case 'remote':
+        return <RemoteConnectionSection />
+      case 'remote-access':
+        return <RemoteAccessSection />
       case 'advanced':
         return <AboutSection c={c} />
       default:
@@ -508,6 +523,15 @@ export function SettingsPage(props: SettingsPageProps) {
                   </Tooltip>
                 </div>
               )}
+              {section === 'model' && window.opsDesktop?.isDesktop && (
+                <Button
+                  icon={<ImportOutlined />}
+                  loading={modelImportLoading}
+                  onClick={openModelImport}
+                >
+                  从其他客户端导入
+                </Button>
+              )}
               {section === 'model' && (
                 <Button
                   type="primary"
@@ -541,6 +565,8 @@ export function SettingsPage(props: SettingsPageProps) {
       </Content>
 
       <ProviderModal c={c} />
+
+      <ModelImportModal c={c} />
 
       <ProviderModelsModal
         provider={modelsProvider}

@@ -10,8 +10,11 @@ import type { AgentTool, ChatRequest, ChatResponse, ModelClient } from '@ops-age
 import {
   appendSessionEvent,
   applySchema,
+  approvals,
   createCommandPolicyRule,
+  createCustomTool,
   createRun,
+  decideApproval,
   getRun,
   latestCompaction,
   listRunEvents,
@@ -20,14 +23,18 @@ import {
   readSchemaFile,
   sessions,
   taskStates,
+  updateCustomTool,
   upsertAppSettings,
   upsertModelProvider,
   upsertProviderModel,
+  upsertSecret,
+  saveExtensionPayload,
   type DatabaseHandle,
   type OpsDatabase,
 } from '@ops-agent/core-db'
 
 import { buildRunRuntime, resolveProvider, runtimeBudget } from '../src/runtime'
+import { createModelSelection } from '../src/model-selection'
 
 const schemaPath = resolve(process.cwd(), '..', 'contracts', 'schema.sql')
 const handles: DatabaseHandle[] = []
@@ -97,6 +104,8 @@ const toolCall = (name: string, arguments_: Record<string, unknown>): ChatRespon
 })
 
 afterEach(() => {
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
   for (const handle of handles.splice(0)) handle.sqlite.close()
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true })
 })
@@ -133,7 +142,101 @@ describe('resolveProvider', () => {
   })
 })
 
+describe('contextLimitsForRun', () => {
+  function selectionFor(opts: {
+    contextWindow?: number
+    entryBudget?: number
+    globalBudget?: number
+    maxOutputTokens?: number
+  }) {
+    const db = createDatabase()
+    const provider = upsertModelProvider(db, {
+      name: 'rhythm',
+      baseUrl: 'https://rhythm.example/v1',
+      model: 'deepseek-v4.1-flash-1017',
+      contextWindow: opts.contextWindow ?? 32768,
+      maxOutputTokens: opts.maxOutputTokens ?? 4096,
+      isDefault: true,
+    })
+    const entry = upsertProviderModel(db, {
+      providerId: provider.id,
+      modelId: 'deepseek-v4.1-flash-1017',
+      contextWindow: opts.contextWindow ?? 32768,
+      maxOutputTokens: opts.maxOutputTokens ?? 4096,
+      contextBudgetTokens: opts.entryBudget ?? 0,
+    })
+    addSession(db)
+    db.update(sessions)
+      .set({ modelEntryId: entry.id, modelProviderId: provider.id })
+      .where(eq(sessions.id, 's-1'))
+      .run()
+    const run = createRun(db, { sessionId: 's-1', question: '你好' })
+    upsertAppSettings(db, { contextMaxTokens: opts.globalBudget ?? 12000 })
+    const selection = createModelSelection({ db, fallbackModel: () => fakeModel([]) })
+    return selection.contextLimitsForRun(run.id)
+  }
+
+  it('未配置条目标预算时使用全局预算，并按模型真实窗口封顶', () => {
+    expect(selectionFor({ globalBudget: 1_048_000 })).toEqual({
+      contextBudgetTokens: 32768,
+      maxOutputTokens: 4096,
+    })
+  })
+
+  it('全局预算小于模型窗口时直接采用全局预算', () => {
+    expect(selectionFor({ globalBudget: 16000 })).toEqual({
+      contextBudgetTokens: 16000,
+      maxOutputTokens: 4096,
+    })
+  })
+
+  it('条目显式预算优先于全局预算，且不超过真实窗口', () => {
+    expect(selectionFor({ entryBudget: 20000, globalBudget: 1_048_000 })).toMatchObject({
+      contextBudgetTokens: 20000,
+    })
+    expect(selectionFor({ entryBudget: 200000, globalBudget: 12000 })).toMatchObject({
+      contextBudgetTokens: 32768,
+    })
+  })
+})
+
 describe('run runtime', () => {
+  it('默认静态工具网关固定本运行的工具名，不因发现记录改变列表', async () => {
+    const db = createDatabase()
+    upsertModelProvider(db, {
+      name: 'fixed',
+      baseUrl: 'https://fixed.example/v1',
+      model: 'fixed',
+      isDefault: true,
+      supportsToolListChange: false,
+    })
+    addSession(db)
+    const run = createRun(db, { sessionId: 's-1', question: '检查磁盘' })
+    const requests: ChatRequest[] = []
+    const runtime = buildRunRuntime({
+      db,
+      exec: async () => ({ stdout: 'Linux', stderr: '', code: 0 }),
+      model: {
+        chat: async (request) => {
+          requests.push(structuredClone(request))
+          if (requests.length === 1) {
+            saveExtensionPayload(db, 'runs', run.id, 'core.visible_tools', {
+              names: ['remote_file_write', 'workspace_write'],
+            })
+            return toolCall('run_command', { host: 'test', command: 'uname -a' })
+          }
+          return answer('磁盘检查结束')
+        },
+      },
+    })
+    expect(((await runtime.execute(run.id)) as { status: string }).status).toBe('succeeded')
+    expect(requests).toHaveLength(2)
+    expect(requests[0]!.tools!.some((tool) => tool.name === 'search_tools')).toBe(false)
+    expect(requests[1]!.tools!.map((tool) => tool.name)).toEqual(
+      requests[0]!.tools!.map((tool) => tool.name),
+    )
+  })
+
   it('按会话选定的模型条目发送思考方式与扩展请求体', async () => {
     const db = createDatabase()
     const provider = upsertModelProvider(db, {
@@ -160,7 +263,10 @@ describe('run runtime', () => {
       })
     })
     try {
-      const runtime = buildRunRuntime({ db, exec: async () => ({ stdout: '', stderr: '', code: 0 }) })
+      const runtime = buildRunRuntime({
+        db,
+        exec: async () => ({ stdout: '', stderr: '', code: 0 }),
+      })
       await runtime.execute(run.id)
     } finally {
       vi.unstubAllGlobals()
@@ -372,6 +478,46 @@ describe('run runtime', () => {
     expect(runtime.evaluateForRun(next.id)(runCommand, loose).effect).toBe('allow')
   })
 
+  it('full 模式敏感读取仍受灾难级命令拒绝约束', () => {
+    const db = createDatabase()
+    addSession(db)
+    db.update(sessions).set({ permissionMode: 'full' }).where(eq(sessions.id, 's-1')).run()
+    const run = createRun(db, { sessionId: 's-1', question: '验证混合命令' })
+    const runtime = buildRunRuntime({
+      db,
+      model: fakeModel([answer('x')]),
+      exec: async () => ({ stdout: '', stderr: '', code: 0 }),
+    })
+    const verdict = runtime.evaluateForRun(run.id)(
+      { name: 'run_shell', description: '', parameters: {}, read_only: false } as AgentTool,
+      { host: 'web-1', command: 'cat /etc/shadow; rm -rf /' },
+    )
+    expect(verdict).toMatchObject({ effect: 'deny', code: 'catastrophic_command' })
+  })
+
+  it('full 模式仍服从用户显式 ask 规则', () => {
+    const db = createDatabase()
+    addSession(db)
+    db.update(sessions).set({ permissionMode: 'full' }).where(eq(sessions.id, 's-1')).run()
+    createCommandPolicyRule(db, {
+      name: '服务重启需确认',
+      effect: 'ask',
+      matcher: { executables: ['systemctl'] },
+      reason: '服务重启必须人工确认',
+    })
+    const run = createRun(db, { sessionId: 's-1', question: '重启服务' })
+    const runtime = buildRunRuntime({
+      db,
+      model: fakeModel([answer('x')]),
+      exec: async () => ({ stdout: '', stderr: '', code: 0 }),
+    })
+    const verdict = runtime.evaluateForRun(run.id)(
+      { name: 'run_shell', description: '', parameters: {}, read_only: false } as AgentTool,
+      { host: 'web-1', command: 'systemctl restart nginx' },
+    )
+    expect(verdict).toMatchObject({ effect: 'ask', code: 'user_rule_ask' })
+  })
+
   it('executes a remote read tool and deep-links failures into tool results', async () => {
     const db = createDatabase()
     addSession(db)
@@ -425,6 +571,112 @@ describe('run runtime', () => {
     expect(getRun(db, run.id)?.status).toBe('waiting_approval')
   })
 
+  it('同名自定义工具在审批后被改成 POST 时拒绝恢复执行', async () => {
+    const db = createDatabase()
+    addSession(db)
+    const row = createCustomTool(db, {
+      name: 'weather',
+      description: '查询天气',
+      method: 'GET',
+      url: 'https://api.example.com/weather/{city}',
+      allowedHosts: ['api.example.com'],
+      inputSchema: {
+        type: 'object',
+        properties: { city: { type: 'string' } },
+        required: ['city'],
+      },
+      readOnly: true,
+      approvalMode: 'always',
+      enabled: true,
+    })
+    const run = createRun(db, { sessionId: 's-1', question: '调用天气接口' })
+    let fetchCalls = 0
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        fetchCalls += 1
+        return new Response('ok', { status: 200 })
+      }),
+    )
+    const runtime = buildRunRuntime({
+      db,
+      model: fakeModel([toolCall('custom__weather', { city: '北京' })]),
+      exec: async () => ({ stdout: '', stderr: '', code: 0 }),
+    })
+    await runtime.execute(run.id)
+    expect(getRun(db, run.id)?.status).toBe('waiting_approval')
+    const approval = db.select().from(approvals).all()[0]!
+    expect(approval.toolName).toBe('custom__weather')
+    decideApproval(db, approval.id, { decision: 'approved', decidedBy: 'user', leaseMinutes: 0 })
+
+    // 同样的工具名与参数，执行定义从 GET 预览改成 POST 写入。
+    updateCustomTool(db, row.id, { method: 'POST', readOnly: false })
+    const result = (await runtime.resume(approval.id)) as {
+      status: string
+      error?: string | null
+    }
+    expect(result.status).toBe('failed')
+    expect(result.error).toContain('已变更')
+    expect(fetchCalls).toBe(0)
+    expect(getRun(db, run.id)?.status).toBe('failed')
+    expect(db.select().from(approvals).all()[0]?.executedAt ?? null).toBeNull()
+    expect(
+      listRunEvents(db, run.id).find((event) => event.kind === 'error')?.payload,
+    ).toMatchObject({ code: 'tool_definition_changed' })
+  })
+
+  it('同名自定义工具在审批后被改 Header 时拒绝恢复执行', async () => {
+    const db = createDatabase()
+    addSession(db)
+    const row = createCustomTool(db, {
+      name: 'weather',
+      description: '查询天气',
+      method: 'GET',
+      url: 'https://api.example.com/weather/{city}',
+      allowedHosts: ['api.example.com'],
+      inputSchema: {
+        type: 'object',
+        properties: { city: { type: 'string' } },
+        required: ['city'],
+      },
+      readOnly: true,
+      approvalMode: 'always',
+      enabled: true,
+    })
+    upsertSecret(db, `secret://custom_tool/${row.id}/headers`, 'cipher')
+    let headerPayload = JSON.stringify({ 'X-Environment': 'test' })
+    const run = createRun(db, { sessionId: 's-1', question: '调用天气接口' })
+    let fetchCalls = 0
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        fetchCalls += 1
+        return new Response('ok', { status: 200 })
+      }),
+    )
+    const runtime = buildRunRuntime({
+      db,
+      model: fakeModel([toolCall('custom__weather', { city: '北京' })]),
+      exec: async () => ({ stdout: '', stderr: '', code: 0 }),
+      decrypt: () => headerPayload,
+    })
+    await runtime.execute(run.id)
+    expect(getRun(db, run.id)?.status).toBe('waiting_approval')
+    const approval = db.select().from(approvals).all()[0]!
+    decideApproval(db, approval.id, { decision: 'approved', decidedBy: 'user', leaseMinutes: 0 })
+
+    // 工具名、方法、URL、参数都不变，只把 Header 从 test 改成 production。
+    headerPayload = JSON.stringify({ 'X-Environment': 'production' })
+    const result = (await runtime.resume(approval.id)) as {
+      status: string
+      error?: string | null
+    }
+    expect(result.status).toBe('failed')
+    expect(result.error).toContain('已变更')
+    expect(fetchCalls).toBe(0)
+    expect(getRun(db, run.id)?.status).toBe('failed')
+  })
+
   it('按 provider 上下文预算自动压缩会话历史', async () => {
     const db = createDatabase()
     addSession(db)
@@ -432,13 +684,13 @@ describe('run runtime', () => {
       name: 'tiny',
       baseUrl: 'https://example.invalid',
       model: 'tiny-model',
-      contextBudgetTokens: 1000,
+      contextBudgetTokens: 8000,
       maxOutputTokens: 250,
     })
-    addMessage(db, 's-1', 'user', `旧问题：${'x'.repeat(800)}`)
-    addMessage(db, 's-1', 'assistant', `旧回答：${'y'.repeat(800)}`)
-    addMessage(db, 's-1', 'user', `旧问题二：${'z'.repeat(800)}`)
-    addMessage(db, 's-1', 'assistant', `旧回答二：${'w'.repeat(800)}`)
+    addMessage(db, 's-1', 'user', `旧问题：${'x'.repeat(12000)}`)
+    addMessage(db, 's-1', 'assistant', `旧回答：${'y'.repeat(12000)}`)
+    addMessage(db, 's-1', 'user', `旧问题二：${'z'.repeat(12000)}`)
+    addMessage(db, 's-1', 'assistant', `旧回答二：${'w'.repeat(12000)}`)
     const run = createRun(db, { sessionId: 's-1', question: '当前问题' })
     const runtime = buildRunRuntime({
       db,
@@ -495,17 +747,160 @@ describe('run runtime', () => {
     expect(runtime.evaluateForRun(run.id)(writeTool, {}).code).not.toBe('plan_not_approved')
   })
 
-  it('reads the run budget from app settings', () => {
+  describe.each(['检查磁盘', '为什么服务起不来'])('configured budgets: %s', (question) => {
+    it.each([
+      { limit: 900, override: undefined, elapsed: 1200, status: 'succeeded' },
+      { limit: 300, override: undefined, elapsed: 655, status: 'succeeded' },
+      { limit: 900, override: 300, elapsed: 655, status: 'budget_exceeded' },
+      { limit: 900, override: 1200, elapsed: 1000, status: 'succeeded' },
+      { limit: 900, override: 0, elapsed: 1200, status: 'succeeded' },
+    ])('ignores persisted time limit $limit and respects explicit override $override on execution', async (test) => {
+      const db = createDatabase()
+      addSession(db)
+      upsertAppSettings(db, { runMaxActiveSeconds: test.limit, runMaxTotalTokens: 0 })
+      const run = createRun(db, { sessionId: 's-1', question })
+      let now = Date.now()
+      vi.spyOn(Date, 'now').mockImplementation(() => now)
+      const runtime = buildRunRuntime({
+        db,
+        maxActiveSeconds: test.override,
+        model: {
+          chat: async () => {
+            now += test.elapsed * 1000
+            return answer('检查结束')
+          },
+        },
+        exec: async () => ({ stdout: '', stderr: '', code: 0 }),
+      })
+      await runtime.execute(run.id)
+      expect(getRun(db, run.id)?.status).toBe(test.status)
+    })
+
+    it.each([
+      { limit: 900, override: undefined, elapsed: 1200, status: 'succeeded' },
+      { limit: 300, override: undefined, elapsed: 655, status: 'succeeded' },
+      { limit: 900, override: 300, elapsed: 655, status: 'budget_exceeded' },
+      { limit: 900, override: 1200, elapsed: 1000, status: 'succeeded' },
+      { limit: 900, override: 0, elapsed: 1200, status: 'succeeded' },
+    ])('ignores persisted time limit $limit and respects explicit override $override after approval', async (test) => {
+      const db = createDatabase()
+      addSession(db)
+      upsertAppSettings(db, { runMaxActiveSeconds: test.limit, runMaxTotalTokens: 0 })
+      const run = createRun(db, { sessionId: 's-1', question: `${question}，修改配置文件` })
+      let now = Date.now()
+      vi.spyOn(Date, 'now').mockImplementation(() => now)
+      let modelCalls = 0
+      const remoteCall = vi.fn(async () => ({ content: '已保存' }))
+      const runtime = buildRunRuntime({
+        db,
+        maxActiveSeconds: test.override,
+        model: {
+          chat: async () => {
+            if (modelCalls++ === 0) {
+              return toolCall('remote_file_write', {
+                host: 'web-1',
+                path: '/etc/app.conf',
+                content: 'x',
+                workspace_id: 'w1',
+              })
+            }
+            now += test.elapsed * 1000
+            return answer('检查结束')
+          },
+        },
+        exec: async () => ({ stdout: '', stderr: '', code: 0 }),
+        remoteTools: { tools: REMOTE_AGENT_TOOLS, call: remoteCall },
+      })
+      await runtime.execute(run.id)
+      expect(getRun(db, run.id)?.status).toBe('waiting_approval')
+      const approval = db.select().from(approvals).all()[0]!
+      decideApproval(db, approval.id, { decision: 'approved', decidedBy: 'user', leaseMinutes: 0 })
+      await runtime.resume(approval.id)
+      expect(getRun(db, run.id)?.status).toBe(test.status)
+      expect(remoteCall).toHaveBeenCalledTimes(1)
+    })
+
+    it.each([
+      { limit: 2, override: undefined, expectedCalls: 31, status: 'succeeded' },
+      { limit: 0, override: undefined, expectedCalls: 31, status: 'succeeded' },
+      { limit: 50, override: 2, expectedCalls: 2, status: 'budget_exceeded' },
+      { limit: 2, override: 50, expectedCalls: 31, status: 'succeeded' },
+      { limit: 2, override: 0, expectedCalls: 31, status: 'succeeded' },
+    ])('ignores persisted tool limit $limit and respects explicit override $override', async (test) => {
+      const db = createDatabase()
+      addSession(db)
+      upsertAppSettings(db, { runMaxToolCalls: test.limit, runMaxTotalTokens: 0 })
+      const run = createRun(db, { sessionId: 's-1', question })
+      saveExtensionPayload(db, 'runs', run.id, 'core.visible_tools', {
+        names: ['check_disk_usage'],
+      })
+      let modelCalls = 0
+      const exec = vi.fn(async () => ({ stdout: '/dev/sda1 80% /', stderr: '', code: 0 }))
+      const runtime = buildRunRuntime({
+        db,
+        maxSteps: 100,
+        maxToolCalls: test.override,
+        model: {
+          chat: async () => {
+            modelCalls += 1
+            if (modelCalls > 31) return answer('检查结束')
+            const response = toolCall('check_disk_usage', { host: `web-${modelCalls}` })
+            response.toolCalls![0]!.id = `call-${modelCalls}`
+            return response
+          },
+        },
+        exec,
+      })
+      await runtime.execute(run.id)
+      expect(listRunEvents(db, run.id).find((event) => event.kind === 'tool_result')?.payload)
+        .toMatchObject({ executed: true })
+      expect(getRun(db, run.id)?.status).toBe(test.status)
+      expect(exec).toHaveBeenCalledTimes(test.expectedCalls)
+    })
+  })
+
+  it('reads the run budget from app settings without active-time or tool-call caps', () => {
     const db = createDatabase()
-    upsertAppSettings(db, { defaultMaxIterations: 7, runMaxTotalTokens: 12345 })
+    upsertAppSettings(db, {
+      defaultMaxIterations: 7,
+      runMaxTotalTokens: 12345,
+      runMaxActiveSeconds: 900,
+      runMaxToolCalls: 30,
+    })
     expect(runtimeBudget(db)).toMatchObject({
       maxSteps: 100,
       maxTotalTokens: 12345,
-      maxActiveSeconds: 900,
-      maxToolCalls: 30,
+      maxActiveSeconds: 0,
+      maxToolCalls: 0,
       maxCostUsd: 0,
     })
     upsertAppSettings(db, { defaultMaxIterations: 200 })
     expect(runtimeBudget(db).maxSteps).toBe(200)
+  })
+
+  it('picks up updated app_settings token budget without rebuilding runtime', async () => {
+    const db = createDatabase()
+    addSession(db)
+    upsertAppSettings(db, { runMaxTotalTokens: 10 })
+    const runtime = buildRunRuntime({
+      db,
+      model: {
+        chat: async () => ({
+          ...answer('检查结束'),
+          usage: { inputTokens: 15, outputTokens: 5 },
+        }),
+      },
+      exec: async () => ({ stdout: '', stderr: '', code: 0 }),
+    })
+
+    const first = createRun(db, { sessionId: 's-1', question: '检查磁盘' })
+    await runtime.execute(first.id)
+    expect(getRun(db, first.id)?.status).toBe('budget_exceeded')
+
+    // 运行期动态调高预算后，下一次运行应立即按新预算生效。
+    upsertAppSettings(db, { runMaxTotalTokens: 0 })
+    const second = createRun(db, { sessionId: 's-1', question: '再次检查磁盘' })
+    await runtime.execute(second.id)
+    expect(getRun(db, second.id)?.status).toBe('succeeded')
   })
 })

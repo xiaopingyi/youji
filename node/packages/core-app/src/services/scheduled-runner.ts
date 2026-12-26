@@ -15,7 +15,12 @@ import { redactText } from './redaction'
 
 /** 定时任务入队与到期扫描；worker 与手动触发共用。 */
 
-export const TERMINAL_RUN_STATUSES = new Set(['succeeded', 'failed', 'cancelled'])
+export const TERMINAL_RUN_STATUSES = new Set([
+  'succeeded',
+  'failed',
+  'cancelled',
+  'budget_exceeded',
+])
 
 function localStamp(): string {
   const now = new Date()

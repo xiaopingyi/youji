@@ -123,14 +123,21 @@ export function recordFactsFromContext(
 ): number {
   const observedAt = sqliteNowAt(input.observedAt)
   const missing = new Set(input.context.missing_sections ?? [])
+  const factStatus = (factKey: string): 'missing' | undefined => {
+    if (factKey === 'sudoers_nopasswd' && input.context.sudoers_status !== 'ok') {
+      return 'missing'
+    }
+    const section = FACT_SECTIONS[factKey]
+    return section && missing.has(section) ? 'missing' : undefined
+  }
   const facts = FACT_CATEGORIES.flatMap((entry) =>
     Object.entries(entry.values(input.context)).map(([factKey, value]) => {
-      const section = FACT_SECTIONS[factKey]
+      const status = factStatus(factKey)
       return {
         category: entry.category,
         factKey,
         value,
-        ...(section && missing.has(section) ? { status: 'missing' as const } : {}),
+        ...(status ? { status } : {}),
       }
     }),
   )
@@ -176,13 +183,7 @@ function upsertProjectedPage(
     freshnessAt: string | null
   },
 ): { id: string; title: string } {
-  let existing = findPage(
-    db,
-    input.workspaceId,
-    input.scopeType,
-    input.scopeId,
-    input.category,
-  )
+  let existing = findPage(db, input.workspaceId, input.scopeType, input.scopeId, input.category)
   if (!existing && input.scopeType === 'server' && input.category === 'identity') {
     existing = findPage(db, input.workspaceId, 'server', input.scopeId, 'handbook')
   }

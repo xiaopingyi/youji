@@ -29,6 +29,8 @@ import { RpcError } from '@ops-agent/rpc'
 import Database from 'better-sqlite3'
 import { and, asc, eq, gte } from 'drizzle-orm'
 
+import { executeChangePlan, executeChangeRollbackPlan } from './ops-change-executor'
+
 import type { RemoteToolExecutor } from './remote-executor'
 import { RedisError, executeRedis, validateRedisCommand } from './data-source-redis'
 import { executeMysql, executePostgres, testSqlSource, type SqlKind } from './data-source-sql'
@@ -359,8 +361,19 @@ export function createRpcBatchFServices(
       .all().length > 0
 
   return {
+    'ops.changes': {
+      async execute(p) {
+        const done = await executeChangePlan(
+          db,
+          executor,
+          need(s(p, 'change_id'), '缺少 change_id'),
+          { allowEmptyTransition: true },
+        )
+        return changeView(db, done)
+      },
+    },
     'ops.changes.batch': {
-      create(p) {
+      async create(p) {
         const ws = need(s(p, 'workspace_id'), '缺少 workspace_id')
         if (!getWorkspace(db, ws)) throw new RpcError('not_found', '项目不存在')
         const tool = need(s(p, 'tool_name'), '缺少 tool_name'),
@@ -382,6 +395,7 @@ export function createRpcBatchFServices(
             toolName: tool,
             arguments: { ...obj(p, 'arguments'), host },
             summary: `${host}：${summary || tool}`,
+            host,
           },
           ...(verify
             ? [
@@ -390,6 +404,7 @@ export function createRpcBatchFServices(
                   toolName: verify,
                   arguments: { ...obj(p, 'verify_arguments'), host },
                   summary: `${host}：核验 ${verify}`,
+                  host,
                   readOnly: true,
                 },
               ]
@@ -401,90 +416,44 @@ export function createRpcBatchFServices(
                   toolName: rb,
                   arguments: { ...obj(p, 'rollback_arguments'), host },
                   summary: `${host}：回滚 ${rb}`,
+                  host,
                 },
               ]
             : []),
         ])
         if (steps.length > 20) throw new RpcError('invalid_argument', '变更步骤不能超过 20 个')
+        const autoExecute = Boolean(p?.auto_execute)
         const row = createChange(db, {
           workspaceId: ws,
           title,
           summary: summary || null,
           source: s(p, 'source') || 'manual',
+          status: autoExecute ? 'approved' : 'draft',
           impact: s(p, 'impact') || null,
           riskLevel: 'medium',
           steps: steps as never,
         })
+        if (autoExecute && executor) {
+          const executed = await executeChangePlan(db, executor, row.id)
+          return {
+            ...changeView(db, executed),
+            executed: true,
+          }
+        }
         return {
           ...changeView(db, row),
           executed: false,
-          execution_note: 'Node 侧执行链路未迁移：仅写入批量变更计划与步骤，未执行任何远端命令',
+          execution_note: '已创建批量变更计划，提交并确认执行后将由远端执行引擎逐台执行与核验',
         }
       },
     },
     'ops.changes.rollback': {
       async execute(p) {
-        const change = getChange(db, need(s(p, 'change_id'), '缺少 change_id'))
-        if (!change) throw new RpcError('not_found', '变更不存在')
-        if (change.status !== 'awaiting_rollback_approval')
-          throw new RpcError('conflict', `当前状态不允许执行回滚：${change.status}`)
-        const steps = listChangeSteps(db, change.id).filter((st) => st.kind === 'rollback')
-        if (steps.length === 0) throw new RpcError('invalid_argument', '该变更没有回滚步骤')
-        if (!executor)
-          throw new RpcError(
-            'unavailable',
-            '回滚步骤需要远端工具执行链路，当前进程未启用执行器；未执行回滚',
-          )
-
-        for (const step of steps) {
-          if (!step.approvalId) continue
-          const approval = getApproval(db, step.approvalId)
-          if (!approval || approval.status === 'rejected' || approval.status === 'expired') {
-            const failed = updateChange(db, change.id, {
-              status: 'failed',
-              error: '回滚审批被拒绝或已过期',
-              finishedAt: sqliteNow(),
-            })
-            return changeView(db, failed)
-          }
-        }
-
-        updateChange(db, change.id, { status: 'rolling_back', error: null })
-        let unknown = false
-        for (const step of steps) {
-          if (step.approvalId) {
-            const approval = getApproval(db, step.approvalId)
-            if (approval?.status === 'executed') continue
-          }
-          updateChangeStep(db, step.id, { status: 'running', startedAt: sqliteNow() })
-          const result = await executor.run(
-            step.toolName,
-            (step.arguments ?? {}) as Record<string, unknown>,
-            { approvalId: step.approvalId ?? null },
-          )
-          updateChangeStep(db, step.id, {
-            status: result.ok ? 'succeeded' : 'failed',
-            resultContent: result.content.slice(0, 4000),
-            error: result.ok ? null : result.content.slice(0, 2000),
-            finishedAt: sqliteNow(),
-          })
-          if (result.ok) {
-            if (step.approvalId) markApprovalExecuted(db, step.approvalId)
-          } else {
-            if (result.content.includes('未知') || result.content.includes('超时')) unknown = true
-            const failed = updateChange(db, change.id, {
-              status: unknown ? 'executing_unknown' : 'failed',
-              error: '回滚步骤执行失败',
-              finishedAt: sqliteNow(),
-            })
-            return changeView(db, failed)
-          }
-        }
-        const done = updateChange(db, change.id, {
-          status: 'rollback_verified',
-          error: null,
-          finishedAt: sqliteNow(),
-        })
+        const done = await executeChangeRollbackPlan(
+          db,
+          executor,
+          need(s(p, 'change_id'), '缺少 change_id'),
+        )
         return changeView(db, done)
       },
     },

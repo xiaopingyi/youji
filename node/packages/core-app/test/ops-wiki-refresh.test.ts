@@ -53,6 +53,7 @@ function context(): CheckContext {
     empty_passwords: [],
     perms: {},
     sudoers_nopasswd: ['deploy'],
+    sudoers_status: 'ok',
     authorized_keys: [],
     cron_files: [],
     world_writable: [{ mode: '777', path: '/tmp/a' }],
@@ -118,7 +119,11 @@ describe('ops facts and wiki refresh', () => {
     const firstBatch = db.select().from(opsObservationBatches).all()[0]!
     expect(observations.every((row) => row.batchId === firstBatch.id)).toBe(true)
     expect(
-      db.select().from(opsFacts).all().every((row) => row.batchId === firstBatch.id),
+      db
+        .select()
+        .from(opsFacts)
+        .all()
+        .every((row) => row.batchId === firstBatch.id),
     ).toBe(true)
     recordFactsFromContext(db, {
       workspaceId: workspace.id,
@@ -134,6 +139,30 @@ describe('ops facts and wiki refresh', () => {
     expect(new Set(rows.map((row) => row.factKey)).size).toBe(rows.length)
     expect(db.select().from(opsObservationBatches).all()).toHaveLength(2)
     expect(db.select().from(opsObservations).all().length).toBe(observations.length * 2)
+  })
+
+  it('sudoers 读取失败时 Wiki 显示未采集而不是 0 条', () => {
+    const db = createDatabase()
+    const workspace = seed(db)
+    recordFactsFromContext(db, {
+      workspaceId: workspace.id,
+      serverId: 'srv-a',
+      jobId: 'job-error',
+      context: { ...context(), sudoers_status: 'error', sudoers_nopasswd: [] },
+      observedAt: new Date('2026-11-13T12:00:00.000Z'),
+    })
+    refreshServerWikiPage(db, workspace.id, 'srv-a')
+    const security = listPages(db, { workspaceId: workspace.id }).find(
+      (row) => row.scopeType === 'server' && row.category === 'security',
+    )
+    expect(security?.contentMd).toContain('未采集')
+    expect(security?.contentMd).not.toContain('sudo NOPASSWD 规则：0')
+    const fact = db
+      .select()
+      .from(opsFacts)
+      .all()
+      .find((row) => row.factKey === 'sudoers_nopasswd')
+    expect(fact?.collectionStatus).toBe('missing')
   })
 
   it('服务器按八类页面确定性生成并可重复刷新', () => {

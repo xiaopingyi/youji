@@ -6,7 +6,13 @@ export interface ExecResult {
   code: number
 }
 
-export type ExecFn = (host: string, command: string) => Promise<ExecResult>
+export interface ExecOptions {
+  /** ad-hoc 跳板链：按顺序执行，最多 4 跳；每跳都必须已在授权范围。 */
+  jumpHosts?: string[]
+  timeoutMs?: number
+}
+
+export type ExecFn = (host: string, command: string, options?: ExecOptions) => Promise<ExecResult>
 
 export interface BuiltinTool {
   name: string

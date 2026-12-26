@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { chmodSync, existsSync } from 'node:fs'
 import { mkdir, open, readFile, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -526,8 +526,9 @@ export function createBackupService(options: BackupServiceOptions): BackupServic
           `当前连接文本写入上限为 ${backend.textLimitBytes} 字节，当前内容 ${data.length} 字节`,
         )
       }
-      const owner = `${serverId}:${path}`
-      if (!acquireResourceLock(db, owner, owner, 120)) {
+      const resourceKey = `${serverId}:${path}`
+      const ownerToken = randomUUID()
+      if (!acquireResourceLock(db, resourceKey, ownerToken, 120)) {
         throw new RemoteFileError('文件正在被其他操作占用')
       }
       const operation = recordFileOperation(db, {
@@ -568,7 +569,7 @@ export function createBackupService(options: BackupServiceOptions): BackupServic
         })
         throw error
       } finally {
-        releaseResourceLock(db, owner, owner)
+        releaseResourceLock(db, resourceKey, ownerToken)
       }
     },
 
@@ -576,8 +577,9 @@ export function createBackupService(options: BackupServiceOptions): BackupServic
       ensureNotSensitive(path)
       const backend = backendFactory(serverId)
       if (!(await backend.exists(path))) throw new RemoteFileError(`文件不存在：${path}`)
-      const owner = `${serverId}:${path}`
-      if (!acquireResourceLock(db, owner, owner, 120)) {
+      const resourceKey = `${serverId}:${path}`
+      const ownerToken = randomUUID()
+      if (!acquireResourceLock(db, resourceKey, ownerToken, 120)) {
         throw new RemoteFileError('文件正在被其他操作占用')
       }
       const before = await backend.sha256(path)
@@ -606,7 +608,7 @@ export function createBackupService(options: BackupServiceOptions): BackupServic
         })
         throw error
       } finally {
-        releaseResourceLock(db, owner, owner)
+        releaseResourceLock(db, resourceKey, ownerToken)
       }
     },
 
@@ -617,8 +619,9 @@ export function createBackupService(options: BackupServiceOptions): BackupServic
         throw new RemoteFileError(`备份状态不可恢复：${backup.status}`)
       }
       const backend = backendFactory(serverId)
-      const owner = `${serverId}:${backup.sourcePath}`
-      if (!acquireResourceLock(db, owner, owner, 120)) {
+      const resourceKey = `${serverId}:${backup.sourcePath}`
+      const ownerToken = randomUUID()
+      if (!acquireResourceLock(db, resourceKey, ownerToken, 120)) {
         throw new RemoteFileError('文件正在被其他操作占用')
       }
       const operation = recordFileOperation(db, {
@@ -674,7 +677,7 @@ export function createBackupService(options: BackupServiceOptions): BackupServic
         })
         throw error
       } finally {
-        releaseResourceLock(db, owner, owner)
+        releaseResourceLock(db, resourceKey, ownerToken)
       }
     },
 

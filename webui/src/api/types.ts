@@ -999,6 +999,64 @@ export interface ModelProviderPayload {
   enabled?: boolean
 }
 
+export interface ModelImportModelOptionInfo {
+  id: string
+  source: 'qoder' | 'workbuddy' | 'opencode' | 'claude' | 'codex'
+  source_label: string
+  provider_name: string
+  base_url: string
+  protocol: 'openai' | 'anthropic'
+  has_api_key: boolean
+  api_key_hint: string | null
+  model_id: string
+  display_name: string
+  context_window: number | null
+  max_output_tokens: number | null
+  supports_tools: boolean | null
+  reasoning_mode: string
+  reasoning_effort: string | null
+  already_added: boolean
+  warnings: string[]
+}
+
+export interface ModelImportSourceGroupInfo {
+  source: 'qoder' | 'workbuddy' | 'opencode' | 'claude' | 'codex'
+  label: string
+  models: ModelImportModelOptionInfo[]
+}
+
+export interface ModelImportScanErrorInfo {
+  source: string
+  path: string
+  error: string
+}
+
+export interface ModelImportScanResult {
+  available: boolean
+  reason: string | null
+  sources: ModelImportSourceGroupInfo[]
+  errors: ModelImportScanErrorInfo[]
+}
+
+export interface ModelImportApplyCandidateInfo {
+  id: string
+  name: string
+  provider_id: string
+  created_provider: boolean
+  added_models: number
+  skipped_models: number
+  warnings: string[]
+}
+
+export interface ModelImportApplyResult {
+  imported_providers: number
+  imported_models: number
+  skipped_models: number
+  skipped_providers: number
+  candidates: ModelImportApplyCandidateInfo[]
+  errors: ModelImportScanErrorInfo[]
+}
+
 export type ServerAuthMethod = 'key' | 'password' | 'agent'
 
 export interface ResolvedSshInfo {
@@ -1321,16 +1379,49 @@ export interface OtpImportResult {
 
 export interface SettingsDefaults {
   default_provider_id: string | null
+  default_permission_mode?: 'always_ask' | 'auto' | 'full'
   default_max_iterations: number
   default_system_prompt: string | null
   approval_ttl_minutes: number
   context_max_tokens: number
   context_ref_retention_days: number
   run_max_total_tokens: number
-  run_max_active_seconds: number
-  run_max_tool_calls: number
+  run_max_active_seconds?: number
+  run_max_tool_calls?: number
   run_max_cost_usd: number
   updated_at: string | null
+}
+
+export type ProxyMode = 'system' | 'custom' | 'direct'
+
+export interface ProxySettingsInfo {
+  mode: ProxyMode
+  url: string
+  username: string
+  has_password: boolean
+  no_proxy: string
+  system_proxy_detected: string | null
+  system_proxy_source: 'env' | 'macos' | 'windows' | 'none'
+  effective_proxy: string | null
+}
+
+export interface ProxySettingsPayload {
+  mode?: ProxyMode
+  url?: string | null
+  username?: string | null
+  password?: string | null
+  clear_password?: boolean
+  no_proxy?: string | null
+}
+
+export interface ProxyTestResult {
+  ok: boolean
+  mode: ProxyMode
+  effective_proxy: string | null
+  target_url: string
+  status?: number
+  latency_ms: number
+  error?: string
 }
 
 

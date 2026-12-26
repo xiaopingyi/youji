@@ -9,6 +9,19 @@ export function applySchema(sqlite: BetterSqlite3.Database, ddl: string): void {
   sqlite.exec(ddl)
 }
 
+/**
+ * 幂等增量建表/建索引：对存量老库升级时自动补齐缺失的新表与索引，避免升级后报 no such table。
+ */
+export function ensureSchemaTables(sqlite: BetterSqlite3.Database, ddl: string): void {
+  const idempotent = ddl
+    .replace(/\bCREATE\s+TABLE\s+(?!IF\s+NOT\s+EXISTS\b)/gi, 'CREATE TABLE IF NOT EXISTS ')
+    .replace(
+      /\bCREATE\s+(UNIQUE\s+)?INDEX\s+(?!IF\s+NOT\s+EXISTS\b)/gi,
+      (_match, unique?: string) => `CREATE ${unique ? 'UNIQUE ' : ''}INDEX IF NOT EXISTS `,
+    )
+  sqlite.exec(idempotent)
+}
+
 export function listTables(sqlite: BetterSqlite3.Database): string[] {
   const rows = sqlite
     .prepare(
@@ -61,10 +74,15 @@ export function migrateSessionSettings(sqlite: BetterSqlite3.Database): string[]
   ])
 }
 
-/** 监控采样开关从 .env 迁到可运行时修改的 app_settings。 */
+/** 监控采样开关、默认权限模式与出站代理配置补齐到 app_settings。 */
 export function migrateOpsMonitoring(sqlite: BetterSqlite3.Database): string[] {
   return ensureColumns(sqlite, 'app_settings', [
     ['ops_monitoring_enabled', 'INTEGER NOT NULL DEFAULT 0'],
+    ['default_permission_mode', "VARCHAR(16) NOT NULL DEFAULT 'auto'"],
+    ['proxy_mode', "VARCHAR(16) NOT NULL DEFAULT 'system'"],
+    ['proxy_url', 'VARCHAR(500)'],
+    ['proxy_username', 'VARCHAR(200)'],
+    ['proxy_no_proxy', 'TEXT'],
   ])
 }
 

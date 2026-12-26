@@ -22,12 +22,34 @@ interface DesktopUpdateStatus {
   checkedAt: number | null
 }
 
+interface DesktopConnection {
+  mode: 'local' | 'remote'
+  baseUrl: string | null
+  name: string | null
+  hasToken: boolean
+}
+
 interface Window {
   opsDesktop?: {
     isDesktop: boolean
     transport?: 'rpc' | 'http'
     openSessionWindow: (sessionId: string) => Promise<boolean>
     getApiToken?: () => Promise<string | null>
+    /** 首次启动的一次性设备绑定令牌；已有设备后为 null。 */
+    getBootstrapToken?: () => Promise<string | null>
+    /** 当前连接配置（不含明文凭证）。 */
+    getConnection?: () => Promise<DesktopConnection>
+    /** 保存连接配置；mode='local' 时清除远程配置。 */
+    saveConnection?: (input: {
+      mode: 'local' | 'remote'
+      baseUrl?: string
+      name?: string
+      deviceToken?: string | null
+    }) => Promise<{ ok: boolean; connection?: DesktopConnection; error?: string }>
+    /** 远程模式下的设备凭证明文；本机模式返回 null。 */
+    getDeviceToken?: () => Promise<string | null>
+    /** 实际使用的后端地址（远程模式为服务器 URL）。 */
+    getApiOrigin?: () => Promise<string>
     rpcInvoke?: (method: string, payload?: Record<string, unknown>) => Promise<unknown>
     rpcSubscribe?: (
       method: string,

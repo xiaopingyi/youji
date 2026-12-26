@@ -34,15 +34,18 @@ afterEach(() => {
 })
 
 describe('内置数据播种', () => {
-  it('首次启动写入 10 位专家并发布版本，重复调用不重复创建', () => {
+  it('首次启动写入 11 位专家并发布版本，重复调用不重复创建', () => {
     const { db } = setup()
-    expect(seedBuiltinExperts(db)).toBe(10)
+    expect(seedBuiltinExperts(db)).toBe(11)
     const agents = listAgents(db)
-    expect(agents).toHaveLength(10)
+    expect(agents).toHaveLength(11)
+    expect(agents.map((agent) => agent.name)).toEqual(
+      expect.arrayContaining(['连接配置专家', '模型配置专家']),
+    )
     expect(agents.every((agent) => agent.publishedVersionId)).toBe(true)
     for (const agent of agents) expect(listAgentVersions(db, agent.id)).toHaveLength(1)
     expect(seedBuiltinExperts(db)).toBe(0)
-    expect(listAgents(db)).toHaveLength(10)
+    expect(listAgents(db)).toHaveLength(11)
   })
 
   it('首次读取检查/告警规则时写入内置规则', () => {

@@ -34,35 +34,35 @@ const MAX_EVIDENCE_CHARS = 4000
 export const CHECK_COMMAND = `
 printf '__OPS_CHECK_ID__\\n'; id -u 2>/dev/null; uname -r 2>/dev/null; head -5 /etc/os-release 2>/dev/null
 printf '__OPS_CHECK_UPTIME__\\n'; cat /proc/uptime 2>/dev/null
-printf '__OPS_CHECK_SSH__\\n'; grep -Eis '^[[:space:]]*(PermitRootLogin|PasswordAuthentication|PermitEmptyPasswords|PubkeyAuthentication|X11Forwarding|Port)[[:space:]]' /etc/ssh/sshd_config /etc/ssh/sshd_config.d/*.conf 2>/dev/null | head -40
-printf '__OPS_CHECK_EMPTY_PW__\\n'; awk -F: '($2==""){print $1}' /etc/shadow 2>/dev/null | head -20
+printf '__OPS_CHECK_SSH__\\n'; grep -Eis '^[[:space:]]*(PermitRootLogin|PasswordAuthentication|PermitEmptyPasswords|PubkeyAuthentication|X11Forwarding|Port)[[:space:]]' /etc/ssh/sshd_config /etc/ssh/sshd_config.d/*.conf 2>/dev/null | awk 'NR<=40{print} END{if (NR>40) print "__OPS_CHECK_TRUNC_SSH__"}'
+printf '__OPS_CHECK_EMPTY_PW__\\n'; awk -F: '($2==""){print $1}' /etc/shadow 2>/dev/null | awk 'NR<=20{print} END{if (NR>20) print "__OPS_CHECK_TRUNC_EMPTY_PW__"}'
 printf '__OPS_CHECK_PERMS__\\n'; stat -c '%a %U %G %n' /etc/passwd /etc/group /etc/shadow /etc/gshadow /etc/sudoers 2>/dev/null
-printf '__OPS_CHECK_SUDOERS__\\n'; grep -RhsE '^[^#].*NOPASSWD' /etc/sudoers /etc/sudoers.d 2>/dev/null | head -20
-printf '__OPS_CHECK_AUTHKEYS__\\n'; find /root /home -maxdepth 4 -name authorized_keys -printf '%m %u %p\\n' 2>/dev/null | head -40
-printf '__OPS_CHECK_CRON_PERMS__\\n'; find /etc/cron.d /etc/cron.daily /etc/cron.hourly /etc/cron.weekly /etc/cron.monthly /var/spool/cron -maxdepth 2 -type f -printf '%m %u %p\\n' 2>/dev/null | head -60
-printf '__OPS_CHECK_WORLD_WRITABLE__\\n'; find / -xdev -maxdepth 1 -type d -perm -0002 -printf '%m %p\\n' 2>/dev/null | head -20
-printf '__OPS_CHECK_SUID__\\n'; timeout 8 find /tmp /var/tmp /dev/shm /home -xdev -type f -perm -4000 -printf '%m %u %p\\n' 2>/dev/null | head -20
-printf '__OPS_CHECK_PORTS__\\n'; ss -tulnH 2>/dev/null | head -200
+printf '__OPS_CHECK_SUDOERS__\\n'; s1=$(grep -HsE '^[^#].*NOPASSWD' /etc/sudoers 2>/dev/null); c1=$?; s2=''; c2=1; if [ -d /etc/sudoers.d ]; then s2=$(grep -RhsE '^[^#].*NOPASSWD' /etc/sudoers.d 2>/dev/null); c2=$?; fi; printf '%s\\n%s\\n' "$s1" "$s2" | sed '/^$/d' | awk 'NR<=20{print} END{if (NR>20) print "__OPS_CHECK_TRUNC_SUDOERS__"}'; if [ "$c1" -gt 1 ] || [ "$c2" -gt 1 ]; then printf '__OPS_CHECK_SUDOERS_STATUS__\\nerror\\n'; else printf '__OPS_CHECK_SUDOERS_STATUS__\\nok\\n'; fi
+printf '__OPS_CHECK_AUTHKEYS__\\n'; find /root /home -maxdepth 4 -name authorized_keys -printf '%m %u %p\\n' 2>/dev/null | awk 'NR<=40{print} END{if (NR>40) print "__OPS_CHECK_TRUNC_AUTHKEYS__"}'
+printf '__OPS_CHECK_CRON_PERMS__\\n'; find /etc/cron.d /etc/cron.daily /etc/cron.hourly /etc/cron.weekly /etc/cron.monthly /var/spool/cron -maxdepth 2 -type f -printf '%m %u %p\\n' 2>/dev/null | awk 'NR<=60{print} END{if (NR>60) print "__OPS_CHECK_TRUNC_CRON_PERMS__"}'
+printf '__OPS_CHECK_WORLD_WRITABLE__\\n'; find / -xdev -maxdepth 1 -type d -perm -0002 -printf '%m %p\\n' 2>/dev/null | awk 'NR<=20{print} END{if (NR>20) print "__OPS_CHECK_TRUNC_WORLD_WRITABLE__"}'
+printf '__OPS_CHECK_SUID__\\n'; timeout 8 find /tmp /var/tmp /dev/shm /home -xdev -type f -perm -4000 -printf '%m %u %p\\n' 2>/dev/null | awk 'NR<=20{print} END{if (NR>20) print "__OPS_CHECK_TRUNC_SUID__"}'
+printf '__OPS_CHECK_PORTS__\\n'; ss -tulnH 2>/dev/null | awk 'NR<=200{print} END{if (NR>200) print "__OPS_CHECK_TRUNC_PORTS__"}'
 printf '__OPS_CHECK_SYSCTL__\\n'; for k in net.ipv4.ip_forward net.ipv4.conf.all.accept_redirects net.ipv4.tcp_syncookies kernel.randomize_va_space; do printf '%s=' "$k"; sysctl -n "$k" 2>/dev/null; done
 printf '__OPS_CHECK_FIREWALL__\\n'; printf 'firewalld='; systemctl is-active firewalld 2>/dev/null; printf 'ufw='; systemctl is-active ufw 2>/dev/null; printf 'iptables='; iptables -S 2>/dev/null | head -1
 printf '__OPS_CHECK_SELINUX__\\n'; getenforce 2>/dev/null; grep -E '^SELINUX=' /etc/selinux/config 2>/dev/null
 printf '__OPS_CHECK_SERVICES__\\n'; printf 'auditd='; systemctl is-active auditd 2>/dev/null; printf 'fail2ban='; systemctl is-active fail2ban 2>/dev/null; printf 'chronyd='; systemctl is-active chronyd 2>/dev/null; printf 'ntpd='; systemctl is-active ntpd 2>/dev/null
 printf '__OPS_CHECK_NTP__\\n'; timedatectl show -p NTPSynchronized --value 2>/dev/null
-printf '__OPS_CHECK_DISK__\\n'; df -PkT 2>/dev/null | head -50
-printf '__OPS_CHECK_INODE__\\n'; df -iP 2>/dev/null | head -50
-printf '__OPS_CHECK_FAILED__\\n'; systemctl --failed --no-pager --no-legend 2>/dev/null | head -30
+printf '__OPS_CHECK_DISK__\\n'; df -PkT 2>/dev/null | awk 'NR<=50{print} END{if (NR>50) print "__OPS_CHECK_TRUNC_DISK__"}'
+printf '__OPS_CHECK_INODE__\\n'; df -iP 2>/dev/null | awk 'NR<=50{print} END{if (NR>50) print "__OPS_CHECK_TRUNC_INODE__"}'
+printf '__OPS_CHECK_FAILED__\\n'; systemctl --failed --no-pager --no-legend 2>/dev/null | awk 'NR<=30{print} END{if (NR>30) print "__OPS_CHECK_TRUNC_FAILED__"}'
 printf '__OPS_CHECK_OOM__\\n'; (dmesg -T 2>/dev/null || journalctl -k --no-pager 2>/dev/null) | grep -iE 'out of memory|oom-killer|killed process' | tail -5
 printf '__OPS_CHECK_ZOMBIE__\\n'; ps -eo stat= 2>/dev/null | grep -c '^Z'
 printf '__OPS_CHECK_MEM__\\n'; free -m 2>/dev/null | awk '/Mem:/{print "mem "$2" "$3} /Swap:/{print "swap "$2" "$3}'
 printf '__OPS_CHECK_LOAD__\\n'; cat /proc/loadavg 2>/dev/null; nproc 2>/dev/null
-printf '__OPS_CHECK_RO__\\n'; awk '$4 ~ /(^|,)ro(,|$)/ {print $2}' /proc/mounts 2>/dev/null | head -20
-printf '__OPS_CHECK_TMP_EXEC__\\n'; timeout 8 find /tmp /var/tmp /dev/shm -xdev -maxdepth 2 -type f -perm /111 -printf '%m %u %p\\n' 2>/dev/null | head -20
-printf '__OPS_CHECK_TMP_HIDDEN__\\n'; timeout 8 find /tmp /var/tmp /dev/shm -xdev -maxdepth 2 -name '.*' -printf '%u %p\\n' 2>/dev/null | head -20
-printf '__OPS_CHECK_LDPRELOAD__\\n'; head -5 /etc/ld.so.preload 2>/dev/null; grep -RhsE '^[^#].*LD_PRELOAD' /etc/environment /etc/profile /etc/profile.d 2>/dev/null | head -10
+printf '__OPS_CHECK_RO__\\n'; awk '$4 ~ /(^|,)ro(,|$)/ {print $2}' /proc/mounts 2>/dev/null | awk 'NR<=20{print} END{if (NR>20) print "__OPS_CHECK_TRUNC_RO__"}'
+printf '__OPS_CHECK_TMP_EXEC__\\n'; timeout 8 find /tmp /var/tmp /dev/shm -xdev -maxdepth 2 -type f -perm /111 -printf '%m %u %p\\n' 2>/dev/null | awk 'NR<=20{print} END{if (NR>20) print "__OPS_CHECK_TRUNC_TMP_EXEC__"}'
+printf '__OPS_CHECK_TMP_HIDDEN__\\n'; timeout 8 find /tmp /var/tmp /dev/shm -xdev -maxdepth 2 -name '.*' -printf '%u %p\\n' 2>/dev/null | awk 'NR<=20{print} END{if (NR>20) print "__OPS_CHECK_TRUNC_TMP_HIDDEN__"}'
+printf '__OPS_CHECK_LDPRELOAD__\\n'; { head -5 /etc/ld.so.preload 2>/dev/null; grep -RhsE '^[^#].*LD_PRELOAD' /etc/environment /etc/profile /etc/profile.d 2>/dev/null; } | awk 'NR<=15{print} END{if (NR>15) print "__OPS_CHECK_TRUNC_LDPRELOAD__"}'
 printf '__OPS_CHECK_DOCKER__\\n'; stat -c '%a %U %G %n' /var/run/docker.sock 2>/dev/null
-printf '__OPS_CHECK_MINER__\\n'; ps -eo pid,comm,args --no-headers 2>/dev/null | grep -Ei 'xmrig|kdevtmpfsi|kinsing|minerd|cpuminer|masscan|zmap' | grep -v grep | head -10
+printf '__OPS_CHECK_MINER__\\n'; ps -eo pid,comm,args --no-headers 2>/dev/null | grep -Ei 'xmrig|kdevtmpfsi|kinsing|minerd|cpuminer|masscan|zmap' | grep -v grep | awk 'NR<=10{print} END{if (NR>10) print "__OPS_CHECK_TRUNC_MINER__"}'
 printf '__OPS_CHECK_MINER_FILES__\\n'; ls -ld /tmp/kdevtmpfsi /tmp/kinsing /var/tmp/kdevtmpfsi /dev/shm/kdevtmpfsi 2>/dev/null
-printf '__OPS_CHECK_CRON_SUSPICIOUS__\\n'; grep -RhsEi 'curl|wget|base64|/tmp/|/dev/shm' /etc/cron.d /etc/cron.daily /etc/cron.hourly /var/spool/cron 2>/dev/null | head -20
+printf '__OPS_CHECK_CRON_SUSPICIOUS__\\n'; grep -RhsEi 'curl|wget|base64|/tmp/|/dev/shm' /etc/cron.d /etc/cron.daily /etc/cron.hourly /var/spool/cron 2>/dev/null | awk 'NR<=20{print} END{if (NR>20) print "__OPS_CHECK_TRUNC_CRON_SUSPICIOUS__"}'
 printf '__OPS_CHECK_ROOT_HISTORY__\\n'; ls -l /root/.bash_history 2>/dev/null; wc -l /root/.bash_history 2>/dev/null
 `
 
@@ -114,6 +114,8 @@ export interface CheckContext {
   empty_passwords: string[]
   perms: Record<string, { mode: string; user: string; group: string }>
   sudoers_nopasswd: string[]
+  /** sudoers 段采集状态：ok/error/missing/unknown。 */
+  sudoers_status?: string
   authorized_keys: Array<{ mode: string; user: string; path: string }>
   cron_files: Array<{ mode: string; user: string; path: string }>
   world_writable: Array<{ mode: string; path: string }>
@@ -144,6 +146,8 @@ export interface CheckContext {
   root_history: string[]
   /** 采集脚本里没有返回内容的段（权限不足、命令缺失或被截断）。 */
   missing_sections?: string[]
+  /** 采集结果被行数上限截断的段；这些段里“未出现”不能证明不存在。 */
+  truncated_sections?: string[]
   raw: string
 }
 
@@ -344,12 +348,35 @@ const EXPECTED_SECTIONS = [
   'RO',
 ] as const
 
+const TRUNCATED_SECTIONS = [
+  'SSH',
+  'EMPTY_PW',
+  'SUDOERS',
+  'AUTHKEYS',
+  'CRON_PERMS',
+  'WORLD_WRITABLE',
+  'SUID',
+  'PORTS',
+  'DISK',
+  'INODE',
+  'FAILED',
+  'RO',
+  'TMP_EXEC',
+  'TMP_HIDDEN',
+  'LDPRELOAD',
+  'MINER',
+  'CRON_SUSPICIOUS',
+] as const
+
 export function parseCheckOutput(raw: string): CheckContext {
   const parts = sections(raw)
   // 只有段落标记整体缺失（输出被截断）才算未采集；标记存在但没有内容代表“没有该项”。
   const missingSections = EXPECTED_SECTIONS.filter(
     (name) => !(`__OPS_CHECK_${name}__` in parts),
   ).map((name) => `__OPS_CHECK_${name}__`)
+  const truncatedSections = TRUNCATED_SECTIONS.filter(
+    (name) => `__OPS_CHECK_TRUNC_${name}__` in parts,
+  )
   const idLines = lines(parts.__OPS_CHECK_ID__ ?? '')
   const uid = idLines.length > 0 ? toInt(idLines[0], -1) : -1
   const kernel = idLines[1] ?? ''
@@ -398,6 +425,9 @@ export function parseCheckOutput(raw: string): CheckContext {
     empty_passwords: lines(parts.__OPS_CHECK_EMPTY_PW__ ?? ''),
     perms: parsePerms(parts.__OPS_CHECK_PERMS__ ?? ''),
     sudoers_nopasswd: lines(parts.__OPS_CHECK_SUDOERS__ ?? ''),
+    sudoers_status:
+      (parts.__OPS_CHECK_SUDOERS_STATUS__ ?? '').trim().toLowerCase() ||
+      (missingSections.includes('__OPS_CHECK_SUDOERS__') ? 'missing' : 'unknown'),
     authorized_keys: parseEntries(parts.__OPS_CHECK_AUTHKEYS__ ?? ''),
     cron_files: parseEntries(parts.__OPS_CHECK_CRON_PERMS__ ?? ''),
     world_writable: parseModePaths(parts.__OPS_CHECK_WORLD_WRITABLE__ ?? ''),
@@ -430,6 +460,7 @@ export function parseCheckOutput(raw: string): CheckContext {
     suspicious_cron: lines(parts.__OPS_CHECK_CRON_SUSPICIOUS__ ?? ''),
     root_history: lines(parts.__OPS_CHECK_ROOT_HISTORY__ ?? ''),
     missing_sections: missingSections,
+    truncated_sections: truncatedSections,
     raw: redact(raw).slice(0, MAX_EVIDENCE_CHARS),
   }
 }
@@ -536,6 +567,15 @@ const EVALUATORS: Record<string, Evaluator> = {
   },
   sudoers_nopasswd(rule, ctx) {
     if (ctx.uid !== 0) return [outcome(rule, 'skipped', '需要 root 权限读取 sudoers')]
+    if (ctx.sudoers_status !== 'ok') {
+      return [
+        outcome(
+          rule,
+          'skipped',
+          ctx.sudoers_status === 'missing' ? 'sudoers 段未采集' : '无法确认 sudoers 读取状态',
+        ),
+      ]
+    }
     if (ctx.sudoers_nopasswd.length === 0) return [outcome(rule, 'pass', '未发现 NOPASSWD 配置')]
     return ctx.sudoers_nopasswd.map((line) =>
       outcome(rule, 'fail', `sudo 免密配置：${line.slice(0, 160)}`, {
@@ -934,6 +974,27 @@ const EVALUATORS: Record<string, Evaluator> = {
 
 export const CHECK_TYPES = new Set(Object.keys(EVALUATORS))
 
+/** 检查类型依赖的采集段；该段被行数截断时不能给出“正常”结论。 */
+const TRUNCATION_BY_CHECK: Record<string, string> = {
+  ssh_option: 'SSH',
+  empty_passwords: 'EMPTY_PW',
+  sudoers_nopasswd: 'SUDOERS',
+  authorized_keys_mode: 'AUTHKEYS',
+  cron_mode: 'CRON_PERMS',
+  world_writable: 'WORLD_WRITABLE',
+  suid_paths: 'SUID',
+  public_ports: 'PORTS',
+  disk_usage: 'DISK',
+  inode_usage: 'INODE',
+  failed_services: 'FAILED',
+  readonly_mounts: 'RO',
+  tmp_exec: 'TMP_EXEC',
+  tmp_hidden: 'TMP_HIDDEN',
+  ld_preload: 'LDPRELOAD',
+  miner_process: 'MINER',
+  suspicious_cron: 'CRON_SUSPICIOUS',
+}
+
 export function evaluateRule(rule: CheckRuleRow, ctx: CheckContext): CheckOutcome[] {
   const evaluator = EVALUATORS[rule.checkType]
   if (!evaluator) {
@@ -945,6 +1006,16 @@ export function evaluateRule(rule: CheckRuleRow, ctx: CheckContext): CheckOutcom
       if (!item.evidence && (item.status === 'fail' || item.status === 'error')) {
         item.evidence = ctx.raw.slice(0, MAX_EVIDENCE_CHARS)
       }
+    }
+    const section = TRUNCATION_BY_CHECK[rule.checkType]
+    if (section && ctx.truncated_sections?.includes(section)) {
+      // 只看到截断后的部分结果时，未出现的项目不能判定为正常；
+      // 已发现的失败仍保留，同时用 skipped 阻止解除旧隐患。
+      const message = `采集结果被行数上限截断（${section}），未出现在结果中的项目不能判定为正常`
+      const failures = results.filter((item) => item.status === 'fail')
+      return failures.length > 0
+        ? [...failures, outcome(rule, 'skipped', message)]
+        : [outcome(rule, 'skipped', message)]
     }
     return results
   } catch (error) {
@@ -1085,9 +1156,7 @@ export async function runCheckScanJob(
   executor: RemoteToolExecutor,
   jobId: string,
 ): Promise<OpsJobView | null> {
-  const job = db.select().from(opsJobs).where(eq(opsJobs.id, jobId)).get() as
-    | OpsJobRow
-    | undefined
+  const job = db.select().from(opsJobs).where(eq(opsJobs.id, jobId)).get() as OpsJobRow | undefined
   if (!job || job.jobType !== 'check_scan') return null
   // 原子认领：只有 queued 的任务才会被置为 running，避免重复执行。
   const claimed = db
@@ -1109,7 +1178,8 @@ export async function runCheckScanJob(
       workspaceId: job.workspaceId ?? '',
       servers: payload.servers ?? [],
       skipped: payload.skipped ?? [],
-      timeoutSeconds: Number((payload as { timeout_seconds?: number }).timeout_seconds) || undefined,
+      timeoutSeconds:
+        Number((payload as { timeout_seconds?: number }).timeout_seconds) || undefined,
       now: new Date(),
     })
   } catch (error) {
@@ -1208,7 +1278,8 @@ async function executeCheckScan(
   const allowed = new Set(scope)
   const requested = input.servers.length > 0 ? input.servers : scope
   const planned = requested.filter((server) => allowed.has(server))
-  const skipped = input.skipped.length > 0 ? input.skipped : requested.filter((server) => !allowed.has(server))
+  const skipped =
+    input.skipped.length > 0 ? input.skipped : requested.filter((server) => !allowed.has(server))
   const jobId = input.jobId
   const now = input.now
   const nowSql = sqliteNowAt(now)
@@ -1470,12 +1541,21 @@ function recordOutcomes(
     }
   }
 
-  counts.resolved = resolveMissingFindings(db, {
-    workspaceId: input.workspaceId,
-    serverId: input.serverId,
-    ruleId: input.rule.id,
-    seenFingerprints: [...seen],
-    now: input.nowSql,
-  })
+  // 只有本轮真正观察到了结果（pass/fail）才允许解除“未出现”的隐患。
+  // skipped 表示没有能力检查、error 表示检查失败，都不能据此判定风险已消失。
+  const observed = input.outcomes.some((item) => item.status === 'pass' || item.status === 'fail')
+  const fullyObserved = input.outcomes.every(
+    (item) => item.status === 'pass' || item.status === 'fail',
+  )
+  counts.resolved =
+    observed && fullyObserved
+      ? resolveMissingFindings(db, {
+          workspaceId: input.workspaceId,
+          serverId: input.serverId,
+          ruleId: input.rule.id,
+          seenFingerprints: [...seen],
+          now: input.nowSql,
+        })
+      : 0
   return counts
 }

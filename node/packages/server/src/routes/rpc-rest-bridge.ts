@@ -1,12 +1,16 @@
 import manifest from '../../../../../contracts/rpc-manifest.json'
 import { createRunEventsStreamHandler } from '@ops-agent/core-app'
-import type { OpsDatabase } from '@ops-agent/core-db'
+import { getApproval, getRun, type OpsDatabase } from '@ops-agent/core-db'
 import { createRpcGateway, httpStatusForRpc, RpcError } from '@ops-agent/rpc'
 import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 
 import { BRIDGED_BODY_SCHEMAS } from './bridged-body-schemas'
+import { approvals as approvalsTable, runs as runsTable } from '@ops-agent/core-db'
+import { eq } from 'drizzle-orm'
 
+import { checkWrite } from '../access-control'
+import type { DeviceContext } from '../device-auth'
 import { createRpcServices } from '../rpc-registry'
 
 /**
@@ -22,6 +26,33 @@ interface ManifestEntry {
   http: { method: string; path: string }
 }
 
+const SESSION_WRITE_METHODS = new Set([
+  'approvals.decision.create',
+  'ops.actions.execute',
+  'runs.cancel',
+  'runs.interject',
+  'runs.question.update',
+  'runs.queued.delete',
+  'sessions.context.compact',
+  'sessions.delete',
+  'sessions.runs.create',
+  'sessions.stop',
+  'sessions.update',
+])
+
+function sessionIdForWrite(db: OpsDatabase, rpc: string, payload: Record<string, unknown>): string | null {
+  if (rpc.startsWith('sessions.')) return String(payload.session_id ?? '') || null
+  if (rpc === 'runs.cancel' || rpc === 'runs.interject' || rpc === 'runs.question.update' || rpc === 'runs.queued.delete') {
+    const run = db.select().from(runsTable).where(eq(runsTable.id, String(payload.run_id ?? ''))).get()
+    return run?.sessionId ?? null
+  }
+  if (rpc === 'approvals.decision.create' || rpc === 'ops.actions.execute') {
+    const approval = db.select().from(approvalsTable).where(eq(approvalsTable.id, String(payload.approval_id ?? ''))).get()
+    return approval?.sessionId ?? null
+  }
+  return null
+}
+
 const pathParamsSchema = z.record(z.string(), z.string().min(1))
 const jsonBodySchema = z.record(z.string(), z.unknown())
 
@@ -34,9 +65,13 @@ function toFastifyPath(path: string): { url: string; keys: string[] } {
   return { url, keys }
 }
 
-export function registerRpcRestBridge(app: FastifyInstance, db: OpsDatabase): void {
-  const gateway = createRpcGateway({
-    services: createRpcServices(db),
+export function registerRpcRestBridge(
+  app: FastifyInstance,
+  db: OpsDatabase,
+  remoteExecutor?: Parameters<typeof createRpcServices>[1],
+): void {
+  const gatewayFor = (device?: DeviceContext) => createRpcGateway({
+    services: createRpcServices(db, remoteExecutor, device),
     streams: { 'runs.events': createRunEventsStreamHandler(db) },
   })
   const methods = (manifest as { methods: ManifestEntry[] }).methods
@@ -56,7 +91,6 @@ export function registerRpcRestBridge(app: FastifyInstance, db: OpsDatabase): vo
         reply.code(422)
         return { detail: '路径参数不能为空', code: 'invalid_argument' }
       }
-      Object.assign(payload, checkedParams.data)
       if (request.query && typeof request.query === 'object') {
         Object.assign(payload, request.query)
       }
@@ -75,6 +109,8 @@ export function registerRpcRestBridge(app: FastifyInstance, db: OpsDatabase): vo
           payload.body = request.body
         }
       }
+      // URL 路径参数始终拥有最高优先级，禁止被 query 或 body 中的同名字段覆盖篡改目标资源 ID。
+      Object.assign(payload, checkedParams.data)
       const schema = BRIDGED_BODY_SCHEMAS[entry.rpc]
       if (schema) {
         const checked = schema.safeParse(payload)
@@ -88,7 +124,15 @@ export function registerRpcRestBridge(app: FastifyInstance, db: OpsDatabase): vo
         Object.assign(payload, checked.data)
       }
       try {
-        const result = await gateway.invoke(entry.rpc, payload, { db })
+        if (SESSION_WRITE_METHODS.has(entry.rpc)) {
+          const sessionId = sessionIdForWrite(db, entry.rpc, payload)
+          const result = checkWrite(db, request.device as DeviceContext | undefined, sessionId)
+          if (!result.allowed) {
+            reply.code(result.reason === 'lease' ? 409 : 403)
+            return { detail: result.detail ?? '当前设备无权执行操作' }
+          }
+        }
+        const result = await gatewayFor(request.device as DeviceContext | undefined).invoke(entry.rpc, payload, { db })
         if (Buffer.isBuffer(result)) {
           reply.header('content-type', 'application/octet-stream')
           return reply.send(result)

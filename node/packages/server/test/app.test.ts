@@ -50,8 +50,9 @@ describe('node api skeleton', () => {
     const app = buildApp({ db, apiToken: 'test-token' })
     const denied = await app.inject({ method: 'GET', url: '/api/sessions' })
     expect(denied.statusCode).toBe(401)
-    expect(denied.headers['www-authenticate']).toBe('Bearer')
-    expect(denied.json()).toEqual({ detail: 'unauthorized' })
+    // 401 响应需带 `bootstrapped`：前端据此区分"跳绑定页"与"等待主设备批准"。
+    expect(denied.json()).toMatchObject({ bootstrapped: false })
+    expect(denied.json().detail).toBeTruthy()
 
     const allowed = await app.inject({
       method: 'GET',

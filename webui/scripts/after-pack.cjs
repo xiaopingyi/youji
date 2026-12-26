@@ -7,17 +7,20 @@ const path = require('node:path')
  * better-sqlite3 原生模块。这里在打包后补拷一次。
  */
 module.exports = async function afterPack(context) {
-  if (context.electronPlatformName !== 'darwin') return
   const webui = path.resolve(__dirname, '..')
   const source = path.join(webui, '.node-backend', 'node_modules')
-  const target = path.join(
-    context.appOutDir,
-    `${context.packager.appInfo.productFilename}.app`,
-    'Contents',
-    'Resources',
-    'node-backend',
-    'node_modules',
-  )
+  let resourcesDir
+  if (context.electronPlatformName === 'darwin') {
+    resourcesDir = path.join(
+      context.appOutDir,
+      `${context.packager.appInfo.productFilename}.app`,
+      'Contents',
+      'Resources',
+    )
+  } else {
+    resourcesDir = path.join(context.appOutDir, 'resources')
+  }
+  const target = path.join(resourcesDir, 'node-backend', 'node_modules')
   if (!fs.existsSync(source)) {
     throw new Error(`缺少后端依赖：${source}（先运行 npm run stage:backend）`)
   }

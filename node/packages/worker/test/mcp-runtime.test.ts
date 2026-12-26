@@ -8,12 +8,13 @@ import {
   createMcpServer,
   openDatabase,
   readSchemaFile,
+  updateMcpServer,
   upsertSecret,
   type DatabaseHandle,
   type OpsDatabase,
 } from '@ops-agent/core-db'
 
-import { loadMcpTools, type McpToolSet } from '../src/mcp-runtime'
+import { closeMcpPool, loadMcpTools, type McpToolSet } from '../src/mcp-runtime'
 
 const schemaPath = resolve(process.cwd(), '..', 'contracts', 'schema.sql')
 const handles: DatabaseHandle[] = []
@@ -62,12 +63,45 @@ async function load(db: OpsDatabase): Promise<McpToolSet> {
 
 afterEach(() => {
   for (const set of toolSets.splice(0)) set.close()
+  closeMcpPool()
   for (const handle of handles.splice(0)) handle.sqlite.close()
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true })
   delete process.env.OPS_AGENT_TEST_LEAK
 })
 
 describe('loadMcpTools', () => {
+  it('工具定义摘要覆盖 Server 进程配置，command/args 变化后审批应失效', async () => {
+    const { db, script } = setup()
+    const server = createMcpServer(db, {
+      name: 'fake',
+      command: process.execPath,
+      args: [script],
+    })
+    const before = (await load(db)).tools.find((tool) => tool.name === 'mcp__fake__peek')!
+    expect(before.config_digest).toMatch(/^[0-9a-f]{64}$/)
+
+    updateMcpServer(db, server.id, { args: [script, '--changed'] })
+    const after = (await load(db)).tools.find((tool) => tool.name === 'mcp__fake__peek')!
+    expect(after.name).toBe(before.name)
+    expect(after.config_digest).not.toBe(before.config_digest)
+  })
+
+  it('环境变量变化同样改变工具定义摘要', async () => {
+    const { db, script } = setup()
+    const server = createMcpServer(db, {
+      name: 'fake',
+      command: process.execPath,
+      args: [script],
+    })
+    upsertSecret(db, `secret://mcp/${server.id}/env`, JSON.stringify({ FAKE_TOKEN: 'test' }))
+    const before = (await load(db)).tools.find((tool) => tool.name === 'mcp__fake__peek')!
+
+    upsertSecret(db, `secret://mcp/${server.id}/env`, JSON.stringify({ FAKE_TOKEN: 'prod' }))
+    const after = (await load(db)).tools.find((tool) => tool.name === 'mcp__fake__peek')!
+    expect(after.name).toBe(before.name)
+    expect(after.config_digest).not.toBe(before.config_digest)
+  })
+
   it('默认不采信 Server 自报的只读注解', async () => {
     const { db, script } = setup()
     createMcpServer(db, { name: 'fake', command: process.execPath, args: [script] })
@@ -110,7 +144,11 @@ describe('loadMcpTools', () => {
   it('子进程拿到配置的环境变量，但不继承本进程的其他变量', async () => {
     process.env.OPS_AGENT_TEST_LEAK = 'should-not-leak'
     const { db, script } = setup()
-    const server = createMcpServer(db, { name: 'envcheck', command: process.execPath, args: [script] })
+    const server = createMcpServer(db, {
+      name: 'envcheck',
+      command: process.execPath,
+      args: [script],
+    })
     upsertSecret(db, `secret://mcp/${server.id}/env`, JSON.stringify({ FAKE_TOKEN: 'configured' }))
     const set = await load(db)
     const result = await set.call('mcp__envcheck__peek', {})

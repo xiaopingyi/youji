@@ -52,6 +52,7 @@ function context(overrides: Partial<CheckContext> = {}): CheckContext {
     empty_passwords: [],
     perms: {},
     sudoers_nopasswd: ['deploy'],
+    sudoers_status: 'ok',
     authorized_keys: [],
     cron_files: [],
     world_writable: [{ mode: '777', path: '/tmp/a' }],

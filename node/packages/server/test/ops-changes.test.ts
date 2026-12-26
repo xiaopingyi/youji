@@ -99,21 +99,36 @@ describe('ops changes api', () => {
     await app.close()
   })
 
-  it('runs the draft -> submitted -> executing lifecycle', async () => {
+  it('runs the draft -> submitted -> executed lifecycle via remote executor', async () => {
     const { db } = createDatabase()
-    const app = buildApp({ db, apiToken: null })
+    const executedTools: string[] = []
+    const app = buildApp({
+      db,
+      apiToken: null,
+      remoteExecutor: {
+        backupFor: async () => ({}) as never,
+        resolveServer: () => null,
+        exec: async () => ({ stdout: '', stderr: '', code: 0 }),
+        run: async (tool) => {
+          executedTools.push(tool)
+          return { ok: true, content: 'ok' }
+        },
+        close: async () => {},
+      },
+    })
     const change = (await app.inject({ method: 'POST', url: '/api/ops/changes', payload })).json()
     const submitted = await app.inject({
       method: 'POST',
       url: `/api/ops/changes/${change.id}/submit`,
     })
     expect(submitted.json().status).toBe('submitted')
-    const executing = await app.inject({
+    const executed = await app.inject({
       method: 'POST',
       url: `/api/ops/changes/${change.id}/execute`,
     })
-    expect(executing.json().status).toBe('executing')
-    expect(executing.json().startedAt).toBeTruthy()
+    expect(executed.json().status).toBe('succeeded')
+    expect(executed.json().startedAt).toBeTruthy()
+    expect(executedTools).toEqual(['run_command', 'restart_service'])
     await app.close()
   })
 

@@ -64,21 +64,30 @@ const electronVersion = JSON.parse(
   fs.readFileSync(path.join(webui, 'node_modules', 'electron', 'package.json'), 'utf8'),
 ).version
 const buildEnv = { ...process.env }
-// 部分机器上 CommandLineTools 的 libc++ 头目录不完整（缺 climits），
+// macOS 部分机器上 CommandLineTools 的 libc++ 头目录不完整（缺 climits），
 // 会遮蔽 SDK 里的完整头文件；探针失败时显式把 SDK 的 libc++ 加进搜索路径。
-const probe = spawnSync('clang++', ['-x', 'c++', '-E', '-'], {
-  input: '#include <climits>\n',
-  stdio: ['pipe', 'ignore', 'ignore'],
-})
-if (probe.status !== 0) {
-  const sdk = execFileSync('xcrun', ['--show-sdk-path'], { encoding: 'utf8' }).trim()
-  const include = `-isystem ${path.join(sdk, 'usr/include/c++/v1')}`
-  buildEnv.CXXFLAGS = `${buildEnv.CXXFLAGS ?? ''} ${include}`.trim()
-  buildEnv.CFLAGS = `${buildEnv.CFLAGS ?? ''} ${include}`.trim()
+if (process.platform === 'darwin') {
+  const probe = spawnSync('clang++', ['-x', 'c++', '-E', '-'], {
+    input: '#include <climits>\n',
+    stdio: ['pipe', 'ignore', 'ignore'],
+  })
+  if (probe.status !== 0) {
+    const sdk = execFileSync('xcrun', ['--show-sdk-path'], { encoding: 'utf8' }).trim()
+    const include = `-isystem ${path.join(sdk, 'usr/include/c++/v1')}`
+    buildEnv.CXXFLAGS = `${buildEnv.CXXFLAGS ?? ''} ${include}`.trim()
+    buildEnv.CFLAGS = `${buildEnv.CFLAGS ?? ''} ${include}`.trim()
+  }
 }
+
+const rebuildCli = path.join(webui, 'node_modules', '@electron', 'rebuild', 'lib', 'cli.js')
+if (!fs.existsSync(rebuildCli)) {
+  throw new Error(`找不到 @electron/rebuild CLI：${rebuildCli}`)
+}
+
 execFileSync(
-  path.join(webui, 'node_modules', '.bin', 'electron-rebuild'),
+  process.execPath,
   [
+    rebuildCli,
     '-v',
     electronVersion,
     '-f',
@@ -93,6 +102,12 @@ execFileSync(
 
 const binary = path.join(destModules, 'better-sqlite3', 'build', 'Release', 'better_sqlite3.node')
 if (!fs.existsSync(binary)) throw new Error(`重编后缺少原生模块：${binary}`)
+for (const wasmFile of ['web-tree-sitter.wasm', 'tree-sitter-bash.wasm']) {
+  const wasmPath = path.join(dest, 'wasm', wasmFile)
+  if (!fs.existsSync(wasmPath)) {
+    throw new Error(`缺少命令安全解析 WASM 资产：${wasmPath}（先运行 npm run build:backend）`)
+  }
+}
 console.log(
   `已生成桌面后端：${dest}（better-sqlite3 ${betterSqliteVersion} / Electron ${electronVersion} ABI）`,
 )

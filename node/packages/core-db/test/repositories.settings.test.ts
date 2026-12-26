@@ -49,8 +49,8 @@ describe('app settings', () => {
       approvalTtlMinutes: 30,
       contextMaxTokens: 12000,
       runMaxTotalTokens: 200000,
-      runMaxActiveSeconds: 900,
-      runMaxToolCalls: 30,
+      runMaxActiveSeconds: 0,
+      runMaxToolCalls: 0,
       runMaxCostUsd: 0,
       embeddingEnabled: false,
     })

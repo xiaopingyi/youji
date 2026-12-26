@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process'
 import { lookup } from 'node:dns/promises'
+import { realpathSync } from 'node:fs'
 import { isIP } from 'node:net'
 import { eq } from 'drizzle-orm'
 import { readFile, readdir, stat, writeFile, mkdir } from 'node:fs/promises'
@@ -162,13 +163,26 @@ export function workspaceRoot(db: OpsDatabase, runId: string | null): string {
   return resolve(folder)
 }
 
+function resolveRealPath(target: string): string {
+  try {
+    return realpathSync(target)
+  } catch {
+    const parent = dirname(target)
+    if (parent === target) return target
+    const tail = target.slice(parent.length).replace(/^[/\\]+/, '')
+    return resolve(resolveRealPath(parent), tail)
+  }
+}
+
 function inside(root: string, path: string): string {
-  const target = isAbsolute(path) ? resolve(path) : resolve(root, path)
-  const rel = relative(root, target)
+  const realRoot = resolveRealPath(resolve(root))
+  const target = isAbsolute(path) ? resolve(path) : resolve(realRoot, path)
+  const realTarget = resolveRealPath(target)
+  const rel = relative(realRoot, realTarget)
   if (rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel)) {
     throw new Error(`路径不在当前工作区内：${path}`)
   }
-  return target
+  return realTarget
 }
 
 function clampOutput(value: string): string {
@@ -177,12 +191,39 @@ function clampOutput(value: string): string {
     : value
 }
 
+export interface WorkspaceShellDiagnostic {
+  executed: boolean
+  ok: false
+  status: 'failed' | 'timeout' | 'cancelled' | 'transport_error'
+  error_code: string
+  observed_at: string
+  source: 'local'
+  target: string
+  elapsed_ms: number
+  complete: boolean
+  summary: string
+  data: { stdout: string; stderr: string; exit_code: number | null }
+}
+
+export class WorkspaceDiagnosticError extends Error {
+  readonly isError = true
+  readonly content: string
+
+  constructor(readonly diagnostic: WorkspaceShellDiagnostic) {
+    const content = JSON.stringify(diagnostic)
+    super(content)
+    this.name = 'WorkspaceDiagnosticError'
+    this.content = content
+  }
+}
+
 async function runShell(
   root: string,
   command: string,
   timeoutMs: number,
   isCancelled?: () => boolean,
 ): Promise<string> {
+  const start = Date.now()
   return new Promise((resolvePromise, reject) => {
     const isWindows = process.platform === 'win32'
     const shell = isWindows ? process.env.ComSpec || 'cmd.exe' : '/bin/sh'
@@ -204,11 +245,37 @@ async function runShell(
     let stdout = ''
     let stderr = ''
     let done = false
+    let truncated = false
+    const diagnosticError = (
+      status: WorkspaceShellDiagnostic['status'],
+      code: number | null,
+      summary: string,
+      executed = true,
+    ): WorkspaceDiagnosticError => {
+      const redact = (value: string) =>
+        clampOutput(value)
+          .replace(/-----BEGIN [^-]*PRIVATE KEY-----[\s\S]*?(?:-----END [^-]+-----|$)/g, '[REDACTED]')
+          .replace(/((?:password|token|secret|api[_-]?key)\s*[=:]\s*)[^\s,;]+/gi, '$1[REDACTED]')
+      return new WorkspaceDiagnosticError({
+        executed,
+        ok: false,
+        status,
+        error_code: status === 'failed' ? 'nonzero_exit' : status,
+        observed_at: new Date().toISOString(),
+        source: 'local',
+        target: root,
+        elapsed_ms: Date.now() - start,
+        complete: status === 'failed' && !truncated,
+        summary,
+        data: { stdout: redact(stdout), stderr: redact(stderr), exit_code: code },
+      })
+    }
     const timer = setTimeout(() => {
       if (done) return
       done = true
+      clearInterval(cancelTimer)
       killTree()
-      resolvePromise(clampOutput(`${stdout}${stderr}\n命令超时（${timeoutMs}ms）`))
+      reject(diagnosticError('timeout', null, `命令超时（${timeoutMs}ms）`))
     }, timeoutMs)
     const cancelTimer = setInterval(() => {
       if (done || !isCancelled?.()) return
@@ -216,20 +283,24 @@ async function runShell(
       clearTimeout(timer)
       clearInterval(cancelTimer)
       killTree()
-      reject(new Error('运行已取消'))
+      reject(diagnosticError('cancelled', null, '运行已取消'))
     }, 200)
     child.stdout?.on('data', (chunk) => {
-      if (stdout.length < MAX_OUTPUT_BYTES) stdout += String(chunk)
+      const value = String(chunk)
+      if (stdout.length + value.length > MAX_OUTPUT_BYTES) truncated = true
+      if (stdout.length < MAX_OUTPUT_BYTES) stdout += value
     })
     child.stderr?.on('data', (chunk) => {
-      if (stderr.length < MAX_OUTPUT_BYTES) stderr += String(chunk)
+      const value = String(chunk)
+      if (stderr.length + value.length > MAX_OUTPUT_BYTES) truncated = true
+      if (stderr.length < MAX_OUTPUT_BYTES) stderr += value
     })
-    child.once('error', (error) => {
+    child.once('error', () => {
       clearTimeout(timer)
       clearInterval(cancelTimer)
       if (done) return
       done = true
-      reject(error)
+      reject(diagnosticError('transport_error', null, '命令进程无法启动', false))
     })
     child.once('close', (code) => {
       clearTimeout(timer)
@@ -238,7 +309,8 @@ async function runShell(
       done = true
       const output = clampOutput(`${stdout}${stderr}`)
       if (code === 0) resolvePromise(output)
-      else reject(new Error(`命令失败（${code}）：${stderr.trim() || command}`))
+      else
+        reject(diagnosticError(code === null ? 'transport_error' : 'failed', code, `命令失败（${code}）`))
     })
   })
 }
@@ -320,9 +392,16 @@ function isPrivateAddress(address: string): boolean {
     const lower = address.toLowerCase()
     if (lower === '::' || lower === '::1') return true
     if (lower.startsWith('fc') || lower.startsWith('fd')) return true
-    if (/^fe[89ab]/.test(lower)) return true
+    if (/^fe[89ab]/.test(lower) || /^fe[cdef]/.test(lower)) return true
     if (lower.startsWith('ff')) return true
+    if (lower.startsWith('64:ff9b:') || lower.startsWith('2002:')) return true
     if (lower.startsWith('::ffff:')) return isPrivateAddress(lower.slice('::ffff:'.length))
+    // IPv4-compatible IPv6 (e.g. ::127.0.0.1 or ::7f00:1)
+    if (lower.startsWith('::') && lower.length > 2) {
+      const rest = lower.slice(2)
+      if (isIP(rest) === 4) return isPrivateAddress(rest)
+      if (/^[0-9a-f]{1,4}:[0-9a-f]{1,4}$/.test(rest)) return true
+    }
     return false
   }
   return true
@@ -572,8 +651,11 @@ export async function executeWorkspaceTool(
   if (name === 'workspace_shell') {
     const command = String(args.command ?? '').trim()
     if (!command) throw new Error('command 不能为空')
-    const timeout = Math.max(1, Math.min(Number(args.timeout_seconds ?? 120), 600)) * 1000
-    return runShell(root, command, timeout, options.isCancelled)
+    const seconds = args.timeout_seconds ?? DEFAULT_TIMEOUT_MS / 1000
+    if (typeof seconds !== 'number' || !Number.isInteger(seconds) || seconds < 1 || seconds > 600) {
+      throw new Error('timeout_seconds 必须为 1–600 的整数')
+    }
+    return runShell(root, command, seconds * 1000, options.isCancelled)
   }
   if (name === 'workspace_read') {
     const path = inside(root, String(args.path ?? ''))

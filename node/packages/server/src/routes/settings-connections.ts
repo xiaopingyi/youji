@@ -17,11 +17,18 @@ import {
   updateServerTarget,
 } from '@ops-agent/core-db'
 
+import { encryptSecret } from '../secret-box'
 import { HttpError } from '../views'
 import { linkView } from './settings-links'
 
 type Body = Record<string, unknown>
 const bodyOf = (request: any): Body => (request.body ?? {}) as Body
+
+/** 空值表示未设置或保持现有密码；非空明文先加密再落库。 */
+function encryptedPassword(value: unknown): string | undefined {
+  if (typeof value !== 'string' || value === '') return undefined
+  return encryptSecret(value)
+}
 
 function required(body: Body, key: string): string {
   const value = String(body[key] ?? '').trim()
@@ -137,6 +144,7 @@ export function registerConnectionSettingsRoutes(app: FastifyInstance, db: OpsDa
 
   app.post('/api/settings/servers', async (request: any, reply: any) => {
     const body = bodyOf(request)
+    const passwordCiphertext = encryptedPassword(body.password)
     try {
       const server = createServerTarget(db, {
         alias: required(body, 'alias'),
@@ -154,7 +162,7 @@ export function registerConnectionSettingsRoutes(app: FastifyInstance, db: OpsDa
         ...(body.auth_method !== undefined
           ? { authMethod: body.auth_method as string | null }
           : {}),
-        ...(body.password !== undefined ? { passwordCiphertext: String(body.password) } : {}),
+        ...(passwordCiphertext ? { passwordCiphertext } : {}),
         ...(body.otp_credential_id !== undefined
           ? { otpCredentialId: body.otp_credential_id as string | null }
           : {}),
@@ -173,6 +181,7 @@ export function registerConnectionSettingsRoutes(app: FastifyInstance, db: OpsDa
 
   app.put('/api/settings/servers/:serverId', async (request: any) => {
     const body = bodyOf(request)
+    const passwordCiphertext = encryptedPassword(body.password)
     const server = updateServerTarget(db, String(request.params.serverId), {
       ...(body.alias !== undefined ? { alias: String(body.alias) } : {}),
       ...(body.name !== undefined ? { name: String(body.name) } : {}),
@@ -185,7 +194,7 @@ export function registerConnectionSettingsRoutes(app: FastifyInstance, db: OpsDa
         ? { identityFile: body.identity_file as string | null }
         : {}),
       ...(body.auth_method !== undefined ? { authMethod: body.auth_method as string | null } : {}),
-      ...(body.password !== undefined ? { passwordCiphertext: String(body.password) } : {}),
+      ...(passwordCiphertext ? { passwordCiphertext } : {}),
       ...(body.enabled !== undefined ? { enabled: Boolean(body.enabled) } : {}),
     })
     if (!server) throw new HttpError(404, '服务器不存在')
@@ -202,6 +211,7 @@ export function registerConnectionSettingsRoutes(app: FastifyInstance, db: OpsDa
 
   app.post('/api/settings/access-nodes', async (request: any, reply: any) => {
     const body = bodyOf(request)
+    const passwordCiphertext = encryptedPassword(body.password)
     try {
       const node = createAccessNode(db, {
         name: required(body, 'name'),
@@ -219,7 +229,7 @@ export function registerConnectionSettingsRoutes(app: FastifyInstance, db: OpsDa
         ...(body.auth_method !== undefined
           ? { authMethod: body.auth_method as string | null }
           : {}),
-        ...(body.password !== undefined ? { passwordCiphertext: String(body.password) } : {}),
+        ...(passwordCiphertext ? { passwordCiphertext } : {}),
         ...(body.flow !== undefined ? { flow: body.flow as Record<string, unknown> } : {}),
         ...(body.enabled !== undefined ? { enabled: Boolean(body.enabled) } : {}),
       })

@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 
 import type { OpsDatabase } from '../client'
 import { opsResourceLocks } from '../schema.generated'
@@ -14,38 +14,48 @@ export function acquireResourceLock(
   owner: string,
   ttlSeconds = 120,
 ): boolean {
-  const now = sqliteNow()
-  const existing = db
-    .select()
-    .from(opsResourceLocks)
-    .where(eq(opsResourceLocks.resourceKey, resourceKey))
-    .get()
-  if (existing && existing.expiresAt > now) return false
-
-  const expiresAt = new Date(Date.now() + Math.max(0, ttlSeconds) * 1000)
-    .toISOString()
-    .replace('T', ' ')
-    .replace(/\.\d{3}Z$/, '')
-
-  if (!existing) {
-    db.insert(opsResourceLocks)
-      .values({ resourceKey, ownerToken: owner, version: 1, expiresAt })
-      .run()
-  } else {
-    db.update(opsResourceLocks)
-      .set({ ownerToken: owner, expiresAt, version: existing.version + 1, updatedAt: now })
+  return db.transaction((tx) => {
+    const now = sqliteNow()
+    const existing = tx
+      .select()
+      .from(opsResourceLocks)
       .where(eq(opsResourceLocks.resourceKey, resourceKey))
-      .run()
-  }
-  return true
+      .get()
+    if (existing && existing.expiresAt > now) return false
+
+    const expiresAt = new Date(Date.now() + Math.max(0, ttlSeconds) * 1000)
+      .toISOString()
+      .replace('T', ' ')
+      .replace(/\.\d{3}Z$/, '')
+
+    if (!existing) {
+      tx.insert(opsResourceLocks)
+        .values({ resourceKey, ownerToken: owner, version: 1, expiresAt })
+        .run()
+    } else {
+      tx.update(opsResourceLocks)
+        .set({ ownerToken: owner, expiresAt, version: existing.version + 1, updatedAt: now })
+        .where(
+          and(
+            eq(opsResourceLocks.resourceKey, resourceKey),
+            eq(opsResourceLocks.version, existing.version),
+          ),
+        )
+        .run()
+    }
+    return true
+  })
 }
 
 export function releaseResourceLock(db: OpsDatabase, resourceKey: string, owner: string): void {
-  const existing = db
-    .select()
-    .from(opsResourceLocks)
-    .where(eq(opsResourceLocks.resourceKey, resourceKey))
-    .get()
-  if (!existing || existing.ownerToken !== owner) return
-  db.delete(opsResourceLocks).where(eq(opsResourceLocks.resourceKey, resourceKey)).run()
+  db.transaction((tx) => {
+    tx.delete(opsResourceLocks)
+      .where(
+        and(
+          eq(opsResourceLocks.resourceKey, resourceKey),
+          eq(opsResourceLocks.ownerToken, owner),
+        ),
+      )
+      .run()
+  })
 }

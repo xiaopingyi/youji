@@ -27,10 +27,17 @@ function tool(
 export const REMOTE_AGENT_TOOLS: AgentTool[] = [
   tool(
     'run_command',
-    '在目标主机执行单条受控命令（由命令策略判定 allow/ask/deny）',
+    '在目标主机执行单条受控只读命令（由命令策略判定 allow/ask/deny）；可用 jump_hosts 指定已授权的 ad-hoc 跳板链',
     {
       host: HOST,
       command: { type: 'string' },
+      jump_hosts: {
+        type: 'array',
+        maxItems: 4,
+        uniqueItems: true,
+        items: { type: 'string', minLength: 1, maxLength: 200 },
+        description: '按顺序连接的 ad-hoc 跳板链，每跳必须在授权范围内',
+      },
       timeout_seconds: { type: 'integer', minimum: 1, maximum: 600 },
     },
     ['host', 'command'],
@@ -38,10 +45,17 @@ export const REMOTE_AGENT_TOOLS: AgentTool[] = [
   ),
   tool(
     'run_shell',
-    '完全访问模式下在目标主机执行 Shell（支持管道/重定向，仍受命令策略约束）',
+    '完全访问模式下在目标主机执行 Shell（支持管道/重定向，仍受命令策略约束）；可用 jump_hosts 指定已授权的 ad-hoc 跳板链',
     {
       host: HOST,
       command: { type: 'string' },
+      jump_hosts: {
+        type: 'array',
+        maxItems: 4,
+        uniqueItems: true,
+        items: { type: 'string', minLength: 1, maxLength: 200 },
+        description: '按顺序连接的 ad-hoc 跳板链，每跳必须在授权范围内',
+      },
       timeout_seconds: { type: 'integer', minimum: 1, maximum: 600 },
     },
     ['host', 'command'],

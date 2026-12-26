@@ -5,7 +5,7 @@
 /* 执行过程整体无卡片，只保留一行摘要 + 缩进内容 */
 .inline-run {
   width: 100%;
-  margin: 0 0 12px;
+  margin: 0 0 8px;
   border: 0;
   border-radius: 0;
   background: transparent;
@@ -14,11 +14,11 @@
 
 .inline-run-summary {
   width: 100%;
-  min-height: 34px;
+  min-height: 30px;
   display: flex;
   align-items: center;
-  gap: 7px;
-  padding: 4px 2px;
+  gap: 6px;
+  padding: 3px 2px;
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
@@ -69,8 +69,8 @@
 /* 收起时展示"当前正在做什么" */
 .inline-run-active-tool {
   flex: none;
-  color: var(--text-secondary);
-  font-weight: 500;
+  color: var(--text-tertiary);
+  font-weight: 400;
 }
 
 .inline-run-active-detail {
@@ -86,8 +86,8 @@
 /* 折叠按钮始终显示描边方块，悬停时略加强 */
 .inline-run-toggle {
   flex: none;
-  width: 22px;
-  height: 22px;
+  width: 18px;
+  height: 18px;
   display: grid;
   place-items: center;
   border: 1px solid var(--border);
@@ -125,7 +125,7 @@
   align-items: baseline;
   gap: 8px;
   color: var(--text-tertiary);
-  font-size: var(--text-base);
+  font-size: 13px;
   font-weight: 500;
   text-align: left;
   overflow: hidden;
@@ -134,7 +134,7 @@
 .inline-run-title small {
   flex: none;
   color: var(--text-muted);
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 400;
   white-space: nowrap;
 }
@@ -151,25 +151,20 @@
 
 /* 运行级折叠：一行摘要 + 展开后的平铺过程 */
 .inline-run-block {
-  margin-bottom: 8px;
+  margin-bottom: 6px;
 }
 
 .inline-run-block .inline-run-header {
-  min-height: 30px;
+  min-height: 28px;
 }
 
 .inline-run-block-body {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  margin-left: 10px;
-  padding: 2px 0 2px 16px;
+  gap: 1px;
+  margin-left: 8px;
+  padding: 2px 0 2px 12px;
   border-left: 1px solid var(--border-soft);
-}
-
-/* 展开后旁白与工具行同宽，不再缩进成二级列表 */
-.inline-run-block-body .run-step-output {
-  margin: 2px 0;
 }
 
 .inline-step-note {
@@ -250,18 +245,18 @@
 }
 
 .inline-step-empty {
-  padding: 2px 2px 4px;
+  padding: 2px;
   color: var(--text-muted);
-  font-size: 13px;
+  font-size: 12px;
 }
 
 .inline-run-activity {
   display: flex;
   align-items: center;
-  gap: 7px;
-  padding: 10px 2px 2px;
+  gap: 6px;
+  padding: 6px 2px 2px;
   color: var(--text-secondary);
-  font-size: 13px;
+  font-size: 12px;
 }
 
 .inline-run-activity small {
@@ -290,11 +285,11 @@
 
 .inline-tool-row {
   width: 100%;
-  min-height: 32px;
+  min-height: 28px;
   display: flex;
   align-items: center;
-  gap: 7px;
-  padding: 6px 8px;
+  gap: 6px;
+  padding: 4px 6px;
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
@@ -312,15 +307,15 @@
 
 /* 细描边圆形状态：完成是绿色勾，失败红色，运行中转圈 */
 .inline-tool-status {
-  width: 16px;
-  height: 16px;
-  flex: 0 0 16px;
+  width: 14px;
+  height: 14px;
+  flex: 0 0 14px;
   display: grid;
   place-items: center;
   border: 1px solid var(--border-strong);
   border-radius: 50%;
   color: var(--text-muted);
-  font-size: 10px;
+  font-size: 9px;
 }
 
 .inline-tool-status.is-success {
@@ -338,6 +333,13 @@
   color: var(--accent);
 }
 
+.inline-tool-running-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
 .inline-tool-name {
   flex: 0 0 auto;
   max-width: 120px;
@@ -345,16 +347,16 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--text-secondary);
-  font-size: var(--text-md);
+  font-size: 12px;
   font-weight: 400;
-  line-height: 18px;
+  line-height: 16px;
 }
 
 .inline-tool-state {
   flex: none;
   color: var(--text-muted);
-  font-size: var(--text-md);
-  line-height: 18px;
+  font-size: 12px;
+  line-height: 16px;
 }
 
 .inline-tool-state.is-failed {
@@ -375,8 +377,8 @@
   white-space: nowrap;
   color: var(--text-muted);
   font-family: var(--font-mono);
-  font-size: var(--text-sm);
-  line-height: 18px;
+  font-size: 12px;
+  line-height: 16px;
 }
 
 .inline-tool-chevron {
@@ -394,7 +396,7 @@
 }
 
 .inline-tool-output {
-  padding: 8px 10px 10px;
+  padding: 8px 10px;
   border-top: 1px solid var(--border);
   background: var(--surface-soft);
 }
@@ -558,6 +560,15 @@
 
 .run-cancelled .anticon {
   color: var(--warning-text);
+}
+
+.run-incomplete {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 0 8px;
+  color: var(--warning-text);
+  font-size: 13px;
 }
 
 .ask-user-question {
@@ -756,18 +767,25 @@
 .inline-run-steps {
   display: flex;
   flex-direction: column;
-  margin: 2px 0 10px;
+  margin: 0 0 10px;
 }
 
 .inline-run-steps > .inline-run {
   margin-bottom: 2px;
 }
 
+.inline-run-total {
+  margin: 2px 0 6px;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 18px;
+}
+
 .run-step-output {
-  margin: 2px 0 14px;
+  margin: 6px 0 10px;
   color: var(--text);
-  font-size: var(--chat-font-size, 14px);
-  line-height: var(--chat-line-height, 24px);
+  font-size: calc(var(--chat-font-size, 14px) - 1px);
+  line-height: calc(var(--chat-line-height, 24px) - 2px);
 }
 
 .run-step-output > :first-child {
@@ -776,25 +794,4 @@
 
 .run-step-output > :last-child {
   margin-bottom: 0;
-}
-
-/* 每步说明默认只显示两行，点开看全文，避免过程结论堆成长文 */
-.run-step-output.is-clamped {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 4;
-  overflow: hidden;
-  cursor: pointer;
-}
-
-.run-step-more {
-  display: inline-block;
-  margin-top: 2px;
-  color: var(--text-muted);
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.run-step-more:hover {
-  color: var(--text);
 }

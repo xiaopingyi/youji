@@ -212,6 +212,11 @@ export function ContextDrawer({
                     icon={<CompressOutlined />}
                     loading={compacting}
                     disabled={info.active_run || info.live_event_count === 0}
+                    title={
+                      info.active_run
+                        ? '会话有运行中的任务，请等待完成后再压缩'
+                        : undefined
+                    }
                   >
                     压缩上下文
                   </Button>
@@ -219,13 +224,9 @@ export function ContextDrawer({
               </Space>
             </div>
             {info.active_run && (
-              <Alert
-                className="context-inline-alert"
-                type="warning"
-                showIcon
-                message="会话有运行中的任务"
-                description="请等待运行完成后再压缩上下文，避免与运行中的投影冲突。"
-              />
+              <Text type="secondary" style={{ fontSize: 12 }}>
+                会话有运行中的任务，等待完成后即可压缩上下文。
+              </Text>
             )}
             {info.last_compaction ? (
               <div className="context-summary-card">

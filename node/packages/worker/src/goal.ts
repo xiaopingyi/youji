@@ -5,6 +5,7 @@ import {
   createRun,
   getRun,
   getSession,
+  listApprovals,
   listRuns,
   taskStates,
   type OpsDatabase,
@@ -77,6 +78,32 @@ function hasActiveRun(db: OpsDatabase, sessionId: string, excludeRunId: string):
   )
 }
 
+/**
+ * 用户在同一目标上继续发消息 = 明确要求重开目标。
+ * 只处理用户主动运行；自动续跑/定时任务不重开，运行失败本身也不否定已完成。
+ */
+export function reopenGoalForUserRun(db: OpsDatabase, runId: string): void {
+  const run = getRun(db, runId)
+  if (!run || run.autoContinue || run.scheduledTaskId) return
+  const session = getSession(db, run.sessionId)
+  if (!session?.goalMode) return
+  const state = readState(db, session.id)
+  if (!state) return
+  if (state.goalStatus !== 'completed' && state.goalStatus !== 'paused') return
+  const maxRounds = Number(state.goalMaxRounds || session.goalMaxRounds || 10) || 10
+  setGoalState(db, session.id, {
+    status: 'running',
+    rounds: 0,
+    maxRounds,
+    runId: run.id,
+  })
+  appendRunEvent(db, run.id, 'goal_reopened', {
+    previous_status: state.goalStatus,
+    previous_rounds: state.goalRounds,
+    reason: 'user_message',
+  })
+}
+
 /** 目标模式：本轮成功但目标未完成时创建下一轮；completed/达上限/已有活动运行则不续跑。 */
 export function maybeGoalContinue(db: OpsDatabase, runId: string): RunRow | null {
   const run = getRun(db, runId)
@@ -89,6 +116,19 @@ export function maybeGoalContinue(db: OpsDatabase, runId: string): RunRow | null
   if (goalStatus === 'completed') return null
   const maxRounds = Number(session.goalMaxRounds ?? 10) || 10
   const rounds = Number(state?.goalRounds ?? 0) || 0
+  // 本轮存在用户拒绝的审批时暂停目标自动续跑，避免新开 run 归零拒绝计数反复弹窗骚扰用户。
+  const hasRejectedApproval = listApprovals(db, run.id).some((item) => item.status === 'rejected')
+  if (hasRejectedApproval) {
+    setGoalState(db, session.id, {
+      status: 'paused',
+      rounds,
+      maxRounds,
+      summary: '用户已拒绝本轮审批操作，已暂停自动续跑',
+      runId: run.id,
+    })
+    appendRunEvent(db, run.id, 'goal_paused', { reason: 'approval_rejected', rounds, max_rounds: maxRounds })
+    return null
+  }
   if (rounds >= maxRounds) {
     setGoalState(db, session.id, { status: 'paused', rounds, maxRounds, runId: run.id })
     appendRunEvent(db, run.id, 'goal_max_rounds', { rounds, max_rounds: maxRounds })

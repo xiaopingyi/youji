@@ -66,7 +66,7 @@ export function createEndpointWithToken(
     workspaceId: string
     name: string
     serverAlias: string
-    ttlHours?: number
+    ttlHours?: number | null
   },
 ): { endpoint: AgentEndpointRow; token: string } {
   const { token, hash, prefix } = issueToken()
@@ -77,9 +77,10 @@ export function createEndpointWithToken(
     status: 'pending',
     enrollmentHash: hash,
     enrollmentPrefix: prefix,
-    enrollmentExpiresAt: sqliteIn(
-      Math.max(1, Math.min(input.ttlHours ?? ENROLLMENT_TTL_HOURS, 168)),
-    ),
+    enrollmentExpiresAt:
+      input.ttlHours === null
+        ? null
+        : sqliteIn(Math.max(1, Math.min(input.ttlHours ?? ENROLLMENT_TTL_HOURS, 720))),
   })
   return { endpoint, token }
 }

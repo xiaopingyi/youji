@@ -51,12 +51,21 @@ import {
   type SessionInfo,
 } from '../../api'
 import {
+  SettingsList,
   SettingsMeta,
   SettingsPanel,
+  SettingsRow,
   errorText,
 } from './shared'
 import type { SettingsController } from './useSettingsController'
 import { CommandPolicyDraftModal } from './CommandPolicyDraftModal'
+import {
+  getStoredDefaultPermissionMode,
+  markFullAccessConfirmed,
+  normalizePermissionMode,
+  setStoredDefaultPermissionMode,
+  type PermissionMode,
+} from '../../app/permissionPrefs'
 
 const { Text } = Typography
 
@@ -205,6 +214,39 @@ export function CommandPolicySection({ c }: { c: SettingsController }) {
   const [loading, setLoading] = useState(true)
   const [savingEnforcement, setSavingEnforcement] = useState(false)
   const [enabled, setEnabled] = useState(true)
+  const [defaultPermissionMode, setDefaultPermissionMode] = useState<PermissionMode>(
+    () =>
+      normalizePermissionMode(
+        c.defaults?.default_permission_mode ?? getStoredDefaultPermissionMode(),
+      ),
+  )
+  const [savingDefaultMode, setSavingDefaultMode] = useState(false)
+
+  useEffect(() => {
+    if (!c.defaults?.default_permission_mode) return
+    setDefaultPermissionMode(normalizePermissionMode(c.defaults.default_permission_mode))
+  }, [c.defaults?.default_permission_mode])
+
+  const handleDefaultPermissionChange = async (value: PermissionMode) => {
+    const next = normalizePermissionMode(value)
+    const prev = defaultPermissionMode
+    setDefaultPermissionMode(next)
+    setSavingDefaultMode(true)
+    try {
+      const updated = await api.updateSettingsDefaults({ default_permission_mode: next })
+      const resolved = normalizePermissionMode(updated.default_permission_mode ?? next)
+      setDefaultPermissionMode(resolved)
+      setStoredDefaultPermissionMode(resolved)
+      c.defaultsForm.setFieldValue('default_permission_mode', resolved)
+      if (resolved === 'full') markFullAccessConfirmed()
+      message.success('默认权限模式已更新，后续新建会话将自动使用')
+    } catch (error) {
+      setDefaultPermissionMode(prev)
+      message.error(`保存失败：${errorText(error)}`)
+    } finally {
+      setSavingDefaultMode(false)
+    }
+  }
 
   const [ruleModalOpen, setRuleModalOpen] = useState(false)
   const [draftOpen, setDraftOpen] = useState(false)
@@ -691,6 +733,34 @@ export function CommandPolicySection({ c }: { c: SettingsController }) {
           用户规则已关闭，只有内置保护在生效。打开上面的开关后，已启用的规则会立即恢复。
         </div>
       ) : null}
+
+      <SettingsPanel
+        icon={<SafetyCertificateOutlined />}
+        title="会话默认权限"
+        description="新建会话默认沿用最近一次选择的权限模式；在这里修改会同步生效。"
+      >
+        <SettingsList>
+          <SettingsRow
+            icon={<SafetyCertificateOutlined />}
+            title="新建会话默认权限模式"
+            description="在输入框左下角切换权限模式时也会自动记住。"
+            control={
+              <Select<PermissionMode>
+                aria-label="新建会话默认权限模式"
+                style={{ width: 160 }}
+                value={defaultPermissionMode}
+                loading={savingDefaultMode}
+                onChange={(value) => void handleDefaultPermissionChange(value)}
+                options={[
+                  { value: 'always_ask', label: '每次询问' },
+                  { value: 'auto', label: '自动审批' },
+                  { value: 'full', label: '完全访问' },
+                ]}
+              />
+            }
+          />
+        </SettingsList>
+      </SettingsPanel>
 
       <SettingsPanel
         icon={<FileProtectOutlined />}

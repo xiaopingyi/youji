@@ -1703,3 +1703,106 @@
   font-size: 12px;
   line-height: 18px;
 }
+
+/* 被控端安装确认与结果 */
+.agent-install-confirm p {
+  margin: 6px 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.agent-install-confirm code {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.agent-install-confirm ul {
+  margin: 6px 0;
+  padding-left: 20px;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  line-height: 20px;
+}
+
+.agent-install-warning {
+  color: var(--warning-text) !important;
+  font-size: 12px !important;
+}
+
+.agent-install-result {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.agent-install-result-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+}
+
+.agent-install-error {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
+  background: var(--danger-soft);
+  color: var(--danger-text);
+  font-size: 12.5px;
+  line-height: 18px;
+}
+
+.agent-install-paths {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-md);
+  background: var(--surface-soft);
+  font-size: 12px;
+}
+
+.agent-install-paths > div {
+  display: flex;
+  gap: 10px;
+}
+
+.agent-install-paths span {
+  flex: none;
+  width: 64px;
+  color: var(--text-muted);
+}
+
+.agent-install-paths code {
+  font-family: var(--font-mono);
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.agent-install-steps {
+  margin: 0;
+  padding-left: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12.5px;
+}
+
+.agent-install-steps li {
+  color: var(--text-secondary);
+  line-height: 18px;
+}
+
+.agent-install-steps li b {
+  display: block;
+  color: var(--text);
+  font-weight: 550;
+}
+
+.agent-install-steps li.is-error b {
+  color: var(--danger-text);
+}

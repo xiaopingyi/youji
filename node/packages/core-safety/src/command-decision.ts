@@ -119,10 +119,13 @@ interface ShellSegment {
   redirects: string[]
 }
 
-/** 仅含变量展开时用占位符重判；动态可执行文件仍保持 unresolved。 */
-function sanitizeVariables(command: string): string | null {
+const SAFE_VAR_PRINT_BINS = new Set(['echo', 'printf'])
+
+/** 仅允许对纯输出命令（echo/printf）在非 strict 模式下做变量占位重判；其余带变量命令必须保持 unresolved。 */
+function sanitizeBenignPrintVariables(command: string, strict: boolean): string | null {
+  if (strict) return null
   const first = command.trim().split(/\s+/)[0] ?? ''
-  if (first.startsWith('$') || /`|\$\(/.test(command)) return null
+  if (!SAFE_VAR_PRINT_BINS.has(first) || /`|\$\(/.test(command)) return null
   const sanitized = command
     .replace(/\$\{[^}]*\}/g, 'x')
     .replace(/\$[A-Za-z_][A-Za-z0-9_]*/g, 'x')
@@ -323,6 +326,49 @@ export function decideCommandPolicy(input: CommandPolicyInput): CommandPolicyRes
           fingerprint: fp,
         })
       }
+      if (redirectTargets.length > 0 && snapshot.enabled !== false) {
+        const redirectNode = {
+          ...(nodes[0] ?? parsed.nodes[0]),
+          raw_command: input.command,
+          redirects: redirectTargets,
+          redirect_unresolved: redirectTargets.some(
+            (target) => target.startsWith('~') || target.includes('*') || target.includes('$'),
+          ),
+        } as CommandNodeLike
+        for (const rule of snapshot.rules) {
+          if (!hostMatches(rule.host_scope as Record<string, unknown> | undefined, host)) continue
+          if (!ruleTools(rule).includes(tool)) continue
+          const matchedRule = matchRule(rule, redirectNode)
+          if (matchedRule.status === 'match' || matchedRule.status === 'possible') {
+            if (rule.effect === 'deny') {
+              return result(
+                'deny',
+                matchedRule.status === 'possible'
+                  ? 'user_rule_denied_possible'
+                  : 'user_rule_denied',
+                `命中规则「${rule.name}」：${rule.reason}`,
+                {
+                  matched: [{ rule, status: matchedRule.status, details: [`effect=${rule.effect}`] }],
+                  parserStatus,
+                  fingerprint: fp,
+                },
+              )
+            }
+            if (rule.effect === 'ask') {
+              return result(
+                'ask',
+                matchedRule.status === 'possible' ? 'user_rule_ask_possible' : 'user_rule_ask',
+                `命中规则「${rule.name}」：${rule.reason}`,
+                {
+                  matched: [{ rule, status: matchedRule.status, details: [`effect=${rule.effect}`] }],
+                  parserStatus,
+                  fingerprint: fp,
+                },
+              )
+            }
+          }
+        }
+      }
       const decisions = segments.map((segment) =>
         decideCommandPolicy({ ...input, command: segment.command }),
       )
@@ -339,7 +385,7 @@ export function decideCommandPolicy(input: CommandPolicyInput): CommandPolicyRes
   }
 
   if (parsed.status === 'unresolved') {
-    const sanitized = sanitizeVariables(input.command)
+    const sanitized = sanitizeBenignPrintVariables(input.command, snapshot.strict === true)
     if (sanitized) {
       return decideCommandPolicy({ ...input, command: sanitized })
     }

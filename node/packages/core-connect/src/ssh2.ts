@@ -9,9 +9,15 @@
  * - 主机密钥校验（known_hosts）与 OTP 交互由上层模块负责，这里不做。
  */
 
+import { readFileSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
+
 import { Client } from 'ssh2'
 import type { ClientChannel, ConnectConfig, ExecOptions } from 'ssh2'
 
+import { evaluateHostKey } from './known-hosts'
+import { buildSsh2PoolKey, type PooledSsh2Lease, type Ssh2ConnectionPool } from './ssh2-pool'
 import type { SshTarget } from './types'
 
 export const DEFAULT_SSH2_PORT = 22
@@ -100,6 +106,34 @@ export function buildSsh2Config(
     config.passphrase = credentials.passphrase
   }
 
+  // 主机密钥校验：非显式关闭（strictHostKeyChecking === 'no'）时接入 known_hosts 校验，
+  // 遇到指纹变化（mismatch）直接拒绝连接；首次连接按 TOFU 策略放行（strict === 'yes' 时拒绝）。
+  if (target.strictHostKeyChecking !== 'no') {
+    const strict = target.strictHostKeyChecking === 'yes'
+    config.hostVerifier = (key: Buffer | string) => {
+      if (!Buffer.isBuffer(key) || key.length < 4) return false
+      const typeLen = key.readUInt32BE(0)
+      if (typeLen <= 0 || 4 + typeLen > key.length) return false
+      const keyType = key.subarray(4, 4 + typeLen).toString('ascii')
+      const knownHostsPath = join(homedir(), '.ssh', 'known_hosts')
+      let knownHosts = ''
+      try {
+        knownHosts = readFileSync(knownHostsPath, 'utf8')
+      } catch {
+        knownHosts = ''
+      }
+      const evaluation = evaluateHostKey({
+        knownHosts,
+        host,
+        port,
+        keyType,
+        publicKeyBase64: key.toString('base64'),
+        trustOnFirstUse: !strict,
+      })
+      return evaluation.accept
+    }
+  }
+
   return config
 }
 
@@ -116,6 +150,8 @@ export interface SessionLike {
   exec(command: string, options: ExecOptions, callback: Ssh2ExecCallback): unknown
   end(): unknown
   destroy?(): unknown
+  /** 底层连接断开或发生致命错误时的通知钩子（供连接池及时驱逐陈旧连接）。 */
+  onClose?(listener: () => void): void
   /** 跳板链需要从已建连的客户端上开转发通道。 */
   forwardOut?(
     srcIP: string,
@@ -166,12 +202,26 @@ export function createSsh2SessionFactory(
       client.on('error', () => {})
     }
 
+    const closeListeners = new Set<() => void>()
+    const notifyClosed = (): void => {
+      if (closed) return
+      closed = true
+      ready = false
+      for (const listener of [...closeListeners]) {
+        try {
+          listener()
+        } catch {
+          // 监听回调异常不影响底层清理
+        }
+      }
+      closeListeners.clear()
+    }
+
     const close = (): void => {
       if (closed) {
         return
       }
-      closed = true
-      ready = false
+      notifyClosed()
       cleanup()
       try {
         client.end()
@@ -182,6 +232,17 @@ export function createSsh2SessionFactory(
 
     client.once('ready', () => {
       ready = true
+      // ready 之后切换为连接保活监听：对端主动断开/重置时及时通知连接池驱逐，且不触发未处理 error。
+      client.removeAllListeners('error')
+      client.removeAllListeners('timeout')
+      const onDisconnect = (): void => {
+        notifyClosed()
+        cleanup()
+      }
+      client.once('close', onDisconnect)
+      client.once('end', onDisconnect)
+      client.on('error', onDisconnect)
+
       resolve({
         exec(command: string, arg1?: unknown, arg2?: unknown): unknown {
           const callback = (arg2 ?? arg1) as Ssh2ExecCallback
@@ -200,14 +261,20 @@ export function createSsh2SessionFactory(
           close()
         },
         destroy(): void {
-          closed = true
-          ready = false
+          notifyClosed()
           cleanup()
           try {
             client.destroy()
           } catch {
             // 同上。
           }
+        },
+        onClose(listener: () => void): void {
+          if (closed) {
+            listener()
+            return
+          }
+          closeListeners.add(listener)
         },
       })
     })
@@ -252,6 +319,10 @@ export interface ExecSsh2Options {
   configOptions?: BuildSsh2ConfigOptions
   /** 是否分配 PTY（默认 false）。 */
   pty?: boolean
+  /** 可选连接池：传入后复用底层 ssh2.Client 并在其上新开 exec channel。 */
+  pool?: Ssh2ConnectionPool
+  /** 可选自定义池键（带跳板链时应由上层传入含跳板信息的键）。 */
+  poolKey?: string
 }
 
 export interface ExecSsh2Result {
@@ -445,6 +516,7 @@ function connectClient(
 export function createSsh2JumpConnect(
   hops: Ssh2JumpHop[],
   clientFactory: () => Client = () => new Client(),
+  targetKeyboardInteractive?: Ssh2JumpHop['keyboardInteractive'],
 ): (config: ConnectConfig) => Promise<SessionLike> {
   if (hops.length === 0) throw new Error('跳板链不能为空')
   return async (targetConfig: ConnectConfig): Promise<SessionLike> => {
@@ -491,40 +563,48 @@ export function createSsh2JumpConnect(
       const target = clientFactory()
       clients.push(target)
       const targetStream = stream as ClientChannel
-      await new Promise<void>((resolve, reject) => {
-        let settled = false
-        const cleanup = (): void => {
-          target.removeListener('ready', onReady)
-          target.removeListener('error', onError)
+      await connectClient(
+        target,
+        { ...targetConfig, sock: targetStream },
+        targetKeyboardInteractive,
+        typeof targetConfig.readyTimeout === 'number' && targetConfig.readyTimeout > 0
+          ? targetConfig.readyTimeout
+          : DEFAULT_SSH2_READY_TIMEOUT_MS,
+      )
+
+      let jumpClosed = false
+      const closeListeners = new Set<() => void>()
+      const notifyJumpClosed = (): void => {
+        if (jumpClosed) return
+        jumpClosed = true
+        for (const listener of [...closeListeners]) {
+          try {
+            listener()
+          } catch {
+            // 同上。
+          }
         }
-        const onReady = (): void => {
-          if (settled) return
-          settled = true
-          cleanup()
-          resolve()
-        }
-        const onError = (error: Error): void => {
-          if (settled) return
-          settled = true
-          cleanup()
-          reject(error)
-        }
-        target.once('ready', onReady)
-        target.once('error', onError)
-        try {
-          target.connect({ ...targetConfig, sock: targetStream })
-        } catch (error) {
-          onError(error instanceof Error ? error : new Error(String(error)))
-        }
-      })
+        closeListeners.clear()
+      }
+      // 跳板链中任一跳断开，整条转发链都不可再用，通知连接池驱逐并吞掉 post-ready error。
+      for (const hopClient of clients) {
+        hopClient.once('close', notifyJumpClosed)
+        hopClient.once('end', notifyJumpClosed)
+        hopClient.on('error', notifyJumpClosed)
+      }
 
       const session: SessionLike = {
         exec(command: string, arg1?: unknown, arg2?: unknown): unknown {
           const callback = (arg2 ?? arg1) as Ssh2ExecCallback
           const options = arg2 ? (arg1 as ExecOptions) : undefined
+          if (jumpClosed) {
+            callback(new Error('SSH 跳板会话已关闭'), undefined as unknown as ClientChannel)
+            return
+          }
           return options ? target.exec(command, options, callback) : target.exec(command, callback)
         },
         end(): void {
+          notifyJumpClosed()
           const index = clients.indexOf(target)
           if (index >= 0) clients.splice(index, 1)
           try {
@@ -534,6 +614,7 @@ export function createSsh2JumpConnect(
           }
         },
         destroy(): void {
+          notifyJumpClosed()
           const index = clients.indexOf(target)
           if (index >= 0) clients.splice(index, 1)
           try {
@@ -547,6 +628,13 @@ export function createSsh2JumpConnect(
               }
             }
           }
+        },
+        onClose(listener: () => void): void {
+          if (jumpClosed) {
+            listener()
+            return
+          }
+          closeListeners.add(listener)
         },
         forwardOut(srcIP, srcPort, dstIP, dstPort) {
           return new Promise<ClientChannel>((resolve, reject) => {
@@ -566,7 +654,7 @@ export function createSsh2JumpConnect(
 }
 
 /**
- * 一次性执行远端命令：连接 -> exec -> 收输出 -> 退出码 -> 关闭会话。
+ * 执行远端命令：支持一次性连接或经由 Ssh2ConnectionPool 复用底层连接。
  * 永不 reject，错误全部折叠进结果里，便于上层统一记录。
  */
 export function execSsh2(options: ExecSsh2Options): Promise<ExecSsh2Result> {
@@ -588,102 +676,153 @@ export function execSsh2(options: ExecSsh2Options): Promise<ExecSsh2Result> {
   }
   const connect =
     options.connect ??
-    ((config: ConnectConfig) =>
-      createSsh2SessionFactory(config, () => new Client(), options.keyboardInteractive))
+    ((cfg: ConnectConfig) =>
+      createSsh2SessionFactory(cfg, () => new Client(), options.keyboardInteractive))
 
-  const stdout = new ByteBudget(maxOutputBytes)
-  const stderr = new ByteBudget(maxOutputBytes)
+  const pool = options.pool
+  const poolKey =
+    pool &&
+    (options.poolKey ??
+      buildSsh2PoolKey({
+        target,
+        credentials,
+        hasKeyboardInteractive: Boolean(options.keyboardInteractive),
+      }))
 
-  return new Promise((resolve) => {
-    let settled = false
-    let timedOut = false
-    let session: SessionLike | null = null
-    let channel: ClientChannel | null = null
-    let remoteExitCode: number | null = null
-    let timer: ReturnType<typeof setTimeout> | undefined
+  const runAttempt = (allowStaleRetry: boolean): Promise<ExecSsh2Result> => {
+    const stdout = new ByteBudget(maxOutputBytes)
+    const stderr = new ByteBudget(maxOutputBytes)
 
-    const finish = (code: number | null): void => {
-      if (settled) {
-        return
-      }
-      settled = true
-      clearTimeout(timer)
-      safeClose(channel)
-      if (timedOut) {
-        safeDestroy(session)
-      } else {
-        safeEnd(session)
-      }
-      resolve({
-        stdout: stdout.text(),
-        stderr: stderr.text(),
-        code,
-        timedOut,
-        truncated: stdout.truncated || stderr.truncated,
-      })
-    }
+    return new Promise((resolve) => {
+      let settled = false
+      let timedOut = false
+      let transportBroken = false
+      let session: SessionLike | null = null
+      let lease: PooledSsh2Lease | null = null
+      let channel: ClientChannel | null = null
+      let remoteExitCode: number | null = null
+      let timer: ReturnType<typeof setTimeout> | undefined
 
-    const fail = (error: unknown): void => {
-      if (settled) {
-        return
-      }
-      const message = errorMessage(error)
-      stderr.push(Buffer.from(stderr.size > 0 ? `\n${message}` : message, 'utf8'))
-      finish(SSH2_CONNECT_ERROR_CODE)
-    }
-
-    timer = setTimeout(() => {
-      if (settled) {
-        return
-      }
-      timedOut = true
-      remoteExitCode = null
-      finish(null)
-    }, timeoutMs)
-
-    let connecting: Promise<SessionLike>
-    try {
-      connecting = Promise.resolve(connect(config))
-    } catch (error) {
-      fail(error)
-      return
-    }
-
-    void connecting.then(
-      (created) => {
-        if (settled) {
-          safeEnd(created)
+      const releaseSession = (): void => {
+        if (lease) {
+          const current = lease
+          lease = null
+          current.release({ broken: timedOut || transportBroken })
           return
         }
-        session = created
-        try {
-          created.exec(
-            command,
-            options.pty ? { pty: true } : {},
-            (error: Error | undefined, created_: ClientChannel) => {
-              if (error) {
-                fail(error)
-                return
-              }
-              if (settled) {
-                safeClose(created_)
-                return
-              }
-              channel = created_
-              channel.on('data', (chunk: Buffer) => stdout.push(toBuffer(chunk)))
-              channel.stderr.on('data', (chunk: Buffer) => stderr.push(toBuffer(chunk)))
-              channel.once('exit', (code: number | null) => {
-                remoteExitCode = typeof code === 'number' ? code : null
-              })
-              channel.once('close', () => finish(remoteExitCode))
-              channel.once('error', fail)
-            },
-          )
-        } catch (error) {
-          fail(error)
+        if (timedOut) {
+          safeDestroy(session)
+        } else {
+          safeEnd(session)
         }
-      },
-      (error: unknown) => fail(error),
-    )
-  })
+      }
+
+      const finish = (code: number | null): void => {
+        if (settled) {
+          return
+        }
+        settled = true
+        clearTimeout(timer)
+        safeClose(channel)
+        releaseSession()
+        resolve({
+          stdout: stdout.text(),
+          stderr: stderr.text(),
+          code,
+          timedOut,
+          truncated: stdout.truncated || stderr.truncated,
+        })
+      }
+
+      const fail = (error: unknown, markBroken = true): void => {
+        if (settled) {
+          return
+        }
+        if (markBroken) transportBroken = true
+        const message = errorMessage(error)
+        stderr.push(Buffer.from(stderr.size > 0 ? `\n${message}` : message, 'utf8'))
+        finish(SSH2_CONNECT_ERROR_CODE)
+      }
+
+      const retryStaleIfAllowed = (error: unknown): boolean => {
+        if (!allowStaleRetry || !lease?.reused || settled) return false
+        settled = true
+        clearTimeout(timer)
+        transportBroken = true
+        releaseSession()
+        // 仅在复用池中陈旧连接还没打开 channel 时静默重建一次（不重放已执行命令）
+        void runAttempt(false).then(resolve)
+        return true
+      }
+
+      timer = setTimeout(() => {
+        if (settled) {
+          return
+        }
+        timedOut = true
+        remoteExitCode = null
+        finish(null)
+      }, timeoutMs)
+
+      let acquiring: Promise<{ session: SessionLike; lease: PooledSsh2Lease | null }>
+      try {
+        acquiring =
+          pool && poolKey
+            ? pool.acquire(poolKey, () => Promise.resolve(connect(config))).then((acquired) => ({
+                session: acquired.session,
+                lease: acquired,
+              }))
+            : Promise.resolve(connect(config)).then((created) => ({
+                session: created,
+                lease: null,
+              }))
+      } catch (error) {
+        fail(error)
+        return
+      }
+
+      void acquiring.then(
+        (acquired) => {
+          if (settled) {
+            if (acquired.lease) acquired.lease.release({ broken: timedOut })
+            else safeEnd(acquired.session)
+            return
+          }
+          session = acquired.session
+          lease = acquired.lease
+          try {
+            acquired.session.exec(
+              command,
+              options.pty ? { pty: true } : {},
+              (error: Error | undefined, created_: ClientChannel) => {
+                if (error) {
+                  if (retryStaleIfAllowed(error)) return
+                  fail(error, true)
+                  return
+                }
+                if (settled) {
+                  safeClose(created_)
+                  return
+                }
+                channel = created_
+                channel.on('data', (chunk: Buffer) => stdout.push(toBuffer(chunk)))
+                channel.stderr.on('data', (chunk: Buffer) => stderr.push(toBuffer(chunk)))
+                channel.once('exit', (code: number | null) => {
+                  remoteExitCode = typeof code === 'number' ? code : null
+                })
+                channel.once('close', () => finish(remoteExitCode))
+                channel.once('error', (err: unknown) => fail(err, true))
+              },
+            )
+          } catch (error) {
+            if (retryStaleIfAllowed(error)) return
+            fail(error, true)
+          }
+        },
+        (error: unknown) => fail(error, true),
+      )
+    })
+  }
+
+  return runAttempt(Boolean(pool))
 }

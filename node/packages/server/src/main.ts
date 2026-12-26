@@ -1,5 +1,8 @@
 import { cleanupExpiredContextRefs } from '@ops-agent/core-agent'
+import { initBashParser } from '@ops-agent/core-safety'
 import {
+  closeAllRemoteSessions,
+  closeMemoryRuntime,
   configureMemoryRuntime,
   importLegacyMemories,
   createNotificationService,
@@ -16,6 +19,7 @@ import {
   applySchema,
   clearDanglingModelReferences,
   countTables,
+  ensureSchemaTables,
   migrateCommandPolicyGroups,
   migrateMemoryMetadata,
   migrateOpsMonitoring,
@@ -24,36 +28,36 @@ import {
   migrateWikiVersionStructuredColumns,
   openDatabase,
   readSchemaFile,
+  recoverInterruptedChanges,
   resetStaleMemoryJobs,
 } from '@ops-agent/core-db'
 import {
   buildRunRuntime,
   loadMcpTools,
+  closeMcpPool,
   processMemoryEmbeddingJobs,
   processMemoryJobs,
-  runtimeBudget,
   startApprovalSweeper,
   startScheduler,
   startStaleRunWatchdog,
   startWorker,
   type WorkerHandle,
 } from '@ops-agent/worker'
-import { resolve } from 'node:path'
+import { join, resolve } from 'node:path'
 
 import { buildApp } from './app'
 import {
+  installGlobalProxyFetch,
   pumpQueuedCheckScans,
   resumeQueuedCheckScans,
   seedBuiltinExperts,
 } from '@ops-agent/core-app'
 
-import {
-  applyEnvFile,
-  backfillApprovalDecidedEvents,
-  bootstrapModelProvider,
-  bootstrapSeeds,
-  recoverInterruptedRuns,
-} from './bootstrap'
+import { applyEnvFile, backfillApprovalDecidedEvents, bootstrapModelProvider, bootstrapSeeds, recoverInterruptedRuns } from './bootstrap'
+import { applyServerEnvGuard, describeServerEnv } from './env'
+import { installGracefulShutdown } from './shutdown'
+import { countActiveDevices, loadOrCreateBootstrapToken } from './device-auth'
+import { dataDir } from './auth'
 import { startParentPortRpc } from './rpc-parent-port'
 import { resolveStorageTarget } from './storage'
 import { decryptSecret, encryptSecret } from './secret-box'
@@ -62,8 +66,14 @@ import { decryptSecret, encryptSecret } from './secret-box'
 // __dirname 引用，同时出现顶层 await 时 Node 会拒绝判断模块格式。
 async function main(): Promise<void> {
   applyEnvFile()
-  const port = Number(process.env.OPS_AGENT_PORT ?? 8787)
-  const host = process.env.OPS_AGENT_HOST ?? '127.0.0.1'
+  // 配置契约：先校验环境变量组合，危险配置直接拒绝启动（如容器内关闭认证）。
+  const serverEnv = applyServerEnvGuard()
+  const bashAstReady = await initBashParser()
+  if (!bashAstReady) {
+    console.warn('[safety] web-tree-sitter Bash AST 初始化失败，命令解析已降级为保守扫描器')
+  }
+  const port = serverEnv.port
+  const host = serverEnv.host
   const databasePath = resolveStorageTarget(process.env, {
     defaultPath: resolve(process.cwd(), '.data/ops-agent.db'),
   }).databasePath
@@ -78,8 +88,11 @@ async function main(): Promise<void> {
   } catch (error) {
     console.warn('[memory] 独立 memory.db 初始化失败，记忆功能不可用', error)
   }
+  const schemaDdl = readSchemaFile(schemaPath)
   if (countTables(sqlite) === 0) {
-    applySchema(sqlite, readSchemaFile(schemaPath))
+    applySchema(sqlite, schemaDdl)
+  } else {
+    ensureSchemaTables(sqlite, schemaDdl)
   }
   const migrated = migrateSessionSettings(sqlite)
   if (migrated.length > 0) {
@@ -119,11 +132,19 @@ async function main(): Promise<void> {
   }
   clearDanglingModelReferences(db)
 
-  const app = buildApp({ db, logger: true })
+  const remoteExecutor = createRemoteToolExecutor({
+    db,
+    encrypt: encryptSecret,
+    decrypt: decryptSecret,
+  })
+  const app = buildApp({ db, logger: true, remoteExecutor })
+  installGlobalProxyFetch(db, decryptSecret)
   seedBuiltinExperts(db)
   bootstrapSeeds(db)
   const recovered = recoverInterruptedRuns(db)
   if (recovered > 0) app.log.warn({ recovered }, '已标记重启前的进行中运行')
+  const recoveredChanges = recoverInterruptedChanges(db)
+  if (recoveredChanges > 0) app.log.warn({ recoveredChanges }, '已恢复重启前中断的变更记录')
   const backfilled = backfillApprovalDecidedEvents(db)
   if (backfilled > 0) app.log.info({ backfilled }, '已补记历史审批决策事件')
   const bootstrapped = bootstrapModelProvider(db, { encrypt: encryptSecret })
@@ -144,13 +165,9 @@ async function main(): Promise<void> {
   let backupCleanupTimer: NodeJS.Timeout | null = null
   let contextCleanupTimer: NodeJS.Timeout | null = null
   let monitoringTimer: NodeJS.Timeout | null = null
+  let housekeepingTimer: NodeJS.Timeout | null = null
   let memoryBusy = false
   const notifications = createNotificationService(db, { decrypt: decryptSecret })
-  const remoteExecutor = createRemoteToolExecutor({
-    db,
-    encrypt: encryptSecret,
-    decrypt: decryptSecret,
-  })
   const remoteTools = createRemoteAgentTools(remoteExecutor)
   // 巡检按后台任务执行：启动时恢复未完成任务，之后周期兜底拉起排队任务。
   const pumpCheckScans = () => {
@@ -170,21 +187,24 @@ async function main(): Promise<void> {
   checkScanTimer.unref()
   if (process.env.OPS_AGENT_WORKER !== '0') {
     try {
-      const budget = runtimeBudget(db)
       const runtime = buildRunRuntime({
         db,
+        encrypt: encryptSecret,
         decrypt: decryptSecret,
         systemPrompt: process.env.OPS_AGENT_SYSTEM_PROMPT,
         // 内置诊断/容器工具也走服务器配置表：别名、端口、用户和密码/OTP 认证
         // 都由 remoteExecutor 解析，避免直接把别名交给系统 ssh。
-        exec: async (host, command) => {
-          const result = await remoteExecutor.exec(host, command)
+        exec: async (host, command, execOptions) => {
+          const result = await remoteExecutor.exec(
+            host,
+            command,
+            execOptions?.timeoutMs,
+            execOptions?.jumpHosts,
+          )
           return { stdout: result.stdout, stderr: result.stderr, code: result.code ?? -1 }
         },
-        maxSteps: budget.maxSteps,
-        maxTotalTokens: budget.maxTotalTokens,
         remoteTools,
-        mcpTools: () => loadMcpTools(db, { decrypt: decryptSecret }),
+        mcpTools: (options) => loadMcpTools(db, { decrypt: decryptSecret, ...options }),
         scanWorkspace: (input) => runCheckScan(db, remoteExecutor, input),
         ...(memoryRuntime ? { memory: memoryRuntime } : {}),
       })
@@ -205,8 +225,14 @@ async function main(): Promise<void> {
         db,
         resume: runtime.resume,
         intervalMs: 5000,
+        concurrency: Number(process.env.OPS_AGENT_WORKER_CONCURRENCY ?? 2),
         onError: (error, approvalId) => {
           app.log.error({ error, approvalId }, '审批恢复失败')
+        },
+        onRunFinished: async (runId) => {
+          await notifyRunFinished(db, notifications, runId).catch((error) => {
+            app.log.warn({ error, runId }, '审批恢复运行结束通知发送失败')
+          })
         },
       })
       scheduler = startScheduler({
@@ -275,8 +301,7 @@ async function main(): Promise<void> {
         onError: (error) => app.log.warn({ error }, '卡死运行检查失败'),
       })
       resetStaleMemoryJobs(db)
-      const memoryIntervalMs =
-        Number(process.env.OPS_AGENT_MEMORY_INTERVAL_MS ?? 30_000) || 30_000
+      const memoryIntervalMs = Number(process.env.OPS_AGENT_MEMORY_INTERVAL_MS ?? 30_000) || 30_000
       memoryTimer = setInterval(() => {
         if (memoryBusy) return
         memoryBusy = true
@@ -299,8 +324,14 @@ async function main(): Promise<void> {
       if (memoryRuntime) {
         memoryEmbeddingTimer = setInterval(() => {
           if (memoryBusy) return
-          void processMemoryEmbeddingJobs({ db, memory: memoryRuntime })
-            .catch((error) => app.log.warn({ error }, '记忆向量回填失败'))
+          try {
+            memoryRuntime.core.queueMissingEmbeddings(memoryRuntime.ctx)
+          } catch {
+            // 忽略补队异常，继续处理已有回填任务。
+          }
+          void processMemoryEmbeddingJobs({ db, memory: memoryRuntime }).catch((error) =>
+            app.log.warn({ error }, '记忆向量回填失败'),
+          )
         }, 60_000)
         memoryEmbeddingTimer.unref?.()
       }
@@ -337,51 +368,99 @@ async function main(): Promise<void> {
       cleanupContext()
       contextCleanupTimer = setInterval(cleanupContext, 3_600_000)
       contextCleanupTimer.unref?.()
+      const runHousekeeping = (): void => {
+        try {
+          // 清理 30 天前的监控采样并做被动 WAL checkpoint，防止 SQLite 与 -wal 文件无限膨胀。
+          const deleted = sqlite
+            .prepare("DELETE FROM metric_samples WHERE sampled_at < datetime('now', '-30 days')")
+            .run()
+          if (deleted.changes > 0) {
+            app.log.info({ deleted: deleted.changes }, '已清理过期监控采样记录')
+          }
+          sqlite.pragma('wal_checkpoint(PASSIVE)')
+        } catch (error) {
+          app.log.warn({ error }, '数据库例行维护失败')
+        }
+        if (memoryRuntime) {
+          try {
+            memoryRuntime.core.dedupe(memoryRuntime.ctx, 'global')
+          } catch {
+            // 记忆去重失败不影响主流程。
+          }
+        }
+      }
+      housekeepingTimer = setInterval(runHousekeeping, 1_800_000)
+      housekeepingTimer.unref?.()
       app.log.info('Node worker 已启动')
     } catch (error) {
       app.log.warn({ error }, 'Node worker 未启动：模型或配置缺失')
     }
   }
 
-  const shutdown = async () => {
-    // 重启场景下不等待长工具执行完：最多 2 秒后强制退出，避免端口占用。
-    if (retryTimer) clearInterval(retryTimer)
-    if (memoryTimer) clearInterval(memoryTimer)
-    if (memoryEmbeddingTimer) clearInterval(memoryEmbeddingTimer)
-    if (backupCleanupTimer) clearInterval(backupCleanupTimer)
-    if (contextCleanupTimer) clearInterval(contextCleanupTimer)
-    if (monitoringTimer) clearInterval(monitoringTimer)
-    clearInterval(checkScanTimer)
-    const stopWorker = Promise.all([
-      approvalSweeper?.stop(),
-      scheduler?.stop(),
-      watchdog?.stop(),
-      worker?.stop(),
-    ])
-    await Promise.race([stopWorker, new Promise((resolve) => setTimeout(resolve, 2000))])
-    await remoteExecutor.close().catch(() => undefined)
-    await app.close().catch(() => undefined)
-    try {
-      sqlite.close()
-    } catch {
-      // 已关闭时忽略。
-    }
-    process.exit(0)
-  }
-
-  process.on('SIGINT', shutdown)
-  process.on('SIGTERM', shutdown)
+  const shutdown = installGracefulShutdown({
+    db,
+    log: (message) => console.log(message),
+    cleanup: async () => {
+      if (retryTimer) clearInterval(retryTimer)
+      if (memoryTimer) clearInterval(memoryTimer)
+      if (memoryEmbeddingTimer) clearInterval(memoryEmbeddingTimer)
+      if (backupCleanupTimer) clearInterval(backupCleanupTimer)
+      if (contextCleanupTimer) clearInterval(contextCleanupTimer)
+      if (monitoringTimer) clearInterval(monitoringTimer)
+      if (housekeepingTimer) clearInterval(housekeepingTimer)
+      clearInterval(checkScanTimer)
+      const stopWorker = Promise.all([
+        approvalSweeper?.stop(),
+        scheduler?.stop(),
+        watchdog?.stop(),
+        worker?.stop(),
+      ])
+      // 容器里给 Docker 留出余量：总超时 8s，这里最多等 4s。
+      await Promise.race([stopWorker, new Promise((resolve) => setTimeout(resolve, 4000))])
+      closeMcpPool(db)
+      closeAllRemoteSessions()
+      await remoteExecutor.close().catch(() => undefined)
+      await app.close().catch(() => undefined)
+      try {
+        closeMemoryRuntime()
+      } catch {
+        // memory.db 已关闭时忽略。
+      }
+      try {
+        sqlite.close()
+      } catch {
+        // 已关闭时忽略。
+      }
+    },
+  })
+  // 保留引用：测试与父进程消息可主动触发关闭。
+  void shutdown
 
   const parentPort = (
     process as unknown as { parentPort?: Parameters<typeof startParentPortRpc>[0] }
   ).parentPort
   if (parentPort) {
-    startParentPortRpc(parentPort, db)
+    startParentPortRpc(parentPort, db, remoteExecutor)
     app.log.info('MessagePort RPC 已启用')
   }
 
   if ((process.env.OPS_AGENT_API ?? '1') !== '0') {
     await app.listen({ port, host })
+    // 启动摘要放到监听成功之后，确保用户看到的日志是"真正生效"的配置。
+    app.log.info(`Youji 已启动（${serverEnv.mode}${serverEnv.container ? ' / 容器' : ''}）`)
+    for (const line of describeServerEnv(serverEnv)) {
+      app.log.info(`  ${line}`)
+    }
+    // 零设备时预生成 bootstrap 令牌并打印，用户无需去翻数据目录。
+    if (countActiveDevices(db) === 0) {
+      const token = loadOrCreateBootstrapToken()
+      app.log.info('')
+      app.log.info('  尚未绑定任何设备。用下面的令牌完成首次绑定：')
+      app.log.info(`    ${token}`)
+      app.log.info(`    文件位置：${join(dataDir(), 'bootstrap-token')}`)
+      app.log.info('  绑定后该令牌立即作废。')
+      app.log.info('')
+    }
   } else {
     app.log.info('API 已关闭（worker-only 模式）')
   }

@@ -1,5 +1,5 @@
 import { auditQuery, authFetch, request, withBase } from './client'
-import type { ActiveRunInfo, AgentInfo, AgentVersionInfo, ApprovalInfo, AttachmentInfo, AuditLogFilters, AuditLogInfo, AuditLogPage, AvailableModelInfo, ClientToolCallInfo, ContextCompactResult, ContextRefInfo, CustomToolInfo, CustomToolPayload, CustomToolTestResult, DocumentDetailInfo, DocumentInfo, EmbeddingSettingsInfo, EmbeddingSettingsPayload, EmbeddingTestResult, EvalResultInfo, EvalRunInfo, FileCheckpointDiff, FileCheckpointInfo, KnowledgeHit, LeaseInfo, LibraryItemInfo, LibraryVersionInfo, LocalSettingsInfo, McpPresetInfo, McpServerInfo, McpServerPayload, McpToolInfo, MemoryCoreStatsInfo, MemoryInfo, MemoryIntentResult, MemoryListInfo, MemoryMirrorStatusInfo, MemoryStatusInfo, ShortTermMemoryInfo, MessageFeedbackInfo, MessageFeedbackInput, MessageInfo, ModelCandidatesFetchRequest, ModelProviderInfo, NeedsMeItem, ModelProviderPayload, NotificationChannelInfo, NotificationDeliveryInfo, NotificationRouteInfo, ProjectContextResult, ProviderModelFetchResult, ProviderModelInfo, ProviderModelPayload, ProviderModelTestResult, ProviderTestResult, RunEventInfo, RunInfo, ScheduledRunInfo, ScheduledTaskInfo, ScheduledTaskPayload, SessionContextInfo, SessionInfo, SessionSnapshotInfo, SettingsDefaults, SettingsStatus, SkillPresetInfo, TaskStateInfo, ToolCatalogInfo, UsageAlerts, UsageSummary } from './types'
+import type { ActiveRunInfo, AgentInfo, AgentVersionInfo, ApprovalInfo, AttachmentInfo, AuditLogFilters, AuditLogInfo, AuditLogPage, AvailableModelInfo, ClientToolCallInfo, ContextCompactResult, ContextRefInfo, CustomToolInfo, CustomToolPayload, CustomToolTestResult, DocumentDetailInfo, DocumentInfo, EmbeddingSettingsInfo, EmbeddingSettingsPayload, EmbeddingTestResult, EvalResultInfo, EvalRunInfo, FileCheckpointDiff, FileCheckpointInfo, KnowledgeHit, LeaseInfo, LibraryItemInfo, LibraryVersionInfo, LocalSettingsInfo, McpPresetInfo, McpServerInfo, McpServerPayload, McpToolInfo, MemoryCoreStatsInfo, MemoryInfo, MemoryIntentResult, MemoryListInfo, MemoryMirrorStatusInfo, MemoryStatusInfo, ShortTermMemoryInfo, MessageFeedbackInfo, MessageFeedbackInput, MessageInfo, ModelCandidatesFetchRequest, ModelProviderInfo, NeedsMeItem, ModelProviderPayload, ModelImportApplyResult, ModelImportScanResult, NotificationChannelInfo, NotificationDeliveryInfo, NotificationRouteInfo, ProjectContextResult, ProviderModelFetchResult, ProviderModelInfo, ProviderModelPayload, ProviderModelTestResult, ProviderTestResult, ProxySettingsInfo, ProxySettingsPayload, ProxyTestResult, RunEventInfo, RunInfo, ScheduledRunInfo, ScheduledTaskInfo, ScheduledTaskPayload, SessionContextInfo, SessionInfo, SessionSnapshotInfo, SettingsDefaults, SettingsStatus, SkillPresetInfo, TaskStateInfo, ToolCatalogInfo, UsageAlerts, UsageSummary } from './types'
 
 export const coreApi = {
     listSessionLeases: (sessionId: string) =>
@@ -40,7 +40,7 @@ export const coreApi = {
         workspace_id: workspaceId ?? null,
         model_provider_id: modelProviderId ?? null,
         model_entry_id: modelEntryId ?? null,
-        permission_mode: permissionMode ?? 'auto',
+        ...(permissionMode !== undefined ? { permission_mode: permissionMode } : {}),
       }),
     }),
     updateSession: (
@@ -625,6 +625,13 @@ export const coreApi = {
     request<ProviderTestResult>(`/api/settings/model-providers/${providerId}/test`, {
       method: 'POST',
     }),
+    scanModelImports: () =>
+    request<ModelImportScanResult>('/api/settings/model-imports'),
+    applyModelImports: (ids: string[]) =>
+    request<ModelImportApplyResult>('/api/settings/model-imports/import', {
+      method: 'POST',
+      body: JSON.stringify({ ids }),
+    }),
     exportOtpBackup: async (password: string): Promise<Blob> => {
     const response = await authFetch(
       '/api/settings/otp-credentials/export-backup',
@@ -718,6 +725,17 @@ export const coreApi = {
     updateSettingsDefaults: (payload: Partial<SettingsDefaults>) =>
     request<SettingsDefaults>('/api/settings/defaults', {
       method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+    getProxySettings: () => request<ProxySettingsInfo>('/api/settings/proxy'),
+    updateProxySettings: (payload: ProxySettingsPayload) =>
+    request<ProxySettingsInfo>('/api/settings/proxy', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+    testProxySettings: (payload: ProxySettingsPayload & { target_url?: string }) =>
+    request<ProxyTestResult>('/api/settings/proxy/test', {
+      method: 'POST',
       body: JSON.stringify(payload),
     }),
     eventsUrl: (runId: string) => withBase(`/api/runs/${runId}/events`)

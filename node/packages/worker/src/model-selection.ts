@@ -1,6 +1,7 @@
 import { createModelClient, type ModelClient } from '@ops-agent/core-agent'
 import {
   agentVersions,
+  getAppSettings,
   getModelProvider,
   getProviderModel,
   getRun,
@@ -12,10 +13,16 @@ import {
 } from '@ops-agent/core-db'
 import { eq } from 'drizzle-orm'
 
+function positiveNumber(value: unknown): number {
+  const parsed = Number(value)
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 0
+}
+
 export function resolveProvider(db: OpsDatabase): {
   id: string
   baseUrl: string
   model: string
+  contextWindow: number
   contextBudgetTokens: number
   maxOutputTokens: number
   protocol: string
@@ -30,6 +37,7 @@ export function resolveProvider(db: OpsDatabase): {
     id: provider.id,
     baseUrl: provider.baseUrl,
     model: provider.model,
+    contextWindow: provider.contextWindow,
     contextBudgetTokens: provider.contextBudgetTokens,
     maxOutputTokens: provider.maxOutputTokens,
     protocol: provider.protocol || 'openai',
@@ -37,7 +45,7 @@ export function resolveProvider(db: OpsDatabase): {
   }
 }
 
-/** 模型 provider 的 API Key：优先数据库密钥，解密失败回退显式值/环境变量。 */
+/** 模型 provider 的 API Key：优先数据库密钥；解密失败时若有显式覆盖值则回退，否则明确报错避免伪装成 401。 */
 export function resolveProviderApiKey(
   db: OpsDatabase,
   providerId: string | null | undefined,
@@ -50,7 +58,10 @@ export function resolveProviderApiKey(
         const value = options.decrypt(stored.ciphertext)
         if (value) return value
       } catch {
-        // 解密失败时回退环境变量，不阻断运行。
+        if (options.apiKey) return options.apiKey
+        throw new Error(
+          '已保存的模型 API Key 解密失败（本地加密主密钥不匹配），请在设置中重新保存或恢复原 settings.key',
+        )
       }
     }
   }
@@ -103,7 +114,17 @@ export function createModelSelection(deps: ModelSelectionDeps) {
       extraBody = null
     }
     const maxOutput = Number(entry?.maxOutputTokens ?? provider.maxOutputTokens ?? 0)
-    const apiKey = providerApiKey(provider.id)
+    let apiKey: string | undefined
+    try {
+      apiKey = providerApiKey(provider.id)
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      return {
+        chat: async () => {
+          throw new Error(message)
+        },
+      }
+    }
     return createModelClient({
       baseUrl: provider.baseUrl,
       model: modelId,
@@ -188,7 +209,10 @@ export function createModelSelection(deps: ModelSelectionDeps) {
     return clientFor(provider, entry.modelId, entry)
   }
 
-  /** 与 Python 对齐：未配置上下文预算时按 12000 token 处理。 */
+  /**
+   * 预算优先级：条目显式预算 → 全局默认 → provider 预算 → 模型真实窗口。
+   * 最终不超过实际模型的上下文窗口；只有完全没有配置时才退回 12000。
+   */
   const contextLimitsForRun = (
     runId: string | null,
   ): { contextBudgetTokens: number; maxOutputTokens: number } => {
@@ -204,15 +228,20 @@ export function createModelSelection(deps: ModelSelectionDeps) {
           getModelProvider(deps.db, session?.modelProviderId ?? ''))
         : resolveProvider(deps.db)
       if (!provider) return fallback
+      const window =
+        positiveNumber(entry?.contextWindow) || positiveNumber(provider.contextWindow)
+      const requested =
+        positiveNumber(entry?.contextBudgetTokens) ||
+        positiveNumber(getAppSettings(deps.db).contextMaxTokens) ||
+        positiveNumber(provider.contextBudgetTokens) ||
+        window ||
+        fallback.contextBudgetTokens
       return {
-        contextBudgetTokens:
-          Number(provider.contextBudgetTokens) > 0
-            ? Number(provider.contextBudgetTokens)
-            : fallback.contextBudgetTokens,
+        contextBudgetTokens: window > 0 ? Math.min(requested, window) : requested,
         maxOutputTokens:
-          Number(provider.maxOutputTokens) > 0
-            ? Number(provider.maxOutputTokens)
-            : fallback.maxOutputTokens,
+          positiveNumber(entry?.maxOutputTokens) ||
+          positiveNumber(provider.maxOutputTokens) ||
+          fallback.maxOutputTokens,
       }
     } catch {
       return fallback

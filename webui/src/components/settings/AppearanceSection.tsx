@@ -107,8 +107,8 @@ export function AppearanceSection({
     <div className="settings-section-stack">
       <SettingsPanel
         icon={<BgColorsOutlined />}
-        title="外观"
-        description="主题与配色切换会立即生效并保存在本机；跟随系统会随操作系统的深色模式自动切换。"
+        title="主题与配色"
+        description="切换会立即生效并保存在本机；跟随系统会随操作系统的深色模式自动切换。"
         extra={<Tag>{THEME_LABELS[themeMode]}</Tag>}
       >
         <SettingsList>

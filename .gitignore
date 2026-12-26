@@ -53,3 +53,5 @@ backups/
 # E2E 报告与本地主机配置
 e2e/reports/
 e2e/config/hosts.env
+webui/test-results/
+webui/playwright-report/

@@ -139,6 +139,31 @@ export function ftsMatchExpression(tokens: string[]): string | null {
   return usable.map((token) => `"${token.replace(/"/g, '""')}"`).join(' OR ')
 }
 
+/** 提取适合短词/双字中文（如“磁盘”“内存”“端口”“db”）回退匹配的关键词列表。 */
+export function shortQueryTokens(query: string, maxTokens = 16): string[] {
+  const runs = String(query ?? '')
+    .toLowerCase()
+    .match(/[\p{L}\p{N}_]+/gu)
+  if (!runs) return []
+  const tokens = new Set<string>()
+  for (const run of runs) {
+    if (/[^\x00-\x7F]/.test(run)) {
+      if (run.length === 2) {
+        tokens.add(run)
+      } else if (run.length >= 3) {
+        for (let i = 0; i + 2 <= run.length && tokens.size < maxTokens; i += 1) {
+          tokens.add(run.slice(i, i + 2))
+        }
+      }
+      continue
+    }
+    if (run.length >= 2 && run.length <= 32) {
+      tokens.add(run)
+    }
+  }
+  return [...tokens].slice(0, maxTokens)
+}
+
 /** 估算 token：CJK 按 1 字≈1 token，其余按 ~4 字符≈1 token。 */
 export function estimateTokens(text: string): number {
   let cjk = 0
