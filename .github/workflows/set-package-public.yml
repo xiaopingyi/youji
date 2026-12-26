@@ -1,0 +1,19 @@
+name: Set Package Public
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  set-public:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Set GHCR package visibility to public
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh api --method PATCH /user/packages/container/youji -f visibility=public
+          gh api /user/packages/container/youji
