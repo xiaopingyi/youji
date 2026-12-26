@@ -21,6 +21,7 @@ import {
 } from '@ant-design/icons'
 
 import { api, type LocalRootInfo, type LocalSettingsInfo } from '../../api'
+import { isRemoteConnection } from '../../api/client'
 import { SettingsList, SettingsPanel, SettingsRow } from './shared'
 
 export function LocalResourcesSection() {
@@ -233,17 +234,19 @@ export function LocalResourcesSection() {
               onChange={(event) => setPath(event.target.value)}
               onPressEnter={addRoot}
               suffix={
-                <Tooltip title="选择目录">
-                  <Button
-                    type="text"
-                    size="small"
-                    className="local-path-pick"
-                    icon={<FolderOpenOutlined />}
-                    loading={picking}
-                    aria-label="选择授权目录"
-                    onClick={() => void pickFolder()}
-                  />
-                </Tooltip>
+                isRemoteConnection() ? undefined : (
+                  <Tooltip title="选择目录">
+                    <Button
+                      type="text"
+                      size="small"
+                      className="local-path-pick"
+                      icon={<FolderOpenOutlined />}
+                      loading={picking}
+                      aria-label="选择授权目录"
+                      onClick={() => void pickFolder()}
+                    />
+                  </Tooltip>
+                )
               }
             />
             <Button icon={<PlusOutlined />} onClick={addRoot}>

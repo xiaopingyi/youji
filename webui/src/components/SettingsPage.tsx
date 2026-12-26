@@ -82,6 +82,7 @@ import {
   type SettingsDefaults,
   type SettingsStatus,
 } from '../api'
+import { isRemoteConnection } from '../api/client'
 import { AboutSection } from './settings/AboutSection'
 import { DevicesSection } from './settings/DevicesSection'
 import { RemoteConnectionSection } from './settings/RemoteConnectionSection'
@@ -523,15 +524,17 @@ export function SettingsPage(props: SettingsPageProps) {
                   </Tooltip>
                 </div>
               )}
-              {section === 'model' && window.opsDesktop?.isDesktop && (
-                <Button
-                  icon={<ImportOutlined />}
-                  loading={modelImportLoading}
-                  onClick={openModelImport}
-                >
-                  从其他客户端导入
-                </Button>
-              )}
+              {section === 'model' &&
+                window.opsDesktop?.isDesktop &&
+                !isRemoteConnection() && (
+                  <Button
+                    icon={<ImportOutlined />}
+                    loading={modelImportLoading}
+                    onClick={openModelImport}
+                  >
+                    从其他客户端导入
+                  </Button>
+                )}
               {section === 'model' && (
                 <Button
                   type="primary"

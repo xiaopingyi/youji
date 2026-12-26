@@ -6,11 +6,10 @@ import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 
 import { BRIDGED_BODY_SCHEMAS } from './bridged-body-schemas'
-import { approvals as approvalsTable, runs as runsTable } from '@ops-agent/core-db'
-import { eq } from 'drizzle-orm'
 
 import { checkWrite } from '../access-control'
 import type { DeviceContext } from '../device-auth'
+import { SESSION_WRITE_METHODS, sessionIdForWrite } from '../rpc-access'
 import { createRpcServices } from '../rpc-registry'
 
 /**
@@ -24,33 +23,6 @@ interface ManifestEntry {
   rpc: string
   streaming: boolean
   http: { method: string; path: string }
-}
-
-const SESSION_WRITE_METHODS = new Set([
-  'approvals.decision.create',
-  'ops.actions.execute',
-  'runs.cancel',
-  'runs.interject',
-  'runs.question.update',
-  'runs.queued.delete',
-  'sessions.context.compact',
-  'sessions.delete',
-  'sessions.runs.create',
-  'sessions.stop',
-  'sessions.update',
-])
-
-function sessionIdForWrite(db: OpsDatabase, rpc: string, payload: Record<string, unknown>): string | null {
-  if (rpc.startsWith('sessions.')) return String(payload.session_id ?? '') || null
-  if (rpc === 'runs.cancel' || rpc === 'runs.interject' || rpc === 'runs.question.update' || rpc === 'runs.queued.delete') {
-    const run = db.select().from(runsTable).where(eq(runsTable.id, String(payload.run_id ?? ''))).get()
-    return run?.sessionId ?? null
-  }
-  if (rpc === 'approvals.decision.create' || rpc === 'ops.actions.execute') {
-    const approval = db.select().from(approvalsTable).where(eq(approvalsTable.id, String(payload.approval_id ?? ''))).get()
-    return approval?.sessionId ?? null
-  }
-  return null
 }
 
 const pathParamsSchema = z.record(z.string(), z.string().min(1))

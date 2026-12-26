@@ -36,10 +36,10 @@ afterEach(() => {
 })
 
 describe('sqlite schema', () => {
-  it('applies the frozen 87-table schema', () => {
+  it('applies the frozen 90-table schema', () => {
     const { sqlite } = createDatabase()
     // FTS5 会额外生成 memory_entry_fts_* 影子表，统计冻结业务表时排除。
-    expect(listTables(sqlite).filter((name) => !name.startsWith('memory_entry_fts'))).toHaveLength(87)
+    expect(listTables(sqlite).filter((name) => !name.startsWith('memory_entry_fts'))).toHaveLength(90)
     expect(listTables(sqlite)).toContain('sessions')
     expect(listTables(sqlite)).toContain('run_events')
     expect(listTables(sqlite)).toContain('server_targets')
@@ -56,7 +56,7 @@ describe('sqlite schema', () => {
         // non-table exports are ignored
       }
     }
-    expect(names.size).toBe(87)
+    expect(names.size).toBe(90)
     expect(names.has('access_nodes')).toBe(true)
     expect(names.has('wiki_pages')).toBe(true)
   })

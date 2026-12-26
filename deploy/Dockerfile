@@ -35,6 +35,14 @@ RUN npm ci \
   && npm run build:backend \
   && npm prune --omit=dev
 
+# 浏览器端界面：与 API 同源托管，构建产物放进运行时镜像。
+FROM ${NODE_IMAGE} AS webui-build
+WORKDIR /app
+COPY webui/package.json webui/package-lock.json ./webui/
+RUN cd webui && ELECTRON_SKIP_BINARY_DOWNLOAD=1 npm ci
+COPY webui ./webui
+RUN cd webui && npm run build
+
 
 FROM ${NODE_IMAGE} AS runtime
 ARG APT_MIRROR
@@ -55,11 +63,13 @@ ENV NODE_ENV=production \
     OPS_AGENT_HOST=0.0.0.0 \
     OPS_AGENT_PORT=8787 \
     OPS_AGENT_SCHEMA=/app/node/dist/schema.sql \
+    OPS_AGENT_WEBUI_DIR=/app/webui/dist \
     OPS_AGENT_CONTAINER=1
 
 COPY --from=build /app/node/node_modules ./node/node_modules
 COPY --from=build /app/node/dist ./node/dist
 COPY --from=build /app/contracts ./contracts
+COPY --from=webui-build /app/webui/dist ./webui/dist
 
 # 数据目录归 node 用户所有；命名卷首次挂载时会继承这里的属主。
 RUN mkdir -p /data /app/.data && chown -R node:node /data /app/.data

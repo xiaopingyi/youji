@@ -1,6 +1,6 @@
 # 运维 Runbook（Node 版）
 
-适用于 `remote-ops-agent` 的 Node 后端（桌面内置后端、`ops-agent.mjs` CLI、开发态 `npm run dev:server`）。Python 后端已删除，回滚只依赖上一版应用包与数据库快照。
+适用于 `youji` 的 Node 后端（桌面内置后端、`ops-agent.mjs` CLI、开发态 `npm run dev:server`）。Python 后端已删除，回滚只依赖上一版应用包与数据库快照。
 
 ## 1. 组件与数据位置
 

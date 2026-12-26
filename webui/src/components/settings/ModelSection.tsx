@@ -14,6 +14,7 @@ import {
 } from '@ant-design/icons'
 
 import { api, type ModelProviderInfo, type ProviderModelInfo } from '../../api'
+import { isRemoteConnection } from '../../api/client'
 import { HoverScrollArea } from '../HoverScrollArea'
 import {
   SettingsEmpty,
@@ -135,9 +136,13 @@ export function ModelSection({ c }: { c: SettingsController }) {
         <SettingsEmpty
           icon={<ApiOutlined />}
           title="还没有模型服务"
-          description="可以从本机已登录的 Qoder、WorkBuddy、OpenCode、Claude Code 或 Codex 导入自定义端点；也可以使用右上角「添加模型服务」手动创建。"
+          description={
+            isRemoteConnection()
+              ? '使用右上角「添加模型服务」手动创建。'
+              : '可以从本机已登录的 Qoder、WorkBuddy、OpenCode、Claude Code 或 Codex 导入自定义端点；也可以使用右上角「添加模型服务」手动创建。'
+          }
           action={
-            window.opsDesktop?.isDesktop ? (
+            window.opsDesktop?.isDesktop && !isRemoteConnection() ? (
               <Button
                 type="primary"
                 icon={<ImportOutlined />}

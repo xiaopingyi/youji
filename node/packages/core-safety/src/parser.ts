@@ -98,7 +98,7 @@ function locateWasmFiles(wasmDir?: string): { runtime: string; bash: string } | 
  */
 export async function initBashParser(options: { wasmDir?: string } = {}): Promise<boolean> {
   if (bashParser) return true
-  if (initPromise) return initPromise
+  if (initPromise !== null) return initPromise
   initPromise = (async () => {
     const files = locateWasmFiles(options.wasmDir)
     if (!files) {

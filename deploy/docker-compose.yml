@@ -1,9 +1,9 @@
 # YOUJI 服务端部署。
 #
-# 三种用法：
-#   本机（默认）         docker compose up -d
-#   公网 + 域名 + HTTPS   docker compose --profile public up -d
-#   无公网，走穿透       docker compose --profile tunnel up -d
+# 在仓库根目录执行（--env-file .env 让 compose 插值读到根目录 .env）：
+#   本机（默认）         docker compose --env-file .env -f deploy/docker-compose.yml up -d
+#   公网 + 域名 + HTTPS   docker compose --env-file .env -f deploy/docker-compose.yml --profile public up -d
+#   无公网，走穿透       docker compose --env-file .env -f deploy/docker-compose.yml --profile tunnel up -d
 #
 # 所有状态都在 ops_agent_data 卷里；备份 = 备份这个卷。
 # Node 后端 + 本地 SQLite：单进程运行，只启动一个 api。
@@ -20,7 +20,8 @@ services:
         NODE_IMAGE: ${NODE_IMAGE:-node:22-bookworm-slim}
         APT_MIRROR: ${APT_MIRROR:-http://deb.debian.org/debian}
         APT_SECURITY_MIRROR: ${APT_SECURITY_MIRROR:-http://deb.debian.org/debian-security}
-    image: youji-api:latest
+    # 默认使用 GHCR 预构建镜像；本地开发可 docker compose build 覆盖。
+    image: ${YOUJI_IMAGE:-ghcr.io/xiaopingyi/youji:latest}
     # 默认只绑回环：在未完成设备绑定与认证前，不会意外暴露到局域网或公网。
     # 需要局域网访问时改成 "8787:8787"，并确认已设置 OPS_AGENT_ALLOWED_HOSTS。
     ports:
@@ -47,10 +48,12 @@ services:
       retries: 3
 
   # 有域名且能开 80/443 时使用：Caddy 自动申请并续期证书。
-  # 在 .env 里设置 OPS_AGENT_PUBLIC_URL=https://你的域名
+  # 在 .env 里设置 YOUJI_DOMAIN=你的域名 与 OPS_AGENT_PUBLIC_URL=https://你的域名
   caddy:
     image: caddy:2-alpine
     profiles: ["public"]
+    environment:
+      YOUJI_DOMAIN: ${YOUJI_DOMAIN:-}
     ports:
       - "80:80"
       - "443:443"
@@ -65,12 +68,15 @@ services:
     restart: unless-stopped
 
   # 没有公网 IP 时使用：cloudflared 主动外连，不需要在路由器开端口。
-  # 先在 Cloudflare Zero Trust 创建隧道，把 token 写进 .env 的 CLOUDFLARED_TOKEN。
+  # 先在 Cloudflare Zero Trust 创建隧道，把 token 写进 .env 的 TUNNEL_TOKEN。
+  # cloudflared 直接读取容器环境变量 TUNNEL_TOKEN，避免把密钥放进命令行。
   # 注意：这条路径会暴露到公网，务必确认已绑定设备并了解其流量经过 Cloudflare。
   cloudflared:
     image: cloudflare/cloudflared:${CLOUDFLARED_VERSION:-2026.1.0}
     profiles: ["tunnel"]
-    command: tunnel --no-autoupdate run --token ${CLOUDFLARED_TOKEN}
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:-}
+    command: tunnel --no-autoupdate run
     depends_on:
       api:
         condition: service_healthy

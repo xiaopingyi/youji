@@ -131,7 +131,7 @@ Repo Wiki 与记忆是**两套独立系统**：
 
 ## 3. 当前 YOUJI 状态
 
-仓库：`remote-ops-agent`，Node 后端在 `node/`，前端在 `webui/`。
+仓库：`youji`，Node 后端在 `node/`，前端在 `webui/`。
 
 已有实现：
 

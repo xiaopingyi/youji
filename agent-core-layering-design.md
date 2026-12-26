@@ -2,7 +2,7 @@
 
 > 状态：P0–P6、后续四项与列级拆分/打包基建已完成；后端 502 测试通过，真实模型/SSH 只读 E2E 通过；GitHub Actions 已同时产出 macOS dmg 与 Windows 安装包；macOS 签名/公证仍待 Apple 凭据
 > 日期：2026-10-25（初稿）；2026-10-26（列级拆分与打包基建、CI 双平台构建）
-> 仓库：https://github.com/xiaopingyi/remote-ops-agent（私有）
+> 仓库：https://github.com/xiaopingyi/youji
 > 范围：后端 `backend/src/ops_agent` 与前端 `webui/src` 的分层与迁移路径
 > 关联文档：`command-policy-design.md`、`project-memory-rag-design.md`
 

@@ -56,6 +56,7 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { bootstrapModelProvider, bootstrapSeeds } from './bootstrap'
+import { loadOrCreateBootstrapToken, resetAllDevices } from './device-auth'
 import { resolveStorageTarget } from './storage'
 import { decryptSecret, encryptSecret } from './secret-box'
 
@@ -220,6 +221,21 @@ async function runRecord(args: string[]): Promise<number> {
   }
 }
 
+async function runDeviceReset(env: NodeJS.ProcessEnv): Promise<number> {
+  const { sqlite, db } = openRuntimeDb(env)
+  try {
+    const result = resetAllDevices(db)
+    const token = loadOrCreateBootstrapToken()
+    console.log(`已重置设备授权（原 active 设备 ${result.devices} 台）。`)
+    console.log('新的初始化令牌：')
+    console.log(`  ${token}`)
+    console.log('用它绑定第一台设备；绑定后该令牌立即作废。')
+    return 0
+  } finally {
+    sqlite.close()
+  }
+}
+
 async function runAsk(question: string, env: NodeJS.ProcessEnv): Promise<number> {
   if (!question.trim()) throw new Error('用法：ops-agent ask <问题>')
   const { sqlite, db } = openRuntimeDb(env)
@@ -313,10 +329,14 @@ async function runWorkerOnceMode(env: NodeJS.ProcessEnv): Promise<number> {
       console.log('没有待执行的运行')
       return 0
     }
-    if (failure) {
-      console.error(
-        `运行 ${run.id} 失败：${failure instanceof Error ? failure.message : String(failure)}`,
-      )
+    const finished = db.select().from(runs).where(eq(runs.id, run.id)).get()
+    if (failure || finished?.status === 'failed') {
+      const message = failure
+        ? failure instanceof Error
+          ? failure.message
+          : String(failure)
+        : (finished?.error ?? '运行失败')
+      console.error(`运行 ${run.id} 失败：${message}`)
       return 1
     }
     console.log(`已执行运行 ${run.id}`)
@@ -560,9 +580,10 @@ export async function runCli(argv: string[]): Promise<number> {
   const env = process.env
   if (!command || command === '--help' || command === '-h') {
     console.log(
-      '用法：ops-agent <doctor|init-db|serve|desktop|worker|connect|record|ask|seed-knowledge|eval-retrieval|eval-agents> [options]',
+      '用法：ops-agent <doctor|init-db|serve|desktop|worker|connect|record|ask|seed-knowledge|eval-retrieval|eval-agents|device> [options]',
     )
     console.log('  worker --once  执行至多一个待运行任务后退出')
+    console.log('  device reset   清空所有设备与接入请求，重新生成 bootstrap 令牌')
     return 0
   }
   if (command === 'doctor') {
@@ -604,6 +625,13 @@ export async function runCli(argv: string[]): Promise<number> {
   if (command === 'connect') return runConnect(args, env)
   if (command === 'record') return runRecord(args)
   if (command === 'ask') return runAsk(args.join(' '), env)
+  if (command === 'device') {
+    if (args[0] !== 'reset') {
+      console.error('用法：ops-agent device reset')
+      return 2
+    }
+    return runDeviceReset(env)
+  }
   console.error(`未知命令：${command}`)
   return 2
 }

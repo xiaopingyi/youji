@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -15,6 +15,7 @@ import {
 } from '@ops-agent/core-db'
 
 import { doctorReport, runCli } from '../src/cli'
+import { bindFirstDevice, countActiveDevices } from '../src/device-auth'
 
 const schemaPath = resolve(process.cwd(), '..', 'contracts', 'schema.sql')
 const handles: DatabaseHandle[] = []
@@ -89,7 +90,41 @@ describe('ops-agent CLI', () => {
         .select()
         .from((await import('@ops-agent/core-db')).agents)
         .all()
-      expect(agents).toHaveLength(10)
+      expect(agents).toHaveLength(11)
+    } finally {
+      for (const key of [
+        'OPS_AGENT_DB',
+        'OPS_AGENT_SCHEMA',
+        'OPS_AGENT_DATA_DIR',
+        'OPS_AGENT_ENV_FILE',
+      ]) {
+        if (previous[key] === undefined) delete process.env[key]
+        else process.env[key] = previous[key]
+      }
+    }
+  })
+
+  it('device reset 清空设备并生成新的 bootstrap 令牌', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ops-agent-cli-device-'))
+    dirs.push(dir)
+    const previous = { ...process.env }
+    process.env.OPS_AGENT_DB = join(dir, 'cli.db')
+    process.env.OPS_AGENT_SCHEMA = schemaPath
+    process.env.OPS_AGENT_DATA_DIR = dir
+    process.env.OPS_AGENT_ENV_FILE = ''
+    try {
+      expect(await runCli(['init-db'])).toBe(0)
+      const handle = openDatabase(join(dir, 'cli.db'))
+      handles.push(handle)
+      const { device } = bindFirstDevice(handle.db, { name: 'Mac' })
+      expect(device.role).toBe('admin')
+      expect(countActiveDevices(handle.db)).toBe(1)
+
+      expect(await runCli(['device', 'reset'])).toBe(0)
+      expect(countActiveDevices(handle.db)).toBe(0)
+      const tokenPath = join(dir, 'bootstrap-token')
+      expect(existsSync(tokenPath)).toBe(true)
+      expect(readFileSync(tokenPath, 'utf8').trim()).toBeTruthy()
     } finally {
       for (const key of [
         'OPS_AGENT_DB',

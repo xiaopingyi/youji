@@ -119,7 +119,7 @@ export function AboutSection({ c }: { c: SettingsController }) {
     : '由外部数据库托管'
 
   const diagnostics = [
-    `remote-ops-agent ${version}`,
+    `YOUJI ${version}`,
     `存储方式: ${storageLabel}`,
     `数据库文件: ${dbFile}`,
     `数据目录: ${status?.data_dir || '—'}`,

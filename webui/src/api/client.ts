@@ -53,6 +53,8 @@ function parseBody(body: RequestInit['body']): Record<string, unknown> {
 
 async function tryRpcFetch(url: string, options: RequestInit): Promise<Response | null> {
   const bridge = typeof window === 'undefined' ? undefined : window.opsDesktop
+  // 远程模式没有本机 MessagePort 后端，全部走 HTTP/SSE。
+  if (isRemoteConnection()) return null
   if (!bridge?.rpcInvoke || RPC_TRANSPORT === 'http' || bridge.transport === 'http') return null
   const method = (options.method ?? 'GET').toUpperCase()
   let parsed: URL

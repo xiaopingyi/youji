@@ -1,5 +1,5 @@
 /* 运行事件流入口：桌面端优先走 MessagePort RPC 订阅，浏览器/纯 HTTP 模式回退 SSE。 */
-import { withBase } from './client'
+import { isRemoteConnection, withBase } from './client'
 import { createRpcClient } from './rpcClient'
 import { openSse, type SseEvent, type SseHandle } from './sse'
 
@@ -16,6 +16,7 @@ export function openRunStream(
 ): SseHandle {
   const bridge = typeof window === 'undefined' ? undefined : window.opsDesktop
   const useRpc =
+    !isRemoteConnection() &&
     Boolean(bridge?.rpcInvoke && bridge?.rpcSubscribe && bridge?.rpcCancel && bridge?.onRpcEvent) &&
     bridge?.transport !== 'http'
   const sseUrl = withBase(`/api/runs/${encodeURIComponent(runId)}/events`)

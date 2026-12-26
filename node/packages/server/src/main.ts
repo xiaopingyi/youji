@@ -61,6 +61,7 @@ import { dataDir } from './auth'
 import { startParentPortRpc } from './rpc-parent-port'
 import { resolveStorageTarget } from './storage'
 import { decryptSecret, encryptSecret } from './secret-box'
+import { resolveWebuiDir } from './webui'
 
 // 入口刻意不使用顶层 await：esbuild 打包后 bundle 里仍有 pino/ssh2 的
 // __dirname 引用，同时出现顶层 await 时 Node 会拒绝判断模块格式。
@@ -451,6 +452,12 @@ async function main(): Promise<void> {
     for (const line of describeServerEnv(serverEnv)) {
       app.log.info(`  ${line}`)
     }
+    const webuiDir = resolveWebuiDir()
+    app.log.info(
+      webuiDir
+        ? `  Web 界面      http://${host === '0.0.0.0' ? '127.0.0.1' : host}:${port}/（${webuiDir}）`
+        : '  Web 界面      未找到 webui/dist，仅提供 API（构建 webui 或设置 OPS_AGENT_WEBUI_DIR）',
+    )
     // 零设备时预生成 bootstrap 令牌并打印，用户无需去翻数据目录。
     if (countActiveDevices(db) === 0) {
       const token = loadOrCreateBootstrapToken()

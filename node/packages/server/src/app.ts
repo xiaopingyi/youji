@@ -49,6 +49,7 @@ import { HttpError } from './views'
 import { registerDeviceAccessRoutes, registerDeviceManageRoutes } from './routes/device-access'
 import { registerDoctorRoutes } from './routes/doctor'
 import { registerRemoteAccessRoutes } from './routes/remote-access'
+import { registerWebuiRoutes } from './webui'
 
 export interface AppOptions {
   db: OpsDatabase
@@ -58,6 +59,8 @@ export interface AppOptions {
 }
 
 function isPublic(path: string): boolean {
+  // 非 /api 路径是 webui 静态资源（登录页必须先能加载），不需要设备凭证。
+  if (path !== '/api' && !path.startsWith('/api/')) return true
   return (
     path === '/api/health' ||
     path === '/api/ready' ||
@@ -339,6 +342,7 @@ function isAllowedHostHeader(hostHeader: string | undefined): boolean {
   registerRpcRoute(app, db, executor)
   registerApprovalRoutes(app, db)
   registerRpcRestBridge(app, db, executor)
+  registerWebuiRoutes(app)
 
   return app
 }

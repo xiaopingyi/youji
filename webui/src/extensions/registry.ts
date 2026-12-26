@@ -97,6 +97,9 @@ export function uiExtensions(): UiExtension[] {
   return Array.from(registry.values())
 }
 
+/** 远程模式下隐藏的本机专属设置分组：目录授权与桌面应用打开方式。 */
+export const REMOTE_HIDDEN_SECTIONS = new Set(['local', 'external'])
+
 export function isSettingsSectionEnabled(
   section: string,
   enabledIds: Set<string> | null,
@@ -108,6 +111,15 @@ export function isSettingsSectionEnabled(
       enabledIds.has(extension.id) &&
       extension.settingsSections.includes(section),
   )
+}
+
+export function isSettingsSectionAvailable(
+  section: string,
+  enabledIds: Set<string> | null,
+  remote: boolean,
+): boolean {
+  if (remote && REMOTE_HIDDEN_SECTIONS.has(section)) return false
+  return isSettingsSectionEnabled(section, enabledIds)
 }
 
 export function toolDisplayName(name: string): string {

@@ -169,7 +169,23 @@ function readBootstrapToken() {
   }
 }
 
-const { CSP_POLICY } = require('./csp-policy.cjs')
+const { CSP_POLICY, buildCspPolicy } = require('./csp-policy.cjs')
+
+/** 远程模式下的服务器 origin；本机模式或配置损坏时返回 null。 */
+function remoteOrigin() {
+  const conn = connectionConfig.readConnection(app, API_ORIGIN)
+  if (conn.mode !== 'remote' || !conn.baseUrl) return null
+  try {
+    return new URL(conn.baseUrl).origin
+  } catch {
+    return null
+  }
+}
+
+function currentCspPolicy() {
+  // 远程模式页面由服务器同源托管，connect-src 只需要 'self'。
+  return remoteOrigin() ? buildCspPolicy({ connectOrigins: [] }) : CSP_POLICY
+}
 
 function installContentSecurityPolicy() {
   // 开发模式走 Vite（需要 HMR），不注入；打包与本地构建产物都适用
@@ -183,7 +199,7 @@ function installContentSecurityPolicy() {
     callback({
       responseHeaders: {
         ...details.responseHeaders,
-        'Content-Security-Policy': [CSP_POLICY],
+        'Content-Security-Policy': [currentCspPolicy()],
       },
     })
   })
@@ -322,8 +338,11 @@ function rpcRequest(message, timeoutMs = 60000) {
 }
 
 async function httpRpc(method, payload) {
-  const token = readApiToken()
-  const response = await fetch(`${API_ORIGIN}/api/rpc`, {
+  const conn = connectionConfig.readConnection(app, API_ORIGIN)
+  const remote = conn.mode === 'remote' && conn.baseUrl
+  const origin = remote ? conn.baseUrl.replace(/\/+$/, '') : API_ORIGIN
+  const token = remote ? connectionConfig.readDeviceToken(app) : readApiToken()
+  const response = await fetch(`${origin}/api/rpc`, {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
@@ -609,6 +628,9 @@ function isAllowedAppUrl(rawUrl) {
       const dev = new URL(devUrl)
       if (parsed.origin === dev.origin) return true
     }
+    // 远程模式：页面由远程服务器同源托管，只信任配置里的那个 origin。
+    const origin = remoteOrigin()
+    if (origin && parsed.origin === origin) return true
     if (!app.isPackaged && (parsed.hostname === '127.0.0.1' || parsed.hostname === 'localhost')) {
       return true
     }
@@ -670,6 +692,37 @@ function createWindow(sessionId = null) {
     } catch {
       // 诊断日志失败不影响导航
     }
+  })
+  win.webContents.on('did-fail-load', (_event, errorCode, errorDescription, _url, isMainFrame) => {
+    if (!isMainFrame || errorCode === -3) return
+    const conn = connectionConfig.readConnection(app, API_ORIGIN)
+    if (conn.mode !== 'remote') return
+    if (win.__remoteFailDialogOpen) return
+    win.__remoteFailDialogOpen = true
+    void dialog
+      .showMessageBox(win, {
+        type: 'error',
+        title: '无法连接远程服务器',
+        message: `无法打开 ${conn.baseUrl}`,
+        detail: `${errorDescription || '连接失败'}（${errorCode}）`,
+        buttons: ['重试', '切换回本机模式', '取消'],
+        defaultId: 0,
+        cancelId: 2,
+      })
+      .then(async ({ response }) => {
+        win.__remoteFailDialogOpen = false
+        if (win.isDestroyed()) return
+        if (response === 0) {
+          loadApp(win)
+          return
+        }
+        if (response === 1) {
+          connectionConfig.saveConnection(app, { mode: 'local' })
+          backendReady = false
+          const ok = await ensureBackend()
+          if (ok && !win.isDestroyed()) loadApp(win)
+        }
+      })
   })
 
   void win.loadFile(path.join(__dirname, 'loading.html'))
@@ -801,6 +854,13 @@ function createWindow(sessionId = null) {
 function loadApp(win = mainWindow, sessionId = null) {
   if (!win || win.isDestroyed()) return
   const query = sessionId ? `session=${encodeURIComponent(sessionId)}` : ''
+  const conn = connectionConfig.readConnection(app, API_ORIGIN)
+  if (conn.mode === 'remote' && conn.baseUrl) {
+    // 远程模式直接加载服务器同源托管的 webui：cookie、CSP、SSE 都与浏览器一致。
+    const base = conn.baseUrl.replace(/\/+$/, '')
+    void win.loadURL(sessionId ? `${base}/?${query}` : `${base}/`)
+    return
+  }
   if (devUrl) {
     const separator = devUrl.includes('?') ? '&' : '?'
     void win.loadURL(sessionId ? `${devUrl}${separator}${query}` : devUrl)
@@ -843,6 +903,28 @@ function buildMenu() {
             void updater.check({ manual: true })
           },
         },
+        {
+          label: '切换回本机模式',
+          click: async () => {
+            const conn = connectionConfig.readConnection(app, API_ORIGIN)
+            if (conn.mode !== 'remote') return
+            const { response } = await dialog.showMessageBox({
+              type: 'question',
+              title: '切换回本机模式',
+              message: '将清除远程服务器连接配置，改用本机内置后端。',
+              buttons: ['切换', '取消'],
+              defaultId: 1,
+              cancelId: 1,
+            })
+            if (response !== 0) return
+            connectionConfig.saveConnection(app, { mode: 'local' })
+            backendReady = false
+            const ok = await ensureBackend()
+            if (!ok) return
+            const target = BrowserWindow.getFocusedWindow() || mainWindow
+            if (target && !target.isDestroyed()) loadApp(target)
+          },
+        },
         { role: 'reload' },
       ],
     },
@@ -873,12 +955,13 @@ if (!gotSingleInstanceLock) {
     })
     ipcMain.handle('ops-agent:api-token', (event) => {
       assertTrustedIpcSender(event)
-      return readApiToken()
+      // 远程模式不把本机 api-token 暴露给远程页面。
+      return remoteOrigin() ? null : readApiToken()
     })
     // 首次启动自动绑定设备用；已有设备后后端会删除该文件，返回 null。
     ipcMain.handle('ops-agent:bootstrap-token', (event) => {
       assertTrustedIpcSender(event)
-      return readBootstrapToken()
+      return remoteOrigin() ? null : readBootstrapToken()
     })
 
     // ---- 远程连接配置 ----

@@ -41,9 +41,9 @@ describe('frozen contracts', () => {
     }
   })
 
-  it('freezes all 87 tables', () => {
+  it('freezes all 90 tables', () => {
     const ddl = readFileSync(resolve(contractsDir, 'schema.sql'), 'utf8')
-    expect(ddl.match(/CREATE TABLE /g)).toHaveLength(87)
+    expect(ddl.match(/CREATE TABLE /g)).toHaveLength(90)
   })
 
   it('keeps run status semantics', () => {

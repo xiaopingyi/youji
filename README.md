@@ -2,7 +2,7 @@
 
 本地优先的 AI 运维 Agent：用自然语言完成服务器巡检、排障与变更。读写分级、命令策略、人工审批、执行过程可回放，数据保存在本机。
 
-[产品站](https://xiaopingyi.github.io/remote-ops-agent/) · [功能全景](https://xiaopingyi.github.io/remote-ops-agent/product.html) · [架构设计](https://xiaopingyi.github.io/remote-ops-agent/architecture.html) · [安全与权限](https://xiaopingyi.github.io/remote-ops-agent/security.html) · [快速开始](https://xiaopingyi.github.io/remote-ops-agent/quickstart.html)
+[产品站](https://xiaopingyi.github.io/youji/) · [功能全景](https://xiaopingyi.github.io/youji/product.html) · [架构设计](https://xiaopingyi.github.io/youji/architecture.html) · [安全与权限](https://xiaopingyi.github.io/youji/security.html) · [快速开始](https://xiaopingyi.github.io/youji/quickstart.html)
 
 ![YOUJI 会话界面：磁盘巡检、并行工具调用与结论表格](docs/assets/chat-inspection.png)
 
@@ -36,7 +36,7 @@
 
 五层结构：界面层（React / Electron）→ 接入层（Fastify / REST + RPC / SSE）→ 运行时（Agent 循环 / 策略 / 审批）→ 工具层（SSH / Shell / MCP）→ 存储层（SQLite WAL / SecretBox）。
 
-一次运行的时序、事件类型与回放细节见 [架构设计](https://xiaopingyi.github.io/remote-ops-agent/architecture.html)；权限模型与威胁边界见 [安全与权限](https://xiaopingyi.github.io/remote-ops-agent/security.html)。
+一次运行的时序、事件类型与回放细节见 [架构设计](https://xiaopingyi.github.io/youji/architecture.html)；权限模型与威胁边界见 [安全与权限](https://xiaopingyi.github.io/youji/security.html)。
 
 ```text
 webui/    React + Vite + Electron 界面与桌面壳
@@ -68,8 +68,8 @@ design/   设计稿与 OG 封面生成脚本
 前置：Node.js 22+（better-sqlite3 原生模块）、一个 OpenAI 兼容或 Anthropic Messages 模型服务；E2E 另需系统 Chrome。
 
 ```bash
-git clone https://github.com/xiaopingyi/remote-ops-agent.git
-cd remote-ops-agent
+git clone https://github.com/xiaopingyi/youji.git
+cd youji
 
 cd node && npm install
 cd ../webui && npm install
@@ -81,7 +81,7 @@ cd .. && cp .env.example .env
 cd webui && npm run dev:web
 ```
 
-打开 `http://127.0.0.1:5174/`，在「设置 → 模型服务」与「设置 → 连接管理」中完成配置，然后新建会话发起第一次只读巡检。完整步骤、桌面端打包与常见问题见 [快速开始](https://xiaopingyi.github.io/remote-ops-agent/quickstart.html)。
+打开 `http://127.0.0.1:5174/`，在「设置 → 模型服务」与「设置 → 连接管理」中完成配置，然后新建会话发起第一次只读巡检。完整步骤、桌面端打包与常见问题见 [快速开始](https://xiaopingyi.github.io/youji/quickstart.html)。
 
 ## 测试与验收
 
@@ -116,7 +116,7 @@ node e2e/site-check.mjs
 
 发布到 GitHub Pages：仓库 **Settings → Pages → Build and deployment → Deploy from a branch**，选择 `main` 分支的 `/docs` 目录。
 
-站点默认 canonical 为 `https://xiaopingyi.github.io/remote-ops-agent/`。如果更换域名，需要同步替换：
+站点默认 canonical 为 `https://xiaopingyi.github.io/youji/`。如果更换域名，需要同步替换：
 
 - `docs/*.html` 中的 canonical、`og:url`、`og:image`、Twitter 图片地址与 JSON-LD URL
 - `docs/sitemap.xml`、`docs/robots.txt`、`docs/llms.txt`、`docs/index.html` 的 `hreflang`
@@ -178,3 +178,7 @@ npx electron-builder --mac zip --arm64 \
 ## 演示
 
 5 分钟演示动线与每步对应的架构卖点见 [docs/DEMO.md](docs/DEMO.md)。
+
+## 许可证
+
+本项目采用 GNU Affero General Public License v3.0（AGPL-3.0-only），详见 [LICENSE](LICENSE)。

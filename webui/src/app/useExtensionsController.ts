@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 
 import { api } from '../api'
-import { isSettingsSectionEnabled } from '../extensions/registry'
+import { isRemoteConnection } from '../api/client'
+import { isSettingsSectionAvailable } from '../extensions/registry'
 
 export function useExtensionsController() {
   const [enabledIds, setEnabledIds] = useState<Set<string> | null>(null)
@@ -25,7 +26,8 @@ export function useExtensionsController() {
   }, [])
 
   const sectionEnabled = useCallback(
-    (section: string) => isSettingsSectionEnabled(section, enabledIds),
+    (section: string) =>
+      isSettingsSectionAvailable(section, enabledIds, isRemoteConnection()),
     [enabledIds],
   )
 

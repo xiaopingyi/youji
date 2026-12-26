@@ -24,6 +24,7 @@ import {
   type WorkspaceBrowseInfo,
   type WorkspaceInfo,
 } from '../api'
+import { isRemoteConnection } from '../api/client'
 import {
   WORKSPACE_COLORS,
   WORKSPACE_ICONS,
@@ -163,6 +164,11 @@ export function WorkspaceModal({
   }
 
   const openNativePicker = async () => {
+    // 远程模式下系统对话框会在服务器上弹出（容器里通常不可用），直接走服务端目录浏览。
+    if (isRemoteConnection()) {
+      openPicker()
+      return
+    }
     if (nativePicking) return
     setNativePicking(true)
     try {
@@ -340,10 +346,13 @@ export function WorkspaceModal({
             role="button"
             tabIndex={0}
             aria-busy={nativePicking}
-            onClick={() => void openNativePicker()}
+            onClick={() =>
+              isRemoteConnection() ? openPicker() : void openNativePicker()
+            }
             onKeyDown={(event) => {
               if (event.key === 'Enter' || event.key === ' ') {
-                void openNativePicker()
+                if (isRemoteConnection()) openPicker()
+                else void openNativePicker()
               }
             }}
           >
@@ -379,21 +388,29 @@ export function WorkspaceModal({
                 <span>
                   {nativePicking
                     ? '正在打开系统文件夹选择器…'
-                    : '点击添加可读写文件夹'}
+                    : isRemoteConnection()
+                      ? '点击选择服务器上的文件夹'
+                      : '点击添加可读写文件夹'}
                 </span>
               </div>
             )}
           </div>
           <div className="workspace-folder-hint">
-            默认打开系统文件夹选择器
-            <button
-              type="button"
-              className="workspace-folder-link"
-              disabled={nativePicking}
-              onClick={openPicker}
-            >
-              使用内置目录选择
-            </button>
+            {isRemoteConnection() ? (
+              '工作区文件夹位于服务器上，点击上方浏览服务器目录。'
+            ) : (
+              <>
+                默认打开系统文件夹选择器
+                <button
+                  type="button"
+                  className="workspace-folder-link"
+                  disabled={nativePicking}
+                  onClick={openPicker}
+                >
+                  使用内置目录选择
+                </button>
+              </>
+            )}
           </div>
 
           <label className="workspace-modal-label">工作区名称</label>

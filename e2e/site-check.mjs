@@ -109,7 +109,7 @@ try {
     check(info.brokenImages.length === 0, `${pathname} images`, info.brokenImages.join(', '));
     check(info.textLength > 700 || is404, `${pathname} crawlable text`, `${info.textLength} chars`);
     if (!is404) {
-      check(info.canonical.includes('xiaopingyi.github.io/remote-ops-agent/'), `${pathname} canonical host`, info.canonical);
+      check(info.canonical.includes('xiaopingyi.github.io/youji/'), `${pathname} canonical host`, info.canonical);
       check(Boolean(info.ogTitle), `${pathname} og:title`);
       check(Boolean(info.ogImage), `${pathname} og:image`);
       check(info.robots.includes('index'), `${pathname} robots`, info.robots);

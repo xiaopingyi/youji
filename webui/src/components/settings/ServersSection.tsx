@@ -17,6 +17,7 @@ import {
 } from '@ant-design/icons'
 
 import { api, type ServerTargetInfo } from '../../api'
+import { isRemoteConnection } from '../../api/client'
 import { HoverScrollArea } from '../HoverScrollArea'
 import {
   SettingsEmpty,
@@ -182,7 +183,7 @@ export function ServersSection({ c }: { c: SettingsController }) {
     ? [
         { key: 'copy', icon: <CopyOutlined />, label: '复制连接命令' },
         { key: 'script', icon: <DownloadOutlined />, label: '下载连接脚本' },
-        ...(selected.compat_mode === 'native_tssh'
+        ...(selected.compat_mode === 'native_tssh' && !isRemoteConnection()
           ? [
               { type: 'divider' as const },
               {

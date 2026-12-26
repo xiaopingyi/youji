@@ -57,6 +57,7 @@ import {
 } from '@ant-design/icons'
 
 import { AccessNodesSettings } from '../../AccessNodesSettings'
+import { isRemoteConnection } from '../../../api/client'
 import { ConnectionsSettings } from '../../ConnectionsSettings'
 import { ExternalToolsSettings } from '../../ExternalToolsSettings'
 import { GroupSelect } from '../../GroupSelect'
@@ -216,7 +217,7 @@ export function ServerModal({ c }: { c: SettingsController }) {
                       >
                         管理交互流程
                       </Button>
-                      {editingServer && (
+                      {editingServer && !isRemoteConnection() && (
                         <>
                           {' · '}
                           <Tooltip title="使用已保存的服务器配置录制；未保存的修改不会生效">

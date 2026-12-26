@@ -5,8 +5,8 @@ import { createRpcGateway, httpStatusForRpc, RpcError } from '@ops-agent/rpc'
 import { createRpcServices } from './rpc-registry'
 import { createSubscriptionRegistry } from './rpc-subscriptions'
 import { loadOrCreateApiToken } from './auth'
-import { findDeviceByToken } from './device-auth'
-import { rpcRequiresWrite } from './rpc-access'
+import { findDeviceByToken, type DeviceContext } from './device-auth'
+import { rpcRequiresWrite, sessionIdForWrite } from './rpc-access'
 import { canWrite, checkWrite } from './access-control'
 
 /**
@@ -46,23 +46,35 @@ export function startParentPortRpc(
   db: OpsDatabase,
   remoteExecutor?: Parameters<typeof createRpcServices>[1],
 ): void {
-  const gateway = createRpcGateway({
+  // 桌面流走 MessagePort，没有 HTTP 一跳，轮询可以更密；审批卡片等交互事件
+  // 之前受 SSE 1s 轮询影响，体感会“卡一下”。
+  const streams = { 'runs.events': createRunEventsStreamHandler(db, { pollMs: 250 }) }
+  const streamGateway = createRpcGateway({
     services: createRpcServices(db, remoteExecutor),
-    // 桌面流走 MessagePort，没有 HTTP 一跳，轮询可以更密；审批卡片等交互事件
-    // 之前受 SSE 1s 轮询影响，体感会“卡一下”。
-    streams: { 'runs.events': createRunEventsStreamHandler(db, { pollMs: 250 }) },
+    streams,
   })
+  // 每次调用按当前设备构造 gateway，让服务层拿到 requestDevice（审批等写操作需要）。
+  const gatewayFor = (device?: DeviceContext) =>
+    createRpcGateway({
+      services: createRpcServices(db, remoteExecutor, device),
+      streams,
+    })
   // 主进程 id → subscription 登记表；end/cancel 后立即失效，port 关闭时整体释放。
-  const registry = createSubscriptionRegistry(gateway)
+  const registry = createSubscriptionRegistry(streamGateway)
   let closed = false
   const apiToken = loadOrCreateApiToken()
-  const resolveDevice = (authorization: unknown) => {
+  const resolveDevice = (authorization: unknown): DeviceContext | undefined => {
     const header = typeof authorization === 'string' ? authorization : ''
     if (apiToken && header === `Bearer ${apiToken}`) {
-      return { deviceId: 'api-token', name: 'API', role: 'admin' as const, viaDevice: false }
+      return { deviceId: 'api-token', name: 'API', role: 'admin', viaDevice: false }
     }
     const token = header.startsWith('Bearer ') ? header.slice(7) : ''
     return token ? findDeviceByToken(db, token) ?? undefined : undefined
+  }
+  const requireDevice = (authorization: unknown): DeviceContext | undefined => {
+    const device = resolveDevice(authorization)
+    if (!device && apiToken) throw new RpcError('unauthenticated', '需要设备授权')
+    return device
   }
 
   const post = (data: Record<string, unknown>, transfer?: unknown[]) => {
@@ -81,16 +93,23 @@ export function startParentPortRpc(
     const request = message?.data as RpcRequest | undefined
     if (!request || typeof request !== 'object' || request.id === undefined) return
     const id = request.id
-    const device = resolveDevice(request.authorization)
     if (request.type === 'rpc') {
       void (async () => {
         try {
           const method = String(request.method ?? '')
-          const device = resolveDevice(request.authorization)
-          if (rpcRequiresWrite(method) && device && !canWrite(device)) {
-            throw new RpcError('permission_denied', '当前设备为只读，不能执行操作')
+          const device = requireDevice(request.authorization)
+          const payload = (request.payload ?? {}) as Record<string, unknown>
+          if (rpcRequiresWrite(method)) {
+            const sessionId = sessionIdForWrite(db, method, payload)
+            const result = checkWrite(db, device, sessionId)
+            if (!result.allowed) {
+              throw new RpcError(
+                result.reason === 'lease' ? 'conflict' : 'permission_denied',
+                result.detail ?? '当前设备无权执行操作',
+              )
+            }
           }
-          const result = await gateway.invoke(method, request.payload)
+          const result = await gatewayFor(device).invoke(method, request.payload)
           if (Buffer.isBuffer(result)) {
             const buffer = result.buffer.slice(
               result.byteOffset,
@@ -107,6 +126,13 @@ export function startParentPortRpc(
       return
     }
     if (request.type === 'rpc-subscribe') {
+      let device: DeviceContext | undefined
+      try {
+        device = requireDevice(request.authorization)
+      } catch (error) {
+        reply(id, { ok: false, error: errorPayload(error) })
+        return
+      }
       if (
         device &&
         !canWrite(device) &&
@@ -140,7 +166,7 @@ export function startParentPortRpc(
 
       void (async () => {
         try {
-          const subscriptionId = await gateway.subscribe(
+          const subscriptionId = await streamGateway.subscribe(
             String(request.method ?? ''),
             request.payload,
             // 只在未 end / 未 cancel 时推送事件。
