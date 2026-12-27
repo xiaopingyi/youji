@@ -46,6 +46,8 @@ interface Window {
       name?: string
       deviceToken?: string | null
     }) => Promise<{ ok: boolean; connection?: DesktopConnection; error?: string }>
+    /** 保存连接配置后重启应用，使新模式生效。 */
+    relaunch?: () => Promise<void>
     /** 远程模式下的设备凭证明文；本机模式返回 null。 */
     getDeviceToken?: () => Promise<string | null>
     /** 实际使用的后端地址（远程模式为服务器 URL）。 */

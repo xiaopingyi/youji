@@ -15,6 +15,7 @@ contextBridge.exposeInMainWorld('opsDesktop', {
   getBootstrapToken: () => ipcRenderer.invoke('ops-agent:bootstrap-token'),
   getConnection: () => ipcRenderer.invoke('ops-agent:connection'),
   saveConnection: (input) => ipcRenderer.invoke('ops-agent:connection-save', input ?? {}),
+  relaunch: () => ipcRenderer.invoke('ops-agent:relaunch'),
   getDeviceToken: () => ipcRenderer.invoke('ops-agent:device-token'),
   getApiOrigin: () => ipcRenderer.invoke('ops-agent:api-origin'),
   rpcInvoke: (method, payload) =>

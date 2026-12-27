@@ -981,6 +981,12 @@ if (!gotSingleInstanceLock) {
       }
     })
 
+    ipcMain.handle('ops-agent:relaunch', (event) => {
+      assertTrustedIpcSender(event)
+      app.relaunch()
+      app.exit(0)
+    })
+
     // 仅"使用远程服务器"的分支需要明文凭证；本机模式返回 null。
     ipcMain.handle('ops-agent:device-token', (event) => {
       assertTrustedIpcSender(event)

@@ -10,7 +10,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Button, Input, Spin, Typography, message } from 'antd'
+import { Button, Input, Space, Spin, Typography, message } from 'antd'
 
 import { authFetch, isRemoteConnection, resetApiToken, withBase } from '../api/client'
 
@@ -88,6 +88,117 @@ async function probeAuthenticated(): Promise<boolean> {
   } catch {
     return false
   }
+}
+
+/**
+ * 桌面端连接模式切换。
+ *
+ * 首次启动时本机后端还没有绑定设备，DeviceGate 会挡住设置页；
+ * 这里提供一个入口，让用户在绑定本机之前就能切到远程服务器。
+ */
+function ConnectionSwitch() {
+  const bridge = typeof window === 'undefined' ? undefined : window.opsDesktop
+  const [connection, setConnection] = useState<DesktopConnection | null>(null)
+  const [editing, setEditing] = useState(false)
+  const [baseUrl, setBaseUrl] = useState('')
+  const [deviceToken, setDeviceToken] = useState('')
+  const [saving, setSaving] = useState(false)
+
+  useEffect(() => {
+    if (!bridge?.getConnection) return
+    let cancelled = false
+    void bridge.getConnection().then((current) => {
+      if (cancelled) return
+      setConnection(current)
+      setBaseUrl(current.baseUrl ?? '')
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [bridge])
+
+  if (!bridge?.getConnection || !bridge?.saveConnection) return null
+  const saveConnection = bridge.saveConnection
+
+  const save = async (input: Parameters<typeof saveConnection>[0]) => {
+    setSaving(true)
+    try {
+      const result = await saveConnection(input)
+      if (!result.ok) {
+        message.error(result.error ?? '保存失败')
+        return
+      }
+      message.success('已保存，正在重启应用…')
+      if (bridge.relaunch) await bridge.relaunch()
+      else message.info('请手动退出并重新打开应用')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  if (connection?.mode === 'remote') {
+    return (
+      <div className="device-gate-switch">
+        <Text type="secondary" className="device-gate-switch-label">
+          当前：远程服务器 {connection.baseUrl}
+        </Text>
+        <Button
+          type="link"
+          size="small"
+          loading={saving}
+          onClick={() => void save({ mode: 'local' })}
+        >
+          切换回本机模式
+        </Button>
+      </div>
+    )
+  }
+
+  if (!editing) {
+    return (
+      <div className="device-gate-switch">
+        <Button type="link" size="small" onClick={() => setEditing(true)}>
+          连接远程服务器
+        </Button>
+      </div>
+    )
+  }
+
+  return (
+    <div className="device-gate-switch-form">
+      <Input
+        size="small"
+        placeholder="http://192.168.1.226:8787"
+        value={baseUrl}
+        onChange={(event) => setBaseUrl(event.target.value)}
+      />
+      <Input.Password
+        size="small"
+        placeholder="设备凭证（首次留空，批准后自动保存）"
+        value={deviceToken}
+        onChange={(event) => setDeviceToken(event.target.value)}
+      />
+      <Space size={6}>
+        <Button
+          type="primary"
+          size="small"
+          loading={saving}
+          onClick={() =>
+            void save({
+              mode: 'remote',
+              baseUrl: baseUrl.trim(),
+              ...(deviceToken.trim() ? { deviceToken: deviceToken.trim() } : {}),
+            })
+          }
+        >
+          保存并重启
+        </Button>
+        <Button size="small" onClick={() => setEditing(false)}>
+          取消
+        </Button>
+      </Space>
+    </div>
+  )
 }
 
 export interface DeviceGateProps {
@@ -269,6 +380,7 @@ export function DeviceGate({ children }: DeviceGateProps) {
           <Button type="primary" onClick={() => void evaluate()}>
             重试
           </Button>
+          <ConnectionSwitch />
         </div>
       </Center>
     )
@@ -301,6 +413,7 @@ export function DeviceGate({ children }: DeviceGateProps) {
           <Button type="primary" loading={submitting} onClick={() => void submitBootstrap()}>
             绑定这台设备
           </Button>
+          <ConnectionSwitch />
         </div>
       </Center>
     )
@@ -328,6 +441,7 @@ export function DeviceGate({ children }: DeviceGateProps) {
           >
             取消申请
           </Button>
+          <ConnectionSwitch />
         </div>
       </Center>
     )
@@ -349,6 +463,7 @@ export function DeviceGate({ children }: DeviceGateProps) {
         <Button type="primary" loading={submitting} onClick={() => void submitRequest()}>
           发送接入请求
         </Button>
+        <ConnectionSwitch />
       </div>
     </Center>
   )
