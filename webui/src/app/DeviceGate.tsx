@@ -111,7 +111,9 @@ function markOnboarded(): void {
 
 async function readStatus(): Promise<StatusPayload | null> {
   try {
-    const response = await fetch(withBase('/api/device-access/status'))
+    const response = await fetch(withBase('/api/device-access/status'), {
+      cache: 'no-store',
+    })
     if (!response.ok) return null
     return (await response.json()) as StatusPayload
   } catch {
@@ -122,7 +124,7 @@ async function readStatus(): Promise<StatusPayload | null> {
 /** 用当前凭证探测是否已通过认证；本机模式走 api-token，远程模式走设备凭证/cookie。 */
 async function probeAuthenticated(): Promise<boolean> {
   try {
-    const response = await authFetch(withBase('/api/sessions'))
+    const response = await authFetch(withBase('/api/sessions'), { cache: 'no-store' })
     return response.ok
   } catch {
     return false
@@ -133,8 +135,8 @@ async function probeAuthenticated(): Promise<boolean> {
 async function isFreshLocalInstall(): Promise<boolean> {
   try {
     const [sessionsResponse, statusResponse] = await Promise.all([
-      authFetch(withBase('/api/sessions')),
-      authFetch(withBase('/api/settings/status')),
+      authFetch(withBase('/api/sessions'), { cache: 'no-store' }),
+      authFetch(withBase('/api/settings/status'), { cache: 'no-store' }),
     ])
     if (!sessionsResponse.ok || !statusResponse.ok) return false
     const sessions = (await sessionsResponse.json()) as unknown
@@ -167,6 +169,7 @@ async function persistRemoteToken(token: string): Promise<void> {
 async function validateDeviceToken(token: string): Promise<boolean> {
   try {
     const response = await fetch(withBase('/api/sessions'), {
+      cache: 'no-store',
       headers: { Authorization: `Bearer ${token}` },
     })
     return response.ok
@@ -846,8 +849,7 @@ export function DeviceGate({ children }: DeviceGateProps) {
             </Button>
           </div>
           <p className="device-gate-hint">
-            令牌在服务器的数据目录 <code>bootstrap-token</code> 中；容器部署可运行{' '}
-            <code>docker compose logs api</code> 查看。绑定后令牌立即作废。
+            令牌在服务器的数据目录 <code>bootstrap-token</code> 中；容器部署可查看 api 容器启动日志。绑定后令牌立即作废。
           </p>
           <ConnectionFooter
             connection={connection}

@@ -127,7 +127,7 @@ export function DevicesSection({
     inFlight.current = true
     if (!silent) setLoading(true)
     try {
-      const payload = await request<DevicesPayload>('/api/devices')
+      const payload = await request<DevicesPayload>('/api/devices', { cache: 'no-store' })
       setData(payload)
     } catch (error) {
       if (!silent) message.error((error as Error).message)
