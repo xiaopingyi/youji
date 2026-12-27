@@ -111,8 +111,8 @@ export function bootstrapModelProvider(
 }
 
 /**
- * 与 Python seed_from_env 对齐的首次启动播种：
- * 应用设置行 + 环境变量里的主机别名（默认 xinjiapo）。
+ * 首次启动播种：应用设置行 + 环境变量里显式配置的主机别名。
+ * 未配置 OPS_AGENT_TARGET_HOSTS 时不创建任何服务器，避免新部署出现占位连接。
  */
 export function bootstrapSeeds(
   db: OpsDatabase,
@@ -128,7 +128,7 @@ export function bootstrapSeeds(
   let servers = 0
   if (listServerTargets(db).length === 0) {
     const raw = (env.OPS_AGENT_TARGET_HOSTS ?? '').trim()
-    const aliases = (raw ? raw.split(',') : ['xinjiapo']).map((item) => item.trim()).filter(Boolean)
+    const aliases = (raw ? raw.split(',') : []).map((item) => item.trim()).filter(Boolean)
     for (const alias of aliases.slice(0, 32)) {
       createServerTarget(db, {
         alias,

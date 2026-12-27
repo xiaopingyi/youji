@@ -11,6 +11,7 @@ import {
   getSecret,
   listModelProviders,
   listRunEvents,
+  listServerTargets,
   openDatabase,
   readSchemaFile,
   runs,
@@ -24,6 +25,7 @@ import { eq } from 'drizzle-orm'
 import {
   backfillApprovalDecidedEvents,
   bootstrapModelProvider,
+  bootstrapSeeds,
   applyEnvFile,
   recoverInterruptedRuns,
 } from '../src/bootstrap'
@@ -110,6 +112,24 @@ describe('bootstrapModelProvider', () => {
     expect(
       bootstrapModelProvider(db, { encrypt }, { env: { OPS_AGENT_MODEL: 'm' } }),
     ).toMatchObject({ created: false })
+  })
+})
+
+describe('bootstrapSeeds', () => {
+  it('does not seed a placeholder server when OPS_AGENT_TARGET_HOSTS is unset', () => {
+    const { db } = setup()
+    const result = bootstrapSeeds(db, { env: {} })
+    expect(result.servers).toBe(0)
+    expect(listServerTargets(db)).toHaveLength(0)
+  })
+
+  it('seeds only the aliases explicitly configured in OPS_AGENT_TARGET_HOSTS', () => {
+    const { db } = setup()
+    const result = bootstrapSeeds(db, {
+      env: { OPS_AGENT_TARGET_HOSTS: 'alpha, beta' },
+    })
+    expect(result.servers).toBe(2)
+    expect(listServerTargets(db).map((row) => row.alias).sort()).toEqual(['alpha', 'beta'])
   })
 })
 
