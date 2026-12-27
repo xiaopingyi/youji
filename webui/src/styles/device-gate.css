@@ -1,87 +1,835 @@
-/* 设备接入门禁：只承载"未授权"状态的三个页面，不影响应用内布局。 */
+/* 设备接入门禁、设备与接入面板、连接方式设置。 */
 
 .device-gate {
   display: flex;
   align-items: center;
   justify-content: center;
   min-height: 100vh;
-  padding: 24px;
-  background: var(--color-bg-layout, #f5f5f5);
+  height: 100%;
+  overflow: auto;
+  padding: 40px 24px;
+  background:
+    radial-gradient(900px 520px at 12% -10%, var(--accent-soft), transparent 62%),
+    radial-gradient(760px 520px at 100% 110%, var(--accent-soft), transparent 58%),
+    var(--canvas);
 }
 
-.device-gate-panel {
+.device-gate-shell {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 18px;
   width: 100%;
-  max-width: 380px;
-  padding: 32px 28px;
+  max-width: 520px;
+}
+
+.device-gate-shell.is-wide {
+  max-width: 920px;
+}
+
+.device-gate-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 4px;
+}
+
+.device-gate-logo {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 42px;
+  height: 42px;
   border-radius: 12px;
-  background: var(--color-bg-container, #fff);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 8px 24px rgba(0, 0, 0, 0.06);
+  color: #fff;
+  background: linear-gradient(135deg, var(--accent) 0%, var(--accent-2) 100%);
+  box-shadow: 0 8px 20px rgba(16, 24, 40, 0.16);
 }
 
-.device-gate-panel .ant-typography {
+.device-gate-brand-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.device-gate-wordmark {
+  color: var(--text);
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  line-height: 1.2;
+}
+
+.device-gate-tagline {
+  color: var(--text-desc);
+  font-size: 12px;
+  line-height: 1.3;
+}
+
+.device-gate-card {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 30px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-2xl);
+  background: var(--surface);
+  box-shadow: var(--shadow-float);
+}
+
+.device-gate-card.is-wide {
+  padding: 32px;
+}
+
+.device-gate-head {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.device-gate-eyebrow {
+  color: var(--accent-text);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.device-gate-title {
   margin: 0;
+  color: var(--text);
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.3;
 }
 
-.device-gate-hint {
-  font-size: 12px;
-  line-height: 1.6;
+.device-gate-subtitle {
+  margin: 0;
+  color: var(--text-desc);
+  font-size: 13px;
+  line-height: 1.65;
 }
 
-.device-gate-pending {
+.device-gate-server {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 4px 0;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-lg);
+  background: var(--surface-soft);
 }
 
-.device-gate-switch {
+.device-gate-server-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-md);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 15px;
+}
+
+.device-gate-server-text {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding-top: 4px;
-  border-top: 1px solid var(--color-border-secondary, #f0f0f0);
-  font-size: 12px;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
 }
 
-.device-gate-switch-label {
+.device-gate-server-label {
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.device-gate-server-url {
   overflow: hidden;
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 12px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.device-gate-switch-form {
+.device-gate-server-status {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.device-gate-server-status.is-online {
+  color: var(--success-text);
+}
+
+.device-gate-server-meta {
+  margin-top: -8px;
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.device-gate-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.device-gate-label {
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.device-gate-actions {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding-top: 8px;
-  border-top: 1px solid var(--color-border-secondary, #f0f0f0);
 }
 
-@media (max-width: 480px) {
-  .device-gate-panel {
-    padding: 24px 20px;
-  }
+.device-gate-hint {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 11px;
+  line-height: 1.65;
 }
 
-/* 只读提示条：浮在输入框与工具栏之间，不占额外高度 */
-.composer-readonly-hint {
+.device-gate-hint code {
+  padding: 1px 4px;
+  border: 1px solid var(--border-soft);
+  border-radius: 4px;
+  background: var(--surface-soft);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.device-gate-code {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding: 0 4px 6px;
-  font-size: 12px;
-  color: var(--text-secondary);
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--accent-line);
+  border-radius: var(--radius-xl);
+  background: var(--accent-soft);
 }
 
-.composer-readonly-hint .ant-btn-link {
+.device-gate-code-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.device-gate-code-label {
+  color: var(--accent-text);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.device-gate-code-value {
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 26px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  line-height: 1.2;
+}
+
+.device-gate-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding-left: 18px;
+  color: var(--text-desc);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.device-gate-steps strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.device-gate-wait {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-desc);
+  font-size: 12px;
+}
+
+.device-gate-pending-actions {
+  display: flex;
+}
+
+.device-gate-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-soft);
+  font-size: 11px;
+}
+
+.device-gate-footer-label {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.device-gate-footer-action {
+  flex: none;
+  height: auto;
+  padding: 0;
+  font-size: 11px;
+}
+
+.device-gate-loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 28px 0;
+  color: var(--text-desc);
+  font-size: 12px;
+}
+
+.device-gate-chooser {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.device-gate-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  background: var(--surface-soft);
+}
+
+.device-gate-choice-icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-lg);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 18px;
+}
+
+.device-gate-choice-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.device-gate-choice-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.device-gate-choice-badge {
+  padding: 1px 6px;
+  border: 1px solid var(--accent-line);
+  border-radius: var(--radius-full);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-size: 10px;
+  font-weight: 500;
+}
+
+.device-gate-choice-desc {
+  margin: 0;
+  color: var(--text-desc);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.device-gate-choice-points {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding-left: 16px;
+  color: var(--text-muted);
+  font-size: 11px;
+  line-height: 1.55;
+}
+
+.device-gate-choice-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.device-gate-chooser-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 4px;
+}
+
+.device-gate-token-area {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.device-gate-token-toggle {
+  align-self: flex-start;
   height: auto;
   padding: 0;
   font-size: 12px;
+}
+
+.device-gate-token-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-lg);
+  background: var(--surface-soft);
+}
+
+/* ---- 设备与接入面板 ---- */
+
+.device-context {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-lg);
+  background: var(--surface-soft);
+}
+
+.device-context-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: var(--radius-md);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 16px;
+}
+
+.device-context-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.device-context-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.device-context-desc {
+  margin-top: 2px;
+  overflow-wrap: anywhere;
+  color: var(--text-desc);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.device-section {
+  margin-top: 16px;
+}
+
+.device-section-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.device-section-title {
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.device-section-count {
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.device-pending {
+  padding: 2px 12px;
+  border: 1px solid var(--accent-line);
+  border-radius: var(--radius-lg);
+  background: var(--accent-soft);
+}
+
+.device-pending .settings-row {
+  border-bottom-color: var(--accent-line);
+}
+
+.device-pending .settings-row:last-child {
+  border-bottom: none;
+}
+
+.device-pair-code {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 1px 7px;
+  border: 1px solid var(--accent-line);
+  border-radius: var(--radius-full);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.device-pair-code-label {
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
+.device-add {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-lg);
+  background: var(--surface-soft);
+}
+
+.device-add-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.device-add-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-md);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.device-add-main {
+  min-width: 0;
+}
+
+.device-add-title {
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.device-add-desc {
+  margin-top: 2px;
+  color: var(--text-desc);
+  font-size: 11px;
+  line-height: 1.55;
+}
+
+.device-add-url {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+.device-add-url code {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.device-add-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 0;
+  padding-left: 18px;
+  color: var(--text-muted);
+  font-size: 11px;
+  line-height: 1.55;
+}
+
+/* ---- 连接方式设置 ---- */
+
+.connection-current {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-lg);
+  background: var(--surface-soft);
+}
+
+.connection-current-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: var(--radius-md);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 16px;
+}
+
+.connection-current-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.connection-current-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.connection-current-desc {
+  margin-top: 2px;
+  overflow-wrap: anywhere;
+  color: var(--text-desc);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.connection-modes {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.connection-mode {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.connection-mode:hover {
+  border-color: var(--border-strong);
+  background: var(--surface-hover);
+}
+
+.connection-mode.is-active {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+}
+
+.connection-mode-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--text-secondary);
+  font-size: 15px;
+}
+
+.connection-mode.is-active .connection-mode-icon {
+  color: var(--accent);
+}
+
+.connection-mode-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.connection-mode-title {
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.connection-mode-desc {
+  color: var(--text-desc);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.connection-mode-radio {
+  position: relative;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border: 1.5px solid var(--border-strong);
+  border-radius: 50%;
+  background: var(--surface);
+}
+
+.connection-mode.is-active .connection-mode-radio {
+  border-color: var(--accent);
+}
+
+.connection-mode.is-active .connection-mode-radio::after {
+  position: absolute;
+  inset: 3px;
+  border-radius: 50%;
+  background: var(--accent);
+  content: '';
+}
+
+.connection-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 14px;
+  padding: 14px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-lg);
+  background: var(--surface-soft);
+}
+
+.connection-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.connection-label {
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.connection-hint {
+  color: var(--text-muted);
+  font-size: 11px;
+  line-height: 1.55;
+}
+
+.settings-inline-hint {
+  display: block;
+  margin-top: 12px;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+@media (max-width: 760px) {
+  .device-gate {
+    align-items: flex-start;
+    padding: 24px 16px;
+  }
+
+  .device-gate-card,
+  .device-gate-card.is-wide {
+    padding: 22px 18px;
+  }
+
+  .device-gate-chooser {
+    grid-template-columns: 1fr;
+  }
+
+  .device-gate-title {
+    font-size: 20px;
+  }
+
+  .device-context {
+    flex-wrap: wrap;
+  }
+
+  .device-context > .ant-btn {
+    margin-left: 46px;
+  }
+
+  .device-add-url {
+    flex-wrap: wrap;
+  }
+
+  .device-add-url code {
+    flex-basis: 100%;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+}
+
+@media (max-width: 480px) {
+  .device-gate {
+    padding: 16px 12px;
+  }
+
+  .device-gate-card,
+  .device-gate-card.is-wide {
+    padding: 20px 16px;
+    border-radius: var(--radius-xl);
+  }
+
+  .device-gate-code-value {
+    font-size: 22px;
+  }
+
+  .device-gate-footer {
+    flex-wrap: wrap;
+  }
+
+  .device-gate-footer-label {
+    flex-basis: 100%;
+    white-space: normal;
+  }
 }
 
 /* 只读提示条：浮在输入框与工具栏之间，不占额外高度 */

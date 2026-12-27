@@ -127,7 +127,7 @@ export const NAV_ITEMS: NavItem[] = [
   },
   {
     key: 'remote',
-    label: '远程连接',
+    label: '连接方式',
     hint: '本机或已部署的服务器',
     description:
       '选择使用本机内置后端，还是连接一台已部署的 YOUJI 服务器；多台设备可共用同一台服务器。',
@@ -145,10 +145,10 @@ export const NAV_ITEMS: NavItem[] = [
   },
   {
     key: 'devices',
-    label: '设备',
-    hint: '已授权设备与接入请求',
+    label: '设备与接入',
+    hint: '多设备接入、配对与权限',
     description:
-      '查看并管理已授权设备；新设备接入需要在这里批准，并选择其权限级别。',
+      '查看当前连接与已授权设备；新设备接入需要在这里核对配对码并批准，权限按设备授予。',
     group: 'system',
     icon: <LaptopOutlined />,
   },

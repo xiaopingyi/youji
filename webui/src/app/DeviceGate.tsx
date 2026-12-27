@@ -2,21 +2,43 @@
  * 设备接入门禁。
  *
  * 挂载 App 之前先过这道门：
- * - 已绑定设备且凭证有效 → 直接进应用
- * - 从未绑定过任何设备     → 显示 bootstrap 绑定页
- * - 已绑定但本设备没凭证   → 显示"申请接入 → 等待主设备确认"
+ * - 本机桌面模式：使用本机 API 凭证直接进入，不再要求设备授权
+ * - 远程模式已授权：直接进入应用
+ * - 远程服务器未绑定：用初始化令牌绑定第一台设备（管理员）
+ * - 远程服务器已绑定：发送接入请求 → 管理员核对配对码并批准 → 自动进入
  *
- * 桌面端（Electron）走内嵌后端且本机启动，首次会自动完成绑定，不会看到这个页面。
+ * 桌面端首次启动会先让用户选择「本机使用」或「连接服务器」。
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { Button, Input, Space, Spin, Typography, message } from 'antd'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { Button, Input, Space, Spin, message } from 'antd'
+import {
+  ArrowLeftOutlined,
+  CloudServerOutlined,
+  CopyOutlined,
+  DesktopOutlined,
+  LockOutlined,
+  ReloadOutlined,
+  SafetyCertificateOutlined,
+  SwapOutlined,
+} from '@ant-design/icons'
 
 import { authFetch, isRemoteConnection, resetApiToken, withBase } from '../api/client'
+import {
+  isValidServerUrl,
+  normalizeServerUrl,
+  pairingCode,
+} from './deviceAccess'
 
-const { Title, Paragraph, Text } = Typography
-
-type Phase = 'checking' | 'ready' | 'bootstrap' | 'request' | 'pending' | 'offline'
+type Phase =
+  | 'checking'
+  | 'ready'
+  | 'choose'
+  | 'bootstrap'
+  | 'request'
+  | 'pending'
+  | 'offline'
+  | 'local-error'
 
 interface StatusPayload {
   bootstrapped: boolean
@@ -27,9 +49,20 @@ interface StatusPayload {
 interface PendingRequest {
   requestId: string
   token: string
+  code?: string
+  name?: string
+  createdAt?: number
+}
+
+type SaveConnectionInput = {
+  mode: 'local' | 'remote'
+  baseUrl?: string
+  name?: string
+  deviceToken?: string | null
 }
 
 const REQUEST_STORAGE_KEY = 'youji.device.request'
+const ONBOARDED_KEY = 'youji.connection.onboarded'
 
 /** 保存申请信息：页面刷新后仍能继续轮询，不必重新申请。 */
 function loadPendingRequest(): PendingRequest | null {
@@ -38,7 +71,13 @@ function loadPendingRequest(): PendingRequest | null {
     if (!raw) return null
     const parsed = JSON.parse(raw) as Partial<PendingRequest>
     if (!parsed.requestId || !parsed.token) return null
-    return { requestId: parsed.requestId, token: parsed.token }
+    return {
+      requestId: parsed.requestId,
+      token: parsed.token,
+      code: typeof parsed.code === 'string' ? parsed.code : undefined,
+      name: typeof parsed.name === 'string' ? parsed.name : undefined,
+      createdAt: typeof parsed.createdAt === 'number' ? parsed.createdAt : undefined,
+    }
   } catch {
     return null
   }
@@ -53,6 +92,23 @@ function savePendingRequest(value: PendingRequest | null): void {
   }
 }
 
+function hasOnboarded(): boolean {
+  try {
+    return localStorage.getItem(ONBOARDED_KEY) === '1'
+  } catch {
+    // 无法持久化时跳过首次选择，避免每次启动都打断。
+    return true
+  }
+}
+
+function markOnboarded(): void {
+  try {
+    localStorage.setItem(ONBOARDED_KEY, '1')
+  } catch {
+    // 忽略
+  }
+}
+
 async function readStatus(): Promise<StatusPayload | null> {
   try {
     const response = await fetch(withBase('/api/device-access/status'))
@@ -63,197 +119,297 @@ async function readStatus(): Promise<StatusPayload | null> {
   }
 }
 
-/** 用 bootstrap token 绑定首台设备。返回是否成功（cookie 由响应写入）。 */
-async function bindDevice(token: string, name: string): Promise<boolean> {
-  try {
-    const response = await fetch(withBase('/api/device-access/bootstrap'), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ token, name: name.trim() || undefined }),
-    })
-    return response.ok
-  } catch {
-    return false
-  }
-}
-
-/** 用当前 cookie 或已保存的设备凭证探测是否已通过认证。 */
+/** 用当前凭证探测是否已通过认证；本机模式走 api-token，远程模式走设备凭证/cookie。 */
 async function probeAuthenticated(): Promise<boolean> {
   try {
-    // 本机桌面模式不能用 api-token 判定：首次启动需要走 bootstrap 绑定第一台设备。
-    const response = isRemoteConnection()
-      ? await authFetch(withBase('/api/sessions'))
-      : await fetch(withBase('/api/sessions'))
+    const response = await authFetch(withBase('/api/sessions'))
     return response.ok
   } catch {
     return false
   }
 }
 
-/**
- * 桌面端连接模式切换。
- *
- * 首次启动时本机后端还没有绑定设备，DeviceGate 会挡住设置页；
- * 这里提供一个入口，让用户在绑定本机之前就能切到远程服务器。
- */
-function ConnectionSwitch() {
-  const bridge = typeof window === 'undefined' ? undefined : window.opsDesktop
-  const [connection, setConnection] = useState<DesktopConnection | null>(null)
-  const [editing, setEditing] = useState(false)
-  const [baseUrl, setBaseUrl] = useState('')
-  const [deviceToken, setDeviceToken] = useState('')
-  const [saving, setSaving] = useState(false)
-
-  useEffect(() => {
-    if (!bridge?.getConnection) return
-    let cancelled = false
-    void bridge.getConnection().then((current) => {
-      if (cancelled) return
-      setConnection(current)
-      setBaseUrl(current.baseUrl ?? '')
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [bridge])
-
-  if (!bridge?.getConnection || !bridge?.saveConnection) return null
-  const saveConnection = bridge.saveConnection
-
-  const save = async (input: Parameters<typeof saveConnection>[0]) => {
-    setSaving(true)
-    try {
-      const result = await saveConnection(input)
-      if (!result.ok) {
-        message.error(result.error ?? '保存失败')
-        return
-      }
-      message.success('已保存，正在重启应用…')
-      if (bridge.relaunch) await bridge.relaunch()
-      else message.info('请手动退出并重新打开应用')
-    } finally {
-      setSaving(false)
-    }
+/** 本机桌面首次安装：没有任何会话，且模型服务尚未配置。 */
+async function isFreshLocalInstall(): Promise<boolean> {
+  try {
+    const [sessionsResponse, statusResponse] = await Promise.all([
+      authFetch(withBase('/api/sessions')),
+      authFetch(withBase('/api/settings/status')),
+    ])
+    if (!sessionsResponse.ok || !statusResponse.ok) return false
+    const sessions = (await sessionsResponse.json()) as unknown
+    const status = (await statusResponse.json()) as { needs_setup?: boolean }
+    return Array.isArray(sessions) && sessions.length === 0 && Boolean(status?.needs_setup)
+  } catch {
+    return false
   }
+}
 
-  if (connection?.mode === 'remote') {
-    return (
-      <div className="device-gate-switch">
-        <Text type="secondary" className="device-gate-switch-label">
-          当前：远程服务器 {connection.baseUrl}
-        </Text>
+/** 远程模式下把设备凭证交给主进程加密保存；失败不阻断当前会话。 */
+async function persistRemoteToken(token: string): Promise<void> {
+  if (!isRemoteConnection()) return
+  try {
+    const connection = await window.opsDesktop?.getConnection?.()
+    const baseUrl =
+      connection?.baseUrl || (await window.opsDesktop?.getApiOrigin?.()) || ''
+    if (baseUrl) {
+      await window.opsDesktop?.saveConnection?.({
+        mode: 'remote',
+        baseUrl,
+        deviceToken: token,
+      })
+    }
+  } catch {
+    // 凭证保存失败时仍可依赖同源 cookie 使用当前会话。
+  }
+}
+
+async function validateDeviceToken(token: string): Promise<boolean> {
+  try {
+    const response = await fetch(withBase('/api/sessions'), {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+    return response.ok
+  } catch {
+    return false
+  }
+}
+
+async function copyText(value: string, success: string): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(value)
+    message.success(success)
+  } catch {
+    message.error('复制失败，请手动选择')
+  }
+}
+
+function BrandMark() {
+  return (
+    <span className="device-gate-logo" aria-hidden="true">
+      <svg viewBox="0 0 64 64" width="26" height="26" fill="none">
+        <line
+          x1="17"
+          y1="45"
+          x2="47"
+          y2="19"
+          stroke="currentColor"
+          strokeWidth="3.2"
+          strokeLinecap="round"
+          opacity=".5"
+        />
+        <circle cx="17" cy="45" r="4" fill="currentColor" />
+        <circle cx="32" cy="32" r="4" fill="currentColor" />
+        <rect x="41.5" y="13.5" width="11" height="11" rx="2.5" fill="currentColor" />
+      </svg>
+    </span>
+  )
+}
+
+function BrandHeader() {
+  return (
+    <div className="device-gate-brand">
+      <BrandMark />
+      <div className="device-gate-brand-text">
+        <div className="device-gate-wordmark">YOUJI</div>
+        <div className="device-gate-tagline">有迹 · 远程运维智能体</div>
+      </div>
+    </div>
+  )
+}
+
+function GateShell({ wide, children }: { wide?: boolean; children: ReactNode }) {
+  return (
+    <div className="device-gate">
+      <div className={`device-gate-shell${wide ? ' is-wide' : ''}`}>
+        <BrandHeader />
+        {children}
+      </div>
+    </div>
+  )
+}
+
+function GateCard({ wide, children }: { wide?: boolean; children: ReactNode }) {
+  return <div className={`device-gate-card${wide ? ' is-wide' : ''}`}>{children}</div>
+}
+
+function ServerChip({
+  url,
+  online,
+  label = '远程服务器',
+}: {
+  url: string
+  online: boolean
+  label?: string
+}) {
+  return (
+    <div className="device-gate-server">
+      <span className="device-gate-server-icon">
+        <CloudServerOutlined />
+      </span>
+      <div className="device-gate-server-text">
+        <span className="device-gate-server-label">{label}</span>
+        <span className="device-gate-server-url" title={url}>
+          {url || '—'}
+        </span>
+      </div>
+      <span className={`device-gate-server-status${online ? ' is-online' : ''}`}>
+        <span className={`status-dot${online ? ' ok' : ''}`} />
+        {online ? '在线' : '离线'}
+      </span>
+    </div>
+  )
+}
+
+function ConnectionFooter({
+  connection,
+  isDesktop,
+  onSwitch,
+}: {
+  connection: DesktopConnection | null
+  isDesktop: boolean
+  onSwitch?: () => void
+}) {
+  if (!isDesktop) return null
+  const label =
+    connection?.mode === 'remote'
+      ? '远程服务器'
+      : '本机模式 · 数据保存在这台电脑'
+  return (
+    <div className="device-gate-footer">
+      <span className="device-gate-footer-label" title={label}>
+        {label}
+      </span>
+      {isDesktop && onSwitch && (
         <Button
           type="link"
           size="small"
-          loading={saving}
-          onClick={() => void save({ mode: 'local' })}
+          className="device-gate-footer-action"
+          icon={<SwapOutlined />}
+          onClick={onSwitch}
         >
-          切换回本机模式
+          切换连接方式
         </Button>
-      </div>
-    )
-  }
-
-  if (!editing) {
-    return (
-      <div className="device-gate-switch">
-        <Button type="link" size="small" onClick={() => setEditing(true)}>
-          连接远程服务器
-        </Button>
-      </div>
-    )
-  }
-
-  return (
-    <div className="device-gate-switch-form">
-      <Input
-        size="small"
-        placeholder="http://192.168.1.226:8787"
-        value={baseUrl}
-        onChange={(event) => setBaseUrl(event.target.value)}
-      />
-      <Input.Password
-        size="small"
-        placeholder="设备凭证（首次留空，批准后自动保存）"
-        value={deviceToken}
-        onChange={(event) => setDeviceToken(event.target.value)}
-      />
-      <Space size={6}>
-        <Button
-          type="primary"
-          size="small"
-          loading={saving}
-          onClick={() =>
-            void save({
-              mode: 'remote',
-              baseUrl: baseUrl.trim(),
-              ...(deviceToken.trim() ? { deviceToken: deviceToken.trim() } : {}),
-            })
-          }
-        >
-          保存并重启
-        </Button>
-        <Button size="small" onClick={() => setEditing(false)}>
-          取消
-        </Button>
-      </Space>
+      )}
     </div>
   )
 }
 
 export interface DeviceGateProps {
-  children: React.ReactNode
+  children: ReactNode
 }
 
 export function DeviceGate({ children }: DeviceGateProps) {
+  const bridge = typeof window === 'undefined' ? undefined : window.opsDesktop
+  const isDesktop = Boolean(bridge?.getConnection)
   const [phase, setPhase] = useState<Phase>('checking')
   const [status, setStatus] = useState<StatusPayload | null>(null)
+  const [connection, setConnection] = useState<DesktopConnection | null>(null)
+  const [chooserCanGoBack, setChooserCanGoBack] = useState(false)
+  const [chooserUrl, setChooserUrl] = useState('')
   const [bootstrapToken, setBootstrapToken] = useState('')
   const [deviceName, setDeviceName] = useState(defaultDeviceName())
   const [submitting, setSubmitting] = useState(false)
+  const [saving, setSaving] = useState(false)
   const [pending, setPending] = useState<PendingRequest | null>(loadPendingRequest())
-  const pollTimer = useRef<number | null>(null)
+  const [showTokenForm, setShowTokenForm] = useState(false)
+  const [deviceTokenInput, setDeviceTokenInput] = useState('')
+  const [tokenSubmitting, setTokenSubmitting] = useState(false)
+  const evaluatingRef = useRef(false)
+
+  const remote = isRemoteConnection()
+  const serverUrl = remote
+    ? connection?.baseUrl ?? ''
+    : isDesktop
+      ? '本机'
+      : typeof window !== 'undefined'
+        ? window.location.origin
+        : ''
+
+  useEffect(() => {
+    if (!bridge?.getConnection) return
+    let cancelled = false
+    void bridge
+      .getConnection()
+      .then((current) => {
+        if (cancelled) return
+        setConnection(current)
+        if (current.baseUrl) setChooserUrl(current.baseUrl)
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [bridge])
 
   /** 首屏判定：先看是否已认证，再看是"未初始化"还是"未授权"。 */
-  const evaluate = useCallback(async () => {
-    const authed = await probeAuthenticated()
-    if (authed) {
-      setPhase('ready')
-      return
-    }
-    const info = await readStatus()
-    if (!info) {
-      setPhase('offline')
-      return
-    }
-    setStatus(info)
-    if (!info.bootstrapped) {
-      // 仅本机模式自动绑定：本机 bootstrap token 对远程服务器无效，
-      // 远程场景应由用户输入该服务器打印的令牌，或走"申请接入"流程。
-      if (!isRemoteConnection()) {
-        const auto = await window.opsDesktop?.getBootstrapToken?.()
-        if (auto) {
-          const bound = await bindDevice(auto, defaultDeviceName())
-          if (bound) {
-            setPhase('ready')
+  const evaluate = useCallback(async (silent = false) => {
+    if (evaluatingRef.current) return
+    evaluatingRef.current = true
+    if (!silent) setPhase('checking')
+    try {
+      const desktop = Boolean(window.opsDesktop?.getConnection)
+      const remoteMode = isRemoteConnection()
+      const authed = await probeAuthenticated()
+      if (authed) {
+        if (desktop && !remoteMode && !hasOnboarded()) {
+          if (await isFreshLocalInstall()) {
+            setChooserCanGoBack(false)
+            setPhase('choose')
             return
           }
+          markOnboarded()
         }
+        setPhase('ready')
+        return
       }
-      setPhase('bootstrap')
-      return
+      const info = await readStatus()
+      if (!info) {
+        setPhase('offline')
+        return
+      }
+      setStatus(info)
+      if (desktop && !remoteMode) {
+        // 本机桌面使用 api-token 认证；走到这里说明本机凭证没有通过校验。
+        setPhase('local-error')
+        return
+      }
+      if (!info.bootstrapped) {
+        savePendingRequest(null)
+        setPending(null)
+        setPhase('bootstrap')
+        return
+      }
+      const stored = loadPendingRequest()
+      if (stored) {
+        setPending(stored)
+        setPhase('pending')
+      } else {
+        setPhase('request')
+      }
+    } finally {
+      evaluatingRef.current = false
     }
-    setPhase(loadPendingRequest() ? 'pending' : 'request')
   }, [])
 
   useEffect(() => {
     void evaluate()
   }, [evaluate])
 
-  /** 待确认阶段轮询：主设备批准后自动换成正式凭证并进入应用。 */
+  // 离线时自动重试，用户也可以手动点重试。
+  useEffect(() => {
+    if (phase !== 'offline') return
+    const timer = window.setInterval(() => {
+      void evaluate(true)
+    }, 5000)
+    return () => window.clearInterval(timer)
+  }, [phase, evaluate])
+
+  /** 待确认阶段轮询：管理员批准后自动换成正式凭证并进入应用。 */
   useEffect(() => {
     if (phase !== 'pending' || !pending) return
     let cancelled = false
+    let timer: number | null = null
 
     const tick = async () => {
       try {
@@ -266,24 +422,7 @@ export function DeviceGate({ children }: DeviceGateProps) {
         if (cancelled || !response.ok) return
         const body = (await response.json()) as { status?: string }
         if (body.status === 'approved') {
-          // 批准后才持久化凭证：远程模式下交给主进程加密保存，重启免重新申请。
-          // 保存失败不阻断进入应用：同源 cookie 已经生效。
-          if (isRemoteConnection()) {
-            try {
-              const connection = await window.opsDesktop?.getConnection?.()
-              const baseUrl =
-                connection?.baseUrl || (await window.opsDesktop?.getApiOrigin?.()) || ''
-              if (baseUrl) {
-                await window.opsDesktop?.saveConnection?.({
-                  mode: 'remote',
-                  baseUrl,
-                  deviceToken: pending.token,
-                })
-              }
-            } catch {
-              // 凭证保存失败时仍可依赖 cookie 使用当前会话。
-            }
-          }
+          await persistRemoteToken(pending.token)
           savePendingRequest(null)
           setPending(null)
           resetApiToken()
@@ -291,7 +430,7 @@ export function DeviceGate({ children }: DeviceGateProps) {
         } else if (body.status === 'denied') {
           savePendingRequest(null)
           setPending(null)
-          message.error('主设备拒绝了本次接入请求')
+          message.error('管理员拒绝了本次接入请求')
           setPhase('request')
         }
       } catch {
@@ -300,13 +439,66 @@ export function DeviceGate({ children }: DeviceGateProps) {
     }
 
     void tick()
-    pollTimer.current = window.setInterval(tick, 3000)
+    timer = window.setInterval(() => void tick(), 2000)
     return () => {
       cancelled = true
-      if (pollTimer.current) window.clearInterval(pollTimer.current)
-      pollTimer.current = null
+      if (timer) window.clearInterval(timer)
     }
   }, [phase, pending])
+
+  const saveAndRelaunch = async (input: SaveConnectionInput): Promise<boolean> => {
+    if (!bridge?.saveConnection) return false
+    setSaving(true)
+    try {
+      const result = await bridge.saveConnection({ ...input, relaunch: true })
+      if (!result.ok) {
+        message.error(result.error ?? '保存失败')
+        return false
+      }
+      message.success('已保存，正在重启应用…')
+      if (result.relaunching) return true
+      if (bridge.relaunch) {
+        await bridge.relaunch()
+        return true
+      }
+      message.info('请手动退出并重新打开应用')
+      return true
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const openChooser = () => {
+    setChooserUrl(connection?.baseUrl ?? '')
+    setChooserCanGoBack(true)
+    setPhase('choose')
+  }
+
+  const chooseLocal = async () => {
+    const current = await bridge?.getConnection?.().catch(() => null)
+    if (current?.mode === 'local') {
+      markOnboarded()
+      setPhase('checking')
+      await evaluate()
+      return
+    }
+    await saveAndRelaunch({ mode: 'local' })
+  }
+
+  const chooseRemote = async () => {
+    const url = normalizeServerUrl(chooserUrl)
+    if (!isValidServerUrl(url)) {
+      message.warning('请输入以 http:// 或 https:// 开头的服务器地址')
+      return
+    }
+    const current = await bridge?.getConnection?.().catch(() => null)
+    if (current?.mode === 'remote' && current.baseUrl === url) {
+      setPhase('checking')
+      await evaluate()
+      return
+    }
+    await saveAndRelaunch({ mode: 'remote', baseUrl: url })
+  }
 
   const submitBootstrap = async () => {
     const token = bootstrapToken.trim()
@@ -326,7 +518,11 @@ export function DeviceGate({ children }: DeviceGateProps) {
         message.error(detail.detail ?? '初始化失败')
         return
       }
+      const body = (await response.json()) as { token?: string }
+      if (body.token) await persistRemoteToken(body.token)
       message.success('设备已绑定')
+      savePendingRequest(null)
+      setPending(null)
       resetApiToken()
       setPhase('ready')
     } finally {
@@ -347,10 +543,19 @@ export function DeviceGate({ children }: DeviceGateProps) {
         message.error(detail.detail ?? '申请失败')
         return
       }
-      const body = (await response.json()) as { request: { id: string }; token: string }
-      const next = { requestId: body.request.id, token: body.token }
+      const body = (await response.json()) as {
+        request: { id: string; code?: string; name?: string }
+        token: string
+      }
+      const next: PendingRequest = {
+        requestId: body.request.id,
+        token: body.token,
+        code: body.request.code ?? pairingCode(body.request.id),
+        name: body.request.name ?? deviceName.trim(),
+        createdAt: Date.now(),
+      }
       // 申请阶段的 token 尚未生效，不能提前交给主进程；
-      // 批准后在 claim 成功时再持久化（见下方轮询逻辑）。
+      // 批准后在 claim 成功时再持久化（见上方轮询逻辑）。
       savePendingRequest(next)
       setPending(next)
       setPhase('pending')
@@ -359,118 +564,456 @@ export function DeviceGate({ children }: DeviceGateProps) {
     }
   }
 
-  if (phase === 'checking') {
-    return (
-      <Center>
-        <Spin />
-      </Center>
-    )
+  const cancelPending = () => {
+    const current = pending
+    savePendingRequest(null)
+    setPending(null)
+    setPhase('request')
+    if (current) {
+      void fetch(withBase('/api/device-access/cancel'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ request_id: current.requestId, token: current.token }),
+      }).catch(() => {})
+    }
+  }
+
+  const submitDeviceToken = async () => {
+    const token = deviceTokenInput.trim()
+    if (!token) {
+      message.warning('请填写设备凭证')
+      return
+    }
+    setTokenSubmitting(true)
+    try {
+      const valid = await validateDeviceToken(token)
+      if (!valid) {
+        message.error('设备凭证无效或已撤销')
+        return
+      }
+      const saved = await saveAndRelaunch({
+        mode: 'remote',
+        baseUrl: serverUrl,
+        deviceToken: token,
+      })
+      if (saved) {
+        setShowTokenForm(false)
+        setDeviceTokenInput('')
+      }
+    } finally {
+      setTokenSubmitting(false)
+    }
   }
 
   if (phase === 'ready') return <>{children}</>
 
+  if (phase === 'checking') {
+    return (
+      <GateShell>
+        <GateCard>
+          <div className="device-gate-loading">
+            <Spin />
+            <span>正在检查连接…</span>
+          </div>
+        </GateCard>
+      </GateShell>
+    )
+  }
+
+  if (phase === 'choose') {
+    const currentMode = connection?.mode ?? 'local'
+    return (
+      <GateShell wide>
+        <GateCard wide>
+          <div className="device-gate-head">
+            <div className="device-gate-eyebrow">开始使用</div>
+            <h1 className="device-gate-title">选择使用方式</h1>
+            <p className="device-gate-subtitle">
+              本机模式开箱即用；需要多台设备共用数据时，连接一台已部署的 YOUJI 服务器。
+            </p>
+          </div>
+
+          <div className="device-gate-chooser">
+            <section className="device-gate-choice">
+              <span className="device-gate-choice-icon">
+                <DesktopOutlined />
+              </span>
+              <div className="device-gate-choice-heading">
+                <div className="device-gate-choice-title">
+                  本机使用
+                  <span className="device-gate-choice-badge">默认</span>
+                </div>
+                <p className="device-gate-choice-desc">
+                  在这台电脑上运行，数据只保存在本机。无需设备授权，打开即用。
+                </p>
+              </div>
+              <ul className="device-gate-choice-points">
+                <li>内置后端随客户端启动</li>
+                <li>不需要初始化令牌或审批</li>
+                <li>可随时切换到远程服务器</li>
+              </ul>
+              <Button
+                type={currentMode === 'local' ? 'primary' : 'default'}
+                block
+                loading={saving}
+                onClick={() => void chooseLocal()}
+              >
+                {currentMode === 'local' ? '继续使用本机' : '切换回本机模式'}
+              </Button>
+            </section>
+
+            <section className="device-gate-choice">
+              <span className="device-gate-choice-icon">
+                <CloudServerOutlined />
+              </span>
+              <div className="device-gate-choice-heading">
+                <div className="device-gate-choice-title">连接服务器</div>
+                <p className="device-gate-choice-desc">
+                  连接已部署的 YOUJI，多台设备共用同一份数据，权限按设备授予。
+                </p>
+              </div>
+              <ul className="device-gate-choice-points">
+                <li>手机、平板、其他电脑都能接入</li>
+                <li>新设备需要管理员核对配对码后批准</li>
+                <li>可分别设置为管理员、可执行或只读</li>
+              </ul>
+              <div className="device-gate-choice-form">
+                <label className="device-gate-label" htmlFor="device-gate-chooser-url">
+                  服务器地址
+                </label>
+                <Input
+                  id="device-gate-chooser-url"
+                  placeholder="http://192.168.1.10:8787"
+                  value={chooserUrl}
+                  onChange={(event) => setChooserUrl(event.target.value)}
+                  onPressEnter={() => void chooseRemote()}
+                />
+                <Button
+                  type={currentMode === 'remote' ? 'primary' : 'default'}
+                  block
+                  loading={saving}
+                  onClick={() => void chooseRemote()}
+                >
+                  {currentMode === 'remote' ? '保存并重启' : '连接服务器'}
+                </Button>
+              </div>
+            </section>
+          </div>
+
+          <div className="device-gate-chooser-foot">
+            {chooserCanGoBack && (
+              <Button
+                type="link"
+                size="small"
+                icon={<ArrowLeftOutlined />}
+                onClick={() => {
+                  setPhase('checking')
+                  void evaluate()
+                }}
+              >
+                返回
+              </Button>
+            )}
+            <span className="device-gate-hint">切换连接方式后应用会自动重启。</span>
+          </div>
+        </GateCard>
+      </GateShell>
+    )
+  }
+
   if (phase === 'offline') {
     return (
-      <Center>
-        <div className="device-gate-panel">
-          <Title level={4}>无法连接后端</Title>
-          <Paragraph type="secondary">
-            后端服务可能正在重启。请确认服务已启动后重试。
-          </Paragraph>
-          <Button type="primary" onClick={() => void evaluate()}>
-            重试
-          </Button>
-          <ConnectionSwitch />
-        </div>
-      </Center>
+      <GateShell>
+        <GateCard>
+          <div className="device-gate-head">
+            <div className="device-gate-eyebrow">{isDesktop && !remote ? '本机模式' : '远程服务器'}</div>
+            <h1 className="device-gate-title">
+              {isDesktop && !remote ? '本机服务未就绪' : '无法连接服务器'}
+            </h1>
+            <p className="device-gate-subtitle">
+              {isDesktop && !remote
+                ? '本机后端可能正在启动。请稍候重试，或切换连接方式。'
+                : '请确认服务器已启动、地址可访问；本页会自动重试。'}
+            </p>
+          </div>
+          {!isDesktop || remote ? (
+            <ServerChip
+              url={serverUrl}
+              online={false}
+              label={isDesktop ? '远程服务器' : '当前服务器'}
+            />
+          ) : null}
+          <div className="device-gate-actions">
+            <Button
+              type="primary"
+              block
+              icon={<ReloadOutlined />}
+              onClick={() => void evaluate()}
+            >
+              重试
+            </Button>
+          </div>
+          <ConnectionFooter
+            connection={connection}
+            isDesktop={isDesktop}
+            onSwitch={isDesktop ? openChooser : undefined}
+          />
+        </GateCard>
+      </GateShell>
+    )
+  }
+
+  if (phase === 'local-error') {
+    return (
+      <GateShell>
+        <GateCard>
+          <div className="device-gate-head">
+            <div className="device-gate-eyebrow">本机模式</div>
+            <h1 className="device-gate-title">本机服务需要重新连接</h1>
+            <p className="device-gate-subtitle">
+              本机后端已启动，但当前凭证没有通过验证。请重试，或切换连接方式。
+            </p>
+          </div>
+          <div className="device-gate-actions">
+            <Button
+              type="primary"
+              block
+              icon={<ReloadOutlined />}
+              onClick={() => void evaluate()}
+            >
+              重试
+            </Button>
+          </div>
+          <ConnectionFooter
+            connection={connection}
+            isDesktop={isDesktop}
+            onSwitch={openChooser}
+          />
+        </GateCard>
+      </GateShell>
     )
   }
 
   if (phase === 'bootstrap') {
     return (
-      <Center>
-        <div className="device-gate-panel">
-          <Title level={4}>初始化这台设备</Title>
-          <Paragraph type="secondary">
-            这是第一次启动。请填入初始化令牌完成绑定，这台设备将成为管理员。
-          </Paragraph>
-          <Paragraph type="secondary" className="device-gate-hint">
-            令牌在数据目录的 <Text code>bootstrap-token</Text> 文件里；
-            容器部署可用 <Text code>docker compose logs</Text> 查看。
-          </Paragraph>
-          <Input
-            placeholder="初始化令牌"
-            value={bootstrapToken}
-            onChange={(event) => setBootstrapToken(event.target.value)}
-            onPressEnter={() => void submitBootstrap()}
+      <GateShell>
+        <GateCard>
+          <div className="device-gate-head">
+            <div className="device-gate-eyebrow">首次初始化</div>
+            <h1 className="device-gate-title">绑定第一台设备</h1>
+            <p className="device-gate-subtitle">
+              这台服务器还没有绑定任何设备。第一台绑定的设备将成为管理员。
+            </p>
+          </div>
+          <ServerChip
+            url={serverUrl}
+            online
+            label={isDesktop ? '远程服务器' : '当前服务器'}
           />
-          <Input
-            placeholder="设备名称（可选）"
-            value={deviceName}
-            onChange={(event) => setDeviceName(event.target.value)}
-            onPressEnter={() => void submitBootstrap()}
+          <div className="device-gate-field">
+            <label className="device-gate-label" htmlFor="device-gate-bootstrap-token">
+              初始化令牌
+            </label>
+            <Input.Password
+              id="device-gate-bootstrap-token"
+              placeholder="粘贴服务器启动日志里的令牌"
+              value={bootstrapToken}
+              onChange={(event) => setBootstrapToken(event.target.value)}
+              onPressEnter={() => void submitBootstrap()}
+            />
+          </div>
+          <div className="device-gate-field">
+            <label className="device-gate-label" htmlFor="device-gate-bootstrap-name">
+              设备名称
+            </label>
+            <Input
+              id="device-gate-bootstrap-name"
+              placeholder="例如：我的 Mac"
+              value={deviceName}
+              onChange={(event) => setDeviceName(event.target.value)}
+              onPressEnter={() => void submitBootstrap()}
+            />
+          </div>
+          <div className="device-gate-actions">
+            <Button
+              type="primary"
+              block
+              loading={submitting}
+              icon={<SafetyCertificateOutlined />}
+              onClick={() => void submitBootstrap()}
+            >
+              绑定并进入
+            </Button>
+          </div>
+          <p className="device-gate-hint">
+            令牌在服务器的数据目录 <code>bootstrap-token</code> 中；容器部署可运行{' '}
+            <code>docker compose logs api</code> 查看。绑定后令牌立即作废。
+          </p>
+          <ConnectionFooter
+            connection={connection}
+            isDesktop={isDesktop}
+            onSwitch={isDesktop ? openChooser : undefined}
           />
-          <Button type="primary" loading={submitting} onClick={() => void submitBootstrap()}>
-            绑定这台设备
-          </Button>
-          <ConnectionSwitch />
-        </div>
-      </Center>
+        </GateCard>
+      </GateShell>
     )
   }
 
   if (phase === 'pending' && pending) {
+    const code = pending.code ?? pairingCode(pending.requestId)
+    const name = pending.name || deviceName || '这台设备'
     return (
-      <Center>
-        <div className="device-gate-panel">
-          <Title level={4}>等待主设备确认</Title>
-          <Paragraph type="secondary">
-            请到已绑定的设备上打开「设置 → 设备」，批准这条请求并选择权限。
-            本页会自动进入，无需刷新。
-          </Paragraph>
-          <div className="device-gate-pending">
-            <Spin size="small" />
-            <Text type="secondary">等待批准…</Text>
+      <GateShell>
+        <GateCard>
+          <div className="device-gate-head">
+            <div className="device-gate-eyebrow">等待管理员批准</div>
+            <h1 className="device-gate-title">核对配对码</h1>
+            <p className="device-gate-subtitle">
+              请在已授权的设备上打开「设置 → 设备与接入」，找到这条请求并核对配对码。
+            </p>
           </div>
-          <Button
-            onClick={() => {
-              savePendingRequest(null)
-              setPending(null)
-              setPhase('request')
-            }}
-          >
-            取消申请
-          </Button>
-          <ConnectionSwitch />
-        </div>
-      </Center>
+          <ServerChip
+            url={serverUrl}
+            online
+            label={isDesktop ? '远程服务器' : '当前服务器'}
+          />
+          <div className="device-gate-code">
+            <div className="device-gate-code-main">
+              <span className="device-gate-code-label">配对码</span>
+              <span className="device-gate-code-value">{code}</span>
+            </div>
+            <Button
+              size="small"
+              icon={<CopyOutlined />}
+              onClick={() => void copyText(code, '配对码已复制')}
+            >
+              复制
+            </Button>
+          </div>
+          <ol className="device-gate-steps">
+            <li>在已授权的设备上打开「设置 → 设备与接入」</li>
+            <li>
+              找到 <strong>{name}</strong> 的接入请求，核对配对码 <strong>{code}</strong>
+            </li>
+            <li>选择权限并批准，本页会自动进入</li>
+          </ol>
+          <div className="device-gate-wait">
+            <Spin size="small" />
+            <span>等待批准…</span>
+          </div>
+          <Space size={8} className="device-gate-pending-actions">
+            <Button onClick={cancelPending}>取消申请</Button>
+          </Space>
+          <ConnectionFooter
+            connection={connection}
+            isDesktop={isDesktop}
+            onSwitch={isDesktop ? openChooser : undefined}
+          />
+        </GateCard>
+      </GateShell>
     )
   }
 
+  // request 阶段
   return (
-    <Center>
-      <div className="device-gate-panel">
-        <Title level={4}>此设备尚未授权</Title>
-        <Paragraph type="secondary">
-          向已绑定的设备发送接入请求，由它决定是否允许以及权限级别。
-        </Paragraph>
-        <Input
-          placeholder="设备名称"
-          value={deviceName}
-          onChange={(event) => setDeviceName(event.target.value)}
-          onPressEnter={() => void submitRequest()}
+    <GateShell>
+      <GateCard>
+        <div className="device-gate-head">
+          <div className="device-gate-eyebrow">连接服务器</div>
+          <h1 className="device-gate-title">请求接入</h1>
+          <p className="device-gate-subtitle">
+            这台设备还没有获得授权。发送请求后，由管理员在已授权设备上批准。
+          </p>
+        </div>
+        <ServerChip
+          url={serverUrl}
+          online
+          label={isDesktop ? '远程服务器' : '当前服务器'}
         />
-        <Button type="primary" loading={submitting} onClick={() => void submitRequest()}>
-          发送接入请求
-        </Button>
-        <ConnectionSwitch />
-      </div>
-    </Center>
-  )
-}
+        {status && status.deviceCount > 0 && (
+          <div className="device-gate-server-meta">
+            服务器已绑定 {status.deviceCount} 台设备
+          </div>
+        )}
+        <div className="device-gate-field">
+          <label className="device-gate-label" htmlFor="device-gate-request-name">
+            设备名称
+          </label>
+          <Input
+            id="device-gate-request-name"
+            placeholder="例如：我的 iPhone"
+            value={deviceName}
+            onChange={(event) => setDeviceName(event.target.value)}
+            onPressEnter={() => void submitRequest()}
+          />
+        </div>
+        <div className="device-gate-actions">
+          <Button
+            type="primary"
+            block
+            loading={submitting}
+            icon={<LockOutlined />}
+            onClick={() => void submitRequest()}
+          >
+            发送接入请求
+          </Button>
+        </div>
 
-function Center({ children }: { children: React.ReactNode }) {
-  return <div className="device-gate">{children}</div>
+        {isDesktop && (
+          <div className="device-gate-token-area">
+            {!showTokenForm ? (
+              <Button
+                type="link"
+                size="small"
+                className="device-gate-token-toggle"
+                onClick={() => setShowTokenForm(true)}
+              >
+                已有设备凭证？直接连接
+              </Button>
+            ) : (
+              <div className="device-gate-token-form">
+                <label className="device-gate-label" htmlFor="device-gate-device-token">
+                  设备凭证
+                </label>
+                <Input.Password
+                  id="device-gate-device-token"
+                  placeholder="粘贴之前保存的设备凭证"
+                  value={deviceTokenInput}
+                  onChange={(event) => setDeviceTokenInput(event.target.value)}
+                  onPressEnter={() => void submitDeviceToken()}
+                />
+                <Space size={8}>
+                  <Button
+                    size="small"
+                    type="primary"
+                    loading={tokenSubmitting}
+                    onClick={() => void submitDeviceToken()}
+                  >
+                    使用凭证连接
+                  </Button>
+                  <Button
+                    size="small"
+                    onClick={() => {
+                      setShowTokenForm(false)
+                      setDeviceTokenInput('')
+                    }}
+                  >
+                    取消
+                  </Button>
+                </Space>
+              </div>
+            )}
+          </div>
+        )}
+
+        <ConnectionFooter
+          connection={connection}
+          isDesktop={isDesktop}
+          onSwitch={isDesktop ? openChooser : undefined}
+        />
+      </GateCard>
+    </GateShell>
+  )
 }
 
 function defaultDeviceName(): string {

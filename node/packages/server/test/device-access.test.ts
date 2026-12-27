@@ -125,6 +125,7 @@ describe('设备信任模型', () => {
     const body = response.json()
     expect(body.device.role).toBe('admin')
     expect(body.device.name).toBe('我的 Mac')
+    expect(body.token).toBeTruthy()
 
     const cookie = setCookies(response.headers).find((item) =>
       item.startsWith(`${DEVICE_COOKIE}=`),
@@ -140,6 +141,14 @@ describe('设备信任模型', () => {
       headers: { cookie: deviceCookie(response.headers)! },
     })
     expect(authed.statusCode).toBe(200)
+
+    // 桌面端把 bootstrap 返回的 token 存进钥匙串，之后用 Bearer 也能认证
+    const bearer = await app.inject({
+      method: 'GET',
+      url: '/api/sessions',
+      headers: { authorization: `Bearer ${body.token}` },
+    })
+    expect(bearer.statusCode).toBe(200)
     await app.close()
   })
 
@@ -187,6 +196,7 @@ describe('设备信任模型', () => {
     expect(requested.statusCode).toBe(200)
     const { request, token } = requested.json()
     expect(request.platform).toBe('ios')
+    expect(request.code).toMatch(/^[A-Z0-9]{3}-[A-Z0-9]{3}$/)
 
     // 批准前 claim 仍是 pending
     const pendingClaim = await app.inject({
@@ -415,6 +425,48 @@ describe('设备信任模型', () => {
     expect(admin.statusCode).toBe(200)
     expect(admin.json()).toHaveLength(1)
     expect(admin.json()[0].name).toBe('iPhone')
+    expect(admin.json()[0].code).toMatch(/^[A-Z0-9]{3}-[A-Z0-9]{3}$/)
+    await app.close()
+  })
+
+  it('设备端可以取消自己的待确认请求，管理员队列同步移除', async () => {
+    useTempDataDir()
+    const handle = createDatabase()
+    const app = buildApp({ db: handle.db, logger: false, apiToken: 'api-token-for-test' })
+    const bootstrap = loadOrCreateBootstrapToken()
+    const first = await app.inject({
+      method: 'POST',
+      url: '/api/device-access/bootstrap',
+      payload: { token: bootstrap, name: 'Mac' },
+    })
+    const adminCookie = deviceCookie(first.headers)!
+    const requested = await app.inject({
+      method: 'POST',
+      url: '/api/device-access/request',
+      payload: { name: 'iPad' },
+    })
+    const { request, token } = requested.json()
+
+    const wrongToken = await app.inject({
+      method: 'POST',
+      url: '/api/device-access/cancel',
+      payload: { request_id: request.id, token: 'wrong' },
+    })
+    expect(wrongToken.json().canceled).toBe(false)
+
+    const canceled = await app.inject({
+      method: 'POST',
+      url: '/api/device-access/cancel',
+      payload: { request_id: request.id, token },
+    })
+    expect(canceled.json().canceled).toBe(true)
+
+    const pending = await app.inject({
+      method: 'GET',
+      url: '/api/devices',
+      headers: { cookie: adminCookie },
+    })
+    expect(pending.json().pending).toHaveLength(0)
     await app.close()
   })
 

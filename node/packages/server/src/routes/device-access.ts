@@ -23,6 +23,7 @@ import {
   approveRequest,
   bindFirstDevice,
   bootstrapTokenMatches,
+  cancelAccessRequest,
   claimApprovedRequest,
   countActiveDevices,
   countPendingRequests,
@@ -130,7 +131,8 @@ export function registerDeviceAccessRoutes(app: FastifyInstance, db: OpsDatabase
       },
     })
     reply.header('Set-Cookie', cookieHeader(token, isSecureRequest(request)))
-    return { device, bootstrapped: true }
+    // 返回 token 让桌面端可写入系统钥匙串；浏览器端仍以 HttpOnly cookie 为准。
+    return { device, token, bootstrapped: true }
   })
 
   /**
@@ -167,11 +169,21 @@ export function registerDeviceAccessRoutes(app: FastifyInstance, db: OpsDatabase
     }
     return listRequests(db, { status: 'pending' }).map((item) => ({
       id: item.id,
+      code: item.code,
       name: item.name,
       platform: item.platform,
       clientIp: item.clientIp,
       createdAt: item.createdAt,
     }))
+  })
+
+  /** 设备端取消自己的待确认请求，避免管理员队列里留下已放弃的请求。 */
+  app.post('/api/device-access/cancel', async (request: any) => {
+    const body = (request.body ?? {}) as Record<string, unknown>
+    const requestId = String(body.request_id ?? '').trim()
+    const token = String(body.token ?? '').trim()
+    if (!requestId || !token) throw new HttpError(400, '缺少 request_id 或 token')
+    return { canceled: cancelAccessRequest(db, requestId, token) }
   })
 
   /**

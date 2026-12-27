@@ -337,7 +337,7 @@ export function SettingsPage(props: SettingsPageProps) {
           />
         )
       case 'devices':
-        return <DevicesSection />
+        return <DevicesSection onOpenConnection={() => setSection('remote')} />
       case 'remote':
         return <RemoteConnectionSection />
       case 'remote-access':

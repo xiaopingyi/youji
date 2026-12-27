@@ -51,6 +51,13 @@ describe('Electron 主进程、安全策略与打包脚本校验', () => {
     expect(main).toContain('切换回本机模式')
   })
 
+  it('切换连接方式后由主进程重启，避免旧 origin 被 IPC 信任校验拒绝', () => {
+    const main = fs.readFileSync(path.join(webuiRoot, 'electron/main.cjs'), 'utf8')
+    expect(main).toContain('input.relaunch === true')
+    expect(main).toContain('relaunching: true')
+    expect(main).toContain('app.relaunch()')
+  })
+
   it('Electron 主进程启用沙箱隔离、safeStorage 钥匙串托管、WASM 路径透传与优雅退出', () => {
     const main = fs.readFileSync(path.join(webuiRoot, 'electron/main.cjs'), 'utf8')
     expect(main).toContain('contextIsolation: true')

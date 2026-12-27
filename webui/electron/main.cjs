@@ -975,7 +975,17 @@ if (!gotSingleInstanceLock) {
       assertTrustedIpcSender(event)
       const input = payload && typeof payload === 'object' ? payload : {}
       try {
-        return { ok: true, connection: connectionConfig.saveConnection(app, input) }
+        const connection = connectionConfig.saveConnection(app, input)
+        // 切换连接方式后旧页面的 origin 已不再受信，重启必须由主进程完成，
+        // 否则渲染进程再调 relaunch IPC 会被 assertTrustedIpcSender 拒绝。
+        if (input.relaunch === true) {
+          setTimeout(() => {
+            app.relaunch()
+            app.exit(0)
+          }, 150)
+          return { ok: true, connection, relaunching: true }
+        }
+        return { ok: true, connection }
       } catch (error) {
         return { ok: false, error: error instanceof Error ? error.message : String(error) }
       }

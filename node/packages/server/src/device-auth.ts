@@ -50,6 +50,8 @@ export interface DeviceView {
 
 export interface RequestView {
   id: string
+  /** 给用户核对的短配对码，由请求 id 派生，不额外存储。 */
+  code: string
   name: string
   platform: string | null
   userAgent: string | null
@@ -58,6 +60,13 @@ export interface RequestView {
   createdAt: string
   decidedAt: string | null
   deviceId: string | null
+}
+
+/** 从请求 id 派生 6 位配对码（ABC-DEF），用于设备端与管理员端人工核对。 */
+export function requestCode(id: string): string {
+  const raw = id.replace(/^req_/i, '').replace(/[^a-z0-9]/gi, '').toUpperCase()
+  const tail = raw.slice(-6).padStart(6, '0')
+  return `${tail.slice(0, 3)}-${tail.slice(3)}`
 }
 
 const API_TOKEN_DEVICE_ID = 'api-token'
@@ -364,6 +373,7 @@ export function listRequests(
     })
     .map((row) => ({
       id: row.id,
+      code: requestCode(row.id),
       name: row.name,
       platform: row.platform,
       userAgent: row.userAgent,
@@ -416,6 +426,23 @@ export function approveRequest(
     .run()
 
   return listDevices(db).find((item) => item.id === id) ?? null
+}
+
+/** 设备端取消自己的待确认请求；必须持有申请时拿到的 token。 */
+export function cancelAccessRequest(
+  db: OpsDatabase,
+  requestId: string,
+  token: string,
+): boolean {
+  const row = db
+    .select()
+    .from(deviceRequests)
+    .where(eq(deviceRequests.id, requestId))
+    .get()
+  if (!row || row.status !== 'pending') return false
+  if (!hashEquals(row.tokenHash, hashDeviceToken(token))) return false
+  db.delete(deviceRequests).where(eq(deviceRequests.id, requestId)).run()
+  return true
 }
 
 export function denyRequest(db: OpsDatabase, requestId: string): boolean {
