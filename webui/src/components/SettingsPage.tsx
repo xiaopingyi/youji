@@ -85,7 +85,6 @@ import {
 import { isRemoteConnection } from '../api/client'
 import { AboutSection } from './settings/AboutSection'
 import { DevicesSection } from './settings/DevicesSection'
-import { RemoteConnectionSection } from './settings/RemoteConnectionSection'
 import { RemoteAccessSection } from './settings/RemoteAccessSection'
 import { AppearanceSection } from './settings/AppearanceSection'
 import { ConnectionsSection } from './settings/ConnectionsSection'
@@ -337,9 +336,7 @@ export function SettingsPage(props: SettingsPageProps) {
           />
         )
       case 'devices':
-        return <DevicesSection onOpenConnection={() => setSection('remote')} />
-      case 'remote':
-        return <RemoteConnectionSection />
+        return <DevicesSection />
       case 'remote-access':
         return <RemoteAccessSection />
       case 'advanced':

@@ -83,7 +83,6 @@ export const CORE_SETTINGS_SECTIONS = new Set([
   'local',
   'monitor',
   'devices',
-  'remote',
   'remote-access',
   'appearance',
   'advanced',

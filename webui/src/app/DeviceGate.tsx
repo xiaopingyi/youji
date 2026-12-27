@@ -871,7 +871,7 @@ export function DeviceGate({ children }: DeviceGateProps) {
             <div className="device-gate-eyebrow">等待管理员批准</div>
             <h1 className="device-gate-title">核对配对码</h1>
             <p className="device-gate-subtitle">
-              请在已授权的设备上打开「设置 → 设备与接入」，找到这条请求并核对配对码。
+              请在已授权的设备上打开「设置 → 连接与设备」，找到这条请求并核对配对码。
             </p>
           </div>
           <ServerChip
@@ -893,7 +893,7 @@ export function DeviceGate({ children }: DeviceGateProps) {
             </Button>
           </div>
           <ol className="device-gate-steps">
-            <li>在已授权的设备上打开「设置 → 设备与接入」</li>
+            <li>在已授权的设备上打开「设置 → 连接与设备」</li>
             <li>
               找到 <strong>{name}</strong> 的接入请求，核对配对码 <strong>{code}</strong>
             </li>

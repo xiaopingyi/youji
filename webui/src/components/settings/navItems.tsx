@@ -6,7 +6,6 @@ import {
   BarChartOutlined,
   BgColorsOutlined,
   BookOutlined,
-  CloudServerOutlined,
   FileProtectOutlined,
   LaptopOutlined,
   FolderOpenOutlined,
@@ -32,7 +31,6 @@ export type SectionKey =
   | 'monitor'
   | 'appearance'
   | 'devices'
-  | 'remote'
   | 'remote-access'
   | 'advanced'
 
@@ -126,15 +124,6 @@ export const NAV_ITEMS: NavItem[] = [
     icon: <BarChartOutlined />,
   },
   {
-    key: 'remote',
-    label: '连接方式',
-    hint: '本机或已部署的服务器',
-    description:
-      '选择使用本机内置后端，还是连接一台已部署的 YOUJI 服务器；多台设备可共用同一台服务器。',
-    group: 'system',
-    icon: <CloudServerOutlined />,
-  },
-  {
     key: 'remote-access',
     label: '远程访问',
     hint: '访问范围与安全前置条件',
@@ -145,10 +134,10 @@ export const NAV_ITEMS: NavItem[] = [
   },
   {
     key: 'devices',
-    label: '设备与接入',
-    hint: '多设备接入、配对与权限',
+    label: '连接与设备',
+    hint: '本机/远程、设备接入与权限',
     description:
-      '查看当前连接与已授权设备；新设备接入需要在这里核对配对码并批准，权限按设备授予。',
+      '选择本机或远程服务器，管理已授权设备、待确认请求与配对码；新设备接入需要在这里批准。',
     group: 'system',
     icon: <LaptopOutlined />,
   },
