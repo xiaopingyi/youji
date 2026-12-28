@@ -47,7 +47,6 @@ import {
   DownOutlined,
   EditOutlined,
   EllipsisOutlined,
-  FileTextOutlined,
   FolderOpenOutlined,
   FolderOutlined,
   GlobalOutlined,
@@ -99,6 +98,8 @@ import {
 import type { SectionKey } from '../components/SettingsPage'
 import { getComposerDraft, rememberComposerDraft } from './composerDrafts'
 import { buildNextStepSuggestion } from './nextStepSuggestion'
+import { ComposerAttachmentItem } from '../components/AttachmentPreview'
+import { isImageAttachment } from './attachmentPreview'
 import { ContextMeter } from '../components/ContextMeter'
 import { InlineRunProcess } from '../components/InlineRunProcess'
 import { ModelPicker } from '../components/ModelPicker'
@@ -147,7 +148,6 @@ import {
   EVENT_KINDS,
   CLIENT_TOOL_HANDLERS,
   reportClientToolResult,
-  formatFileSize,
   formatTokenCount,
   formatReadableTokens,
   FEEDBACK_REASONS,
@@ -1245,20 +1245,19 @@ export function ComposerArea({ c }: { c: AppController }) {
                     </div>
                     {attachments.length > 0 && (
                       <div className="composer-attachments">
-                        {attachments.map((attachment) => (
-                          <span className="attachment-chip" key={attachment.id}>
-                            <FileTextOutlined />
-                            <span>{attachment.filename}</span>
-                            <small>{formatFileSize(attachment.size)}</small>
-                            <button
-                              type="button"
-                              className="attachment-remove"
-                              onClick={() => void removeAttachment(attachment.id)}
-                              title="移除附件"
-                            >
-                              <CloseOutlined />
-                            </button>
-                          </span>
+                        {attachments.map((attachment, index) => (
+                          <ComposerAttachmentItem
+                            key={attachment.id}
+                            attachment={attachment}
+                            imageIndex={
+                              isImageAttachment(attachment)
+                                ? attachments
+                                    .slice(0, index + 1)
+                                    .filter((item) => isImageAttachment(item)).length
+                                : undefined
+                            }
+                            onRemove={(attachmentId) => void removeAttachment(attachmentId)}
+                          />
                         ))}
                       </div>
                     )}
