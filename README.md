@@ -44,20 +44,13 @@ node/     Fastify 接入、RPC manifest、Agent 运行时、工具与 SQLite 仓
 e2e/      Playwright 端到端、真实模型验收、官网 SEO 检查
 docs/site/ 静态产品站（线上地址 https://youji.iagents.cloud/）
 deploy/   部署说明（仅 SQLite 单进程）
-design/   设计稿与 OG 封面生成脚本
 ```
 
 ### 记忆内核（Memory Core）
 
 记忆已从业务库拆到独立 `memory.db`：短期任务总结只存摘要与 transcript 指针，长期记忆按 revision 追加，支持 trigram 中文检索、向量召回、来源等级准入、质量/时效、操作日志、人工冲突队列与 Markdown 镜像。运行时先召回新内核，未命中再回退旧记忆表；旧接口返回原字段并附加质量/来源/时效字段。
 
-- 设计与迁移：`docs/memory-core-architecture.md`、`docs/memory-migration-plan.md`
-- Schema：`docs/memory-schema-v1.sql`、`docs/memory-schema-v2.sql`
-- 语义 v2（auto_extract/completeness/timeliness）：`docs/memory-semantic-v2.md`
-- 运行与回滚：`docs/memory-core-runbook.md`
-- 实现状态与限制：`docs/memory-core-implementation-status.md`
-- API/RPC/UI 兼容报告：`docs/memory-api-compat.md`
-- Qoder × YOUJI Playwright 对照：`docs/memory-qoder-playwright-comparison.md`
+- Schema：`docs/memory-schema-v1.sql`（测试校验用）
 - 迁移命令：`cd node && tsx scripts/memory-migrate.mjs --source .data/ops-agent.db --target .data/memory.db --dry-run`
 - 性能基线：`cd node && tsx scripts/memory-bench.mjs --count 10000 --queries 100`
 - 备份/校验/恢复：`tsx scripts/memory-backup.mjs ...`
@@ -159,7 +152,7 @@ npx electron-builder --mac zip --arm64 \
 - 只读网页访问使用 `web_fetch` / `web_search` / `web_images`，默认自动放行；只允许 http/https，禁止本机、内网和云元数据地址，并限制重定向、响应大小与超时。访问网页不要用 `workspace_shell` 执行 curl/wget，避免误触发 Shell 审批。
 - 审批过期不要求停止任务：过期卡片可“重新发起审批”，沿用原调用与参数；继续任务时会把已完成的工具调用和结果作为真实 tool 消息注入上下文，避免重复执行已经完成的步骤。
 - 停止会话会同时作废仍在等待的审批（`system:stop`），避免批准一个不会恢复运行的操作；运行已停止后，审批接口会直接拒绝决策。
-- 运行结束（含失败/取消）自动沉淀任务总结、环境、坑与决策；运行开始及每 6 次工具调用自动召回最相关记忆与历史片段，审批恢复优先沿用中断前的完整消息。详见 [docs/agent-memory-report.md](docs/agent-memory-report.md)；新内核见 [docs/memory-core-implementation-status.md](docs/memory-core-implementation-status.md)。
+- 运行结束（含失败/取消）自动沉淀任务总结、环境、坑与决策；运行开始及每 6 次工具调用自动召回最相关记忆与历史片段，审批恢复优先沿用中断前的完整消息。
 - 失败或中断的上传任务默认保留 7 天用于续传，到期后清理远端临时文件与任务记录（`OPS_AGENT_UPLOAD_JOB_RETENTION_DAYS`）；主机不可达时保留记录，下一轮维护重试。
 - 凭据加密存储、界面掩码、不写日志；主机密钥变化明确拒绝；认证失败不自动重试。
 - 单实例自托管、多设备访问：Mac、手机等获批设备共享同一份数据与会话；没有用户账号和数据隔离。设备角色只限制操作能力，审计粒度到会话与运行。

@@ -3,7 +3,7 @@ import type { RpcGateway } from '@ops-agent/rpc'
 /**
  * MessagePort 订阅注册表：纯内存，无 DB、无定时器。
  *
- * 语义对齐 docs/rpc-transport-contract.md §3：
+ * 语义对齐 RPC Transport 契约 §3：
  * - subscribe 成功后 register；end 是终态，登记立即失效，之后 cancel 返回 false；
  * - cancel / end 幂等，重复调用不抛错（未知 id 返回 false）；
  * - port 关闭时 releaseAll 释放该 port 上的全部订阅。
