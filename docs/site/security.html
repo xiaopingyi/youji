@@ -3,20 +3,21 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>安全与治理｜YOUJI</title>
-  <meta name="description" content="权限三档、WASM Bash AST 命令策略、红绿 Diff 审批、抗提示词注入与 MCP 投毒防护、Keychain/DPAPI 密钥托管与可回放审计：YOUJI 安全架构。">
+  <title>安全与治理｜YOUJI 运维智能体</title>
+  <meta name="description" content="权限三档、WASM Bash AST 命令策略、红绿 Diff 审批、抗提示词注入与 MCP 投毒防护、设备凭证与配对码审批、管理员/可执行/只读角色、会话写入租约、Keychain/DPAPI 密钥托管与可回放审计：YOUJI 安全架构。">
+  <meta name="robots" content="index, follow">
   <meta name="theme-color" content="#ffffff">
   <link rel="canonical" href="https://youji.iagents.cloud/security.html">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="YOUJI">
   <meta property="og:locale" content="zh_CN">
-  <meta property="og:title" content="安全与治理｜YOUJI">
-  <meta property="og:description" content="权限模式、WASM Bash AST 命令策略、Diff 人工审批、MCP 投毒清洗与 Keychain 托管叠加生效。">
+  <meta property="og:title" content="安全与治理｜YOUJI 运维智能体">
+  <meta property="og:description" content="权限模式、WASM Bash AST 命令策略、Diff 人工审批、MCP 投毒清洗、设备凭证与角色权限、Keychain 托管叠加生效。">
   <meta property="og:url" content="https://youji.iagents.cloud/security.html">
   <meta property="og:image" content="https://youji.iagents.cloud/assets/og-cover.png">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="安全与治理｜YOUJI">
-  <meta name="twitter:description" content="敢让它动生产，是因为每一步都停得住。">
+  <meta name="twitter:title" content="安全与治理｜YOUJI 运维智能体">
+  <meta name="twitter:description" content="敢让它动生产，是因为每一步都停得住；多设备接入同样按设备凭证与角色受控。">
   <meta name="twitter:image" content="https://youji.iagents.cloud/assets/og-cover.png">
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
   <link rel="stylesheet" href="assets/site.css">
@@ -53,6 +54,7 @@
         <a href="security.html" aria-current="page">安全与治理</a>
         <a href="docs.html">文档</a>
         <a href="changelog.html">更新日志</a>
+        <a href="https://github.com/xiaopingyi/youji" target="_blank" rel="noopener noreferrer">GitHub</a>
         <a class="btn btn-primary btn-sm head-cta" href="download.html">下载客户端</a>
       </nav>
       <button class="theme-toggle" type="button" data-theme-toggle aria-label="切换到深色模式" title="切换到深色模式">
@@ -67,6 +69,7 @@
         <a href="security.html" aria-current="page">安全与治理</a>
         <a href="docs.html">文档</a>
         <a href="changelog.html">更新日志</a>
+        <a href="https://github.com/xiaopingyi/youji" target="_blank" rel="noopener noreferrer">GitHub</a>
         <a class="btn btn-primary" href="download.html">下载客户端</a>
       </nav>
     </div>
@@ -83,6 +86,11 @@
           <span class="tag">WASM Bash AST</span>
           <span class="tag">Diff 人工审批</span>
           <span class="tag">MCP 投毒清洗</span>
+          <span class="tag">设备凭证</span>
+          <span class="tag">配对码审批</span>
+          <span class="tag">管理员 / 可执行 / 只读</span>
+          <span class="tag">会话写入租约</span>
+          <span class="tag">远程访问就绪检查</span>
           <span class="tag">Keychain 托管</span>
         </div>
       </div>
@@ -215,6 +223,22 @@
         </div>
       </section>
 
+      <section class="security-block" id="devices">
+        <h2>多设备接入：按设备凭证与角色受控</h2>
+        <p class="lede">一个用户、多台设备，按设备凭证区分，不做账号体系。门禁只决定显示哪个界面，真正的授权在后端按设备凭证与角色判定。</p>
+
+        <div class="detail-grid mt-24">
+          <div class="detail"><b>设备凭证而非指纹</b><p>每台设备持有 32 字节随机凭证；服务端只存 sha256 哈希，泄露数据库不等于泄露凭证。浏览器走 HttpOnly、SameSite=Lax Cookie（HTTPS 下带 Secure），桌面端由系统钥匙串（Electron <code>safeStorage</code>）加密保存，safeStorage 不可用时拒绝保存而不降级明文。</p></div>
+          <div class="detail"><b>首次绑定用一次性令牌</b><p>零设备时使用数据目录中的 bootstrap 令牌绑定第一台设备，自动成为管理员；绑定后令牌立即作废。容器部署可查看 api 启动日志获取令牌。</p></div>
+          <div class="detail"><b>申请接入与配对码</b><p>新设备发送接入请求进入待确认队列；管理员在已授权设备的「设置 → 连接与设备」核对 6 位配对码（ABC-DEF）并选择角色后批准或拒绝。申请端点按 IP 限流（10 次 / 10 分钟），待确认队列上限 20 条，请求 24 小时过期；设备端可取消申请。</p></div>
+          <div class="detail"><b>角色权限</b><p>管理员可管理设备与全部配置；可执行可执行命令，写操作仍需人工审批；只读只能查看，不能执行或修改。后端强制拦截写操作，前端只做界面降级；至少保留一台管理员设备，当前设备不能撤销。</p></div>
+          <div class="detail"><b>撤销立即失效</b><p>撤销设备后其凭证立即失效，需重新申请接入；设备凭证保存在各自的浏览器或系统钥匙串中。</p></div>
+          <div class="detail"><b>会话写入租约</b><p>同一会话同一时刻只允许一台设备发起写操作，其他设备自动只读并可显式接管；租约 10 分钟、空闲 2 分钟释放，读操作不受限。</p></div>
+          <div class="detail"><b>远程模式隐藏本机专属功能</b><p>远程模式下隐藏本地资源目录授权、外部应用打开方式、从本机客户端导入模型与 tssh 登录录制；工作区目录改用服务端选择，避免把服务器端界面误当成本机。</p></div>
+          <div class="detail"><b>远程访问就绪检查</b><p>「远程访问」面板区分仅本机 / 局域网 / 公网；开启公网前检查设备绑定、管理员存在、HTTPS、反代一致性（<code>OPS_AGENT_TRUST_PROXY=1</code>）、Host 白名单、数据目录，并建议保留非管理员设备。修改配置需重启生效。</p></div>
+        </div>
+      </section>
+
       <section class="security-block" id="credentials">
         <h2>凭据与连接安全</h2>
         <p class="lede">凭据只在需要的那一跳使用。堡垒机密码、目标机密钥与模型 API Key 分开存放，各自有边界。</p>
@@ -228,6 +252,10 @@
           <div class="detail"><b>主机密钥变化拒绝</b><p>目标主机密钥发生变化时明确拒绝连接，而不是“继续并信任”。</p></div>
           <div class="detail"><b>认证失败不自动重试</b><p>避免连续尝试触发账号锁定；失败一次就交给人处理。</p></div>
           <div class="detail"><b>输出脱敏边界</b><p>日志与任意远端命令输出仍可能包含敏感信息，对外分享或导出运行记录前建议人工核对。</p></div>
+          <div class="detail"><b>设备凭证只存哈希</b><p>设备凭证为 32 字节随机密钥，服务端只存 sha256；浏览器走 HttpOnly、SameSite=Lax Cookie（HTTPS 下带 Secure），桌面端由系统钥匙串（Electron <code>safeStorage</code>）加密保存，safeStorage 不可用时拒绝保存而不降级明文。</p></div>
+          <div class="detail"><b>bootstrap 令牌一次性</b><p>零设备时用数据目录中的 bootstrap 令牌绑定第一台设备，自动成为管理员；绑定后令牌立即作废。</p></div>
+          <div class="detail"><b>配对码人工核对</b><p>6 位配对码（ABC-DEF）由接入请求 id 派生，不额外存储，用于管理员与设备端人工核对。</p></div>
+          <div class="detail"><b>撤销立即失效</b><p>撤销设备后其凭证立即失效，需重新申请接入。</p></div>
         </div>
       </section>
 
@@ -279,8 +307,7 @@
         <div class="note warn mt-24">它不是堡垒机，也不是沙箱。生产使用仍需主机侧最小权限、审计日志与变更流程。</div>
 
         <div class="detail-grid mt-24">
-          <div class="detail"><b>单实例、多设备</b><p>多台已授权设备访问同一实例并共享数据与会话；不提供账号、数据隔离或多人协作，SQLite 仅支持单进程。</p></div>
-          <div class="detail"><b>单实例、多设备</b><p>一个自托管实例由多台已授权设备共享同一数据与会话；设备角色只限制操作能力，不提供用户账号或数据隔离。</p></div>
+          <div class="detail"><b>单实例、多设备</b><p>多台已授权设备访问同一自托管实例并共享数据与会话；设备角色（管理员 / 可执行 / 只读）只限制操作能力，不提供用户账号、数据隔离或多人协作；SQLite 仅支持单进程。</p></div>
           <div class="detail"><b>不是沙箱</b><p>命令在目标主机上真实执行，隔离与最小权限需要主机侧配合。</p></div>
           <div class="detail"><b>更新需手动触发</b><p>不提供后台自动升级；检查、下载与重启安装都由你确认，未签名包只能手动安装。</p></div>
           <div class="detail"><b>测试不伪造</b><p>所有 CI 门禁与真实靶机评测均按实测记录，缺少外部环境时显式跳过。</p></div>
@@ -318,6 +345,7 @@
           <a href="logo.html">品牌标识</a>
           <a href="download.html">下载与安装</a>
           <a href="docs.html">文档</a>
+          <a href="https://github.com/xiaopingyi/youji">GitHub 仓库</a>
         </div>
         <div class="foot-col">
           <h3>开始</h3>
@@ -334,7 +362,7 @@
         </div>
       </div>
       <div class="foot-bottom">
-        <span>© 2026 YOUJI</span>
+        <span>© 2026 YOUJI · AGPL-3.0-only</span>
         <span>LOCAL-FIRST · APPROVAL-GATED · REPLAYABLE</span>
       </div>
     </div>

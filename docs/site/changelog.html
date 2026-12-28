@@ -3,19 +3,20 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>更新日志｜YOUJI</title>
-  <meta name="description" content="YOUJI 更新日志：2026-11-25 SSH2 连接池、红绿 Diff 审批、MCP 投毒清洗、WASM Bash AST 加固与全链路 CI 门禁，以及历史基线记录。">
+  <title>更新日志｜YOUJI 运维智能体</title>
+  <meta name="description" content="YOUJI 更新日志：2026-12-27 多设备接入重设计与「连接与设备」合并、2026-12-26 多设备远程接入、Docker/NAS 自托管与 AGPL-3.0 开源，以及 2026-11-25 SSH2 连接池、红绿 Diff 审批、MCP 投毒清洗与全链路 CI 门禁。">
+  <meta name="robots" content="index, follow">
   <meta name="theme-color" content="#ffffff">
   <link rel="canonical" href="https://youji.iagents.cloud/changelog.html">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="YOUJI">
   <meta property="og:locale" content="zh_CN">
-  <meta property="og:title" content="更新日志｜YOUJI">
+  <meta property="og:title" content="更新日志｜YOUJI 运维智能体">
   <meta property="og:description" content="记录每一次核心架构升级、安全加固、体验打磨与真实回归评测结果。">
   <meta property="og:url" content="https://youji.iagents.cloud/changelog.html">
   <meta property="og:image" content="https://youji.iagents.cloud/assets/og-cover.png">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="更新日志｜YOUJI">
+  <meta name="twitter:title" content="更新日志｜YOUJI 运维智能体">
   <meta name="twitter:description" content="YOUJI 更新日志与全链路回归验收记录。">
   <meta name="twitter:image" content="https://youji.iagents.cloud/assets/og-cover.png">
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
@@ -53,6 +54,7 @@
         <a href="security.html">安全与治理</a>
         <a href="docs.html">文档</a>
         <a href="changelog.html" aria-current="page">更新日志</a>
+        <a href="https://github.com/xiaopingyi/youji" target="_blank" rel="noopener noreferrer">GitHub</a>
         <a class="btn btn-primary btn-sm head-cta" href="download.html">下载客户端</a>
       </nav>
       <button class="theme-toggle" type="button" data-theme-toggle aria-label="切换到深色模式" title="切换到深色模式">
@@ -67,6 +69,7 @@
         <a href="security.html">安全与治理</a>
         <a href="docs.html">文档</a>
         <a href="changelog.html" aria-current="page">更新日志</a>
+        <a href="https://github.com/xiaopingyi/youji" target="_blank" rel="noopener noreferrer">GitHub</a>
         <a class="btn btn-primary" href="download.html">下载客户端</a>
       </nav>
     </div>
@@ -78,11 +81,92 @@
     <section class="section section--tight">
       <div class="shell">
         <div class="log">
+          <article class="log-entry" id="build-2026-12-27">
+            <div class="log-side">
+              <span class="log-version">0.1 多设备接入</span>
+              <span class="log-date">2026-12-27</span>
+              <span class="pill ok log-status">最新构建</span>
+            </div>
+
+            <div class="log-body">
+              <h2>多设备接入重设计、连接与设备合并与部署修复</h2>
+              <p>首次连接与配对码审批流程重做，设置里的「连接方式」与「设备与接入」合并为「连接与设备」，并修复设备门禁与全新部署的几处体验问题。</p>
+
+              <div class="log-group">
+                <h3>首次连接与配对码审批</h3>
+                <ul>
+                  <li>桌面端首次启动先选择「本机使用」或「连接服务器」：本机模式内置后端、数据只保存在本机、无需设备授权；连接服务器后本机不再启动后端，多台设备共用同一份数据。</li>
+                  <li>新设备输入名称发送接入请求，页面显示 6 位配对码（ABC-DEF）；管理员在已授权设备的「设置 → 连接与设备」核对配对码、选择角色后批准或拒绝，设备端轮询自动进入。支持取消申请、刷新后继续等待，已有设备凭证可直接粘贴连接。</li>
+                  <li>设备凭证在浏览器走 HttpOnly Cookie，桌面端由系统钥匙串（Electron safeStorage）加密保存；撤销后立即失效。设备门禁页可随时切换本机/远程连接方式，切换不会删除本机数据。</li>
+                </ul>
+              </div>
+
+              <div class="log-group">
+                <h3>设置面板合并与远程模式</h3>
+                <ul>
+                  <li>原「连接方式」与「设备与接入」合并为「连接与设备」（面板标题「连接与权限」）：当前连接、可展开的本机/远程编辑、待确认请求、添加设备指引与已授权设备在同一面板完成。</li>
+                  <li>已授权设备支持调整角色与撤销；至少保留一台管理员设备，当前设备不能撤销；新设备批准默认只读，可按需提升为可执行或管理员。</li>
+                  <li>远程模式隐藏本机专属设置（本地资源目录授权、外部应用打开方式、从本机客户端导入模型与 tssh 登录录制），工作区目录改用服务端选择；只读设备进入只读界面，后端按角色拦截写操作。</li>
+                  <li>同一会话同一时刻只允许一台设备写入，其他设备自动只读并可显式接管；修复设备状态过期与初始化提示文案。</li>
+                </ul>
+              </div>
+
+              <div class="log-group">
+                <h3>部署修复</h3>
+                <ul>
+                  <li>全新部署不再播种 <code>xinjiapo</code> 占位服务器；只有显式配置 <code>OPS_AGENT_TARGET_HOSTS</code> 时才创建初始服务器。</li>
+                  <li>修复能力接口返回异常时输入框不可写的问题；租约续期测试改为确定性断言。</li>
+                </ul>
+              </div>
+            </div>
+          </article>
+
+          <article class="log-entry" id="build-2026-12-26">
+            <div class="log-side">
+              <span class="log-version">0.1 自托管</span>
+              <span class="log-date">2026-12-26</span>
+              <span class="pill log-status">已并入构建</span>
+            </div>
+
+            <div class="log-body">
+              <h2>多设备远程接入、Docker/NAS 自托管与 AGPL-3.0 开源</h2>
+              <p>从单机工具升级为可部署、多端可用、开源可维护的产品：单实例自托管，多台已授权设备共享同一份数据与会话；仓库更名为 <code>xiaopingyi/youji</code>，采用 AGPL-3.0-only 许可。</p>
+
+              <div class="log-group">
+                <h3>多设备远程接入与角色</h3>
+                <ul>
+                  <li>设备信任模型：不做账号体系，每台设备一个随机凭证（服务端只存 sha256），浏览器走 HttpOnly Cookie，桌面端由系统钥匙串（Electron safeStorage）加密保存；撤销设备后凭证立即失效。</li>
+                  <li>首次启动（零设备）用一次性 bootstrap 令牌绑定第一台设备，自动成为管理员；新设备走「申请接入 → 管理员核对配对码并批准 → 绑定」流程，申请端点按 IP 限流，待确认队列有上限与过期清理。</li>
+                  <li>设备角色分为管理员 / 可执行 / 只读：管理员管理设备与全部配置，可执行可执行命令（写操作仍需审批），只读只能查看；至少保留一台管理员设备，当前设备不能撤销。</li>
+                  <li>会话写入租约：同一会话同一时刻只允许一台设备写操作，其他设备只读并可显式接管；读操作不受限。</li>
+                  <li>「远程访问」面板区分仅本机 / 局域网 / 公网，开启公网前检查设备绑定、管理员存在、HTTPS、反向代理一致性、Host 白名单与数据目录，并给出最小权限建议。</li>
+                </ul>
+              </div>
+
+              <div class="log-group">
+                <h3>Docker / NAS 自托管部署</h3>
+                <ul>
+                  <li>新增 <code>deploy/Dockerfile</code>、<code>deploy/docker-compose.yml</code>、<code>deploy/Caddyfile</code> 与部署说明；镜像以非 root 运行，带健康检查与 tini 信号转发，支持优雅关闭（在途 run 标记为 <code>cancelled</code>）。</li>
+                  <li>GitHub Actions Docker Publish 构建 linux/amd64 与 linux/arm64 并推送公开镜像 <code>ghcr.io/xiaopingyi/youji:latest</code>；Compose 支持仅本机、公网 + 域名（Caddy 自动申请证书）与无公网 Cloudflare 隧道三种方式。</li>
+                  <li>新增 <code>/api/health</code>、<code>/api/ready</code> 与 <code>/api/doctor</code>；数据全部落在 <code>ops_agent_data</code> 卷，备份与升级围绕该卷进行；容器内拒绝 <code>OPS_AGENT_DISABLE_API_AUTH=1</code>。</li>
+                </ul>
+              </div>
+
+              <div class="log-group">
+                <h3>开源许可与仓库更名</h3>
+                <ul>
+                  <li>仓库更名为 <code>xiaopingyi/youji</code>（旧地址 <code>xiaopingyi/remote-ops-agent</code> 重定向），README 与站点链接同步更新。</li>
+                  <li>新增 GNU Affero General Public License v3.0（AGPL-3.0-only）<code>LICENSE</code>，<code>package.json</code> 同步声明许可。</li>
+                </ul>
+              </div>
+            </div>
+          </article>
+
           <article class="log-entry" id="build-2026-11-25">
             <div class="log-side">
               <span class="log-version">0.1 内测构建</span>
               <span class="log-date">2026-11-25</span>
-              <span class="pill ok log-status">最新验证</span>
+              <span class="pill ok log-status">已验证构建</span>
             </div>
 
             <div class="log-body">
@@ -187,7 +271,7 @@
           </article>
         </div>
 
-        <p class="log-foot">0.1.0 基线建立于 2026-10-26，11-07 记录保留为历史基线；2026-11-25 为当前最新内测构建与全链路 CI 验收状态，公开下载前仍待完成 macOS 公证签名与 Windows 打包验证。</p>
+        <p class="log-foot">0.1.0 基线建立于 2026-10-26，11-07 记录保留为历史基线；2026-12-26/27 为当前最新构建：多设备远程接入、配对码审批、Docker/NAS 自托管与 AGPL-3.0 开源。公开下载前仍待完成 macOS 公证签名与 Windows EV 代码签名。</p>
       </div>
     </section>
 
@@ -220,6 +304,7 @@
           <a href="logo.html">品牌标识</a>
           <a href="download.html">下载与安装</a>
           <a href="docs.html">文档</a>
+          <a href="https://github.com/xiaopingyi/youji">GitHub 仓库</a>
         </div>
         <div class="foot-col">
           <h3>开始</h3>
@@ -236,7 +321,7 @@
         </div>
       </div>
       <div class="foot-bottom">
-        <span>© 2026 YOUJI</span>
+        <span>© 2026 YOUJI · AGPL-3.0-only</span>
         <span>LOCAL-FIRST · APPROVAL-GATED · REPLAYABLE</span>
       </div>
     </div>

@@ -182,7 +182,7 @@ try {
       document.querySelectorAll('img[loading="lazy"]').forEach((img) => {
         img.loading = 'eager';
       });
-      document.querySelectorAll('.reveal').forEach((node) => node.classList.add('is-in'));
+      document.querySelectorAll('.reveal').forEach((node) => node.classList.add('in'));
     });
     await page.evaluate(() =>
       Promise.all([...document.images].map((img) => img.decode().catch(() => {}))),
@@ -193,11 +193,7 @@ try {
   await prepare();
   await page.screenshot({ path: path.join(SHOTS, 'index-desktop.png'), fullPage: true });
   await page.screenshot({ path: path.join(SHOTS, 'index-fold.png') });
-  await page.goto(`${BASE}/architecture.html`, { waitUntil: 'load' });
-  await prepare();
-  await page.screenshot({ path: path.join(SHOTS, 'architecture-desktop.png'), fullPage: true });
-
-  for (const name of ['product', 'security', 'quickstart']) {
+  for (const name of ['features', 'security', 'docs', 'changelog', 'download']) {
     await page.goto(`${BASE}/${name}.html`, { waitUntil: 'load' });
     await prepare();
     await page.screenshot({ path: path.join(SHOTS, `${name}-desktop.png`), fullPage: true });

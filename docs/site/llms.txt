@@ -1,6 +1,6 @@
 # YOUJI
 
-> 本地优先的 AI 运维 Agent：用自然语言完成服务器巡检、排障与变更。读写分级、命令策略、人工审批、执行过程可回放，数据保存在本机。
+> 本地优先的 AI 运维 Agent：用自然语言完成服务器巡检、排障与变更。读写分级、命令策略、人工审批、执行过程可回放；支持本机使用与单实例自托管多设备接入（配对码审批、管理员/可执行/只读角色），提供 Docker/NAS 部署与公开镜像 ghcr.io/xiaopingyi/youji:latest，采用 AGPL-3.0-only 许可。
 
 ## 页面
 
@@ -11,6 +11,9 @@
 - [更新日志](https://youji.iagents.cloud/changelog.html)
 - [下载与安装](https://youji.iagents.cloud/download.html)
 
-## 源码
+## 源码与部署
 
 - [GitHub 仓库](https://github.com/xiaopingyi/youji)
+- [部署说明](https://github.com/xiaopingyi/youji/blob/main/deploy/README.md)
+- [许可证（AGPL-3.0-only）](https://github.com/xiaopingyi/youji/blob/main/LICENSE)
+- 公开镜像：`ghcr.io/xiaopingyi/youji:latest`

@@ -3,20 +3,21 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>文档｜YOUJI</title>
-  <meta name="description" content="YOUJI 使用文档：快速开始、客户端模型导入、SSH2 连接池与堡垒机接入、自然语言建连、服务器 Wiki、Diff 审批与快捷键、权限策略、测试验收与已知限制。">
+  <title>使用文档｜YOUJI 运维智能体</title>
+  <meta name="description" content="YOUJI 使用文档：快速开始、首次连接与配对码审批、客户端模型导入、SSH2 连接池与堡垒机接入、服务器 Wiki、Diff 审批与快捷键、多设备角色与「连接与设备」设置、Docker/NAS 部署、权限策略、测试验收与已知限制。">
+  <meta name="robots" content="index, follow">
   <meta name="theme-color" content="#ffffff">
   <link rel="canonical" href="https://youji.iagents.cloud/docs.html">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="YOUJI">
   <meta property="og:locale" content="zh_CN">
-  <meta property="og:title" content="文档｜YOUJI">
-  <meta property="og:description" content="覆盖安装、模型导入、SSH2 连接池、服务器 Wiki、红绿 Diff 审批、快捷键、测试验收与已知限制的完整桌面客户端文档。">
+  <meta property="og:title" content="使用文档｜YOUJI 运维智能体">
+  <meta property="og:description" content="覆盖安装、首次连接、模型导入、SSH2 连接池、服务器 Wiki、红绿 Diff 审批、多设备接入、Docker/NAS 部署、测试验收与已知限制的完整文档。">
   <meta property="og:url" content="https://youji.iagents.cloud/docs.html">
   <meta property="og:image" content="https://youji.iagents.cloud/assets/og-cover.png">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="文档｜YOUJI">
-  <meta name="twitter:description" content="YOUJI 桌面客户端完整使用与安全边界文档。">
+  <meta name="twitter:title" content="使用文档｜YOUJI 运维智能体">
+  <meta name="twitter:description" content="YOUJI 完整使用、多设备接入、自托管部署与安全边界文档。">
   <meta name="twitter:image" content="https://youji.iagents.cloud/assets/og-cover.png">
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
   <link rel="stylesheet" href="assets/site.css">
@@ -53,6 +54,7 @@
         <a href="security.html">安全与治理</a>
         <a href="docs.html" aria-current="page">文档</a>
         <a href="changelog.html">更新日志</a>
+        <a href="https://github.com/xiaopingyi/youji" target="_blank" rel="noopener noreferrer">GitHub</a>
         <a class="btn btn-primary btn-sm head-cta" href="download.html">下载客户端</a>
       </nav>
       <button class="theme-toggle" type="button" data-theme-toggle aria-label="切换到深色模式" title="切换到深色模式">
@@ -67,6 +69,7 @@
         <a href="security.html">安全与治理</a>
         <a href="docs.html" aria-current="page">文档</a>
         <a href="changelog.html">更新日志</a>
+        <a href="https://github.com/xiaopingyi/youji" target="_blank" rel="noopener noreferrer">GitHub</a>
         <a class="btn btn-primary" href="download.html">下载客户端</a>
       </nav>
     </div>
@@ -81,6 +84,7 @@
         <a href="#intro">产品定位</a>
         <a href="#quickstart">快速开始</a>
         <a href="#install">安装与数据</a>
+        <a href="#deploy">部署到服务器 / NAS</a>
         <a href="#shortcuts">常用快捷键</a>
       </details>
       <details open>
@@ -90,6 +94,7 @@
         <a href="#import-ssh">导入 SSH 与连接池</a>
         <a href="#plan">自然语言生成连接</a>
         <a href="#bastion">堡垒机与交互流程</a>
+        <a href="#multi-device">多设备与远程接入</a>
       </details>
       <details open>
         <summary>运维</summary>
@@ -112,6 +117,7 @@
         <a href="#tests">测试与验收</a>
         <a href="#limits">已知限制</a>
         <a href="#files">数据与文件</a>
+        <a href="#license">开源许可</a>
       </details>
     </aside>
 
@@ -122,23 +128,23 @@
 
       <section id="intro">
         <h2>产品定位</h2>
-        <p>YOUJI 是一个本地优先的运维智能体。桌面客户端负责界面，本机后端负责模型调用、SSH2 连接池、WASM AST 安全策略、工具执行与事件落库，数据保存在本机单个 SQLite 文件。</p>
+        <p>YOUJI 是一个本地优先的运维智能体。桌面客户端负责界面，本机后端负责模型调用、SSH2 连接池、WASM AST 安全策略、工具执行与事件落库，数据保存在本机单个 SQLite 文件。也可以连接一台已部署的 YOUJI 服务器（Docker / NAS / 云服务器），由多台已授权设备共享同一份数据与会话。</p>
         <p>它解决的是三件事：</p>
         <ul>
           <li><b>接入现有环境</b>：服务器、堡垒机、链路与交互流程分开管理，底层通过 SSH2 会话级连接池复用多步命令通道。</li>
           <li><b>先看清再动手</b>：采集身份、端口、证书、cron、存储、容器等八类事实，投影为带版本与证据的服务器 Wiki。</li>
           <li><b>变更可审查、可回放</b>：文件写/改在审批卡内原生展示红绿 Diff，执行、输出、费用与终态按序号落库。</li>
         </ul>
-        <div class="callout">它不是堡垒机，也不是沙箱，更不是多人协作平台。生产使用仍需主机侧最小权限、审计日志与变更流程。</div>
+        <div class="callout">它不是堡垒机，也不是沙箱，更不是多人协作平台。单实例自托管、无用户账号与数据隔离，设备角色只限制操作能力；生产使用仍需主机侧最小权限、审计日志与变更流程。</div>
       </section>
 
       <section id="quickstart">
         <h2>快速开始</h2>
         <p>目标：在十分钟内完成第一次可回放的只读巡检。</p>
         <ol>
-          <li><b>启动客户端。</b>当前为 macOS（Apple Silicon）内测构建；请通过内测渠道获取并核对版本。</li>
-          <li><b>配置模型服务。</b>打开「设置 → 模型服务」，填写 Base URL 与 API Key（或一键从 Qoder、WorkBuddy、OpenCode、Claude Code、Codex 导入），测试连接并设置默认模型。</li>
-          <li><b>创建工作区。</b>工作区决定服务器范围、Wiki 与巡检的边界。不要把测试机和生产机混在同一个工作区。</li>
+          <li><b>启动客户端并选择使用方式。</b>桌面端首次启动会先选择「本机使用」或「连接服务器」：本机模式内置后端、数据只保存在本机、无需设备授权；连接服务器需要输入已部署实例的地址，并按接入流程获得管理员批准。切换连接方式不会删除本机数据。</li>
+          <li><b>配置模型服务。</b>打开「设置 → 模型服务」，填写 Base URL 与 API Key（本机模式可一键从 Qoder、WorkBuddy、OpenCode、Claude Code、Codex 导入；远程模式下该导入入口会隐藏），测试连接并设置默认模型。</li>
+          <li><b>创建工作区。</b>工作区决定服务器范围、Wiki 与巡检的边界。不要把测试机和生产机混在同一个工作区；远程模式下工作区目录通过服务端目录选择。</li>
           <li><b>接入服务器。</b>在连接管理中导入 <code>~/.ssh/config</code>，或用一句话生成连接计划；测试连通后加入工作区。</li>
           <li><b>跑一次只读巡检。</b>在会话里输入类似「检查 web-01 的磁盘使用率与核心服务状态，只读检查不要改文件」，观察并行工具执行、缓存命中率与预估费用。</li>
           <li><b>需要变更时核对 Diff 再批准。</b>文件修改会在审批卡里渲染红绿增删行与 AI 风险参考；确认后选择仅本次批准、限时 30 分钟或拒绝。</li>
@@ -150,6 +156,7 @@
         <h2>安装与数据</h2>
         <p>客户端会在本机创建数据目录，默认位置为 <code>~/.ops-agent</code>，数据库文件为 <code>ops-agent.db</code>。目录以仅当前用户可访问的权限创建，桌面端凭据主密钥优先托管在 macOS Keychain / Windows DPAPI（<code>safeStorage</code>）。</p>
         <p>如需改到其他磁盘，可在启动前设置环境变量 <code>OPS_AGENT_DATA_DIR</code>。迁移数据时，先退出客户端，再整体复制该目录，避免复制到写入中的数据库。</p>
+        <p>连接远程服务器时，数据保存在服务器实例的数据卷中，本机不再启动后端；本机模式与远程模式切换不会删除本机数据。设备凭证在浏览器中保存为 HttpOnly Cookie，桌面端由系统钥匙串（Electron <code>safeStorage</code>）加密保存。</p>
         <h3>平台状态</h3>
         <table class="docs-table">
           <thead><tr><th>平台</th><th>状态</th><th>说明</th></tr></thead>
@@ -159,6 +166,37 @@
             <tr><td>Linux（arm64）</td><td>已发布（内测）</td><td>Ubuntu 24.04 ARM64 真机 209/209 测试、Electron 冒烟与 AppImage / .deb 打包通过。</td></tr>
           </tbody>
         </table>
+      </section>
+
+      <section id="deploy">
+        <h2>部署到服务器 / NAS</h2>
+        <p>如果有一台常在线的 NAS、小主机或云服务器，希望手机、平板与其他电脑共用同一份数据，可以用 Docker Compose 部署单实例服务。默认镜像为公开的 <code>ghcr.io/xiaopingyi/youji:latest</code>（linux/amd64 + linux/arm64，由 GitHub Actions Docker Publish 构建），可用 <code>YOUJI_IMAGE</code> 覆盖。</p>
+        <p>以下命令在仓库根目录执行（<code>--env-file .env</code> 让 compose 插值读到根目录的 <code>.env</code>）：</p>
+        <pre><code>cp .env.example .env      # 按需修改，至少填模型配置
+docker compose --env-file .env -f deploy/docker-compose.yml pull
+docker compose --env-file .env -f deploy/docker-compose.yml up -d
+# 首次启动会打印 bootstrap 令牌
+docker compose --env-file .env -f deploy/docker-compose.yml logs api</code></pre>
+        <p>三种部署方式：</p>
+        <pre><code># 仅本机（默认只绑 127.0.0.1:8787）
+docker compose --env-file .env -f deploy/docker-compose.yml up -d
+
+# 公网 + 域名（Caddy 自动申请证书）
+docker compose --env-file .env -f deploy/docker-compose.yml --profile public up -d
+
+# 无公网（Cloudflare 隧道）
+docker compose --env-file .env -f deploy/docker-compose.yml --profile tunnel up -d</code></pre>
+        <ul>
+          <li><b>首次绑定：</b>浏览器打开 <code>http://127.0.0.1:8787</code>，粘贴启动日志或 <code>/data/bootstrap-token</code> 中的令牌完成绑定；这台设备成为管理员，令牌立即作废。</li>
+          <li><b>局域网访问：</b>把 compose 中 api 的端口映射改为 <code>"8787:8787"</code>，并在 <code>.env</code> 设置 <code>OPS_AGENT_ALLOWED_HOSTS=&lt;局域网IP&gt;</code>；新设备走「申请接入」流程。</li>
+          <li><b>公网 + 域名：</b>设置 <code>YOUJI_DOMAIN</code>、<code>OPS_AGENT_PUBLIC_URL=https://你的域名</code>、<code>OPS_AGENT_ALLOWED_HOSTS=你的域名</code> 与 <code>OPS_AGENT_TRUST_PROXY=1</code>，再启用 <code>--profile public</code>；Caddy 读取 <code>YOUJI_DOMAIN</code> 自动申请 Let's Encrypt 证书。</li>
+          <li><b>无公网隧道：</b>在 Cloudflare Zero Trust 创建隧道，把 <code>TUNNEL_TOKEN</code> 写入 <code>.env</code>，Public Hostname 指向 <code>http://api:8787</code>，再启用 <code>--profile tunnel</code>；流量经过 Cloudflare，TLS 在 Cloudflare 终结。</li>
+          <li><b>数据与备份：</b>所有状态在 <code>ops_agent_data</code> 卷（默认实际名称 <code>deploy_ops_agent_data</code>）里，备份即备份该卷；升级执行 <code>pull</code> 后 <code>up -d</code>，数据不丢。</li>
+          <li><b>健康检查与关闭：</b><code>/api/health</code>（liveness）、<code>/api/ready</code>（readiness）、<code>/api/doctor</code>（人工诊断，认证后返回配置摘要）；<code>docker stop</code> 会先停止接收新任务，把在途 run 标记为 <code>cancelled</code>，再清理连接池与 SQLite WAL。</li>
+          <li><b>安全约束：</b>容器内设置 <code>OPS_AGENT_DISABLE_API_AUTH=1</code> 会被拒绝启动；新部署不再播种占位服务器，只有显式配置 <code>OPS_AGENT_TARGET_HOSTS</code> 时才创建初始服务器。</li>
+          <li><b>重置设备：</b>全部设备丢失时，先备份数据卷，再执行 <code>docker compose --env-file .env -f deploy/docker-compose.yml exec api node node/dist/ops-agent.mjs device reset</code>，会清空设备与接入请求并打印新的 bootstrap 令牌。</li>
+        </ul>
+        <p>完整部署说明与安全清单见 <a href="https://github.com/xiaopingyi/youji/blob/main/deploy/README.md">deploy/README.md</a>。</p>
       </section>
 
       <section id="shortcuts">
@@ -229,6 +267,36 @@ config_apply      写入配置（始终审批）</code></pre>
           </tbody>
         </table>
         <p>对已保存的 native_tssh 服务器，可在菜单选择「录制登录交互」正常登录一次，自动生成交互流程；密码与动态口令自动脱敏，不写入草稿。</p>
+      </section>
+
+      <section id="multi-device">
+        <h2>多设备与远程接入</h2>
+        <p>YOUJI 采用单实例自托管、按设备授权的信任模型：没有用户账号，每台设备持有独立随机凭证。多台已授权设备共享同一份数据与会话，设备角色只限制操作能力，不构成用户边界。</p>
+        <h3>首次连接与配对码审批</h3>
+        <ol>
+          <li><b>选择使用方式：</b>桌面端首次启动选择「本机使用」或「连接服务器」；本机模式默认，数据只保存在本机，无需设备授权。</li>
+          <li><b>首次绑定：</b>服务器零设备时，用一次性 bootstrap 令牌绑定第一台设备（令牌在数据目录 <code>bootstrap-token</code> 中，容器部署可查看 api 启动日志）；第一台设备自动成为管理员，绑定后令牌立即作废。</li>
+          <li><b>申请接入：</b>新设备打开服务器地址（或桌面端选择「连接服务器」），输入设备名称并发送接入请求，页面显示 6 位配对码（如 <code>ABC-DEF</code>）。</li>
+          <li><b>管理员批准：</b>管理员在已授权设备打开「设置 → 连接与设备」，在待确认请求中核对配对码，选择角色后批准或拒绝；设备端轮询到批准后自动进入。设备端可取消申请，刷新页面后仍可继续等待；已有设备凭证可直接粘贴连接。</li>
+        </ol>
+        <h3>设备角色</h3>
+        <table class="docs-table">
+          <thead><tr><th>角色</th><th>能力</th><th>说明</th></tr></thead>
+          <tbody>
+            <tr><td>管理员（admin）</td><td>管理设备与全部配置</td><td>可批准/拒绝接入请求、调整角色、撤销设备；至少保留一台管理员设备。</td></tr>
+            <tr><td>可执行（operator）</td><td>可执行命令</td><td>写操作仍需人工审批；不能管理设备。</td></tr>
+            <tr><td>只读（viewer）</td><td>只能查看</td><td>不能执行或修改；界面进入只读模式，输入框禁用、执行按钮隐藏。</td></tr>
+          </tbody>
+        </table>
+        <p>新设备批准时默认选择「只读」，可按需提升。当前设备不能撤销；撤销其他设备后其凭证立即失效。设备凭证在服务端只存 sha256 哈希，浏览器走 HttpOnly Cookie，桌面端由系统钥匙串（Electron <code>safeStorage</code>）加密保存。</p>
+        <h3>会话写入权</h3>
+        <p>同一会话同一时刻只允许一台设备发起写操作，其他设备自动只读并可显式「接管」；读操作不受限。租约 10 分钟，空闲 2 分钟释放，异常断连不会永久占坑。</p>
+        <h3>「连接与设备」设置面板</h3>
+        <p>原「连接方式」与「设备与接入」已合并为「连接与设备」（面板标题「连接与权限」），包含：当前连接（本机模式或当前设备与角色）、可展开的本机/远程编辑（服务器地址、可选设备凭证、保存并重启）、待确认请求（核对配对码、选择角色、批准/拒绝）、添加设备指引（复制接入地址与三步说明）以及已授权设备（调整角色、撤销）。切换连接方式不会删除本机数据。</p>
+        <h3>远程模式</h3>
+        <p>远程模式下本机不再启动后端，并隐藏本机专属功能：本地资源目录授权、外部应用打开方式、从本机客户端导入模型与 tssh 登录录制；工作区目录改用服务端目录选择。只读设备进入只读界面，真正的权限拦截在后端。</p>
+        <h3>远程访问与安全就绪</h3>
+        <p>「设置 → 远程访问」显示当前访问范围（仅本机 / 局域网 / 公网）。开启公网前需通过检查：已完成设备绑定、存在管理员设备、已启用 HTTPS、反向代理配置一致（<code>OPS_AGENT_TRUST_PROXY=1</code>）、已配置 Host 白名单（<code>OPS_AGENT_ALLOWED_HOSTS</code>）、数据目录可用；并建议保留非管理员设备。修改配置后需重启服务生效。</p>
       </section>
 
       <section id="workspace">
@@ -309,6 +377,11 @@ config_apply      写入配置（始终审批）</code></pre>
             <tr><td>运行 / 事件</td><td>一次任务执行；事件是运行中的按序号持久化记录。</td></tr>
             <tr><td>审批 / 租约</td><td>写操作执行前的人工决定，支持仅本次批准、重复 30 分钟租约与拒绝。</td></tr>
             <tr><td>事实</td><td>带采集时间与证据哈希的只读采集结果。</td></tr>
+            <tr><td>设备凭证</td><td>每台设备独立的随机密钥；服务端只存 sha256，浏览器走 HttpOnly Cookie，桌面端由系统钥匙串加密保存。</td></tr>
+            <tr><td>配对码</td><td>由接入请求 id 派生的 6 位短码（ABC-DEF），用于设备端与管理员端人工核对。</td></tr>
+            <tr><td>bootstrap 令牌</td><td>零设备时的一次性初始化令牌，绑定第一台设备（管理员）后立即作废。</td></tr>
+            <tr><td>管理员 / 可执行 / 只读</td><td>设备角色；管理员管理设备与全部配置，可执行可执行命令（写操作仍需审批），只读只能查看。</td></tr>
+            <tr><td>会话租约</td><td>同一会话同一时刻只允许一台设备写入，其他设备只读并可显式接管。</td></tr>
           </tbody>
         </table>
       </section>
@@ -321,6 +394,11 @@ config_apply      写入配置（始终审批）</code></pre>
           <li><b>前端与桌面真壳 CI 门禁</b>：WebUI Vitest 16 项单测 + Playwright 真实浏览器 6 项 E2E + Electron 真壳（<code>utilityProcess</code> / <code>better_sqlite3</code> / <code>MessagePort RPC</code>）冒烟全通，已纳入 GitHub Actions CI。</li>
           <li><b>真实大模型与真实靶机评测</b>：15 场景 Live LLM Eval 14/15（93.3%），真实 Docker SSH 靶机（Oracle Cloud）5/5（100%），实测 SSH2 连接池复用率 94.7%，Prompt Caching 命中率 71.8% ~ 75.8%。</li>
         </ul>
+        <h3>2026-12-26 / 12-27 增量</h3>
+        <ul>
+          <li><b>多设备接入与权限</b>：设备凭证、bootstrap 绑定、接入申请 / 配对码 / 批准 / 取消、角色权限、会话写入租约、远程访问就绪检查与部署配置测试已加入后端测试（device-access、access-control、bootstrap、deploy-config 等）。</li>
+          <li><b>桌面端与站点</b>：首次启动选择、配对码等待与自动进入、连接方式切换、连接与设备合并面板、远程模式隐藏本机专属设置；官网页面与更新日志同步更新，<code>e2e/site-check.mjs</code> 覆盖链接、SEO、渲染与无 JS 可读性。</li>
+        </ul>
         <h3>2026-11-07 历史基线</h3>
         <p>927 个后端用例、A–F 六套件 34 项通过 / 12 项跳过、真实模型 4/4 的首个内测基线保留在<a href="changelog.html">更新日志</a>。</p>
       </section>
@@ -328,8 +406,9 @@ config_apply      写入配置（始终审批）</code></pre>
       <section id="limits">
         <h2>已知限制</h2>
         <ul>
-          <li>只支持 SQLite 单进程；不要同时启动 API 与 worker 两个容器。</li>
-          <li>没有用户账号与数据隔离；多台已授权设备共享同一实例的数据和会话。设备角色只限制操作能力，不构成用户边界；不提供多人协作。</li>
+          <li>只支持 SQLite 单进程，不提供多实例集群；不要同时启动 API 与 worker 两个容器。</li>
+          <li>没有用户账号与数据隔离；多台已授权设备共享同一实例的数据和会话。设备角色（管理员 / 可执行 / 只读）只限制操作能力，不构成用户边界；不提供多人协作。</li>
+          <li>远程模式下隐藏本机专属功能（本地资源目录授权、外部应用打开方式、从本机客户端导入模型、tssh 登录录制），工作区目录使用服务端选择。</li>
           <li>不是沙箱，命令在目标主机上真实执行；隔离依赖主机侧最小权限配置。</li>
           <li>当前发布包为预发布内测版本，尚待完成 Apple 公证与 Windows EV 代码签名；暂未提供 Linux x64 与 Intel Mac 预构建包。</li>
           <li>桌面端在线更新需用户手动触发；未签名内测构建无法自动替换。</li>
@@ -355,6 +434,11 @@ config_apply      写入配置（始终审批）</code></pre>
         <p>备份时先退出客户端，再复制整个数据目录。凭据主密钥由系统钥匙串加密托管，单靠复制数据库文件无法直接解密凭据。</p>
       </section>
 
+      <section id="license">
+        <h2>开源许可</h2>
+        <p>YOUJI 采用 GNU Affero General Public License v3.0（AGPL-3.0-only）许可，详见 <a href="https://github.com/xiaopingyi/youji/blob/main/LICENSE">LICENSE</a>。源码仓库为 <a href="https://github.com/xiaopingyi/youji">xiaopingyi/youji</a>（旧仓库名 <code>xiaopingyi/remote-ops-agent</code> 会重定向），公开容器镜像为 <code>ghcr.io/xiaopingyi/youji:latest</code>。</p>
+      </section>
+
       <div class="cta-actions mt-40">
         <a class="btn btn-primary" href="download.html">获取客户端 <span aria-hidden="true">→</span></a>
         <a class="btn btn-ghost" href="security.html">安全与治理</a>
@@ -366,11 +450,13 @@ config_apply      写入配置（始终审批）</code></pre>
       <a href="#intro">产品定位</a>
       <a href="#quickstart">快速开始</a>
       <a href="#install">安装与数据</a>
+      <a href="#deploy">部署与镜像</a>
       <a href="#shortcuts">常用快捷键</a>
       <a href="#connect-model">连接模型服务</a>
       <a href="#import-model">导入模型</a>
       <a href="#import-ssh">SSH 与连接池</a>
       <a href="#plan">生成连接</a>
+      <a href="#multi-device">多设备接入</a>
       <a href="#wiki">服务器 Wiki</a>
       <a href="#diagnosis">只读连接诊断</a>
       <a href="#change">批量变更</a>
@@ -378,6 +464,7 @@ config_apply      写入配置（始终审批）</code></pre>
       <a href="#audit">审计与回放</a>
       <a href="#tests">测试与验收</a>
       <a href="#limits">已知限制</a>
+      <a href="#license">开源许可</a>
     </aside>
   </main>
 
@@ -396,6 +483,7 @@ config_apply      写入配置（始终审批）</code></pre>
           <a href="logo.html">品牌标识</a>
           <a href="download.html">下载与安装</a>
           <a href="docs.html">文档</a>
+          <a href="https://github.com/xiaopingyi/youji">GitHub 仓库</a>
         </div>
         <div class="foot-col">
           <h3>开始</h3>
@@ -412,7 +500,7 @@ config_apply      写入配置（始终审批）</code></pre>
         </div>
       </div>
       <div class="foot-bottom">
-        <span>© 2026 YOUJI</span>
+        <span>© 2026 YOUJI · AGPL-3.0-only</span>
         <span>LOCAL-FIRST · APPROVAL-GATED · REPLAYABLE</span>
       </div>
     </div>
