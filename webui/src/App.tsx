@@ -115,6 +115,8 @@ import {
   type TurnViewData,
 } from './app/sessionTurns'
 import { SessionSidebar } from './app/SessionSidebar'
+import { ConnectionSwitcher } from './app/ConnectionSwitcher'
+import { countRunningSessions } from './app/connectionProfiles'
 import { useAppController } from './app/useAppController'
 import {
   useStreamActivity,
@@ -580,6 +582,23 @@ export default function App() {
     launchExternal,
     continueAfterBudget,
   } = c
+
+  const runningTaskCount = useMemo(
+    () => countRunningSessions(sessions, activeRun),
+    [sessions, activeRun],
+  )
+
+  useEffect(() => {
+    window.opsDesktop?.setActiveRuns?.(runningTaskCount)
+  }, [runningTaskCount])
+
+  useEffect(() => {
+    const bridge = window.opsDesktop
+    if (!bridge?.onOpenSettings) return
+    return bridge.onOpenSettings((section) => {
+      openSettings(false, (section || 'devices') as SectionKey)
+    })
+  }, [openSettings])
 
   // 虚拟列表挂载前就注册定位入口，搜索跳转定义在列表项之前
   const scrollToMessageRef = useRef<(messageId: number) => boolean>(() => false)
@@ -1113,6 +1132,7 @@ export default function App() {
           <SettingsPage
             firstRun={settingsFirstRun}
             initialSection={settingsSection}
+            runningCount={runningTaskCount}
             themeMode={themeMode}
             onThemeModeChange={setThemeMode}
             themeResolved={resolvedTheme}
@@ -1334,6 +1354,10 @@ export default function App() {
               </div>
             </div>
             <div className="topbar-actions">
+              <ConnectionSwitcher
+                runningCount={runningTaskCount}
+                onOpenSettings={() => openSettings(false, 'devices')}
+              />
               <Dropdown
                 trigger={['click']}
                 placement="bottomRight"

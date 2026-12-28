@@ -281,9 +281,12 @@ export function useSettingsController(props: SettingsPageProps) {
   useEffect(() => {
     if (loading || sectionAutoSelected.current) return
     sectionAutoSelected.current = true
+    // 只有从默认入口打开设置时才自动跳到待完成的配置项；
+    // 从切换器/菜单直达「连接与设备」等指定分区时保持目标分区。
+    if (initialSection !== 'model') return
     if (providers.length === 0) setSection('model')
     else if (servers.length === 0) setSection('servers')
-  }, [loading, providers.length, servers.length])
+  }, [loading, providers.length, servers.length, initialSection])
 
   const currentNav = NAV_ITEMS.find((item) => item.key === section) ?? NAV_ITEMS[0]
   const defaultProvider =

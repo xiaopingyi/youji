@@ -1767,3 +1767,54 @@ html.is-electron .settings-content {
   }
 
 }
+
+/* ---- 顶栏连接切换器 ---- */
+
+.topbar-connection-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  max-width: 180px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease;
+}
+
+.topbar-connection-chip:hover,
+.topbar-connection-chip.is-open {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.topbar-connection-icon {
+  display: inline-flex;
+  flex: none;
+  color: var(--text-tertiary);
+  font-size: 13px;
+}
+
+.topbar-connection-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 900px) {
+  .topbar-connection-chip:not(.is-sider) .topbar-connection-label {
+    display: none;
+  }
+
+  .topbar-connection-chip:not(.is-sider) {
+    padding: 0 5px;
+  }
+}

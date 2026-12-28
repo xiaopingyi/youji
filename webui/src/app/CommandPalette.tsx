@@ -12,6 +12,7 @@ import {
   BarChartOutlined,
   BookOutlined,
   CloudServerOutlined,
+  DesktopOutlined,
   EnterOutlined,
   FileTextOutlined,
   FolderOutlined,
@@ -36,6 +37,11 @@ import {
 } from '../api'
 import { useExtensionsController } from './useExtensionsController'
 import type { AppController } from './useAppController'
+import { countRunningSessions } from './connectionProfiles'
+import {
+  ConnectionSwitchingOverlay,
+  useConnectionSwitch,
+} from './useConnectionSwitch'
 
 /** 外层搜索的检索类型：每种类型对应一条独立通道，不再对所有内容做一次全局扫描。 */
 type SearchTab = 'all' | 'knowledge' | 'memory' | 'history' | 'capability' | 'nav'
@@ -50,12 +56,12 @@ const TABS: { key: SearchTab; label: string; hint: string }[] = [
 ]
 
 const TAB_GROUPS: Record<SearchTab, string[]> = {
-  all: ['功能', '文档', '记忆', '会话历史', '设置项', '能力', '工作区', '服务器', '会话'],
+  all: ['功能', '连接', '文档', '记忆', '会话历史', '设置项', '能力', '工作区', '服务器', '会话'],
   knowledge: ['文档'],
   memory: ['记忆'],
   history: ['会话历史'],
   capability: ['能力'],
-  nav: ['功能', '设置项', '工作区', '服务器', '会话'],
+  nav: ['功能', '连接', '设置项', '工作区', '服务器', '会话'],
 }
 
 /** null 表示该类型不走正文检索（纯本地索引）。 */
@@ -72,6 +78,7 @@ const GROUP_ORDER = TAB_GROUPS.all
 
 const GROUP_LIMIT: Record<string, number> = {
   功能: 8,
+  连接: 8,
   文档: 6,
   记忆: 6,
   会话历史: 6,
@@ -131,11 +138,13 @@ export function CommandPalette({ open, onClose, c }: Props) {
   const [hitKey, setHitKey] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [connection, setConnection] = useState<DesktopConnection | null>(null)
   const cacheRef = useRef(new Map<string, { at: number; items: ProjectContextItem[] }>())
   const abortRef = useRef<AbortController | null>(null)
 
   const {
     sessions,
+    activeRun,
     workspaces,
     projects,
     agents,
@@ -157,6 +166,25 @@ export function CommandPalette({ open, onClose, c }: Props) {
 
   const workspaceName =
     workspaces.find((item) => item.id === contextWorkspaceId)?.name ?? ''
+  const runningCount = useMemo(
+    () => countRunningSessions(sessions, activeRun),
+    [sessions, activeRun],
+  )
+  const { switchTo, switchingLabel, contextHolder } = useConnectionSwitch(runningCount)
+
+  useEffect(() => {
+    if (!open) return
+    let cancelled = false
+    void window.opsDesktop
+      ?.getConnection?.()
+      .then((current) => {
+        if (!cancelled) setConnection(current)
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [open])
 
   useEffect(() => {
     if (!open) return
@@ -444,6 +472,48 @@ export function CommandPalette({ open, onClose, c }: Props) {
       },
     ]
 
+    if (connection) {
+      if (connection.mode !== 'local') {
+        list.push({
+          id: 'connection-local',
+          label: '切换到本机模式',
+          hint: '使用这台电脑上的内置后端与数据',
+          group: '连接',
+          icon: <DesktopOutlined />,
+          keywords: '连接 切换 本机 本地 local 模式 服务器',
+          run: () => switchTo({ kind: 'local', label: '本机模式' }),
+        })
+      }
+      for (const profile of connection.profiles) {
+        if (connection.mode === 'remote' && connection.activeProfileId === profile.id) {
+          continue
+        }
+        list.push({
+          id: `connection-profile-${profile.id}`,
+          label: `切换到 ${profile.name}`,
+          hint: profile.baseUrl,
+          group: '连接',
+          icon: <CloudServerOutlined />,
+          keywords: `连接 切换 服务器 远程 ${profile.name} ${profile.baseUrl}`,
+          run: () =>
+            switchTo({
+              kind: 'profile',
+              profileId: profile.id,
+              label: profile.name,
+            }),
+        })
+      }
+      list.push({
+        id: 'connection-manage',
+        label: '管理服务器配置',
+        hint: '添加、编辑或删除已保存的服务器',
+        group: '连接',
+        icon: <SettingOutlined />,
+        keywords: '连接 服务器 配置 管理 添加 删除 编辑',
+        run: () => openSettings(false, 'devices'),
+      })
+    }
+
     for (const item of NAV_ITEMS) {
       if (!sectionEnabled(item.key)) continue
       list.push({
@@ -560,6 +630,7 @@ export function CommandPalette({ open, onClose, c }: Props) {
   }, [
     activeSessionId,
     agents,
+    connection,
     customTools,
     handleUseExpert,
     library,
@@ -576,6 +647,7 @@ export function CommandPalette({ open, onClose, c }: Props) {
     openOps,
     setWorkshopOpen,
     setWorkshopTab,
+    switchTo,
     updateSessionSettings,
     workspaces,
   ])
@@ -675,19 +747,20 @@ export function CommandPalette({ open, onClose, c }: Props) {
               : '搜索文档、记忆、会话、功能、技能…'
 
   return (
-    <Modal
-      open={open}
-      onCancel={onClose}
-      footer={null}
-      closable={false}
-      width={620}
-      destroyOnHidden
-      className="command-palette"
-      styles={{
-        content: { padding: 0, overflow: 'hidden' },
-        body: { padding: 0 },
-      }}
-    >
+    <>
+      <Modal
+        open={open}
+        onCancel={onClose}
+        footer={null}
+        closable={false}
+        width={620}
+        destroyOnHidden
+        className="command-palette"
+        styles={{
+          content: { padding: 0, overflow: 'hidden' },
+          body: { padding: 0 },
+        }}
+      >
       <div className="palette">
         <div className="palette-search">
           <SearchOutlined />
@@ -764,6 +837,9 @@ export function CommandPalette({ open, onClose, c }: Props) {
           <span>esc 关闭</span>
         </div>
       </div>
-    </Modal>
+      </Modal>
+      {contextHolder}
+      <ConnectionSwitchingOverlay label={switchingLabel} />
+    </>
   )
 }
