@@ -3,20 +3,21 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>产品功能｜YOUJI</title>
-  <meta name="description" content="SSH2 会话连接池、客户端模型导入、自然语言建连、只读连接诊断、服务器 Wiki、巡检监控、红绿 Diff 审批与批量变更、MCP 投毒清洗与可回放审计：YOUJI 功能全景。">
+  <title>产品功能｜YOUJI 运维智能体</title>
+  <meta name="description" content="SSH2 会话连接池、客户端模型导入、自然语言建连、只读连接诊断、服务器 Wiki、巡检监控、红绿 Diff 审批与批量变更、多设备远程接入与配对码审批、Docker/NAS 自托管部署、MCP 投毒清洗与可回放审计：YOUJI 功能全景。">
+  <meta name="robots" content="index, follow">
   <meta name="theme-color" content="#ffffff">
   <link rel="canonical" href="https://youji.iagents.cloud/features.html">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="YOUJI">
   <meta property="og:locale" content="zh_CN">
-  <meta property="og:title" content="产品功能｜YOUJI">
-  <meta property="og:description" content="从 SSH2 连接池接入、结构化服务器 Wiki、红绿 Diff 审批到 MCP 投毒防护与可回放审计，每一层都能单独检查。">
+  <meta property="og:title" content="产品功能｜YOUJI 运维智能体">
+  <meta property="og:description" content="从 SSH2 连接池接入、结构化服务器 Wiki、红绿 Diff 审批到多设备远程接入、Docker/NAS 自托管与 MCP 投毒防护，每一层都能单独检查。">
   <meta property="og:url" content="https://youji.iagents.cloud/features.html">
   <meta property="og:image" content="https://youji.iagents.cloud/assets/og-cover.png">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="产品功能｜YOUJI">
-  <meta name="twitter:description" content="从接入到审计，每一层都能单独检查。">
+  <meta name="twitter:title" content="产品功能｜YOUJI 运维智能体">
+  <meta name="twitter:description" content="从接入、审批到多设备远程接入与自托管部署，每一层都能单独检查。">
   <meta name="twitter:image" content="https://youji.iagents.cloud/assets/og-cover.png">
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
   <link rel="stylesheet" href="assets/site.css">
@@ -77,7 +78,7 @@
       <div class="shell">
         <p class="eyebrow reveal">PRODUCT / 功能全景</p>
         <h1 class="reveal">从接入到审计，<br>每一层都能单独检查。</h1>
-        <p class="lede reveal">这不是一个只会连 SSH 的聊天框。连接怎么复用、事实怎么投影、变更怎么看 Diff 批准、运行中如何急停插话、事后如何回放，都在同一套界面与同一条事件流里。</p>
+        <p class="lede reveal">这不是一个只会连 SSH 的聊天框。连接怎么复用、事实怎么投影、变更怎么看 Diff 批准、运行中如何急停插话、多台设备如何接入与自托管、事后如何回放，都在同一套界面与同一条事件流里。</p>
         <div class="page-meta reveal">
           <span class="tag">SSH2 连接复用池</span>
           <span class="tag">客户端模型导入</span>
@@ -87,6 +88,10 @@
           <span class="tag">巡检与监控</span>
           <span class="tag">Diff 审批与批量变更</span>
           <span class="tag">模型与 MCP 清洗</span>
+          <span class="tag">多设备远程接入</span>
+          <span class="tag">配对码审批</span>
+          <span class="tag">Docker / NAS 自托管</span>
+          <span class="tag">AGPL-3.0</span>
           <span class="tag">记录与审计</span>
         </div>
       </div>
@@ -103,6 +108,7 @@
         <a href="#change">05 Diff 审批与变更</a>
         <a href="#models">06 模型与扩展</a>
         <a href="#audit">07 记录与审计</a>
+        <a href="#multi-device">08 多设备与自托管</a>
       </aside>
 
       <div>
@@ -399,6 +405,51 @@
           </div>
         </section>
 
+        <section class="feature-group" id="multi-device">
+          <div class="feature-group-head">
+            <span class="feature-group-no">08</span>
+            <div>
+              <h2>多设备远程接入与自托管</h2>
+              <p class="lede">本机模式开箱即用；需要手机、平板或其他电脑共用同一份数据时，连接一台已部署的 YOUJI 服务器。单实例自托管，无用户账号体系，权限按设备授予。</p>
+            </div>
+          </div>
+
+          <div class="chain" aria-label="多设备接入流程">
+            <div class="chain-node">
+              <span class="chain-key">01 / 选择</span>
+              <b>首次启动选择使用方式</b>
+              <p>桌面端首次启动选择「本机使用」（默认，内置后端，数据只在本机）或「连接服务器」（输入服务器地址，本机不再启动后端，多设备共用数据）。</p>
+            </div>
+            <div class="chain-node">
+              <span class="chain-key">02 / 绑定</span>
+              <b>首次绑定管理员</b>
+              <p>服务器零设备时用一次性 bootstrap 令牌绑定第一台设备，自动成为管理员；绑定后令牌立即作废。</p>
+            </div>
+            <div class="chain-node">
+              <span class="chain-key">03 / 申请</span>
+              <b>申请接入与配对码</b>
+              <p>新设备输入名称发送请求，显示 6 位配对码（ABC-DEF）；管理员在已授权设备的「设置 → 连接与设备」核对配对码、选择角色后批准或拒绝，设备端自动进入；可取消申请。</p>
+            </div>
+            <div class="chain-node">
+              <span class="chain-key">04 / 使用</span>
+              <b>按角色与租约协作</b>
+              <p>管理员 / 可执行 / 只读三种角色；同一会话同一时刻只允许一台设备写入，其他设备只读并可显式接管。</p>
+            </div>
+          </div>
+
+          <div class="detail-grid">
+            <div class="detail"><b>设备角色</b><p>管理员可管理设备与全部配置；可执行可执行命令，写操作仍需审批；只读只能查看，不能执行或修改。至少保留一台管理员设备，当前设备不能撤销。</p></div>
+            <div class="detail"><b>设备凭证与撤销</b><p>凭证是 32 字节随机密钥，服务端只存 sha256；浏览器走 HttpOnly Cookie，桌面端由系统钥匙串（Electron safeStorage）加密保存；撤销后立即失效。</p></div>
+            <div class="detail"><b>「连接与设备」面板</b><p>原「连接方式」与「设备与接入」合并为「连接与设备」（面板标题「连接与权限」）：当前连接、可展开的本机/远程编辑、待确认请求、添加设备指引与已授权设备。</p></div>
+            <div class="detail"><b>远程模式隐藏本机专属功能</b><p>远程模式下隐藏本地资源目录授权、外部应用打开方式、从本机客户端导入模型与 tssh 登录录制；工作区目录改用服务端选择。</p></div>
+            <div class="detail"><b>远程访问就绪检查</b><p>「远程访问」面板区分仅本机 / 局域网 / 公网；开启公网前检查设备绑定、管理员存在、HTTPS、反代一致性、Host 白名单与数据目录。</p></div>
+            <div class="detail"><b>只读设备界面降级</b><p>只读设备进入只读模式：输入框禁用、执行按钮隐藏并说明原因；真正的拦截在后端按角色执行。</p></div>
+            <div class="detail"><b>Docker / NAS 自托管</b><p>公开镜像 <code>ghcr.io/xiaopingyi/youji:latest</code>（linux/amd64 + linux/arm64）；Compose 支持仅本机、公网 + 域名（Caddy 自动证书）与无公网 Cloudflare 隧道。</p></div>
+            <div class="detail"><b>运维与备份</b><p>数据落在单个卷里，备份即备份该卷；提供 <code>/api/health</code>、<code>/api/ready</code>、<code>/api/doctor</code>，优雅关闭会把在途运行标记为 cancelled。</p></div>
+            <div class="detail"><b>AGPL-3.0 开源</b><p>项目采用 GNU AGPL-3.0-only 许可，仓库为 <a href="https://github.com/xiaopingyi/youji">xiaopingyi/youji</a>；部署说明见 <a href="https://github.com/xiaopingyi/youji/blob/main/deploy/README.md">deploy/README.md</a>。</p></div>
+          </div>
+        </section>
+
         <div class="cta-actions mt-40">
           <a class="btn btn-primary" href="download.html">下载客户端 <span aria-hidden="true">→</span></a>
           <a class="btn btn-ghost" href="security.html">看安全与治理</a>
@@ -422,6 +473,7 @@
           <a href="logo.html">品牌标识</a>
           <a href="download.html">下载与安装</a>
           <a href="docs.html">文档</a>
+          <a href="https://github.com/xiaopingyi/youji">GitHub 仓库</a>
         </div>
         <div class="foot-col">
           <h3>开始</h3>
@@ -438,7 +490,7 @@
         </div>
       </div>
       <div class="foot-bottom">
-        <span>© 2026 YOUJI</span>
+        <span>© 2026 YOUJI · AGPL-3.0-only</span>
         <span>LOCAL-FIRST · APPROVAL-GATED · REPLAYABLE</span>
       </div>
     </div>

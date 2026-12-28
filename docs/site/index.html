@@ -4,19 +4,20 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>YOUJI｜让运维，像代码一样可审查</title>
-  <meta name="description" content="本地优先的运维 Agent：SSH2 会话连接池复用、自然语言生成连接、一键生成服务器 Wiki、写操作红绿 Diff 审批、第三方 MCP 投毒防护与可回放审计。">
+  <meta name="description" content="本地优先的运维 Agent：SSH2 会话连接池复用、自然语言生成连接、一键生成服务器 Wiki、写操作红绿 Diff 审批、第三方 MCP 投毒防护与可回放审计；支持本机使用、单实例自托管多设备接入与 Docker/NAS 部署。">
+  <meta name="robots" content="index, follow">
   <meta name="theme-color" content="#ffffff">
   <link rel="canonical" href="https://youji.iagents.cloud/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="YOUJI">
   <meta property="og:locale" content="zh_CN">
   <meta property="og:title" content="YOUJI｜让运维，像代码一样可审查">
-  <meta property="og:description" content="本地优先的运维智能体：SSH2 连接池、服务器 Wiki、红绿 Diff 审批卡、WASM Bash AST 命令策略、Prompt Caching 实时成本与可回放审计。">
+  <meta property="og:description" content="本地优先的运维智能体：SSH2 连接池、服务器 Wiki、红绿 Diff 审批卡、WASM Bash AST 命令策略、Prompt Caching 实时成本、多设备配对码审批与可回放审计。">
   <meta property="og:url" content="https://youji.iagents.cloud/">
   <meta property="og:image" content="https://youji.iagents.cloud/assets/og-cover.png">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="YOUJI｜让运维，像代码一样可审查">
-  <meta name="twitter:description" content="本地优先的运维智能体：每一步先计划、再审批、可回放。">
+  <meta name="twitter:description" content="本地优先的运维智能体：每一步先计划、再审批、可回放；支持本机使用与单实例自托管多设备接入。">
   <meta name="twitter:image" content="https://youji.iagents.cloud/assets/og-cover.png">
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
   <link rel="stylesheet" href="assets/site.css">
@@ -28,8 +29,10 @@
       "applicationCategory": "DeveloperApplication",
       "operatingSystem": "macOS (Apple Silicon), Windows 10/11 (x64), Linux (ARM64)",
       "softwareVersion": "0.1.0",
-      "description": "本地优先的 AI 远程运维智能体：SSH2 连接池、服务器 Wiki、红绿 Diff 写操作审批、WASM Bash AST 命令策略与可回放审计。",
-      "url": "https://youji.iagents.cloud/"
+      "description": "本地优先的 AI 远程运维智能体：SSH2 连接池、服务器 Wiki、红绿 Diff 写操作审批、WASM Bash AST 命令策略、多设备远程接入与可回放审计。",
+      "url": "https://youji.iagents.cloud/",
+      "license": "https://www.gnu.org/licenses/agpl-3.0.html",
+      "sameAs": "https://github.com/xiaopingyi/youji"
     }
   </script>
   <script>
@@ -90,13 +93,14 @@
         <div class="hero-copy">
           <p class="eyebrow reveal">LOCAL-FIRST OPS AGENT · v0.1</p>
           <h1 class="reveal">让运维，<br>像代码一样可审查<span class="dot-accent">。</span></h1>
-          <p class="lede reveal">堡垒机与跳板机接入、SSH2 会话级连接复用池、一键生成服务器 Wiki、写操作红绿 Diff 审批、多台主机批量变更。每一步先计划、再审批、可回放。</p>
+          <p class="lede reveal">堡垒机与跳板机接入、SSH2 会话级连接复用池、一键生成服务器 Wiki、写操作红绿 Diff 审批、多台主机批量变更。本机开箱即用，也可连接自托管服务器，多台已授权设备共享同一份数据与会话；每一步先计划、再审批、可回放。</p>
           <div class="hero-actions reveal">
             <a class="btn btn-primary" href="download.html">下载客户端 <span aria-hidden="true">→</span></a>
             <a class="btn btn-ghost" href="features.html">查看功能</a>
           </div>
           <div class="hero-meta reveal">
-            <span><svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 8.5l3 3 7-7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>本地优先</span>
+            <span><svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 8.5l3 3 7-7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>本机优先 · 可自托管</span>
+            <span><svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 8.5l3 3 7-7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>多设备配对码审批</span>
             <span><svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 8.5l3 3 7-7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>WASM AST 策略 + Diff 审批</span>
             <span><svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 8.5l3 3 7-7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>可回放</span>
           </div>
@@ -589,10 +593,52 @@
       </div>
     </section>
 
+    <section class="section" id="multi-device">
+      <div class="shell">
+        <div class="section-head reveal">
+          <span class="section-no">08 / 多端与自托管</span>
+          <div>
+            <h2>本机开箱即用，<br>也能多台设备共用一份现场。</h2>
+            <p class="lede">桌面端首次启动选择「本机使用」或「连接服务器」。连接已部署的 YOUJI 后，手机、平板与其他电脑经管理员核对配对码并批准即可接入，权限按设备授予；单实例自托管，无用户账号体系。</p>
+          </div>
+        </div>
+
+        <div class="detail-grid reveal">
+          <div class="detail"><b>首次连接与配对码审批</b><p>新设备输入名称发送接入请求，页面显示 6 位配对码（ABC-DEF）；管理员在已授权设备的「设置 → 连接与设备」核对配对码、选择角色后批准或拒绝，设备端自动进入。支持取消申请、刷新后继续等待，已有设备凭证可直接连接。</p></div>
+          <div class="detail"><b>三种设备角色</b><p>管理员可管理设备与全部配置；可执行可执行命令，写操作仍需审批；只读只能查看，不能执行或修改。至少保留一台管理员设备，当前设备不能撤销。</p></div>
+          <div class="detail"><b>设备凭证与撤销</b><p>设备凭证是随机密钥，服务端只存哈希；浏览器走 HttpOnly Cookie，桌面端由系统钥匙串（Electron safeStorage）加密保存。撤销后该设备凭证立即失效。</p></div>
+          <div class="detail"><b>会话写入权</b><p>同一会话同一时刻只允许一台设备发起写操作，其他设备自动只读并可显式接管；读操作不受限，避免两台设备同时操作互相踩踏。</p></div>
+        </div>
+
+        <div class="split mt-40">
+          <div class="stack reveal">
+            <ul class="checks">
+              <li><b>「连接与设备」合并面板</b><p>原「连接方式」与「设备与接入」合并为「连接与设备」（面板标题「连接与权限」）：当前连接、可展开的本机/远程编辑、待确认请求、添加设备指引与已授权设备都在同一处。</p></li>
+              <li><b>远程模式隐藏本机专属功能</b><p>远程模式下隐藏本地资源目录授权、外部应用打开方式、从本机客户端导入模型与 tssh 登录录制；工作区目录改用服务端选择。</p></li>
+              <li><b>远程访问就绪检查</b><p>「远程访问」面板区分仅本机 / 局域网 / 公网；开启公网前逐项检查设备绑定、管理员存在、HTTPS、反代一致性、Host 白名单与数据目录。</p></li>
+            </ul>
+            <div class="tags">
+              <span class="tag">本机 / 远程服务器</span>
+              <span class="tag green">配对码审批</span>
+              <span class="tag">管理员 · 可执行 · 只读</span>
+              <span class="tag">会话租约</span>
+            </div>
+          </div>
+          <div class="stack reveal">
+            <ul class="checks">
+              <li><b>Docker / NAS 自托管</b><p>公开镜像 <code>ghcr.io/xiaopingyi/youji:latest</code>（linux/amd64 + linux/arm64）；Compose 支持仅本机、公网 + 域名（Caddy 自动证书）与无公网 Cloudflare 隧道三种方式，数据落在单个卷里。</p></li>
+              <li><b>首次绑定与运维</b><p>首次启动用一次性 bootstrap 令牌绑定第一台管理员设备；提供 <code>/api/health</code>、<code>/api/ready</code>、<code>/api/doctor</code>，优雅关闭会把在途运行标记为 cancelled。</p></li>
+              <li><b>AGPL-3.0 开源</b><p>项目采用 GNU AGPL-3.0-only 许可，仓库已更名为 <a href="https://github.com/xiaopingyi/youji">xiaopingyi/youji</a>；部署说明见 <a href="https://github.com/xiaopingyi/youji/blob/main/deploy/README.md">deploy/README.md</a>。</p></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <section class="section" id="matrix">
       <div class="shell">
         <div class="section-head reveal">
-          <span class="section-no">08 / 功能矩阵</span>
+          <span class="section-no">09 / 功能矩阵</span>
           <div>
             <h2>功能不靠猜，都在界面上。</h2>
             <p class="lede">从接入到审计，下面是产品当前实际提供的能力。没有列进来的，就是不承诺。</p>
@@ -636,6 +682,11 @@
                 <td>多通道模型并存、实时展示缓存与费用；第三方 MCP 自动清洗投毒描述并按工作区隔离审批。</td>
               </tr>
               <tr>
+                <td>多设备与自托管</td>
+                <td class="tags"><span class="tag">本机 / 远程服务器</span><span class="tag">配对码审批</span><span class="tag">管理员 · 可执行 · 只读</span><span class="tag">会话租约</span><span class="tag">Docker / NAS</span><span class="tag">GHCR 镜像</span></td>
+                <td>桌面端首次启动选择本机使用或连接服务器；新设备申请接入，管理员核对配对码并选择角色后批准；Docker/NAS 单实例自托管，公开镜像 ghcr.io/xiaopingyi/youji:latest。</td>
+              </tr>
+              <tr>
                 <td>记录与审计</td>
                 <td class="tags"><span class="tag">WASM AST 策略</span><span class="tag">序号事件</span><span class="tag">SSE 续传</span><span class="tag">Keychain 托管</span><span class="tag">熔断与续跑</span></td>
                 <td>任何一次运行都能展开到单条事件，支持查询导出、熔断保护与预算耗尽无感续跑。</td>
@@ -649,10 +700,10 @@
     <section class="section" id="evidence">
       <div class="shell">
         <div class="section-head reveal">
-          <span class="section-no">09 / 证据</span>
+          <span class="section-no">10 / 证据</span>
           <div>
             <h2>被验证过，而不是被演示过。</h2>
-            <p class="lede">以下为 2026-11-25 最新全量回归、真实大模型评测与真实 Docker SSH 靶机实测数据，均已接入 GitHub Actions CI 门禁；0.1.0 历史基线保留在<a href="changelog.html">更新日志</a>。</p>
+            <p class="lede">以下为 2026-11-25 全量回归、真实大模型评测与真实 Docker SSH 靶机实测数据，均已接入 GitHub Actions CI 门禁；2026-12-26/27 新增多设备远程接入、配对码审批与 Docker/NAS 自托管，最新变更见<a href="changelog.html">更新日志</a>。</p>
           </div>
         </div>
 
@@ -686,14 +737,14 @@
 
         <p class="small mt-24 reveal">以上数据对应 2026-11-25 v0.1.0 三平台（macOS arm64 / Windows x64 / Linux arm64）实测发布版本；安装包与 SHA256 校验值见<a href="download.html">下载页</a>，完整验收项见<a href="docs.html#tests">测试与验收</a>。</p>
 
-        <div class="note warn mt-24 reveal">当前版本定位单实例自托管：多台已授权设备共享同一份数据与会话；不提供用户账号、数据隔离或多人协作，也不提供沙箱隔离。三平台预发布安装包均已提供 SHA256 校验，Apple 公证与 Windows EV 代码签名仍在补齐中。</div>
+        <div class="note warn mt-24 reveal">当前版本定位单实例自托管：多台已授权设备共享同一份数据与会话，设备角色（管理员 / 可执行 / 只读）只限制操作能力；不提供用户账号、数据隔离或多人协作，也不提供沙箱隔离。项目采用 AGPL-3.0-only 许可。三平台预发布安装包均已提供 SHA256 校验，Apple 公证与 Windows EV 代码签名仍在补齐中。</div>
       </div>
     </section>
 
     <section class="section" id="faq">
       <div class="shell">
         <div class="section-head reveal">
-          <span class="section-no">10 / FAQ</span>
+          <span class="section-no">11 / FAQ</span>
           <div>
             <h2>关于安全与边界的常见问题。</h2>
             <p class="lede">如果你关心的是「能不能放心让它动生产」，从这里开始。</p>
@@ -715,7 +766,15 @@
           </details>
           <details class="faq-item">
             <summary><h3>我的数据会上传到哪里？凭据怎么存？</h3><span aria-hidden="true"></span></summary>
-            <div class="faq-answer">会话、运行事件、服务器配置与 Wiki 保存在本机单个 SQLite 文件；桌面端主密钥由 macOS Keychain / Windows DPAPI（safeStorage）加密托管。只有推理请求会发送到你配置的模型服务，不内置遥测上传。</div>
+            <div class="faq-answer">本机模式下会话、运行事件、服务器配置与 Wiki 保存在本机单个 SQLite 文件；连接自托管服务器时数据保存在该实例，多台已授权设备共享同一份数据与会话。桌面端主密钥由 macOS Keychain / Windows DPAPI（safeStorage）加密托管，设备凭证保存在浏览器或系统钥匙串。只有推理请求会发送到你配置的模型服务，不内置遥测上传。</div>
+          </details>
+          <details class="faq-item">
+            <summary><h3>多台设备怎么一起用？需要注册账号吗？</h3><span aria-hidden="true"></span></summary>
+            <div class="faq-answer">不需要账号。桌面端首次启动选择「本机使用」或「连接服务器」；连接已部署的 YOUJI 后，新设备发送接入请求并显示 6 位配对码，管理员在「设置 → 连接与设备」核对配对码、选择角色（管理员 / 可执行 / 只读）后批准或拒绝。设备凭证保存在浏览器或系统钥匙串，撤销后立即失效；同一会话同一时刻只允许一台设备写入，其他设备只读并可显式接管。</div>
+          </details>
+          <details class="faq-item">
+            <summary><h3>可以自己部署到 NAS 或服务器吗？</h3><span aria-hidden="true"></span></summary>
+            <div class="faq-answer">可以。项目提供 Docker Compose、Caddyfile 与部署说明，公开镜像 ghcr.io/xiaopingyi/youji:latest 支持 linux/amd64 与 linux/arm64；支持仅本机、公网 + 域名（Caddy 自动申请证书）与无公网 Cloudflare 隧道三种方式。首次启动用一次性 bootstrap 令牌绑定第一台管理员设备，数据落在单个卷里，备份与升级都围绕该卷进行。项目采用 AGPL-3.0-only 许可，源码在 xiaopingyi/youji。</div>
           </details>
           <details class="faq-item">
             <summary><h3>第一次使用要手动填模型和服务器吗？</h3><span aria-hidden="true"></span></summary>
@@ -733,7 +792,7 @@
       <div class="shell cta-inner">
         <div class="reveal">
           <h2>先只读跑一遍，<br>再决定让它动什么。</h2>
-          <p>本地运行，自带模型通道，从一次可回放的巡检开始。</p>
+          <p>本机运行或连接自托管服务器，自带模型通道，从一次可回放的巡检开始。</p>
         </div>
         <div class="cta-actions reveal">
           <a class="btn btn-primary" href="download.html">下载客户端 <span aria-hidden="true">→</span></a>
@@ -758,6 +817,7 @@
           <a href="logo.html">品牌标识</a>
           <a href="download.html">下载与安装</a>
           <a href="docs.html">文档</a>
+          <a href="https://github.com/xiaopingyi/youji">GitHub 仓库</a>
         </div>
         <div class="foot-col">
           <h3>开始</h3>
@@ -774,7 +834,7 @@
         </div>
       </div>
       <div class="foot-bottom">
-        <span>© 2026 YOUJI</span>
+        <span>© 2026 YOUJI · AGPL-3.0-only</span>
         <span>LOCAL-FIRST · APPROVAL-GATED · REPLAYABLE</span>
       </div>
     </div>

@@ -98,7 +98,7 @@ node e2e/run.mjs --suite b   # 需要 e2e/config/hosts.env 中的测试主机
 E2E_BASE_URL=... E2E_API_KEY=... E2E_MODEL=... node e2e/real-acceptance.mjs
 
 # 官网渲染与 SEO 检查（先启动静态服务）
-npx serve docs -l 5180
+npx serve docs/site -l 5180
 node e2e/site-check.mjs
 ```
 
@@ -116,10 +116,21 @@ node e2e/site-check.mjs
 
 当前线上站点为 `https://youji.iagents.cloud/`，源目录为 `docs/site/`。如果更换域名，需要同步替换：
 
-- `docs/*.html` 中的 canonical、`og:url`、`og:image`、Twitter 图片地址与 JSON-LD URL
-- `docs/sitemap.xml`、`docs/robots.txt`、`docs/llms.txt`、`docs/index.html` 的 `hreflang`
+- `docs/site/*.html` 中的 canonical、`og:url`、`og:image`、Twitter 图片地址与 JSON-LD URL
+- `docs/site/sitemap.xml`、`docs/site/robots.txt`、`docs/site/llms.txt`、`docs/site/index.html` 的 `hreflang`
+- `docs/site/download.html` 中指向 `https://youji.iagents.cloud/releases/...` 的下载链接
 
 上线后建议在 Google Search Console、Bing Webmaster Tools 与百度搜索资源平台提交 sitemap，并按各平台给出的验证方式补充站点验证 meta。
+
+### 官网发布
+
+线上站点由新加坡服务器 `oracle2`（`140.245.55.195`，SSH 别名 `oracle2`）上的 Docker 容器 `youji-site`（`nginx:1.27-alpine`）提供：容器只读挂载 `/srv/youji-site` → `/usr/share/nginx/html`，监听 `8090`。阿里云 ESA 站点 `iagents.cloud` 将 `youji.iagents.cloud` 反代到该服务器，证书由服务器上的 Lucky 使用 Let's Encrypt 管理。
+
+发布步骤（先在本地确认预览无误，再执行）：
+
+1. 将 `docs/site/` 的文件同步到 `oracle2:/srv/youji-site`。
+2. 保留服务器上的 `/srv/youji-site/releases/v0.1.0/` 桌面安装包目录（它不在仓库里，下载页的 `https://youji.iagents.cloud/releases/v0.1.0/...` 链接依赖它）。
+3. 如 CDN 仍返回旧内容，刷新阿里云 ESA 缓存。
 
 ## 配置与数据存放
 

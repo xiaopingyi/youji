@@ -3,20 +3,21 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>下载与安装｜YOUJI</title>
-  <meta name="description" content="YOUJI v0.1.0 桌面客户端下载：支持 macOS（Apple Silicon arm64）、Windows 10/11（x64 NSIS）与 Linux（arm64 AppImage / .deb），附完整文件大小与 SHA256 校验值。">
+  <title>下载与安装｜YOUJI 运维智能体</title>
+  <meta name="description" content="YOUJI v0.1.0 桌面客户端下载：支持 macOS（Apple Silicon arm64）、Windows 10/11（x64 NSIS）与 Linux（arm64 AppImage / .deb），附 SHA256 校验；另提供 Docker/NAS 自托管部署与公开镜像 ghcr.io/xiaopingyi/youji:latest。">
+  <meta name="robots" content="index, follow">
   <meta name="theme-color" content="#ffffff">
   <link rel="canonical" href="https://youji.iagents.cloud/download.html">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="YOUJI">
   <meta property="og:locale" content="zh_CN">
-  <meta property="og:title" content="下载与安装｜YOUJI">
-  <meta property="og:description" content="YOUJI v0.1.0 桌面客户端下载：macOS arm64、Windows x64、Linux arm64 三平台实测构建与 SHA256 校验。">
+  <meta property="og:title" content="下载与安装｜YOUJI 运维智能体">
+  <meta property="og:description" content="YOUJI v0.1.0 桌面客户端下载与 SHA256 校验；支持 Docker/NAS 自托管部署与公开 GHCR 镜像。">
   <meta property="og:url" content="https://youji.iagents.cloud/download.html">
   <meta property="og:image" content="https://youji.iagents.cloud/assets/og-cover.png">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="下载与安装｜YOUJI">
-  <meta name="twitter:description" content="YOUJI v0.1.0 macOS / Windows / Linux 桌面客户端下载与校验。">
+  <meta name="twitter:title" content="下载与安装｜YOUJI 运维智能体">
+  <meta name="twitter:description" content="YOUJI v0.1.0 macOS / Windows / Linux 桌面客户端下载与校验，以及 Docker/NAS 自托管部署。">
   <meta name="twitter:image" content="https://youji.iagents.cloud/assets/og-cover.png">
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
   <link rel="stylesheet" href="assets/site.css">
@@ -83,7 +84,10 @@
           <span class="tag">macOS arm64</span>
           <span class="tag">Windows x64</span>
           <span class="tag">Linux arm64</span>
-          <a class="tag" href="releases/v0.1.0/SHA256SUMS.txt">SHA256SUMS.txt</a>
+          <span class="tag">Docker / NAS 自托管</span>
+          <span class="tag">ghcr.io/xiaopingyi/youji:latest</span>
+          <span class="tag">AGPL-3.0-only</span>
+          <a class="tag" href="https://youji.iagents.cloud/releases/v0.1.0/SHA256SUMS.txt">SHA256SUMS.txt</a>
         </div>
       </div>
     </section>
@@ -106,7 +110,7 @@
           </dl>
 
           <div class="dl-actions">
-            <a class="btn btn-primary" href="releases/v0.1.0/YOUJI-0.1.0-arm64.dmg" download>下载 .dmg 安装包</a>
+            <a class="btn btn-primary" href="https://youji.iagents.cloud/releases/v0.1.0/YOUJI-0.1.0-arm64.dmg" download>下载 .dmg 安装包</a>
             <span class="dl-sha" title="SHA256">SHA256: fdc452476be2eab942ff8190bd336eb4a769e93c36bb4e4e507c2d43009e2821</span>
           </div>
         </article>
@@ -127,7 +131,7 @@
           </dl>
 
           <div class="dl-actions">
-            <a class="btn btn-primary" href="releases/v0.1.0/YOUJI-0.1.0-x64.exe" download>下载 .exe 安装程序</a>
+            <a class="btn btn-primary" href="https://youji.iagents.cloud/releases/v0.1.0/YOUJI-0.1.0-x64.exe" download>下载 .exe 安装程序</a>
             <span class="dl-sha" title="SHA256">SHA256: dc4a361b6e3442dca884a044ae1abb9b5acd3a8c1eec156f4c625ac5b045e099</span>
           </div>
         </article>
@@ -148,14 +152,14 @@
           </dl>
 
           <div class="dl-actions">
-            <a class="btn btn-primary" href="releases/v0.1.0/YOUJI-0.1.0-arm64.AppImage" download>下载 .AppImage（132.5 MB）</a>
-            <a class="btn btn-ghost" href="releases/v0.1.0/YOUJI-0.1.0-arm64.deb" download>下载 .deb（102.3 MB）</a>
+            <a class="btn btn-primary" href="https://youji.iagents.cloud/releases/v0.1.0/YOUJI-0.1.0-arm64.AppImage" download>下载 .AppImage（132.5 MB）</a>
+            <a class="btn btn-ghost" href="https://youji.iagents.cloud/releases/v0.1.0/YOUJI-0.1.0-arm64.deb" download>下载 .deb（102.3 MB）</a>
             <span class="dl-sha" title="SHA256">AppImage: 71c61b545a7f1da37028f13d761a14d33ca4e6e293fb8fb41e30b5b9ad5ea5be</span>
           </div>
         </article>
       </div>
 
-      <p class="small">全部安装包校验清单：<a class="text-link" href="releases/v0.1.0/SHA256SUMS.txt">SHA256SUMS.txt</a> · <a class="text-link" href="changelog.html">查看 v0.1.0 完整更新说明 →</a></p>
+      <p class="small">全部安装包校验清单：<a class="text-link" href="https://youji.iagents.cloud/releases/v0.1.0/SHA256SUMS.txt">SHA256SUMS.txt</a> · <a class="text-link" href="changelog.html">查看 v0.1.0 完整更新说明 →</a></p>
 
       <div class="note warn mt-24">当前 v0.1.0 为预发布内测构建，尚未完成 Apple 公证与 Windows EV 代码签名。首次安装前请先用 SHA256 校验文件完整性；macOS Gatekeeper 或 Windows SmartScreen 提示属未签名预发布包的正常现象。</div>
 
@@ -168,25 +172,25 @@
             <thead><tr><th>文件</th><th>平台 / 架构</th><th>大小</th><th>SHA256</th></tr></thead>
             <tbody>
               <tr>
-                <td><a class="text-link" href="releases/v0.1.0/YOUJI-0.1.0-arm64.dmg" download>YOUJI-0.1.0-arm64.dmg</a></td>
+                <td><a class="text-link" href="https://youji.iagents.cloud/releases/v0.1.0/YOUJI-0.1.0-arm64.dmg" download>YOUJI-0.1.0-arm64.dmg</a></td>
                 <td>macOS · arm64</td>
                 <td>144.4 MB</td>
                 <td><code>fdc452476be2eab942ff8190bd336eb4a769e93c36bb4e4e507c2d43009e2821</code></td>
               </tr>
               <tr>
-                <td><a class="text-link" href="releases/v0.1.0/YOUJI-0.1.0-x64.exe" download>YOUJI-0.1.0-x64.exe</a></td>
+                <td><a class="text-link" href="https://youji.iagents.cloud/releases/v0.1.0/YOUJI-0.1.0-x64.exe" download>YOUJI-0.1.0-x64.exe</a></td>
                 <td>Windows 10/11 · x64</td>
                 <td>107.4 MB</td>
                 <td><code>dc4a361b6e3442dca884a044ae1abb9b5acd3a8c1eec156f4c625ac5b045e099</code></td>
               </tr>
               <tr>
-                <td><a class="text-link" href="releases/v0.1.0/YOUJI-0.1.0-arm64.AppImage" download>YOUJI-0.1.0-arm64.AppImage</a></td>
+                <td><a class="text-link" href="https://youji.iagents.cloud/releases/v0.1.0/YOUJI-0.1.0-arm64.AppImage" download>YOUJI-0.1.0-arm64.AppImage</a></td>
                 <td>Linux · arm64</td>
                 <td>132.5 MB</td>
                 <td><code>71c61b545a7f1da37028f13d761a14d33ca4e6e293fb8fb41e30b5b9ad5ea5be</code></td>
               </tr>
               <tr>
-                <td><a class="text-link" href="releases/v0.1.0/YOUJI-0.1.0-arm64.deb" download>YOUJI-0.1.0-arm64.deb</a></td>
+                <td><a class="text-link" href="https://youji.iagents.cloud/releases/v0.1.0/YOUJI-0.1.0-arm64.deb" download>YOUJI-0.1.0-arm64.deb</a></td>
                 <td>Ubuntu / Debian · arm64</td>
                 <td>102.3 MB</td>
                 <td><code>907a68b1ec7483df5086c789cb63ef44440dd6c64bf6839387188c151bbbdb1b</code></td>
@@ -226,11 +230,37 @@
               <tr><td>Windows（x64）</td><td><span class="pill ok">已发布</span></td><td>Windows 11 x64 真机 NSIS 打包 + 前端 16 项 + Electron 真壳冒烟通过；EV 签名待补齐。</td></tr>
               <tr><td>Linux（arm64）</td><td><span class="pill ok">已发布</span></td><td>Ubuntu 24.04 ARM64 真机 209/209 后端测试 + 前端 16 项 + Electron 真壳冒烟 + AppImage/deb 打包通过。</td></tr>
               <tr><td>macOS Intel / Linux x64</td><td><span class="pill ask">待补充</span></td><td>暂未提供 x64 Linux 与 Intel Mac 预构建包，可按源码自行构建。</td></tr>
-              <tr><td>在线更新 / 多人协作</td><td><span class="pill">按边界说明</span></td><td>在线更新需手动触发；单实例多设备共享同一数据，不提供用户账号与数据隔离。</td></tr>
+              <tr><td>Docker / NAS 自托管</td><td><span class="pill ok">已支持</span></td><td>公开镜像 ghcr.io/xiaopingyi/youji:latest（linux/amd64 + linux/arm64）；Compose 支持仅本机、公网 + 域名与 Cloudflare 隧道。</td></tr>
+              <tr><td>多设备接入</td><td><span class="pill ok">已支持</span></td><td>单实例自托管；管理员在已授权设备的「设置 → 连接与设备」核对配对码并批准新设备；角色分为管理员 / 可执行 / 只读。</td></tr>
+              <tr><td>在线更新</td><td><span class="pill">按边界说明</span></td><td>在线更新需手动触发；不提供后台自动升级。</td></tr>
             </tbody>
           </table>
         </div>
         <p class="mt-24"><a class="text-link" href="changelog.html">查看完整更新日志 →</a></p>
+      </section>
+
+      <section class="install" id="deploy">
+        <h2>Docker / NAS 自托管部署</h2>
+        <p class="lede">有一台常在线的 NAS、小主机或云服务器？用 Docker Compose 部署单实例 YOUJI，手机、平板与其他电脑经管理员批准后共享同一份数据与会话。</p>
+
+        <div class="detail-grid mt-24">
+          <div class="detail"><b>公开镜像</b><p><code>ghcr.io/xiaopingyi/youji:latest</code>，支持 linux/amd64 与 linux/arm64，由 GitHub Actions Docker Publish 构建；可用 <code>YOUJI_IMAGE</code> 覆盖。</p></div>
+          <div class="detail"><b>三种部署方式</b><p>仅本机（默认只绑 <code>127.0.0.1:8787</code>）、公网 + 域名（<code>--profile public</code>，Caddy 自动申请证书）、无公网（<code>--profile tunnel</code>，Cloudflare 隧道）。</p></div>
+          <div class="detail"><b>首次绑定</b><p>首次启动在日志或 <code>/data/bootstrap-token</code> 打印一次性令牌；浏览器打开 <code>http://127.0.0.1:8787</code> 粘贴令牌，第一台设备成为管理员。</p></div>
+          <div class="detail"><b>数据与升级</b><p>所有状态在 <code>ops_agent_data</code> 卷里，备份即备份该卷；升级执行 <code>pull</code> 后 <code>up -d</code>，数据不丢。</p></div>
+          <div class="detail"><b>健康检查</b><p><code>/api/health</code>、<code>/api/ready</code> 与 <code>/api/doctor</code>；<code>docker stop</code> 会把在途运行标记为 <code>cancelled</code> 后优雅退出。</p></div>
+          <div class="detail"><b>安全默认值</b><p>容器内拒绝 <code>OPS_AGENT_DISABLE_API_AUTH=1</code>；新部署不再播种占位服务器；公网前在「远程访问」面板通过就绪检查。</p></div>
+        </div>
+
+        <div class="code-card mt-24">
+          <div class="code-bar"><span>deploy/docker-compose.yml</span><span>在仓库根目录执行</span></div>
+          <pre><code>cp .env.example .env
+docker compose --env-file .env -f deploy/docker-compose.yml pull
+docker compose --env-file .env -f deploy/docker-compose.yml up -d
+docker compose --env-file .env -f deploy/docker-compose.yml logs api</code></pre>
+        </div>
+
+        <p class="small mt-24">完整说明、局域网/公网/隧道配置与安全清单见 <a class="text-link" href="https://github.com/xiaopingyi/youji/blob/main/deploy/README.md">deploy/README.md</a>；接入流程与角色说明见 <a class="text-link" href="docs.html#multi-device">文档</a>。</p>
       </section>
 
       <section class="install">
@@ -246,13 +276,22 @@
           </details>
           <details class="faq-item">
             <summary><h3>升级会保留数据吗？</h3><span aria-hidden="true"></span></summary>
-            <div class="faq-answer">数据保存在本机 SQLite 文件（默认 <code>~/.ops-agent/ops-agent.db</code>），凭据主密钥托管于 macOS Keychain / Windows DPAPI（<code>safeStorage</code>）。升级前建议先备份数据目录。</div>
+            <div class="faq-answer">本机模式下数据保存在本机 SQLite 文件（默认 <code>~/.ops-agent/ops-agent.db</code>），凭据主密钥托管于 macOS Keychain / Windows DPAPI（<code>safeStorage</code>）；连接远程服务器时数据保存在服务器数据卷，升级前备份该卷。升级前建议先备份数据目录。</div>
           </details>
           <details class="faq-item">
             <summary><h3>可以在服务器上部署成多人服务吗？</h3><span aria-hidden="true"></span></summary>
-            <div class="faq-answer">当前版本定位单实例自托管，多台已授权设备共享同一份数据与会话；不提供用户账号或数据隔离。当前只支持 SQLite 单进程，不要同时启动多个 API/worker 实例写同一数据目录。</div>
+            <div class="faq-answer">可以部署为单实例自托管服务（Docker / NAS / 云服务器），多台已授权设备共享同一份数据与会话；没有用户账号或数据隔离，设备角色（管理员 / 可执行 / 只读）只限制操作能力。首次绑定用一次性 bootstrap 令牌，新设备需管理员在已授权设备的「设置 → 连接与设备」核对配对码并批准。只支持 SQLite 单进程，不要同时启动多个 API/worker 实例写同一数据目录。</div>
+          </details>
+          <details class="faq-item">
+            <summary><h3>有公开的 Docker 镜像吗？怎么部署？</h3><span aria-hidden="true"></span></summary>
+            <div class="faq-answer">有，公开镜像为 <code>ghcr.io/xiaopingyi/youji:latest</code>，支持 linux/amd64 与 linux/arm64。在仓库根目录执行 <code>docker compose --env-file .env -f deploy/docker-compose.yml pull</code> 与 <code>up -d</code>；支持仅本机、公网 + 域名（Caddy 自动证书）与无公网 Cloudflare 隧道三种方式。完整步骤见 <a class="text-link" href="https://github.com/xiaopingyi/youji/blob/main/deploy/README.md">deploy/README.md</a> 与<a class="text-link" href="docs.html#deploy">文档</a>。</div>
+          </details>
+          <details class="faq-item">
+            <summary><h3>多台设备怎么接入？需要账号吗？</h3><span aria-hidden="true"></span></summary>
+            <div class="faq-answer">不需要账号。桌面端首次启动选择「本机使用」或「连接服务器」；新设备发送接入请求并显示 6 位配对码，管理员在已授权设备的「设置 → 连接与设备」核对配对码、选择角色（管理员 / 可执行 / 只读）后批准或拒绝。设备凭证保存在浏览器或系统钥匙串，撤销后立即失效。</div>
           </details>
         </div>
+        <p class="small mt-24">YOUJI 以 <a class="text-link" href="https://github.com/xiaopingyi/youji/blob/main/LICENSE">AGPL-3.0-only</a> 许可开源，源码仓库为 <a class="text-link" href="https://github.com/xiaopingyi/youji">xiaopingyi/youji</a>。</p>
       </section>
     </div>
 
@@ -285,6 +324,7 @@
           <a href="logo.html">品牌标识</a>
           <a href="download.html">下载与安装</a>
           <a href="docs.html">文档</a>
+          <a href="https://github.com/xiaopingyi/youji">GitHub 仓库</a>
         </div>
         <div class="foot-col">
           <h3>开始</h3>
@@ -301,7 +341,7 @@
         </div>
       </div>
       <div class="foot-bottom">
-        <span>© 2026 YOUJI</span>
+        <span>© 2026 YOUJI · AGPL-3.0-only</span>
         <span>LOCAL-FIRST · APPROVAL-GATED · REPLAYABLE</span>
       </div>
     </div>
