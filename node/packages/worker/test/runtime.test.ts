@@ -5,12 +5,13 @@ import { eq } from 'drizzle-orm'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { RemoteAgentTools } from '@ops-agent/core-app'
-import { REMOTE_AGENT_TOOLS } from '@ops-agent/core-app'
+import { createRpcBatchBServices, REMOTE_AGENT_TOOLS } from '@ops-agent/core-app'
 import type { AgentTool, ChatRequest, ChatResponse, ModelClient } from '@ops-agent/core-agent'
 import {
   appendSessionEvent,
   applySchema,
   approvals,
+  clientToolCalls,
   createCommandPolicyRule,
   createCustomTool,
   createRun,
@@ -295,6 +296,70 @@ describe('run runtime', () => {
         .every((tool) => tool.read_only),
     ).toBe(true)
     expect(runtime.tools.map((tool) => tool.name)).toContain('workspace_shell')
+  })
+
+  it('AskUserQuestion 字符串/损坏 JSON 参数会规范化，回答后继续运行', async () => {
+    const db = createDatabase()
+    addSession(db)
+    const run = createRun(db, { sessionId: 's-1', question: '需要你拍板' })
+    const malformedQuestions =
+      '[{"header": "堡垒机菜单", "question": "堡垒机交互的真实步骤是哪一套？", "options": [{"label": "0 → 0 → 0 → 1 → 是", "description": "按你刚才描述的，连续三次选 0、再选 1、确认"], "options_note": "", "label2": null}, {"label": "0 → 输IP → 0 → 1 → 回车", "description": "用已存在的「残联设备网关」流程（第2步直接输入设备IP）"}]}, {"header": "认证方式", "question": "用的是什么认证？", "options": [{"label": "密码", "description": "需要重新保存密码"}, {"label": "密钥/免密", "description": "直接放行"}]}]'
+    const requests: ChatRequest[] = []
+    const runtime = buildRunRuntime({
+      db,
+      exec: async () => ({ stdout: '', stderr: '', code: 0 }),
+      model: {
+        chat: async (request) => {
+          requests.push(structuredClone(request))
+          if (requests.length === 1) {
+            return toolCall('AskUserQuestion', { questions: malformedQuestions })
+          }
+          return answer('已收到你的回答')
+        },
+      },
+    })
+
+    const first = (await runtime.execute(run.id)) as { status: string }
+    expect(first.status).toBe('waiting_client_tool')
+    const required = listRunEvents(db, run.id).find(
+      (event) => event.kind === 'client_tool_required',
+    )
+    const args = required?.payload.arguments as { questions: unknown }
+    expect(Array.isArray(args.questions)).toBe(true)
+    expect(args.questions).toHaveLength(2)
+    expect((args.questions as Array<{ options: unknown[] }>)[0]!.options).toHaveLength(2)
+
+    const stored = db
+      .select()
+      .from(clientToolCalls)
+      .where(eq(clientToolCalls.runId, run.id))
+      .get()
+    expect(stored?.status).toBe('pending')
+    expect(
+      Array.isArray((stored?.arguments as { questions?: unknown }).questions),
+    ).toBe(true)
+
+    const callId = String(required?.payload.call_id ?? '')
+    const resultService = createRpcBatchBServices(db)['runs.client-tools.result'] as {
+      create: (payload: Record<string, unknown>) => unknown
+    }
+    resultService.create({
+      run_id: run.id,
+      call_id: callId,
+      content: '用户回答：\n1. 堡垒机交互的真实步骤是哪一套？\n   回答：0 → 0 → 0 → 1 → 是',
+      is_error: false,
+    })
+    expect(getRun(db, run.id)?.status).toBe('queued')
+
+    const second = (await runtime.execute(run.id)) as { status: string }
+    expect(second.status).toBe('succeeded')
+    expect(getRun(db, run.id)?.answer).toBe('已收到你的回答')
+    expect(
+      requests[1]?.messages.some(
+        (message) =>
+          message.role === 'tool' && message.content?.includes('0 → 0 → 0 → 1 → 是'),
+      ),
+    ).toBe(true)
   })
 
   it('executes a plain answer end to end', async () => {

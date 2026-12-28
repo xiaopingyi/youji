@@ -177,6 +177,7 @@ export const cases = [
     async run(ctx) {
       const title = uniqueTitle('E2E-E3');
       const session = await api.createSession(ctx, { title, permission_mode: 'full' });
+      await ensureServerTarget(ctx, 'e2e');
       await openApp(ctx);
       await openSessionByTitle(ctx, title);
 
@@ -604,6 +605,102 @@ export const cases = [
         request.system.includes(marker),
         '智能体提示词没有进入系统提示',
       );
+    },
+  },
+  {
+    id: 'E13',
+    name: '客户端提问：字符串/损坏 JSON 容错与自由输入',
+    priority: 'P2',
+    timeout: 240000,
+    async run(ctx) {
+      const title = uniqueTitle('E2E-E13');
+      const session = await api.createSession(ctx, { title, permission_mode: 'full' });
+      await ensureServerTarget(ctx, 'e2e');
+      await openApp(ctx);
+      await openSessionByTitle(ctx, title);
+
+      const malformed =
+        '[{"header": "堡垒机菜单", "question": "堡垒机交互的真实步骤是哪一套？", "options": [{"label": "0 → 0 → 0 → 1 → 是", "description": "按你刚才描述的，连续三次选 0、再选 1、确认"], "options_note": "", "label2": null}, {"label": "0 → 输IP → 0 → 1 → 回车", "description": "用已存在的「残联设备网关」流程（第2步直接输入设备IP）"}]}, {"header": "认证方式", "question": "用的是什么认证？", "options": [{"label": "密码", "description": "需要重新保存密码"}, {"label": "密钥/免密", "description": "直接放行"}]}]';
+      ctx.stub.reset([
+        { type: 'tool_call', name: 'AskUserQuestion', arguments: { questions: malformed } },
+        { type: 'text', content: 'E2E-E13-已收到选项回答' },
+      ]);
+      await sendMessage(ctx, '需要你拍板');
+      const run = await waitFor(
+        async () => {
+          const runs = await api.listRuns(ctx, session.id);
+          return runs.find((item) => item.question === '需要你拍板') ?? null;
+        },
+        { timeout: 30000, label: '会话运行创建' },
+      );
+      await api.waitRun(ctx, run.id, ['waiting_client_tool'], 60000);
+
+      const card = ctx.page.locator('.ask-user-question').first();
+      await card.waitFor({ state: 'visible', timeout: 30000 });
+      const options = card.locator('.ask-user-option');
+      await options.first().waitFor({ state: 'visible', timeout: 10000 });
+      assert.equal(await options.count(), 2, '损坏 JSON 的问题没有恢复出选项');
+      await card
+        .locator('.ask-user-option-label', { hasText: '0 → 0 → 0 → 1 → 是' })
+        .first()
+        .waitFor({ state: 'visible', timeout: 10000 });
+      await options.first().click();
+      await card
+        .getByText('用的是什么认证？')
+        .first()
+        .waitFor({ state: 'visible', timeout: 15000 });
+      await card.locator('.ask-user-option').first().click();
+      await card
+        .locator('.ask-user-question-footer button')
+        .filter({ hasText: '提交' })
+        .first()
+        .click();
+
+      const done = await api.waitRun(ctx, run.id, ['succeeded', 'failed'], 90000);
+      assert.equal(done.status, 'succeeded', done.error || '提交后运行失败');
+      const submitted = ctx.stub.state.requests.find((item) =>
+        item.last.includes('0 → 0 → 0 → 1 → 是'),
+      );
+      assert.ok(submitted, '选项答案没有进入后续模型请求');
+      await waitText(ctx, 'E2E-E13-已收到选项回答', 30000);
+
+      ctx.stub.reset([
+        {
+          type: 'tool_call',
+          name: 'AskUserQuestion',
+          arguments: { questions: '请告诉我你想用哪个端口？' },
+        },
+        { type: 'text', content: 'E2E-E13-已收到自由回答' },
+      ]);
+      await sendMessage(ctx, '再问一次');
+      const run2 = await waitFor(
+        async () => {
+          const runs = await api.listRuns(ctx, session.id);
+          return runs.find((item) => item.question === '再问一次') ?? null;
+        },
+        { timeout: 30000, label: '第二次运行创建' },
+      );
+      await api.waitRun(ctx, run2.id, ['waiting_client_tool'], 60000);
+
+      const card2 = ctx.page.locator('.ask-user-question').last();
+      await card2.waitFor({ state: 'visible', timeout: 30000 });
+      await card2
+        .getByText('请告诉我你想用哪个端口？')
+        .first()
+        .waitFor({ state: 'visible', timeout: 10000 });
+      const input = card2.locator('input.ask-user-question-custom').first();
+      await input.fill('8080');
+      await card2
+        .locator('.ask-user-question-footer button')
+        .filter({ hasText: '提交' })
+        .first()
+        .click();
+
+      const done2 = await api.waitRun(ctx, run2.id, ['succeeded', 'failed'], 90000);
+      assert.equal(done2.status, 'succeeded', done2.error || '自由回答提交后运行失败');
+      const submitted2 = ctx.stub.state.requests.find((item) => item.last.includes('8080'));
+      assert.ok(submitted2, '自由输入答案没有进入后续模型请求');
+      await waitText(ctx, 'E2E-E13-已收到自由回答', 30000);
     },
   },
 ];
