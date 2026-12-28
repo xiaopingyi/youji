@@ -171,6 +171,24 @@ describe('context tools', () => {
     expect(empty.isError).toBe(true)
   })
 
+  it('search_tools 能检索到配置修改工具 config_plan/config_apply', async () => {
+    const db = createDatabase()
+    const runtime = buildRunRuntime({ db, model, permissionMode: 'auto' })
+    const tool = runtime.tools.find((item) => item.name === 'search_tools')
+    expect(tool).toBeTruthy()
+
+    const result = await runtime.callTool(
+      tool!,
+      { query: '修改服务器连接配置 跳板 认证方式', top_k: 5 },
+      null,
+    )
+    expect(result.isError).toBeFalsy()
+    const payload = JSON.parse(result.content) as { matches: Array<{ name: string }> }
+    const matched = payload.matches.map((item) => item.name)
+    expect(matched).toContain('config_plan')
+    expect(matched).toContain('config_apply')
+  })
+
   it('search_project_context 汇总记忆/知识/其他会话，并可读取原文', async () => {
     const db = createDatabase()
     const workspace = createWorkspace(db, { name: '项目' })

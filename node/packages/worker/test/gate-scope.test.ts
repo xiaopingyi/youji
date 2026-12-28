@@ -611,4 +611,26 @@ describe('gate diagnostic scope boundaries', () => {
     expect(isPrivateDataTool({ name: 'wiki_read' })).toBe(true)
     expect(isPrivateDataTool({ name: 'mcp__logs__tail' })).toBe(true)
   })
+
+  it('config_apply 始终需要人工审批，config_plan 只读放行', () => {
+    const configApply: AgentTool = {
+      name: 'config_apply',
+      read_only: false,
+      requires_approval: true,
+      executor: 'server',
+    }
+    const configPlan: AgentTool = {
+      name: 'config_plan',
+      read_only: true,
+      requires_approval: false,
+      executor: 'server',
+    }
+    for (const mode of ['auto', 'full']) {
+      const { evaluate } = setup(mode)
+      expect(evaluate(configApply, { plan_id: 'plan-1' })).toMatchObject({ effect: 'ask' })
+      expect(evaluate(configPlan, { title: '计划', operations: [] })).toMatchObject({
+        effect: 'allow',
+      })
+    }
+  })
 })

@@ -1,7 +1,15 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
-import { applySchema, createAgent, getSecret, listAgents, openDatabase, publishAgent, appState } from '@ops-agent/core-db'
+import {
+  applySchema,
+  createAgent,
+  getSecret,
+  listAgents,
+  openDatabase,
+  publishAgent,
+  appState,
+} from '@ops-agent/core-db'
 import { seedBuiltinExperts } from '@ops-agent/core-app'
 import { describe, expect, it } from 'vitest'
 
@@ -163,6 +171,37 @@ describe('seedBuiltinExperts catalog split migration', () => {
 
       // 再次调用幂等，不重复创建
       expect(seedBuiltinExperts(db)).toBe(0)
+    } finally {
+      sqlite.close()
+    }
+  })
+
+  it('upgrades existing 连接配置专家 prompt to support updates', () => {
+    const { db, sqlite } = createTestDb()
+    try {
+      const legacy = createAgent(db, {
+        name: '连接配置专家',
+        description: '旧描述',
+        draftConfig: {
+          catalog_key: 'config-assistant',
+          base_prompt: '旧提示词：第一版只支持新建；修改、删除和凭据轮换引导用户去设置页操作。',
+          tools: ['config_list', 'config_plan', 'config_apply'],
+        },
+      })
+      publishAgent(db, legacy.id)
+      for (const key of [
+        'experts_seeded',
+        'experts_model_split_v1',
+        'experts_model_delete_tool_v1',
+      ]) {
+        db.insert(appState).values({ key, valueJson: true }).run()
+      }
+
+      seedBuiltinExperts(db)
+      const updated = listAgents(db).find((agent) => agent.id === legacy.id)
+      const draft = (updated?.draftConfig ?? {}) as Record<string, unknown>
+      expect(String(draft.base_prompt)).toContain('update_')
+      expect(String(draft.base_prompt)).not.toContain('第一版只支持新建')
     } finally {
       sqlite.close()
     }

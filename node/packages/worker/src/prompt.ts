@@ -45,6 +45,9 @@ const STEP_NARRATION_HINT = `执行与过程说明：
 const MEMORY_HINT =
   '记忆：当用户明确陈述或工具结果证实时，如果出现稳定事实（版本、路径、端口、部署位置、配置项、依赖关系），调用 remember_fact 记录，每次最多 3 条；entity/predicate 简短稳定，environment 填服务器别名。不要记录临时状态、日志原文、未确认的猜测，也不要写入密码、Token 或私钥。'
 
+const CONFIG_HINT =
+  '配置变更：新增或修改服务器、接入节点（跳板/堡垒机）、交互流程、连接链路等配置时，使用 config_list 查询现有对象，再用 config_plan 生成计划（支持 create_* 与 update_*，计划会展示变更前后对比），向用户展示计划并确认后调用 config_apply 执行；config_apply 始终需要人工审批。如果当前工具列表里没有 config_plan/config_apply，先调用 search_tools 检索 config_plan，不要因为看不到就认为没有写接口，也不要让用户手动去设置页改；需要密码时在计划中通过 secret_requests 让用户在计划卡片填写，绝不在聊天里索取或接收明文密码。'
+
 export interface PromptDeps {
   db: OpsDatabase
   systemPrompt?: string
@@ -97,6 +100,7 @@ export function createSystemPrompt(deps: PromptDeps): (runId: string) => string 
         REQUEST_SCOPE_HINT,
         STEP_NARRATION_HINT,
         MEMORY_HINT,
+        CONFIG_HINT,
         hostHint,
         brief,
       ]

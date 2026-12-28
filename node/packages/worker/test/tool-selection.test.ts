@@ -42,4 +42,17 @@ describe('task tool visibility', () => {
       ),
     ).toBe(false)
   })
+  it('配置相关提问会加载配置查询与计划/执行工具', () => {
+    const configTools: AgentTool[] = [
+      { name: 'config_list', description: '查询配置对象', parameters: { type: 'object' } },
+      { name: 'config_plan', description: '生成配置变更计划', parameters: { type: 'object' } },
+      { name: 'config_apply', description: '执行配置计划', parameters: { type: 'object' } },
+    ]
+    const names = selectVisibleTools([...tools, ...configTools], '修改服务器配置', 12000).map(
+      (tool) => tool.name,
+    )
+    expect(names).toContain('config_list')
+    expect(names).toContain('config_plan')
+    expect(names).toContain('config_apply')
+  })
 })

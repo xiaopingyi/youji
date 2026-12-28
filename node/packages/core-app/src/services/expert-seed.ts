@@ -27,6 +27,7 @@ interface ExpertEntry {
 const CATALOG = experts as ExpertEntry[]
 const MODEL_SPLIT_STATE_KEY = 'experts_model_split_v1'
 const MODEL_DELETE_TOOL_STATE_KEY = 'experts_model_delete_tool_v1'
+const CONFIG_UPDATE_STATE_KEY = 'experts_config_update_v1'
 
 function flagEnabled(db: OpsDatabase, key: string): boolean {
   const row = db.select().from(appState).where(eq(appState.key, key)).get()
@@ -79,6 +80,7 @@ export function seedBuiltinExperts(db: OpsDatabase): number {
     setFlag(db, 'experts_seeded')
     setFlag(db, MODEL_SPLIT_STATE_KEY)
     setFlag(db, MODEL_DELETE_TOOL_STATE_KEY)
+    setFlag(db, CONFIG_UPDATE_STATE_KEY)
     return created
   }
 
@@ -130,6 +132,24 @@ export function seedBuiltinExperts(db: OpsDatabase): number {
       }
     }
     setFlag(db, MODEL_DELETE_TOOL_STATE_KEY)
+  }
+
+  // 内置「连接配置专家」升级为支持修改已有配置；仅替换仍为旧版内置提示词的专家，保留用户自定义。
+  if (!flagEnabled(db, CONFIG_UPDATE_STATE_KEY)) {
+    const connCatalog = CATALOG.find((item) => item.key === 'config-assistant')
+    const existingConn = byCatalogKey.get('config-assistant')
+    if (connCatalog && existingConn) {
+      const draft = (existingConn.draftConfig ?? {}) as Record<string, unknown>
+      const prompt = typeof draft.base_prompt === 'string' ? draft.base_prompt : ''
+      if (prompt.includes('第一版只支持新建')) {
+        updateAgent(db, existingConn.id, {
+          description: connCatalog.description,
+          draftConfig: { ...draft, ...connCatalog.draft_config },
+        })
+        publishAgent(db, existingConn.id)
+      }
+    }
+    setFlag(db, CONFIG_UPDATE_STATE_KEY)
   }
 
   return created

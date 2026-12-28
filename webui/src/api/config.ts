@@ -1,12 +1,29 @@
 import { request } from './client'
 
+export interface ConfigPlanChange {
+  field: string
+  label: string
+  before?: unknown
+  after?: unknown
+  before_label?: string | null
+  after_label?: string | null
+}
+
 export interface ConfigPlanStep {
   seq: number
   op: string
   ref?: string
   title: string
+  summary?: string
   status: string
   error?: string
+  changes?: ConfigPlanChange[]
+}
+
+export interface ConfigPlanIssue {
+  index?: number
+  field?: string
+  message?: string
 }
 
 export interface ConfigPlanSecretRequest {
@@ -22,8 +39,8 @@ export interface ConfigPlanInfo {
   status: string
   summary?: string
   steps: ConfigPlanStep[]
-  missing: string[]
-  conflicts: string[]
+  missing: Array<string | ConfigPlanIssue>
+  conflicts: Array<string | ConfigPlanIssue>
   warnings: string[]
   secret_requests: ConfigPlanSecretRequest[]
   plan_hash?: string
