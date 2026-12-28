@@ -79,11 +79,50 @@ export function migrateOpsMonitoring(sqlite: BetterSqlite3.Database): string[] {
   return ensureColumns(sqlite, 'app_settings', [
     ['ops_monitoring_enabled', 'INTEGER NOT NULL DEFAULT 0'],
     ['default_permission_mode', "VARCHAR(16) NOT NULL DEFAULT 'auto'"],
-    ['proxy_mode', "VARCHAR(16) NOT NULL DEFAULT 'system'"],
+    ['proxy_mode', "VARCHAR(16) NOT NULL DEFAULT 'direct'"],
     ['proxy_url', 'VARCHAR(500)'],
     ['proxy_username', 'VARCHAR(200)'],
     ['proxy_no_proxy', 'TEXT'],
   ])
+}
+
+/** 模型服务商独立代理模式：inherit（跟随全局）/ direct（直连）/ proxy（强制走代理）。 */
+export function migrateModelProviderProxy(sqlite: BetterSqlite3.Database): string[] {
+  return ensureColumns(sqlite, 'model_providers', [
+    ['proxy_mode', "VARCHAR(16) NOT NULL DEFAULT 'inherit'"],
+  ])
+}
+
+/**
+ * 一次性把旧默认值 system 迁移到新语义：
+ * - 已保存手动代理地址（proxy_url 非空）的旧配置视为「手动代理」；
+ * - 其余旧默认 system 视为「直连」，不再隐式继承启动 shell 的代理环境变量。
+ * 通过 app_state 标记保证只执行一次，之后用户显式选择「跟随系统」不会被覆盖。
+ */
+export function migrateProxyDefaults(sqlite: BetterSqlite3.Database): string[] {
+  if (!hasTable(sqlite, 'app_settings')) return []
+  if (!hasTable(sqlite, 'app_state')) return []
+  const marker = sqlite
+    .prepare('SELECT 1 AS present FROM app_state WHERE key = ?')
+    .get('proxy_defaults_v1') as { present?: number } | undefined
+  if (marker?.present) return []
+  const changes: string[] = []
+  const toCustom = sqlite
+    .prepare(
+      "UPDATE app_settings SET proxy_mode = 'custom' WHERE proxy_mode = 'system' AND proxy_url IS NOT NULL AND TRIM(proxy_url) <> ''",
+    )
+    .run().changes
+  if (toCustom > 0) changes.push(`proxy_system_to_custom:${toCustom}`)
+  const toDirect = sqlite
+    .prepare("UPDATE app_settings SET proxy_mode = 'direct' WHERE proxy_mode = 'system'")
+    .run().changes
+  if (toDirect > 0) changes.push(`proxy_system_to_direct:${toDirect}`)
+  sqlite
+    .prepare(
+      "INSERT OR REPLACE INTO app_state (key, value_json, updated_at) VALUES (?, ?, datetime('now'))",
+    )
+    .run('proxy_defaults_v1', JSON.stringify({ changes }))
+  return changes
 }
 
 /** Wiki 版本保存结构化事实与来源快照，回滚时不再只剩 Markdown。 */

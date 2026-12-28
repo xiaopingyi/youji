@@ -119,16 +119,20 @@ export function ProxySection() {
     )
   }
 
+  const savedUrlHint =
+    info?.url && mode === 'system'
+      ? `已保存手动代理地址 ${info.url}，切换到「手动代理」即可使用。`
+      : ''
   const systemHint = info?.system_proxy_detected
-    ? `当前检测到系统代理（${SOURCE_LABELS[info.system_proxy_source]}）：${info.system_proxy_detected}`
-    : '当前未检测到系统代理，将默认直连；开启 Clash / Surge 等系统代理后会自动生效。'
+    ? `当前检测到系统代理（${SOURCE_LABELS[info.system_proxy_source]}）：${info.system_proxy_detected}${savedUrlHint ? `；${savedUrlHint}` : ''}`
+    : `当前未检测到系统代理，将默认直连；桌面端不继承启动 shell 的代理环境变量，服务端部署时读取 HTTPS_PROXY / HTTP_PROXY 环境变量。${savedUrlHint}`
 
   return (
     <div className="settings-form-panels">
       <SettingsPanel
         icon={<GlobalOutlined />}
         title="出站网络代理"
-        description="作用于大模型对话、模型目录拉取、连通性测试与联网工具；SSH 服务器连接不受影响，保存后立即生效。"
+        description="全局默认代理；每个模型服务可在「模型连接」中单独选择跟随全局 / 直连 / 走代理。SSH 服务器连接不受影响，保存后立即生效。"
         extra={
           <Space size={8}>
             <Button
@@ -159,7 +163,7 @@ export function ProxySection() {
                 ? systemHint
                 : mode === 'custom'
                   ? '手动指定代理地址；如代理本身需要鉴权可填写用户名与密码。'
-                  : '强制直连，忽略系统代理与环境变量。'
+                  : '始终直连，忽略系统代理、环境变量与手动代理地址。'
             }
             control={
               <Segmented<ProxyMode>
@@ -248,7 +252,7 @@ export function ProxySection() {
             <SettingsRow
               icon={<SafetyCertificateOutlined />}
               title="不走代理（选填）"
-              description="默认自动直连本机、局域网、内网短主机名及已连接的 VPN/组网网段（含 Tailscale、ZeroTier 等）；可额外填写其他直连域名或网段，逗号分隔。"
+              description="默认自动直连本机、局域网、内网短主机名、解析到内网 IP 的域名及已连接的 VPN/组网网段（含 Tailscale、ZeroTier 等）；可额外填写其他直连域名或网段，逗号分隔。"
               control={
                 <Input
                   aria-label="不走代理名单"

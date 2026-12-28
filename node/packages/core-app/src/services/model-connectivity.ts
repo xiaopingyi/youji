@@ -13,6 +13,7 @@ import { formatErrorWithCause } from '@ops-agent/core-agent'
 import { RpcError } from '@ops-agent/rpc'
 
 import { ModelMetadataError, detectModelCapabilities, fetchModels } from './model-metadata'
+import { createProviderFetch, resolveProxyForUrl } from './outbound-proxy'
 
 /**
  * 模型服务连通性（RPC Goal 收尾）：拉取模型目录、探测上下文能力、聊天/嵌入连通性测试。
@@ -66,7 +67,9 @@ async function chatPing(options: {
   apiKey: string
   protocol: string
   model: string
+  proxyMode?: string | null
 }): Promise<{ ok: boolean; latency_ms: number; reply?: string; error?: string }> {
+  const fetchImpl = createProviderFetch(options.proxyMode)
   const base = options.baseUrl.replace(/\/+$/, '')
   const protocol = options.protocol === 'anthropic' ? 'anthropic' : 'openai'
   const url = protocol === 'anthropic' ? `${base}/messages` : `${base}/chat/completions`
@@ -92,7 +95,7 @@ async function chatPing(options: {
         }
   const startedAt = Date.now()
   try {
-    const response = await fetch(url, {
+    const response = await fetchImpl(url, {
       method: 'POST',
       headers,
       body: JSON.stringify(body),
@@ -135,9 +138,23 @@ export function createModelConnectivityService(db: OpsDatabase, deps: ModelConne
               apiKey: providerKey(db, deps, provider.id) ?? 'not-needed',
               protocol: entry.protocol ?? provider.protocol,
               model: entry.modelId,
+              proxyMode: provider.proxyMode,
             })
           : { ok: false, latency_ms: 0, error: '该连接还没有模型，请先在模型目录中添加' }
-        return { provider: provider.id, chat, embedding: {} }
+        const resolution = await resolveProxyForUrl(provider.baseUrl, {
+          providerMode: provider.proxyMode,
+        })
+        return {
+          provider: provider.id,
+          chat,
+          embedding: {},
+          proxy: {
+            mode: provider.proxyMode ?? 'inherit',
+            effective_proxy: resolution.effectiveProxy,
+            bypassed: resolution.bypassed,
+            reason: resolution.reason,
+          },
+        }
       },
       async detect(payload: Record<string, unknown> | undefined) {
         const provider = requireProvider(db, String(payload?.provider_id ?? ''))
@@ -147,6 +164,7 @@ export function createModelConnectivityService(db: OpsDatabase, deps: ModelConne
           baseUrl: provider.baseUrl,
           apiKey: providerKey(db, deps, provider.id),
           model,
+          proxyMode: provider.proxyMode,
         }).catch((error) => {
           throw new RpcError('invalid_argument', failure(error))
         })
@@ -169,6 +187,7 @@ export function createModelConnectivityService(db: OpsDatabase, deps: ModelConne
           baseUrl: provider.baseUrl,
           apiKey: providerKey(db, deps, provider.id),
           protocol: provider.protocol,
+          proxyMode: provider.proxyMode,
         }).catch((error) => {
           throw new RpcError('invalid_argument', failure(error))
         })
@@ -199,7 +218,9 @@ export function createModelConnectivityService(db: OpsDatabase, deps: ModelConne
           String(payload?.api_key ?? '').trim() ||
           (provider ? providerKey(db, deps, provider.id) : null)
         const protocol = String(payload?.protocol ?? '').trim() || provider?.protocol || 'openai'
-        const fetched = await fetchModels({ baseUrl, apiKey, protocol }).catch((error) => {
+        const proxyMode =
+          String(payload?.proxy_mode ?? '').trim() || provider?.proxyMode || 'inherit'
+        const fetched = await fetchModels({ baseUrl, apiKey, protocol, proxyMode }).catch((error) => {
           throw new RpcError('invalid_argument', failure(error))
         })
         const existing = provider
@@ -228,8 +249,21 @@ export function createModelConnectivityService(db: OpsDatabase, deps: ModelConne
           apiKey: providerKey(db, deps, provider.id) ?? 'not-needed',
           protocol: entry.protocol ?? provider.protocol,
           model: entry.modelId,
+          proxyMode: provider.proxyMode,
         })
-        return { entry_id: entry.id, ...chat }
+        const resolution = await resolveProxyForUrl(provider.baseUrl, {
+          providerMode: provider.proxyMode,
+        })
+        return {
+          entry_id: entry.id,
+          ...chat,
+          proxy: {
+            mode: provider.proxyMode ?? 'inherit',
+            effective_proxy: resolution.effectiveProxy,
+            bypassed: resolution.bypassed,
+            reason: resolution.reason,
+          },
+        }
       },
     },
     'settings.embedding': {
@@ -247,12 +281,15 @@ export function createModelConnectivityService(db: OpsDatabase, deps: ModelConne
           readKey(db, deps, 'secret://embedding/default/apiKey') ||
           'not-needed'
         try {
-          const response = await fetch(`${baseUrl.replace(/\/+$/, '')}/embeddings`, {
-            method: 'POST',
-            headers: { 'content-type': 'application/json', authorization: `Bearer ${apiKey}` },
-            body: JSON.stringify({ model, input: ['连接测试'] }),
-            signal: AbortSignal.timeout(15_000),
-          })
+          const response = await createProviderFetch('inherit')(
+            `${baseUrl.replace(/\/+$/, '')}/embeddings`,
+            {
+              method: 'POST',
+              headers: { 'content-type': 'application/json', authorization: `Bearer ${apiKey}` },
+              body: JSON.stringify({ model, input: ['连接测试'] }),
+              signal: AbortSignal.timeout(15_000),
+            },
+          )
           if (!response.ok) {
             const detail = (await response.text().catch(() => '')).slice(0, 300)
             return { ok: false, error: `HTTP ${response.status} ${detail}`.trim() }

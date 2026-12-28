@@ -317,6 +317,7 @@ export function useSettingsController(props: SettingsPageProps) {
             is_default: provider.is_default,
             enabled: provider.enabled,
             supports_tool_list_change: provider.supports_tool_list_change,
+            proxy_mode: provider.proxy_mode ?? 'inherit',
           }
         : {
             name: '',
@@ -326,6 +327,7 @@ export function useSettingsController(props: SettingsPageProps) {
             is_default: providers.length === 0,
             supports_tool_list_change: true,
             enabled: true,
+            proxy_mode: 'inherit',
           },
     )
     setProviderModalOpen(true)
@@ -341,6 +343,7 @@ export function useSettingsController(props: SettingsPageProps) {
       is_default: Boolean(values.is_default),
       enabled: Boolean(values.enabled),
       supports_tool_list_change: Boolean(values.supports_tool_list_change),
+      proxy_mode: values.proxy_mode || 'inherit',
     }
     if (values.api_key?.trim()) payload.api_key = values.api_key.trim()
     setSaving(true)

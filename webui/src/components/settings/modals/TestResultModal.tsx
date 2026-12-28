@@ -147,6 +147,21 @@ export function TestResultModal({ c }: { c: SettingsController }) {
                   : testModal.result.chat.error
               }
             />
+            {testModal.result.proxy && (
+              <Text type="secondary">
+                网络出口：
+                {testModal.result.proxy.effective_proxy
+                  ? `代理 ${testModal.result.proxy.effective_proxy}`
+                  : '直连'}
+                （
+                {testModal.result.proxy.mode === 'direct'
+                  ? '服务商直连'
+                  : testModal.result.proxy.mode === 'proxy'
+                    ? '服务商走代理'
+                    : '跟随全局'}
+                ）
+              </Text>
+            )}
             {testModal.result.embedding && (
             <Alert
               type={
