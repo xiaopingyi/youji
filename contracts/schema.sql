@@ -144,7 +144,7 @@ CREATE TABLE app_settings (
 	embedding_model VARCHAR(200), 
 	ops_monitoring_enabled BOOLEAN NOT NULL, 
 	default_permission_mode VARCHAR(16) NOT NULL DEFAULT 'auto', 
-	proxy_mode VARCHAR(16) NOT NULL DEFAULT 'system', 
+	proxy_mode VARCHAR(16) NOT NULL DEFAULT 'direct', 
 	proxy_url VARCHAR(500), 
 	proxy_username VARCHAR(200), 
 	proxy_no_proxy TEXT, 
@@ -769,6 +769,7 @@ CREATE TABLE model_providers (
 	supports_tool_list_change BOOLEAN NOT NULL, 
 	is_default BOOLEAN NOT NULL, 
 	enabled BOOLEAN NOT NULL, 
+	proxy_mode VARCHAR(16) NOT NULL DEFAULT 'inherit', 
 	created_at DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL, 
 	updated_at DATETIME DEFAULT CURRENT_TIMESTAMP NOT NULL, 
 	PRIMARY KEY (id)

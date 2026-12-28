@@ -369,7 +369,7 @@ describe('defaults and embedding settings', () => {
     const app = buildApp({ db, apiToken: null })
     const initial = await app.inject({ method: 'GET', url: '/api/settings/proxy' })
     expect(initial.statusCode).toBe(200)
-    expect(initial.json()).toMatchObject({ mode: 'system', has_password: false })
+    expect(initial.json()).toMatchObject({ mode: 'direct', has_password: false })
 
     const updated = await app.inject({
       method: 'PUT',
@@ -406,7 +406,7 @@ describe('defaults and embedding settings', () => {
     const gateway = createRpcGateway({ services: createRpcServices(db) })
 
     const initial = await gateway.invoke('settings.proxy.list', {})
-    expect(initial).toMatchObject({ mode: 'system', has_password: false })
+    expect(initial).toMatchObject({ mode: 'direct', has_password: false })
 
     const updated = await gateway.invoke('settings.proxy.update', {
       mode: 'custom',

@@ -8,6 +8,7 @@ import {
   createModelClient,
   type ModelClient,
 } from '@ops-agent/core-agent'
+import { createProviderFetch } from './outbound-proxy'
 import { redactText } from './redaction'
 
 /** 自然语言记忆操作：让模型判断写入/删除的范围、服务器与主题，不直接编辑事实行。 */
@@ -113,6 +114,7 @@ function resolveModel(
       baseUrl: provider.baseUrl,
       model: provider.model,
       protocol: provider.protocol,
+      fetchImpl: createProviderFetch(provider.proxyMode),
       ...(apiKey ? { apiKey } : {}),
     }),
     model: provider.model,

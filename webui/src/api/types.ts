@@ -969,6 +969,7 @@ export interface ModelProviderInfo {
   embedding_base_url: string | null
   embedding_model: string | null
   supports_tool_list_change: boolean
+  proxy_mode: ProviderProxyMode
   has_api_key: boolean
   has_embedding_api_key: boolean
   is_default: boolean
@@ -995,6 +996,7 @@ export interface ModelProviderPayload {
   clear_embedding_api_key?: boolean
   embedding_model?: string | null
   supports_tool_list_change?: boolean
+  proxy_mode?: ProviderProxyMode
   is_default?: boolean
   enabled?: boolean
 }
@@ -1393,6 +1395,7 @@ export interface SettingsDefaults {
 }
 
 export type ProxyMode = 'system' | 'custom' | 'direct'
+export type ProviderProxyMode = 'inherit' | 'direct' | 'proxy'
 
 export interface ProxySettingsInfo {
   mode: ProxyMode
@@ -1761,6 +1764,12 @@ export interface ProviderTestResult {
     latency_ms?: number
     reply?: string
     error?: string
+  }
+  proxy?: {
+    mode: ProviderProxyMode
+    effective_proxy: string | null
+    bypassed: boolean
+    reason: string
   }
   embedding?: {
     ok: boolean | null

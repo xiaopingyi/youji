@@ -7,6 +7,7 @@ import {
   type OpsDatabase,
 } from '@ops-agent/core-db'
 import { createModelClient, type ModelClient } from '@ops-agent/core-agent'
+import { createProviderFetch } from './outbound-proxy'
 import {
   decideCommandPolicy,
   hostMatches,
@@ -155,6 +156,7 @@ function resolveModel(
       baseUrl: provider.baseUrl,
       model: modelName,
       protocol: provider.protocol,
+      fetchImpl: createProviderFetch(provider.proxyMode),
       ...(apiKey ? { apiKey } : {}),
     }),
     model: entry?.displayName || modelName,

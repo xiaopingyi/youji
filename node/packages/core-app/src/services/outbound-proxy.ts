@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process'
+import dns from 'node:dns'
 import net from 'node:net'
 import os from 'node:os'
 import tls from 'node:tls'
@@ -10,10 +11,15 @@ import {
   deleteSecret,
   getAppSettings,
   getSecret,
+  normalizeProviderProxyMode,
   upsertAppSettings,
   upsertSecret,
   type OpsDatabase,
+  type ProviderProxyMode,
 } from '@ops-agent/core-db'
+
+export { normalizeProviderProxyMode }
+export type { ProviderProxyMode }
 
 export type ProxyMode = 'system' | 'custom' | 'direct'
 
@@ -58,7 +64,7 @@ const VALID_MODES = new Set<ProxyMode>(['system', 'custom', 'direct'])
 
 export function normalizeProxyMode(value: unknown): ProxyMode {
   const s = String(value ?? '').trim().toLowerCase()
-  return VALID_MODES.has(s as ProxyMode) ? (s as ProxyMode) : 'system'
+  return VALID_MODES.has(s as ProxyMode) ? (s as ProxyMode) : 'direct'
 }
 
 /**
@@ -201,7 +207,47 @@ function getLocalInterfaceCidrs(): string[] {
   return list
 }
 
-function isPrivateNetworkHost(hostname: string): boolean {
+function isPrivateIpv4(ip: string): boolean {
+  if (
+    matchesCidr(ip, '127.0.0.0/8') ||
+    matchesCidr(ip, '10.0.0.0/8') ||
+    matchesCidr(ip, '100.64.0.0/10') ||
+    matchesCidr(ip, '172.16.0.0/12') ||
+    matchesCidr(ip, '192.168.0.0/16') ||
+    matchesCidr(ip, '169.254.0.0/16') ||
+    matchesCidr(ip, '0.0.0.0/8') ||
+    matchesCidr(ip, '224.0.0.0/4') ||
+    matchesCidr(ip, '240.0.0.0/4')
+  ) {
+    return true
+  }
+  for (const cidr of getLocalInterfaceCidrs()) {
+    if (matchesCidr(ip, cidr)) return true
+  }
+  return false
+}
+
+/** 判断 IP 字面量是否属于本机/内网/保留网段（含 IPv4 映射的 IPv6）。 */
+export function isPrivateIpAddress(raw: string): boolean {
+  const ip = raw
+    .trim()
+    .toLowerCase()
+    .replace(/^\[|\]$/g, '')
+    .replace(/%.*$/, '')
+  if (!ip) return true
+  if (net.isIPv4(ip)) return isPrivateIpv4(ip)
+  if (net.isIPv6(ip)) {
+    if (ip === '::1' || ip === '::') return true
+    const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(ip)
+    if (mapped?.[1]) return isPrivateIpv4(mapped[1])
+    if (/^(?:fc|fd)[0-9a-f]{0,2}:/i.test(ip)) return true
+    if (/^fe[89ab][0-9a-f]?:/i.test(ip)) return true
+    return false
+  }
+  return false
+}
+
+export function isPrivateNetworkHost(hostname: string): boolean {
   const lower = hostname.toLowerCase().replace(/^\[|\]$/g, '')
   if (!lower) return true
   // 无点号的单段主机名（如 localhost、局域网主机名、Tailscale MagicDNS 短名）不可能是公网域名，默认直连
@@ -215,31 +261,65 @@ function isPrivateNetworkHost(hostname: string): boolean {
     lower.endsWith('.lan') ||
     lower.endsWith('.internal') ||
     lower.endsWith('.ts.net') ||
-    lower.endsWith('.home.arpa') ||
-    lower === '::1'
+    lower.endsWith('.home.arpa')
   ) {
     return true
   }
-  if (
-    lower === '127.0.0.1' ||
-    matchesCidr(lower, '127.0.0.0/8') ||
-    matchesCidr(lower, '10.0.0.0/8') ||
-    matchesCidr(lower, '100.64.0.0/10') ||
-    matchesCidr(lower, '172.16.0.0/12') ||
-    matchesCidr(lower, '192.168.0.0/16') ||
-    matchesCidr(lower, '169.254.0.0/16')
-  ) {
-    return true
-  }
-  if (ipv4ToInt(lower) !== null) {
-    for (const cidr of getLocalInterfaceCidrs()) {
-      if (matchesCidr(lower, cidr)) return true
-    }
-  }
-  if (/^(?:fc|fd|fe8|fe9|fea|feb)[0-9a-f]{1,2}:/i.test(lower)) {
-    return true
-  }
+  if (net.isIP(lower)) return isPrivateIpAddress(lower)
   return false
+}
+
+type DnsLookupResult = Array<{ address: string; family?: number }>
+type DnsLookup = (hostname: string) => Promise<DnsLookupResult>
+
+const DNS_CACHE_TTL_MS = 60_000
+const DNS_FAILURE_TTL_MS = 10_000
+const DNS_CACHE_MAX = 500
+const dnsCache = new Map<string, { at: number; private: boolean; ttl: number }>()
+let dnsLookupOverride: DnsLookup | null = null
+
+/** 仅用于测试：注入模拟 DNS 解析结果，传 null 恢复真实解析。 */
+export function setDnsLookupForTest(lookup: DnsLookup | null): void {
+  dnsLookupOverride = lookup
+  dnsCache.clear()
+}
+
+async function defaultDnsLookup(hostname: string): Promise<DnsLookupResult> {
+  const rows = await dns.promises.lookup(hostname, { all: true, verbatim: true })
+  return rows.map((row) => ({ address: row.address, family: row.family }))
+}
+
+/**
+ * 域名解析到内网/本机地址时也自动直连（例如公司内网域名 aibase.caict.ac.cn → 10.19.16.38）。
+ * 解析失败时返回 false，交给代理端解析，避免误伤只能通过代理访问的域名。
+ */
+export async function resolvesToPrivateNetwork(hostname: string): Promise<boolean> {
+  const key = hostname
+    .trim()
+    .toLowerCase()
+    .replace(/^\[|\]$/g, '')
+    .replace(/%.*$/, '')
+  if (!key) return true
+  if (isPrivateNetworkHost(key)) return true
+  if (net.isIP(key)) return false
+  const now = Date.now()
+  const cached = dnsCache.get(key)
+  if (cached && now - cached.at < cached.ttl) return cached.private
+  let isPrivate = false
+  let ttl = DNS_CACHE_TTL_MS
+  try {
+    const rows = await (dnsLookupOverride ?? defaultDnsLookup)(key)
+    isPrivate = rows.some((row) => isPrivateIpAddress(row.address))
+  } catch {
+    isPrivate = false
+    ttl = DNS_FAILURE_TTL_MS
+  }
+  if (dnsCache.size >= DNS_CACHE_MAX) {
+    const oldest = dnsCache.keys().next().value
+    if (oldest) dnsCache.delete(oldest)
+  }
+  dnsCache.set(key, { at: now, private: isPrivate, ttl })
+  return isPrivate
 }
 
 export function shouldBypassProxy(targetUrl: string, noProxyRaw = ''): boolean {
@@ -276,6 +356,20 @@ export function shouldBypassProxy(targetUrl: string, noProxyRaw = ''): boolean {
     if (hostname === hostPattern || hostname.endsWith(`.${hostPattern}`)) return true
   }
   return false
+}
+
+/** 同步规则（本机/内网字面量、NO_PROXY）之外，再检查域名解析结果是否落在内网。 */
+export async function shouldBypassProxyAsync(targetUrl: string, noProxyRaw = ''): Promise<boolean> {
+  if (shouldBypassProxy(targetUrl, noProxyRaw)) return true
+  let parsed: URL
+  try {
+    parsed = new URL(targetUrl)
+  } catch {
+    return true
+  }
+  const hostname = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '')
+  if (!hostname || net.isIP(hostname)) return false
+  return resolvesToPrivateNetwork(hostname)
 }
 
 let cachedSystemProxy: { at: number; info: SystemProxyInfo } | null = null
@@ -523,7 +617,7 @@ export function proxySettingsView(
 }
 
 let activeConfig: OutboundProxyConfig = {
-  mode: 'system',
+  mode: 'direct',
   url: '',
   username: '',
   password: '',
@@ -537,40 +631,63 @@ const directDispatcher = new Agent({
 let cachedProxyDispatcher: { signature: string; dispatcher: Dispatcher } | null = null
 let originalGlobalFetch: typeof globalThis.fetch | null = null
 
-function resolveDispatcherForUrl(
-  targetUrl: string,
+export interface ProxyResolution {
+  dispatcher: Dispatcher
+  effectiveProxy: string | null
+  bypassed: boolean
+  reason: string
+  providerMode: ProviderProxyMode
+  proxySource: 'custom' | 'system' | null
+}
+
+interface ProxyEndpoint {
+  rawUrl: string
+  username: string
+  password: string
+  noProxy: string
+  source: 'custom' | 'system'
+}
+
+function proxyEndpointFor(
   config: OutboundProxyConfig,
-): { dispatcher: Dispatcher; effectiveProxy: string | null } {
-  if (config.mode === 'direct') {
-    return { dispatcher: directDispatcher, effectiveProxy: null }
-  }
-
-  let rawProxyUrl = ''
-  let username = ''
-  let password = ''
-  let noProxy = config.noProxy
-
-  if (config.mode === 'custom') {
-    rawProxyUrl = config.url.trim()
-    username = config.username
-    password = config.password
-  } else {
+  options: { forProviderProxy?: boolean } = {},
+): ProxyEndpoint | null {
+  const customUrl = config.url.trim()
+  const custom: ProxyEndpoint | null = customUrl
+    ? {
+        rawUrl: customUrl,
+        username: config.username,
+        password: config.password,
+        noProxy: config.noProxy,
+        source: 'custom',
+      }
+    : null
+  if (config.mode === 'custom') return custom
+  if (config.mode === 'system') {
     const sys = detectSystemProxy()
-    rawProxyUrl = sys.url ?? ''
-    noProxy = [sys.noProxy, config.noProxy].filter(Boolean).join(',')
+    if (sys.url) {
+      return {
+        rawUrl: sys.url,
+        username: '',
+        password: '',
+        noProxy: [sys.noProxy, config.noProxy].filter(Boolean).join(','),
+        source: 'system',
+      }
+    }
+    return options.forProviderProxy ? custom : null
   }
+  return options.forProviderProxy ? custom : null
+}
 
-  if (!rawProxyUrl || shouldBypassProxy(targetUrl, noProxy)) {
-    return { dispatcher: directDispatcher, effectiveProxy: null }
-  }
-
+function dispatcherForEndpoint(
+  endpoint: ProxyEndpoint,
+): { dispatcher: Dispatcher; effectiveProxy: string } | null {
   let parsed: ParsedProxyUrl
   try {
-    parsed = parseProxyUrl(rawProxyUrl, username, password)
+    parsed = parseProxyUrl(endpoint.rawUrl, endpoint.username, endpoint.password)
   } catch {
-    return { dispatcher: directDispatcher, effectiveProxy: null }
+    return null
   }
-
   const signature = `${parsed.cleanUrl}|${parsed.username}|${parsed.password}`
   if (!cachedProxyDispatcher || cachedProxyDispatcher.signature !== signature) {
     const previous = cachedProxyDispatcher?.dispatcher
@@ -583,6 +700,50 @@ function resolveDispatcherForUrl(
   return {
     dispatcher: cachedProxyDispatcher.dispatcher,
     effectiveProxy: parsed.cleanUrl,
+  }
+}
+
+/**
+ * 解析一次请求应使用的出口：
+ * - providerMode=direct：始终直连；
+ * - providerMode=proxy：强制使用全局代理地址（忽略绕过列表与内网自动直连）；
+ * - providerMode=inherit：跟随全局代理模式，并自动直连本机/内网字面量、NO_PROXY 规则与解析到内网 IP 的域名。
+ */
+export async function resolveProxyForUrl(
+  targetUrl: string,
+  options: {
+    providerMode?: ProviderProxyMode | string | null
+    config?: OutboundProxyConfig
+  } = {},
+): Promise<ProxyResolution> {
+  const providerMode = normalizeProviderProxyMode(options.providerMode)
+  const config = options.config ?? activeConfig
+  const direct = (reason: string): ProxyResolution => ({
+    dispatcher: directDispatcher,
+    effectiveProxy: null,
+    bypassed: true,
+    reason,
+    providerMode,
+    proxySource: null,
+  })
+  if (providerMode === 'direct') return direct('provider_direct')
+  const endpoint = proxyEndpointFor(config, { forProviderProxy: providerMode === 'proxy' })
+  if (!endpoint) return direct('no_proxy_configured')
+  if (providerMode !== 'proxy') {
+    if (shouldBypassProxy(targetUrl, endpoint.noProxy)) return direct('bypass_rule')
+    if (await shouldBypassProxyAsync(targetUrl, endpoint.noProxy)) {
+      return direct('bypass_private_network')
+    }
+  }
+  const resolved = dispatcherForEndpoint(endpoint)
+  if (!resolved) return direct('invalid_proxy_url')
+  return {
+    dispatcher: resolved.dispatcher,
+    effectiveProxy: resolved.effectiveProxy,
+    bypassed: false,
+    reason: providerMode === 'proxy' ? 'provider_proxy' : 'global_proxy',
+    providerMode,
+    proxySource: endpoint.source,
   }
 }
 
@@ -599,9 +760,45 @@ export function refreshGlobalProxyFromDb(
   return next
 }
 
+/** 使用解析后的 dispatcher 发起请求；undici fetch 兼容 Request/URL/string 与 AbortSignal，SSE 流式响应可直接读取。 */
+export async function proxyFetch(
+  input: string | URL | Request,
+  init?: RequestInit,
+  options: {
+    providerMode?: ProviderProxyMode | string | null
+    config?: OutboundProxyConfig
+  } = {},
+): Promise<Response> {
+  const urlStr =
+    typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url
+  if (!/^https?:\/\//i.test(urlStr)) {
+    const fallback = originalGlobalFetch ?? globalThis.fetch
+    return fallback(input as never, init)
+  }
+  const resolution = await resolveProxyForUrl(urlStr, options)
+  if (resolution.bypassed || !resolution.effectiveProxy) {
+    const fallback = originalGlobalFetch ?? globalThis.fetch
+    return fallback(input as never, init)
+  }
+  return undiciFetch(input as never, {
+    ...(init as Record<string, unknown>),
+    dispatcher: resolution.dispatcher,
+  } as never) as unknown as Response
+}
+
+/** 绑定某个模型服务商的代理模式，作为 createModelClient 的 fetchImpl 使用。 */
+export function createProviderFetch(
+  providerMode?: ProviderProxyMode | string | null,
+): typeof fetch {
+  const normalized = normalizeProviderProxyMode(providerMode)
+  return ((input: string | URL | Request, init?: RequestInit) =>
+    proxyFetch(input, init, { providerMode: normalized })) as typeof fetch
+}
+
 /**
  * 在后端进程启动时安装全局出站代理 fetch：
- * 统一接管大模型流式调用、模型探测、连通测试、Embedding、联网工具等所有 HTTP/HTTPS 出站请求。
+ * 统一接管模型探测、Embedding、联网工具等未显式指定服务商的 HTTP/HTTPS 出站请求。
+ * 模型对话请求会通过 createProviderFetch 显式绑定服务商的代理模式。
  */
 export function installGlobalProxyFetch(
   db: OpsDatabase,
@@ -611,23 +808,8 @@ export function installGlobalProxyFetch(
   if (originalGlobalFetch) return
   originalGlobalFetch = globalThis.fetch.bind(globalThis)
 
-  globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
-    const urlStr =
-      typeof input === 'string'
-        ? input
-        : input instanceof URL
-          ? input.toString()
-          : input.url
-    if (!/^https?:\/\//i.test(urlStr)) {
-      return originalGlobalFetch!(input, init)
-    }
-    const { dispatcher } = resolveDispatcherForUrl(urlStr, activeConfig)
-    // undici fetch 兼容 Request/URL/string 与 AbortSignal，返回标准 Response
-    return undiciFetch(input as never, {
-      ...(init as Record<string, unknown>),
-      dispatcher,
-    } as never) as unknown as Response
-  }) as typeof globalThis.fetch
+  globalThis.fetch = ((input: string | URL | Request, init?: RequestInit) =>
+    proxyFetch(input, init, { providerMode: 'inherit' })) as typeof globalThis.fetch
 }
 
 export async function testProxyConnectivity(

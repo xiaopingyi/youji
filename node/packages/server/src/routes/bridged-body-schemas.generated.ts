@@ -313,6 +313,7 @@ export const GENERATED_BRIDGED_BODY_SCHEMAS: Record<string, z.ZodTypeAny> = {
       clear_embedding_api_key: z.boolean().optional(),
       embedding_model: z.string().nullable().optional(),
       supports_tool_list_change: z.boolean().nullable().optional(),
+      proxy_mode: z.string().nullable().optional(),
       is_default: z.boolean().nullable().optional(),
       enabled: z.boolean().nullable().optional(),
     })

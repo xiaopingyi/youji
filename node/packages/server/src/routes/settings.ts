@@ -73,6 +73,7 @@ const providerCreateBody = z.object({
   embedding_base_url: z.string().max(500).nullish(),
   embedding_model: z.string().max(200).nullish(),
   supports_tool_list_change: z.boolean().nullish(),
+  proxy_mode: z.enum(['inherit', 'direct', 'proxy']).nullish(),
   api_key: z.string().max(500).nullish(),
   embedding_api_key: z.string().max(500).nullish(),
   is_default: z.boolean().nullish(),
@@ -153,6 +154,7 @@ export function modelProviderView(db: OpsDatabase, row: ModelProviderRow): Recor
       row.supportsToolListChange === null || row.supportsToolListChange === undefined
         ? true
         : Boolean(row.supportsToolListChange),
+    proxy_mode: row.proxyMode ?? 'inherit',
     has_api_key: Boolean(getSecret(db, `secret://model/${row.id}/apiKey`)),
     has_embedding_api_key: Boolean(getSecret(db, `secret://model/${row.id}/embeddingApiKey`)),
     is_default: Boolean(row.isDefault),
@@ -226,6 +228,7 @@ export function registerSettingsRoutes(app: FastifyInstance, db: OpsDatabase): v
       embeddingBaseUrl: body.embedding_base_url ?? null,
       embeddingModel: body.embedding_model ?? null,
       supportsToolListChange: body.supports_tool_list_change ?? null,
+      proxyMode: body.proxy_mode ?? null,
       isDefault: body.is_default ?? null,
       enabled: body.enabled ?? null,
     })
@@ -234,7 +237,7 @@ export function registerSettingsRoutes(app: FastifyInstance, db: OpsDatabase): v
     return modelProviderView(db, row)
   })
 
-  app.patch('/api/settings/model-providers/:providerId', async (request: any) => {
+  const updateProviderHandler = async (request: any) => {
     const providerId = String(request.params.providerId)
     readProvider(db, providerId)
     const body = parse(providerUpdateBody, request.body)
@@ -254,12 +257,14 @@ export function registerSettingsRoutes(app: FastifyInstance, db: OpsDatabase): v
       embeddingBaseUrl: body.embedding_base_url ?? null,
       embeddingModel: body.embedding_model ?? null,
       supportsToolListChange: body.supports_tool_list_change ?? null,
+      proxyMode: body.proxy_mode ?? null,
       isDefault: body.is_default ?? null,
       enabled: body.enabled ?? null,
     })
     storeProviderSecrets(db, providerId, body)
     return modelProviderView(db, row)
-  })
+  }
+  app.patch('/api/settings/model-providers/:providerId', updateProviderHandler)
 
   app.delete('/api/settings/model-providers/:providerId', async (request: any) => {
     const providerId = String(request.params.providerId)

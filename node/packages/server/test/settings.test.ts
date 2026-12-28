@@ -12,7 +12,10 @@ import {
   type DatabaseHandle,
 } from '@ops-agent/core-db'
 
+import { createRpcGateway } from '@ops-agent/rpc'
+
 import { registerSettingsRoutes } from '../src/routes/settings'
+import { createRpcServices } from '../src/rpc-registry'
 import { HttpError } from '../src/views'
 
 const schemaPath = resolve(process.cwd(), '..', 'contracts', 'schema.sql')
@@ -151,6 +154,7 @@ describe('model providers', () => {
       context_budget_tokens: 0,
       context_source: 'default',
       supports_tool_list_change: true,
+      proxy_mode: 'inherit',
       is_default: false,
       enabled: true,
     })
@@ -185,6 +189,63 @@ describe('model providers', () => {
       model: 'claude-3',
       enabled: false,
     })
+  })
+
+  it('persists per-provider proxy mode through REST and RPC', async () => {
+    const { db, app } = setup()
+    const provider = await createProvider(app, { proxy_mode: 'direct' })
+    expect(provider.proxy_mode).toBe('direct')
+
+    const patched = await app.inject({
+      method: 'PATCH',
+      url: `/api/settings/model-providers/${provider.id}`,
+      payload: { proxy_mode: 'proxy' },
+    })
+    expect(patched.statusCode).toBe(200)
+    expect(patched.json().proxy_mode).toBe('proxy')
+
+    const reset = await app.inject({
+      method: 'PATCH',
+      url: `/api/settings/model-providers/${provider.id}`,
+      payload: { proxy_mode: 'inherit' },
+    })
+    expect(reset.statusCode).toBe(200)
+    expect(reset.json().proxy_mode).toBe('inherit')
+
+    const listed = await app.inject({ method: 'GET', url: '/api/settings/model-providers' })
+    expect(
+      listed.json().find((item: { id: string }) => item.id === provider.id),
+    ).toMatchObject({ proxy_mode: 'inherit' })
+
+    const invalid = await app.inject({
+      method: 'POST',
+      url: '/api/settings/model-providers',
+      payload: {
+        name: '非法代理模式',
+        base_url: 'https://invalid.example.com/v1',
+        proxy_mode: 'bogus',
+      },
+    })
+    expect(invalid.statusCode).toBe(422)
+
+    const gateway = createRpcGateway({ services: createRpcServices(db) })
+    const rpcCreated = (await gateway.invoke('settings.model-providers.create', {
+      name: 'RPC 模型',
+      base_url: 'https://rpc.example.com/v1',
+      protocol: 'openai',
+      proxy_mode: 'direct',
+    })) as Record<string, any>
+    expect(rpcCreated).toMatchObject({
+      name: 'RPC 模型',
+      base_url: 'https://rpc.example.com/v1',
+      proxy_mode: 'direct',
+    })
+
+    const rpcUpdated = (await gateway.invoke('settings.model-providers.update', {
+      provider_id: rpcCreated.id,
+      proxy_mode: 'proxy',
+    })) as Record<string, any>
+    expect(rpcUpdated).toMatchObject({ id: rpcCreated.id, proxy_mode: 'proxy' })
   })
 
   it('returns 404 when patching an unknown provider', async () => {

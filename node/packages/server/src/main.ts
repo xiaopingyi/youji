@@ -22,7 +22,9 @@ import {
   ensureSchemaTables,
   migrateCommandPolicyGroups,
   migrateMemoryMetadata,
+  migrateModelProviderProxy,
   migrateOpsMonitoring,
+  migrateProxyDefaults,
   migrateRetiredFeatures,
   migrateSessionSettings,
   migrateWikiVersionStructuredColumns,
@@ -102,6 +104,14 @@ async function main(): Promise<void> {
   const monitoringMigrated = migrateOpsMonitoring(sqlite)
   if (monitoringMigrated.length > 0) {
     console.log(`[db] 监控开关列已补齐：${monitoringMigrated.join(', ')}`)
+  }
+  const providerProxyMigrated = migrateModelProviderProxy(sqlite)
+  if (providerProxyMigrated.length > 0) {
+    console.log(`[db] 模型服务代理模式列已补齐：${providerProxyMigrated.join(', ')}`)
+  }
+  const proxyDefaultsMigrated = migrateProxyDefaults(sqlite)
+  if (proxyDefaultsMigrated.length > 0) {
+    console.log(`[db] 出站代理默认值已迁移：${proxyDefaultsMigrated.join(', ')}`)
   }
   const wikiVersionMigrated = migrateWikiVersionStructuredColumns(sqlite)
   if (wikiVersionMigrated.length > 0) {

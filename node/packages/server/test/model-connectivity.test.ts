@@ -141,6 +141,39 @@ describe('model connectivity service', () => {
     expect(entryResult.ok).toBe(true)
   })
 
+  it('reports provider proxy resolution in connectivity results', async () => {
+    const db = createDatabase()
+    const base = await mockServer({
+      '/v1/chat/completions': () => ({ choices: [{ message: { content: 'OK' } }] }),
+    })
+    const provider = upsertModelProvider(db, {
+      name: 'Direct',
+      baseUrl: `${base}/v1`,
+      protocol: 'openai',
+      proxyMode: 'direct',
+    })
+    upsertProviderModel(db, {
+      providerId: provider.id,
+      modelId: 'demo-large',
+      displayName: 'Demo',
+    })
+    upsertSecret(db, `secret://model/${provider.id}/apiKey`, 'sk-test')
+    const service = createModelConnectivityService(db, { decrypt: (value) => value })
+    const result = (await service['settings.model-providers'].test({
+      provider_id: provider.id,
+    })) as {
+      chat: { ok: boolean }
+      proxy: { mode: string; bypassed: boolean; effective_proxy: string | null; reason: string }
+    }
+    expect(result.chat.ok).toBe(true)
+    expect(result.proxy).toMatchObject({
+      mode: 'direct',
+      bypassed: true,
+      effective_proxy: null,
+      reason: 'provider_direct',
+    })
+  })
+
   it('reports embedding dimension and mismatch warning', async () => {
     const db = createDatabase()
     const base = await mockServer({

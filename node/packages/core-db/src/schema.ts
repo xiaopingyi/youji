@@ -241,7 +241,7 @@ export const appSettings = sqliteTable('app_settings', {
   embeddingModel: text('embedding_model'),
   opsMonitoringEnabled: integer('ops_monitoring_enabled', { mode: 'boolean' }).notNull(),
   defaultPermissionMode: text('default_permission_mode').notNull().default('auto'),
-  proxyMode: text('proxy_mode').notNull().default('system'),
+  proxyMode: text('proxy_mode').notNull().default('direct'),
   proxyUrl: text('proxy_url'),
   proxyUsername: text('proxy_username'),
   proxyNoProxy: text('proxy_no_proxy'),
@@ -328,6 +328,7 @@ export const modelProviders = sqliteTable('model_providers', {
   supportsToolListChange: integer('supports_tool_list_change', { mode: 'boolean' }).notNull(),
   isDefault: integer('is_default', { mode: 'boolean' }).notNull(),
   enabled: integer('enabled', { mode: 'boolean' }).notNull(),
+  proxyMode: text('proxy_mode').notNull().default('inherit'),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 })
