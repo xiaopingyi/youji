@@ -231,7 +231,13 @@ export function AskUserQuestionCard({
           <QuestionCircleOutlined />
         </span>
         <strong>需要你确认</strong>
-        <Tag>{current.multiSelect ? '可多选' : '单选'}</Tag>
+        <Tag>
+          {current.options.length === 0
+            ? '自由回答'
+            : current.multiSelect
+              ? '可多选'
+              : '单选'}
+        </Tag>
         {questions.length > 1 && (
           <div className="ask-user-question-pager">
             <Button
@@ -309,7 +315,11 @@ export function AskUserQuestionCard({
           className="ask-user-question-custom"
           value={custom[active] ?? ''}
           placeholder={
-            current.multiSelect ? '输入其他答案（可多选补充）' : '输入其他答案'
+            current.options.length === 0
+              ? '输入你的回答'
+              : current.multiSelect
+                ? '输入其他答案（可多选补充）'
+                : '输入其他答案'
           }
           aria-label="输入其他答案"
           disabled={submitting}

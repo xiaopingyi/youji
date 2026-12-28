@@ -523,7 +523,8 @@ export function InlineRunProcess({
     for (let index = events.length - 1; index >= 0; index -= 1) {
       const event = events[index]
       if (event.kind !== 'client_tool_required') continue
-      if (String(event.payload.tool ?? '') !== ASK_USER_QUESTION_TOOL) continue
+      if (String(event.payload.tool ?? event.payload.name ?? '') !== ASK_USER_QUESTION_TOOL)
+        continue
       const callId = String(event.payload.call_id ?? '')
       if (!callId || answered.has(callId)) continue
       const parsed = parseAskQuestionPayload(event.payload)
@@ -591,13 +592,16 @@ export function InlineRunProcess({
     if (!running || summary.results.has(eventCallKey(call))) return ''
     const callId = eventCallKey(call)
     if (summary.pending.some((event) => String(event.payload.call_id) === callId)) return '等待审批'
-    if (
-      events.some(
-        (event) =>
-          event.kind === 'client_tool_required' && String(event.payload.call_id) === callId,
-      )
+    const clientToolEvent = events.find(
+      (event) =>
+        event.kind === 'client_tool_required' && String(event.payload.call_id) === callId,
     )
-      return '等待客户端'
+    if (clientToolEvent) {
+      return String(clientToolEvent.payload.tool ?? clientToolEvent.payload.name ?? '') ===
+        ASK_USER_QUESTION_TOOL
+        ? '等待你的回答'
+        : '等待客户端'
+    }
     if (events.some((event) => event.kind === 'tool_queued' && String(event.payload.id) === callId))
       return '等待依赖'
     return ''

@@ -495,6 +495,53 @@ async function installMockBackend(page: Page, state: MockBackendState) {
       })
     }
 
+    // 12. Client tool result submission
+    const clientToolResultMatch = path.match(
+      /^\/api\/runs\/([^/]+)\/client-tools\/([^/]+)\/result$/,
+    )
+    if (clientToolResultMatch && method === 'POST') {
+      const runId = decodeURIComponent(clientToolResultMatch[1])
+      const callId = decodeURIComponent(clientToolResultMatch[2])
+      const content = String(body?.content ?? '')
+      for (const runs of Object.values(state.runsBySession)) {
+        const run = runs.find((r) => r.id === runId)
+        if (!run) continue
+        pushEvent(runId, 'client_tool_result', { call_id: callId, ok: true, content })
+        run.status = 'running'
+        pushEvent(runId, 'status', { status: 'running' })
+        setTimeout(() => {
+          const finalText = '已收到你的回答'
+          state.messagesBySession[run.session_id]?.push(
+            makeMessage({
+              id: state.nextMessageId++,
+              role: 'assistant',
+              run_id: runId,
+              content: finalText,
+            }),
+          )
+          run.status = 'succeeded'
+          run.answer = finalText
+          run.finished_at = new Date().toISOString()
+          pushEvent(runId, 'assistant_delta', { content: finalText })
+          pushEvent(runId, 'status', { status: 'succeeded' })
+        }, 50)
+        return json(route, {
+          id: 'call',
+          run_id: runId,
+          call_id: callId,
+          tool_name: 'AskUserQuestion',
+          arguments: {},
+          status: 'completed',
+          is_error: false,
+          result_content: content,
+          created_at: NOW,
+          updated_at: NOW,
+          consumed_at: null,
+        })
+      }
+      return json(route, { detail: 'not found' }, 404)
+    }
+
     // Fallback for any other non-critical GET endpoint
     if (method === 'GET') {
       return json(route, [])
@@ -1120,5 +1167,175 @@ test.describe('YOUJI WebUI 核心交互 E2E 回归测试', () => {
       )
       .toBe(true)
     await expect(page.getByText('已停止本次回复')).toBeVisible()
+  })
+
+  test('7. AskUserQuestion 字符串/损坏 JSON 参数渲染可交互选项并回传答案', async ({
+    page,
+  }) => {
+    const malformed =
+      '[{"header": "堡垒机菜单", "question": "堡垒机交互的真实步骤是哪一套？", "options": [{"label": "0 → 0 → 0 → 1 → 是", "description": "按你刚才描述的，连续三次选 0、再选 1、确认"], "options_note": "", "label2": null}, {"label": "0 → 输IP → 0 → 1 → 回车", "description": "用已存在的「残联设备网关」流程（第2步直接输入设备IP）"}]}, {"header": "认证方式", "question": "用的是什么认证？", "options": [{"label": "密码", "description": "需要重新保存密码"}, {"label": "密钥/免密", "description": "直接放行"}]}]'
+    const state: MockBackendState = {
+      sessions: [
+        makeSession({
+          id: 's-ask',
+          title: '需要你拍板',
+          last_run_status: 'waiting_client_tool',
+        }),
+      ],
+      messagesBySession: {
+        's-ask': [makeMessage({ id: 1, role: 'user', content: '需要你拍板' })],
+      },
+      runsBySession: {
+        's-ask': [
+          makeRun({
+            id: 'run-ask-1',
+            session_id: 's-ask',
+            status: 'waiting_client_tool',
+            question: '需要你拍板',
+            question_message_id: 1,
+          }),
+        ],
+      },
+      eventsByRun: {
+        'run-ask-1': [
+          { seq: 1, kind: 'status', payload: { status: 'running' } },
+          {
+            seq: 2,
+            kind: 'tool_call',
+            payload: {
+              id: 'call-ask-1',
+              name: 'AskUserQuestion',
+              arguments: { questions: malformed },
+            },
+          },
+          {
+            seq: 3,
+            kind: 'client_tool_required',
+            payload: {
+              call_id: 'call-ask-1',
+              tool: 'AskUserQuestion',
+              name: 'AskUserQuestion',
+              arguments: { questions: malformed },
+            },
+          },
+          { seq: 4, kind: 'status', payload: { status: 'waiting_client_tool' } },
+        ],
+      },
+      nextMessageId: 10,
+      nextRunSeq: 1,
+      apiLog: [],
+    }
+
+    await installMockBackend(page, state)
+    await page.goto('/')
+
+    const card = page.locator('.ask-user-question').first()
+    await expect(card).toBeVisible()
+    await expect(card.getByText('堡垒机交互的真实步骤是哪一套？')).toBeVisible()
+    await expect(card.locator('.ask-user-option')).toHaveCount(2)
+    await expect(card.getByText('0 → 0 → 0 → 1 → 是')).toBeVisible()
+    await expect(card.getByText('按你刚才描述的，连续三次选 0、再选 1、确认')).toBeVisible()
+
+    await card.locator('.ask-user-option').first().click()
+    await expect(card.getByText('用的是什么认证？')).toBeVisible()
+    await card.locator('.ask-user-option').first().click()
+    await card.getByRole('button', { name: '提交' }).click()
+
+    await expect(card).toBeHidden()
+    await expect
+      .poll(() =>
+        state.apiLog.some(
+          (e) =>
+            e.method === 'POST' &&
+            e.path === '/api/runs/run-ask-1/client-tools/call-ask-1/result',
+        ),
+      )
+      .toBe(true)
+    const submitted = state.apiLog.find(
+      (e) =>
+        e.method === 'POST' &&
+        e.path === '/api/runs/run-ask-1/client-tools/call-ask-1/result',
+    )
+    expect(String((submitted?.body as { content?: string })?.content)).toContain(
+      '0 → 0 → 0 → 1 → 是',
+    )
+    await expect(page.getByText('已收到你的回答')).toBeVisible()
+  })
+
+  test('8. AskUserQuestion 解析失败时降级为纯文本问题并支持自由输入', async ({
+    page,
+  }) => {
+    const state: MockBackendState = {
+      sessions: [
+        makeSession({
+          id: 's-ask-free',
+          title: '自由回答',
+          last_run_status: 'waiting_client_tool',
+        }),
+      ],
+      messagesBySession: {
+        's-ask-free': [makeMessage({ id: 1, role: 'user', content: '再问一次' })],
+      },
+      runsBySession: {
+        's-ask-free': [
+          makeRun({
+            id: 'run-ask-free',
+            session_id: 's-ask-free',
+            status: 'waiting_client_tool',
+            question: '再问一次',
+            question_message_id: 1,
+          }),
+        ],
+      },
+      eventsByRun: {
+        'run-ask-free': [
+          { seq: 1, kind: 'status', payload: { status: 'running' } },
+          {
+            seq: 2,
+            kind: 'client_tool_required',
+            payload: {
+              call_id: 'call-ask-free',
+              tool: 'AskUserQuestion',
+              name: 'AskUserQuestion',
+              arguments: { questions: '请告诉我你想用哪个端口？' },
+            },
+          },
+          { seq: 3, kind: 'status', payload: { status: 'waiting_client_tool' } },
+        ],
+      },
+      nextMessageId: 10,
+      nextRunSeq: 1,
+      apiLog: [],
+    }
+
+    await installMockBackend(page, state)
+    await page.goto('/')
+
+    const card = page.locator('.ask-user-question').first()
+    await expect(card).toBeVisible()
+    await expect(card.getByText('自由回答')).toBeVisible()
+    await expect(card.getByText('请告诉我你想用哪个端口？')).toBeVisible()
+    const input = card.locator('input.ask-user-question-custom').first()
+    await expect(input).toHaveAttribute('placeholder', '输入你的回答')
+    await input.fill('8080')
+    await card.getByRole('button', { name: '提交' }).click()
+
+    await expect(card).toBeHidden()
+    await expect
+      .poll(() =>
+        state.apiLog.some(
+          (e) =>
+            e.method === 'POST' &&
+            e.path === '/api/runs/run-ask-free/client-tools/call-ask-free/result',
+        ),
+      )
+      .toBe(true)
+    const submitted = state.apiLog.find(
+      (e) =>
+        e.method === 'POST' &&
+        e.path === '/api/runs/run-ask-free/client-tools/call-ask-free/result',
+    )
+    expect(String((submitted?.body as { content?: string })?.content)).toContain('8080')
+    await expect(page.getByText('已收到你的回答')).toBeVisible()
   })
 })

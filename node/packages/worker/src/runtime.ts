@@ -41,6 +41,7 @@ import { createDiagnosticRuntime } from './diagnostic-runtime'
 import type { OpsMemoryRuntime } from '@ops-agent/memory-ops-adapter'
 import { eq } from 'drizzle-orm'
 
+import { normalizeAskQuestionArguments } from './ask-question'
 import { MAX_PLAN_COMMANDS } from './command-plan'
 import { buildConfigTools } from './config-tools'
 import { buildModelConfigTools } from './model-config-tools'
@@ -279,22 +280,29 @@ export function buildRunRuntime(options: RuntimeOptions): RunRuntime {
     },
     {
       name: 'AskUserQuestion',
-      description: '向用户展示一个或多个问题并等待选择',
+      description:
+        '当你确实需要用户在几个方案或操作之间拍板，且无法从上下文、代码或安全默认值推断时，向用户发起结构化提问。用户会在界面上直接点选或输入答案；不要在正文里列 A/B/C 让用户手打。规则：questions 必须是数组（不要传 JSON 字符串），一次 1-4 个问题，每题 2-4 个选项；选项 label 简短，description 说明影响或代价；可多选时设 multiSelect=true；推荐项放在第一个并在 label 末尾标注（推荐）。不要用它确认工具授权、审批或“是否继续”，这些有专门按钮；能自行判断的事不要问。用户跳过时按合理默认继续，并在结论中说明假设。',
       parameters: {
         type: 'object',
         properties: {
           questions: {
             type: 'array',
+            description: '问题列表，必须是数组而不是 JSON 字符串',
             items: {
               type: 'object',
               properties: {
-                header: { type: 'string' },
-                question: { type: 'string' },
+                header: { type: 'string', description: '简短分组标题' },
+                question: { type: 'string', description: '要用户回答的问题' },
+                multiSelect: { type: 'boolean', description: '是否允许多选' },
                 options: {
                   type: 'array',
+                  description: '可点击选项；用户也可以自由输入',
                   items: {
                     type: 'object',
-                    properties: { label: { type: 'string' }, description: { type: 'string' } },
+                    properties: {
+                      label: { type: 'string', description: '简短选项名' },
+                      description: { type: 'string', description: '选项说明或影响' },
+                    },
                     required: ['label'],
                   },
                 },
@@ -814,6 +822,7 @@ export function buildRunRuntime(options: RuntimeOptions): RunRuntime {
   const normalizeArgumentsForRun =
     (runId: string) =>
     (tool: AgentTool, arguments_: Record<string, unknown>): Record<string, unknown> => {
+      if (tool.name === 'AskUserQuestion') return normalizeAskQuestionArguments(arguments_)
       if (String(arguments_.host ?? '').trim()) return arguments_
       const run = getRun(options.db, runId)
       const session = run ? getSession(options.db, run.sessionId) : null
