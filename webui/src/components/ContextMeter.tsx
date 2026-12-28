@@ -10,21 +10,15 @@ import {
 import { CompressOutlined } from '@ant-design/icons'
 
 import type { SessionContextInfo } from '../api'
+import {
+  contextUsedTokens,
+  formatContextPercent,
+  formatContextPercentDetail,
+  formatExactTokens,
+  formatK,
+} from './contextMeterDisplay'
 
 const { Text } = Typography
-
-function formatK(value: number): string {
-  if (!Number.isFinite(value) || value <= 0) return '0'
-  if (value >= 1_000_000) {
-    const millions = value / 1_000_000
-    return `${Number.isInteger(millions) ? millions : millions.toFixed(1)}m`
-  }
-  if (value >= 1000) {
-    const thousands = value / 1000
-    return `${Number.isInteger(thousands) ? thousands : thousands.toFixed(1)}k`
-  }
-  return String(Math.round(value))
-}
 
 interface Props {
   info: SessionContextInfo
@@ -42,10 +36,13 @@ export function ContextMeter({
   variant = 'default',
 }: Props) {
   const [open, setOpen] = useState(false)
-  const percent = Math.min(100, Math.max(0, info.percent))
+  const percent = Number.isFinite(info.percent)
+    ? Math.min(100, Math.max(0, info.percent))
+    : 0
   const level = percent >= 85 ? 'danger' : percent >= 65 ? 'warn' : 'normal'
-  const displayPercent =
-    info.percent >= 100 ? '100%+' : `${Math.round(percent)}%`
+  const displayPercent = formatContextPercent(info.percent)
+  const detailPercent = formatContextPercentDetail(info.percent)
+  const usedTokens = contextUsedTokens(info)
 
   const compact = async () => {
     await onCompact()
@@ -57,7 +54,7 @@ export function ContextMeter({
       <div className="context-popover-head">
         <Text strong>上下文占用</Text>
         <span className={`context-popover-percent is-${level}`}>
-          {percent.toFixed(1)}%
+          {detailPercent}
         </span>
       </div>
       <Progress
@@ -67,11 +64,15 @@ export function ContextMeter({
       />
       <div className="context-popover-stats">
         <span>
-          当前 {formatK(info.projected_tokens)} / 预算 {formatK(info.budget_tokens)}
+          当前 {formatExactTokens(usedTokens)} / 预算{' '}
+          {formatExactTokens(info.budget_tokens)}
         </span>
         <span>
           原始历史 {formatK(info.raw_tokens)} · {info.event_count} 个事件
         </span>
+        {info.usage_source === 'estimate' && (
+          <span>当前按历史视图估算，运行后更新为实际用量</span>
+        )}
         {(info.dropped_turns > 0 ||
           info.folded_results > 0 ||
           info.truncated_results > 0) && (
@@ -128,7 +129,7 @@ export function ContextMeter({
         className={`context-meter is-${level}${
           variant === 'inline' ? ' is-inline' : ''
         }`}
-        title={`上下文占用 ${percent.toFixed(1)}%`}
+        title={`上下文占用 ${detailPercent}`}
         onClick={() => {
           setOpen(false)
           onOpenDetails()

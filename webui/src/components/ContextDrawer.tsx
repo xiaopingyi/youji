@@ -23,21 +23,13 @@ import {
   type ContextCompactResult,
   type SessionContextInfo,
 } from '../api'
+import {
+  contextUsedTokens,
+  formatContextPercentDetail,
+  formatK,
+} from './contextMeterDisplay'
 
 const { Text, Title } = Typography
-
-function formatK(value: number): string {
-  if (!Number.isFinite(value) || value <= 0) return '0'
-  if (value >= 1_000_000) {
-    const millions = value / 1_000_000
-    return `${Number.isInteger(millions) ? millions : millions.toFixed(1)}m`
-  }
-  if (value >= 1000) {
-    const thousands = value / 1000
-    return `${Number.isInteger(thousands) ? thousands : thousands.toFixed(1)}k`
-  }
-  return String(Math.round(value))
-}
 
 function methodLabel(method: string | null): string {
   if (method === 'llm') return '模型摘要'
@@ -107,6 +99,7 @@ export function ContextDrawer({
     }
   }, [sessionId])
 
+  const usedTokens = info ? contextUsedTokens(info) : 0
   const saved = info ? Math.max(0, info.raw_tokens - info.projected_tokens) : 0
 
   return (
@@ -144,8 +137,11 @@ export function ContextDrawer({
           <div className="context-stat-grid">
             <div className="context-stat">
               <span className="context-stat-label">当前上下文</span>
-              <strong>{formatK(info.projected_tokens)}</strong>
-              <span>预算 {formatK(info.budget_tokens)}</span>
+              <strong>{formatK(usedTokens)}</strong>
+              <span>
+                {info.usage_source === 'run' ? '实际' : '估算'} · 预算{' '}
+                {formatK(info.budget_tokens)}
+              </span>
             </div>
             <div className="context-stat">
               <span className="context-stat-label">模型窗口</span>
@@ -167,7 +163,7 @@ export function ContextDrawer({
           <div className="context-budget">
             <div className="context-budget-head">
               <span>上下文占用</span>
-              <span>{info.percent.toFixed(1)}%</span>
+              <span>{formatContextPercentDetail(info.percent)}</span>
             </div>
             <Progress
               percent={Math.min(100, Math.max(0, info.percent))}
@@ -175,7 +171,9 @@ export function ContextDrawer({
               status={info.percent >= 85 ? 'exception' : 'normal'}
             />
             <Text type="secondary" className="context-note">
-              这里是按预算投影后的历史视图估算；实际运行还会加入系统提示词、工具定义和输出预留。
+              {info.usage_source === 'run'
+                ? '占用来自最近一次运行的实际输入 tokens（含系统提示词、工具定义与历史消息）。'
+                : '尚未有运行记录或压缩后未再运行，当前按历史视图估算；实际运行还会加入系统提示词、工具定义和输出预留。'}
               {info.dropped_turns > 0 || info.folded_results > 0 || info.truncated_results > 0
                 ? ` 若现在运行，将丢弃 ${info.dropped_turns} 轮旧对话、折叠 ${info.folded_results} 条工具结果、截断 ${info.truncated_results} 条工具结果。`
                 : ' 当前历史没有触发丢弃或折叠。'}

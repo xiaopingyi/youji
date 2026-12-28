@@ -730,6 +730,8 @@ export interface SessionContextInfo {
   truncated_results: number
   raw_tokens: number
   projected_tokens: number
+  used_tokens: number
+  usage_source: 'run' | 'estimate'
   summary_tokens: number
   budget_tokens: number
   model_window: number

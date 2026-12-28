@@ -389,6 +389,26 @@ export function consumePendingRunInjections(db: OpsDatabase, runId: string): Run
   })
 }
 
+/** 会话最近一次 context_usage 运行事件（跨 run 取最新），用于展示真实上下文占用。 */
+export function latestContextUsageEvent(db: OpsDatabase, sessionId: string): RunEventRow | null {
+  const row = db
+    .select({
+      id: runEvents.id,
+      runId: runEvents.runId,
+      seq: runEvents.seq,
+      kind: runEvents.kind,
+      payload: runEvents.payload,
+      createdAt: runEvents.createdAt,
+    })
+    .from(runEvents)
+    .innerJoin(runs, eq(runEvents.runId, runs.id))
+    .where(and(eq(runs.sessionId, sessionId), eq(runEvents.kind, 'context_usage')))
+    .orderBy(desc(runEvents.id))
+    .limit(1)
+    .get() as RunEventRow | undefined
+  return row ?? null
+}
+
 /** 运行最近一条事件的创建时间（用于卡死检测）。 */
 export function latestRunEventAt(db: OpsDatabase, runId: string): string | null {
   const row = db

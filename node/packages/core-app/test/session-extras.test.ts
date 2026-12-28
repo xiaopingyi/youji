@@ -4,14 +4,19 @@ import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 
 import {
+  appendRunEvent,
   appendSessionEvent,
   applySchema,
   capabilityLeases,
   createRun,
   messageFeedback,
   messages,
+  modelProviders,
   openDatabase,
+  providerModels,
   readSchemaFile,
+  runEvents,
+  sessionEvents,
   sessions,
   type DatabaseHandle,
   type OpsDatabase,
@@ -267,5 +272,210 @@ describe('session extras service', () => {
     expect(() => service.feedback.upsert('s-1', userMessageId, { rating: 'sideways' })).toThrow(
       'rating 必须是 up 或 down',
     )
+  })
+
+  it('inspect falls back to projected estimate when no run usage exists', () => {
+    const { db } = createDatabase()
+    addSession(db)
+    addMessageEvent(db, 'user', 'a'.repeat(400), 1)
+    const service = createSessionExtrasService(db)
+
+    const info = service.inspect('s-1', 1000)
+
+    expect(info).toMatchObject({
+      usage_source: 'estimate',
+      used_tokens: 100,
+      projected_tokens: 100,
+      budget_tokens: 1000,
+      model_window: 1000,
+      percent: 10,
+    })
+  })
+
+  it('inspect prefers latest run context_usage prompt tokens and window', () => {
+    const { db } = createDatabase()
+    addSession(db)
+    addMessageEvent(db, 'user', 'a'.repeat(400), 1)
+    const run = createRun(db, {
+      sessionId: 's-1',
+      question: '问题',
+      recordUserMessage: false,
+    })
+    appendRunEvent(db, run.id, 'context_usage', {
+      model: 'caict-DeepSeek-V4.1-Flash-1017',
+      prompt_tokens: 17255,
+      output_tokens: 899,
+      budget_tokens: 1024000,
+      window_tokens: 1024000,
+      percent: 1.7,
+    })
+    const service = createSessionExtrasService(db)
+
+    const info = service.inspect('s-1', 1048000)
+
+    expect(info).toMatchObject({
+      model: 'caict-DeepSeek-V4.1-Flash-1017',
+      usage_source: 'run',
+      used_tokens: 17255,
+      projected_tokens: 100,
+      budget_tokens: 1024000,
+      model_window: 1024000,
+    })
+    expect(info.percent).toBeCloseTo(1.6851, 4)
+    expect(info.percent).toBeGreaterThan(0)
+  })
+
+  it('inspect uses the latest context_usage event across runs', () => {
+    const { db } = createDatabase()
+    addSession(db)
+    const first = createRun(db, {
+      sessionId: 's-1',
+      question: 'one',
+      recordUserMessage: false,
+    })
+    appendRunEvent(db, first.id, 'context_usage', {
+      prompt_tokens: 1000,
+      budget_tokens: 10000,
+      window_tokens: 10000,
+    })
+    const second = createRun(db, {
+      sessionId: 's-1',
+      question: 'two',
+      recordUserMessage: false,
+    })
+    appendRunEvent(db, second.id, 'context_usage', {
+      prompt_tokens: 2500,
+      budget_tokens: 10000,
+      window_tokens: 10000,
+    })
+    const service = createSessionExtrasService(db)
+
+    const info = service.inspect('s-1', 10000)
+
+    expect(info.used_tokens).toBe(2500)
+    expect(info.percent).toBe(25)
+  })
+
+  it('inspect falls back to estimate after a newer compaction', () => {
+    const { db } = createDatabase()
+    addSession(db)
+    addMessageEvent(db, 'user', 'a'.repeat(400), 1)
+    const run = createRun(db, {
+      sessionId: 's-1',
+      question: '问题',
+      recordUserMessage: false,
+    })
+    appendRunEvent(db, run.id, 'context_usage', {
+      prompt_tokens: 17255,
+      budget_tokens: 1024000,
+      window_tokens: 1024000,
+    })
+    db.update(runEvents)
+      .set({ createdAt: '2026-12-28 06:00:00' })
+      .where(eq(runEvents.runId, run.id))
+      .run()
+    const compaction = appendSessionEvent(db, {
+      sessionId: 's-1',
+      kind: 'compaction',
+      role: 'system',
+      content: '摘要',
+      payload: { covers_event_id: 1 },
+    })
+    db.update(sessionEvents)
+      .set({ createdAt: '2026-12-28 06:10:00' })
+      .where(eq(sessionEvents.id, compaction.id))
+      .run()
+    const service = createSessionExtrasService(db)
+
+    const stale = service.inspect('s-1', 1024000)
+
+    expect(stale.usage_source).toBe('estimate')
+    expect(stale.used_tokens).toBe(stale.projected_tokens)
+    expect(stale.used_tokens).toBeLessThan(17255)
+
+    const next = createRun(db, {
+      sessionId: 's-1',
+      question: '继续',
+      recordUserMessage: false,
+    })
+    appendRunEvent(db, next.id, 'context_usage', {
+      prompt_tokens: 5000,
+      budget_tokens: 1024000,
+      window_tokens: 1024000,
+    })
+    db.update(runEvents)
+      .set({ createdAt: '2026-12-28 06:20:00' })
+      .where(eq(runEvents.runId, next.id))
+      .run()
+
+    const fresh = service.inspect('s-1', 1024000)
+
+    expect(fresh.usage_source).toBe('run')
+    expect(fresh.used_tokens).toBe(5000)
+  })
+
+  it('inspect resolves model window and budget from session model entry', () => {
+    const { db } = createDatabase()
+    addSession(db)
+    db.insert(modelProviders)
+      .values({
+        id: 'p-1',
+        name: 'CAICT',
+        baseUrl: 'https://example.test/v1',
+        protocol: 'openai',
+        model: 'default-model',
+        contextWindow: 128000,
+        maxOutputTokens: 4096,
+        contextBudgetTokens: 0,
+        contextSource: 'default',
+        inputPricePerMillion: 0,
+        outputPricePerMillion: 0,
+        supportsToolListChange: false,
+        isDefault: true,
+        enabled: true,
+      })
+      .run()
+    db.insert(providerModels)
+      .values({
+        id: 'm-1',
+        providerId: 'p-1',
+        modelId: 'caict-DeepSeek-V4.1-Flash-1017',
+        displayName: 'DeepSeek',
+        protocol: 'openai',
+        contextWindow: 1024000,
+        maxOutputTokens: 4096,
+        contextBudgetTokens: 0,
+        contextSource: 'imported',
+        inputPricePerMillion: 0,
+        outputPricePerMillion: 0,
+        reasoningMode: 'none',
+        reasoningBudgetTokens: 0,
+        enabled: true,
+        isDefault: true,
+      })
+      .run()
+    db.update(sessions)
+      .set({ modelEntryId: 'm-1', modelProviderId: 'p-1' })
+      .where(eq(sessions.id, 's-1'))
+      .run()
+    const service = createSessionExtrasService(db)
+
+    const info = service.inspect('s-1', 1048000)
+
+    expect(info).toMatchObject({
+      model: 'caict-DeepSeek-V4.1-Flash-1017',
+      usage_source: 'estimate',
+      budget_tokens: 1024000,
+      model_window: 1024000,
+    })
+
+    db.update(providerModels)
+      .set({ contextBudgetTokens: 50000 })
+      .where(eq(providerModels.id, 'm-1'))
+      .run()
+
+    const limited = service.inspect('s-1', 1048000)
+
+    expect(limited).toMatchObject({ budget_tokens: 50000, model_window: 1024000 })
   })
 })

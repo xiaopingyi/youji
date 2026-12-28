@@ -11,7 +11,10 @@
 import {
   DEFAULT_GOAL_MAX_ROUNDS,
   appendCompaction,
+  getModelProvider,
+  getProviderModel,
   getSession,
+  latestContextUsageEvent,
   listLeases,
   listMessages,
   listRunEvents,
@@ -121,6 +124,76 @@ function contextLabel(kind: string, role: string): string {
 function compactNumber(value: unknown): number {
   const parsed = Number(value ?? 0)
   return Number.isFinite(parsed) && parsed > 0 ? parsed : 0
+}
+
+function positiveNumber(value: unknown): number {
+  const parsed = Number(value)
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 0
+}
+
+interface SessionModelLimits {
+  model: string | null
+  window: number
+  budget: number
+}
+
+/** 与 worker 的 contextLimitsForRun 同口径：条目预算 → 全局默认 → provider 预算 → 模型窗口。 */
+function resolveSessionModelLimits(
+  db: OpsDatabase,
+  sessionId: string,
+  fallbackBudget: number,
+): SessionModelLimits {
+  const session = getSession(db, sessionId)
+  const entry = session?.modelEntryId ? getProviderModel(db, session.modelEntryId) : null
+  const provider = entry
+    ? (getModelProvider(db, entry.providerId) ??
+      getModelProvider(db, session?.modelProviderId ?? ''))
+    : session?.modelProviderId
+      ? getModelProvider(db, session.modelProviderId)
+      : null
+  const window = positiveNumber(entry?.contextWindow) || positiveNumber(provider?.contextWindow)
+  const requested =
+    positiveNumber(entry?.contextBudgetTokens) ||
+    positiveNumber(fallbackBudget) ||
+    positiveNumber(provider?.contextBudgetTokens) ||
+    window ||
+    DEFAULT_CONTEXT_BUDGET_TOKENS
+  const budget = Math.max(1000, window > 0 ? Math.min(requested, window) : requested)
+  return {
+    model: entry?.modelId || provider?.model || null,
+    window: window > 0 ? window : budget,
+    budget,
+  }
+}
+
+interface LatestContextUsage {
+  promptTokens: number
+  budgetTokens: number
+  windowTokens: number
+  model: string | null
+}
+
+/** 最近一次运行的真实上下文用量；压缩后旧用量失效，回退到估算。 */
+function latestContextUsage(
+  db: OpsDatabase,
+  sessionId: string,
+  compaction: SessionEventRow | null,
+): LatestContextUsage | null {
+  const event = latestContextUsageEvent(db, sessionId)
+  if (!event) return null
+  if (compaction && compaction.createdAt >= event.createdAt) return null
+  const payload = (event.payload ?? {}) as Record<string, unknown>
+  const promptTokens = positiveNumber(payload.prompt_tokens)
+  const windowTokens = positiveNumber(payload.window_tokens)
+  const budgetTokens = positiveNumber(payload.budget_tokens) || windowTokens
+  if (promptTokens <= 0 || budgetTokens <= 0) return null
+  const rawModel = typeof payload.model === 'string' ? payload.model.trim() : ''
+  return {
+    promptTokens,
+    budgetTokens,
+    windowTokens: windowTokens || budgetTokens,
+    model: rawModel && rawModel !== 'unknown' ? rawModel : null,
+  }
 }
 
 /** 仓储行 -> core-context 的事件形状（snake_case）。 */
@@ -240,7 +313,9 @@ export function createSessionExtrasService(db: OpsDatabase): SessionExtrasServic
       const summary = compaction?.content ?? ''
       const summaryTokens = estimateTokens(summary)
       const rawTokens = rawEvents.reduce((sum, event) => sum + estimateTokens(event.content), 0)
-      const projected = projectContext(live.map(toContextEvent), budgetTokens)
+      const limits = resolveSessionModelLimits(db, sessionId, budgetTokens)
+      const budget = Math.max(1000, limits.budget)
+      const projected = projectContext(live.map(toContextEvent), budget)
       const segments: Array<Record<string, unknown>> = []
       if (summary) {
         segments.push({
@@ -269,8 +344,13 @@ export function createSessionExtrasService(db: OpsDatabase): SessionExtrasServic
       const hidden = Math.max(0, segments.length - 120)
       const shown = hidden > 0 ? segments.slice(-120) : segments
       const retainedLive = Math.max(0, shown.length - (summary ? 1 : 0))
-      const budget = Math.max(1000, Number(budgetTokens) || 1000)
       const projectedTokens = summaryTokens + projected.estimatedTokens
+      const usage = latestContextUsage(db, sessionId, compaction)
+      const usedTokens = usage ? usage.promptTokens : projectedTokens
+      const effectiveBudget = usage ? usage.budgetTokens : budget
+      const modelWindow = usage ? usage.windowTokens : limits.window
+      const percent =
+        effectiveBudget > 0 ? Number(((usedTokens / effectiveBudget) * 100).toFixed(6)) : 0
       return {
         event_count: rawEvents.length,
         live_event_count: live.length,
@@ -278,13 +358,15 @@ export function createSessionExtrasService(db: OpsDatabase): SessionExtrasServic
         dropped_turns: 0,
         folded_results: 0,
         truncated_results: 0,
+        model: usage?.model || limits.model,
         raw_tokens: rawTokens,
         projected_tokens: projectedTokens,
+        used_tokens: usedTokens,
+        usage_source: usage ? 'run' : 'estimate',
         summary_tokens: summaryTokens,
-        budget_tokens: budget,
-        // 预算来自模型上下文上限；窗口取同一口径，避免面板显示 0。
-        model_window: budget,
-        percent: Number(((projectedTokens / budget) * 100).toFixed(1)),
+        budget_tokens: effectiveBudget,
+        model_window: modelWindow,
+        percent,
         has_compaction: Boolean(compaction),
         last_compaction: compaction
           ? {
