@@ -54,6 +54,7 @@
         <a href="security.html">安全与治理</a>
         <a href="docs.html" aria-current="page">文档</a>
         <a href="changelog.html">更新日志</a>
+        <a href="https://github.com/xiaopingyi/youji" target="_blank" rel="noopener noreferrer">GitHub</a>
         <a class="btn btn-primary btn-sm head-cta" href="download.html">下载客户端</a>
       </nav>
       <button class="theme-toggle" type="button" data-theme-toggle aria-label="切换到深色模式" title="切换到深色模式">
@@ -68,6 +69,7 @@
         <a href="security.html">安全与治理</a>
         <a href="docs.html" aria-current="page">文档</a>
         <a href="changelog.html">更新日志</a>
+        <a href="https://github.com/xiaopingyi/youji" target="_blank" rel="noopener noreferrer">GitHub</a>
         <a class="btn btn-primary" href="download.html">下载客户端</a>
       </nav>
     </div>
@@ -173,7 +175,8 @@
         <pre><code>cp .env.example .env      # 按需修改，至少填模型配置
 docker compose --env-file .env -f deploy/docker-compose.yml pull
 docker compose --env-file .env -f deploy/docker-compose.yml up -d
-docker compose --env-file .env -f deploy/docker-compose.yml logs api   # 首次启动会打印 bootstrap 令牌</code></pre>
+# 首次启动会打印 bootstrap 令牌
+docker compose --env-file .env -f deploy/docker-compose.yml logs api</code></pre>
         <p>三种部署方式：</p>
         <pre><code># 仅本机（默认只绑 127.0.0.1:8787）
 docker compose --env-file .env -f deploy/docker-compose.yml up -d
