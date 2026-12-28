@@ -99,6 +99,7 @@ import type { SectionKey } from '../components/SettingsPage'
 import { getComposerDraft, rememberComposerDraft } from './composerDrafts'
 import { buildNextStepSuggestion } from './nextStepSuggestion'
 import { ComposerAttachmentItem } from '../components/AttachmentPreview'
+import { isImageAttachment } from './attachmentPreview'
 import { ContextMeter } from '../components/ContextMeter'
 import { InlineRunProcess } from '../components/InlineRunProcess'
 import { ModelPicker } from '../components/ModelPicker'
@@ -1244,10 +1245,17 @@ export function ComposerArea({ c }: { c: AppController }) {
                     </div>
                     {attachments.length > 0 && (
                       <div className="composer-attachments">
-                        {attachments.map((attachment) => (
+                        {attachments.map((attachment, index) => (
                           <ComposerAttachmentItem
                             key={attachment.id}
                             attachment={attachment}
+                            imageIndex={
+                              isImageAttachment(attachment)
+                                ? attachments
+                                    .slice(0, index + 1)
+                                    .filter((item) => isImageAttachment(item)).length
+                                : undefined
+                            }
                             onRemove={(attachmentId) => void removeAttachment(attachmentId)}
                           />
                         ))}

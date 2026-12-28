@@ -1,11 +1,23 @@
-import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react'
+import {
+  Fragment,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MouseEvent as ReactMouseEvent,
+} from 'react'
 import { createPortal } from 'react-dom'
 import { message } from 'antd'
-import { CloseOutlined, DownloadOutlined, FileTextOutlined } from '@ant-design/icons'
+import {
+  CloseOutlined,
+  DownloadOutlined,
+  FileTextOutlined,
+  PictureOutlined,
+} from '@ant-design/icons'
 
 import { api, type AttachmentInfo } from '../api'
 import { downloadAttachmentFile } from '../app/attachmentDownload'
-import { isImageAttachment } from '../app/attachmentPreview'
+import { isImageAttachment, splitImageReferences } from '../app/attachmentPreview'
 import { formatFileSize } from '../app/format'
 import { useAttachmentImageUrl } from '../app/useAttachmentImage'
 
@@ -44,7 +56,8 @@ function AttachmentLightbox({
   onCloseRef.current = onClose
 
   useEffect(() => {
-    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    const previousFocus =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null
     const previousOverflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
     closeRef.current?.focus()
@@ -112,10 +125,33 @@ function AttachmentLightbox({
   )
 }
 
-function MessageImageAttachment({ attachment }: { attachment: AttachmentInfo }) {
+export function AttachmentLightboxHost({
+  attachment,
+  onClose,
+}: {
+  attachment: AttachmentInfo | null
+  onClose: () => void
+}) {
+  const { url } = useAttachmentImageUrl(attachment)
+  if (!attachment || !url) return null
+  return <AttachmentLightbox attachment={attachment} url={url} onClose={onClose} />
+}
+
+export function MessageImageAttachment({
+  attachment,
+  index,
+  active,
+  onHoverChange,
+  onOpen,
+}: {
+  attachment: AttachmentInfo
+  index: number
+  active: boolean
+  onHoverChange: (hovered: boolean) => void
+  onOpen: () => void
+}) {
   const { url, loading, failed: loadFailed } = useAttachmentImageUrl(attachment)
   const [decodeFailed, setDecodeFailed] = useState(false)
-  const [previewOpen, setPreviewOpen] = useState(false)
   const failed = loadFailed || decodeFailed
 
   useEffect(() => {
@@ -125,10 +161,15 @@ function MessageImageAttachment({ attachment }: { attachment: AttachmentInfo }) 
   if (failed) {
     return (
       <a
-        className="attachment-chip"
+        className={`attachment-chip message-image-fallback${active ? ' is-active' : ''}`}
         href={api.attachmentDownloadUrl(attachment.id)}
         download={attachment.filename}
         onClick={(event) => handleChipDownload(event, attachment)}
+        onMouseEnter={() => onHoverChange(true)}
+        onMouseLeave={() => onHoverChange(false)}
+        onFocus={() => onHoverChange(true)}
+        onBlur={() => onHoverChange(false)}
+        title={`Image #${index} · ${attachment.filename}`}
       >
         <AttachmentChipContent attachment={attachment} />
       </a>
@@ -136,62 +177,128 @@ function MessageImageAttachment({ attachment }: { attachment: AttachmentInfo }) 
   }
 
   return (
-    <>
-      <button
-        type="button"
-        className={`message-image-attachment${loading || !url ? ' is-loading' : ''}`}
-        onClick={() => {
-          if (url) setPreviewOpen(true)
-        }}
-        disabled={!url}
-        title={`预览 ${attachment.filename}`}
-        aria-label={`预览图片 ${attachment.filename}`}
-      >
-        {url ? (
-          <img
-            src={url}
-            alt={attachment.filename}
-            draggable={false}
-            onError={() => setDecodeFailed(true)}
-          />
-        ) : (
-          <span className="attachment-image-placeholder" aria-hidden="true">
-            <FileTextOutlined />
-          </span>
-        )}
-      </button>
-      {previewOpen && url ? (
-        <AttachmentLightbox
-          attachment={attachment}
-          url={url}
-          onClose={() => setPreviewOpen(false)}
+    <button
+      type="button"
+      className={`message-image-thumb${active ? ' is-active' : ''}${
+        loading || !url ? ' is-loading' : ''
+      }`}
+      onClick={() => {
+        if (url) onOpen()
+      }}
+      disabled={!url}
+      onMouseEnter={() => onHoverChange(true)}
+      onMouseLeave={() => onHoverChange(false)}
+      onFocus={() => onHoverChange(true)}
+      onBlur={() => onHoverChange(false)}
+      title={`Image #${index} · ${attachment.filename}`}
+      aria-label={`预览 Image #${index} ${attachment.filename}`}
+      data-image-index={index}
+    >
+      {url ? (
+        <img
+          src={url}
+          alt={attachment.filename}
+          draggable={false}
+          onError={() => setDecodeFailed(true)}
         />
-      ) : null}
+      ) : (
+        <span className="attachment-image-placeholder" aria-hidden="true">
+          <FileTextOutlined />
+        </span>
+      )}
+      <span className="attachment-image-index" aria-hidden="true">
+        #{index}
+      </span>
+    </button>
+  )
+}
+
+export function MessageFileAttachment({ attachment }: { attachment: AttachmentInfo }) {
+  return (
+    <a
+      className="attachment-chip"
+      href={api.attachmentDownloadUrl(attachment.id)}
+      download={attachment.filename}
+      onClick={(event) => handleChipDownload(event, attachment)}
+    >
+      <AttachmentChipContent attachment={attachment} />
+    </a>
+  )
+}
+
+function ImageReferenceChip({
+  index,
+  active,
+  onHoverChange,
+  onOpen,
+}: {
+  index: number
+  active: boolean
+  onHoverChange: (hovered: boolean) => void
+  onOpen: () => void
+}) {
+  return (
+    <button
+      type="button"
+      className={`image-ref-chip${active ? ' is-active' : ''}`}
+      onMouseEnter={() => onHoverChange(true)}
+      onMouseLeave={() => onHoverChange(false)}
+      onFocus={() => onHoverChange(true)}
+      onBlur={() => onHoverChange(false)}
+      onClick={(event) => {
+        event.stopPropagation()
+        onOpen()
+      }}
+      title={`查看 Image #${index}`}
+      aria-label={`查看 Image #${index}`}
+    >
+      <PictureOutlined />
+      <span>Image #{index}</span>
+    </button>
+  )
+}
+
+export function MessageTextWithImageRefs({
+  content,
+  images,
+  activeAttachmentId,
+  onHoverAttachment,
+  onOpenAttachment,
+}: {
+  content: string
+  images: AttachmentInfo[]
+  activeAttachmentId: string | null
+  onHoverAttachment: (attachmentId: string, hovered: boolean) => void
+  onOpenAttachment: (attachment: AttachmentInfo) => void
+}) {
+  const tokens = useMemo(() => splitImageReferences(content), [content])
+  return (
+    <>
+      {tokens.map((token, index) => {
+        if (token.type === 'text') return <Fragment key={index}>{token.value}</Fragment>
+        const attachment = images[token.index - 1]
+        if (!attachment) return <Fragment key={index}>{token.value}</Fragment>
+        return (
+          <ImageReferenceChip
+            key={index}
+            index={token.index}
+            active={activeAttachmentId === attachment.id}
+            onHoverChange={(hovered) => onHoverAttachment(attachment.id, hovered)}
+            onOpen={() => onOpenAttachment(attachment)}
+          />
+        )
+      })}
     </>
   )
 }
 
-export function MessageAttachmentItem({ attachment }: { attachment: AttachmentInfo }) {
-  if (!isImageAttachment(attachment)) {
-    return (
-      <a
-        className="attachment-chip"
-        href={api.attachmentDownloadUrl(attachment.id)}
-        download={attachment.filename}
-        onClick={(event) => handleChipDownload(event, attachment)}
-      >
-        <AttachmentChipContent attachment={attachment} />
-      </a>
-    )
-  }
-  return <MessageImageAttachment attachment={attachment} />
-}
-
 function ComposerImageAttachment({
   attachment,
+  index,
   onRemove,
 }: {
   attachment: AttachmentInfo
+  index: number
   onRemove: (attachmentId: string) => void
 }) {
   const { url, loading, failed: loadFailed } = useAttachmentImageUrl(attachment)
@@ -223,7 +330,7 @@ function ComposerImageAttachment({
   return (
     <span
       className="composer-image-attachment"
-      title={`${attachment.filename} · ${formatFileSize(attachment.size)}`}
+      title={`Image #${index} · ${attachment.filename} · ${formatFileSize(attachment.size)}`}
     >
       <button
         type="button"
@@ -232,8 +339,8 @@ function ComposerImageAttachment({
           if (url) setPreviewOpen(true)
         }}
         disabled={!url}
-        title={`预览 ${attachment.filename}`}
-        aria-label={`预览图片 ${attachment.filename}`}
+        title={`预览 Image #${index} ${attachment.filename}`}
+        aria-label={`预览 Image #${index} ${attachment.filename}`}
       >
         {url ? (
           <img
@@ -247,6 +354,9 @@ function ComposerImageAttachment({
             <FileTextOutlined />
           </span>
         )}
+        <span className="attachment-image-index" aria-hidden="true">
+          #{index}
+        </span>
       </button>
       <button
         type="button"
@@ -270,9 +380,11 @@ function ComposerImageAttachment({
 
 export function ComposerAttachmentItem({
   attachment,
+  imageIndex = 1,
   onRemove,
 }: {
   attachment: AttachmentInfo
+  imageIndex?: number
   onRemove: (attachmentId: string) => void
 }) {
   if (!isImageAttachment(attachment)) {
@@ -291,5 +403,11 @@ export function ComposerAttachmentItem({
       </span>
     )
   }
-  return <ComposerImageAttachment attachment={attachment} onRemove={onRemove} />
+  return (
+    <ComposerImageAttachment
+      attachment={attachment}
+      index={imageIndex}
+      onRemove={onRemove}
+    />
+  )
 }

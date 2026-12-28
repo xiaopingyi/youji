@@ -5,6 +5,7 @@ import {
   isImageAttachment,
   normalizeImageMimeType,
   resolveAttachmentImageMime,
+  splitImageReferences,
 } from './attachmentPreview'
 
 describe('图片附件识别', () => {
@@ -55,5 +56,27 @@ describe('图片附件识别', () => {
     expect(attachmentExtension('.hidden')).toBe('')
     expect(attachmentExtension('trailing.')).toBe('')
     expect(normalizeImageMimeType(null)).toBeNull()
+  })
+})
+
+describe('消息文本中的 Image #N 引用', () => {
+  it('识别 Image #1、[Image #2] 与大小写变体', () => {
+    expect(splitImageReferences('请看 Image #1 和 [Image #2] 的截图')).toEqual([
+      { type: 'text', value: '请看 ' },
+      { type: 'image-ref', index: 1, value: 'Image #1' },
+      { type: 'text', value: ' 和 ' },
+      { type: 'image-ref', index: 2, value: '[Image #2]' },
+      { type: 'text', value: ' 的截图' },
+    ])
+    expect(splitImageReferences('image#3')).toEqual([
+      { type: 'image-ref', index: 3, value: 'image#3' },
+    ])
+  })
+
+  it('无引用或非法编号时保持纯文本', () => {
+    expect(splitImageReferences('没有引用')).toEqual([{ type: 'text', value: '没有引用' }])
+    expect(splitImageReferences('Image #0 和 Image #')).toEqual([
+      { type: 'text', value: 'Image #0 和 Image #' },
+    ])
   })
 })

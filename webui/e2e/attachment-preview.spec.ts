@@ -6,6 +6,9 @@ import { expect, test, type Page, type Route } from '@playwright/test'
 const NOW = '2026-12-28T06:00:00.000Z'
 const SHOT_DIR = process.env.YOUJI_SHOT_DIR || path.join(process.cwd(), 'e2e', 'artifacts')
 const ICON_PNG = fs.readFileSync(path.join(process.cwd(), 'build', 'icon.png'))
+const ICON_128_PNG = fs.readFileSync(
+  path.join(process.cwd(), 'build', 'icon.iconset', 'icon_128x128.png'),
+)
 
 function shotPath(name: string): string {
   fs.mkdirSync(SHOT_DIR, { recursive: true })
@@ -276,12 +279,20 @@ async function installDesktopBridge(page: Page) {
 }
 
 test.describe('附件图片预览', () => {
-  test('消息与输入框显示图片缩略图，点击打开大图并支持 Esc 关闭与失败回退', async ({ page }) => {
+  test('消息与输入框显示小缩略图，Image #N 引用与悬停高亮联动，点击打开大图并支持 Esc 关闭与失败回退', async ({
+    page,
+  }) => {
     const imageAttachment = makeAttachment({
       id: 'att-img-1',
       filename: 'screenshot.png',
       content_type: 'image/png',
       size: ICON_PNG.length,
+    })
+    const diagramAttachment = makeAttachment({
+      id: 'att-img-2',
+      filename: 'diagram.png',
+      content_type: 'image/png',
+      size: ICON_128_PNG.length,
     })
     const textAttachment = makeAttachment({
       id: 'att-txt-1',
@@ -302,9 +313,14 @@ test.describe('附件图片预览', () => {
         {
           id: 1,
           role: 'user',
-          content: '请看这两张图',
-          attachment_ids: [imageAttachment.id, textAttachment.id, brokenAttachment.id],
-          attachments: [imageAttachment, textAttachment, brokenAttachment],
+          content: '请看 Image #1 和 [Image #2] 的截图',
+          attachment_ids: [
+            imageAttachment.id,
+            diagramAttachment.id,
+            textAttachment.id,
+            brokenAttachment.id,
+          ],
+          attachments: [imageAttachment, diagramAttachment, textAttachment, brokenAttachment],
           run_id: null,
           usage: null,
           feedback: null,
@@ -313,6 +329,7 @@ test.describe('附件图片预览', () => {
       ],
       attachments: new Map([
         [imageAttachment.id, { info: imageAttachment, bytes: ICON_PNG }],
+        [diagramAttachment.id, { info: diagramAttachment, bytes: ICON_128_PNG }],
         [textAttachment.id, { info: textAttachment, bytes: Buffer.from('# notes') }],
         [brokenAttachment.id, { info: brokenAttachment, bytes: null }],
       ]),
@@ -324,21 +341,62 @@ test.describe('附件图片预览', () => {
     await installDesktopBridge(page)
     await page.goto('/')
 
-    await expect(page.getByText('请看这两张图')).toBeVisible()
-    const messageImage = page.locator('.message-attachments .message-image-attachment img')
-    await expect(messageImage).toHaveCount(1)
+    await expect(page.getByText('请看')).toBeVisible()
+    const thumbnails = page.locator('.message-image-strip .message-image-thumb')
+    await expect(thumbnails).toHaveCount(2)
     await expect
       .poll(async () =>
-        messageImage.first().evaluate((img) => (img as HTMLImageElement).naturalWidth),
+        thumbnails
+          .first()
+          .locator('img')
+          .evaluate((img) => (img as HTMLImageElement).naturalWidth),
       )
       .toBeGreaterThan(0)
+    await expect
+      .poll(async () =>
+        thumbnails
+          .nth(1)
+          .locator('img')
+          .evaluate((img) => (img as HTMLImageElement).naturalWidth),
+      )
+      .toBeGreaterThan(0)
+    const brokenFallback = page.locator('.message-image-strip .message-image-fallback')
+    await expect(brokenFallback).toHaveCount(1)
+    await expect(brokenFallback).toContainText('broken.png')
     const messageChips = page.locator('.message-attachments .attachment-chip')
-    await expect(messageChips).toHaveCount(2)
+    await expect(messageChips).toHaveCount(1)
     await expect(messageChips.filter({ hasText: 'notes.md' })).toBeVisible()
-    await expect(messageChips.filter({ hasText: 'broken.png' })).toBeVisible()
+
+    const refChips = page.locator('.image-ref-chip')
+    await expect(refChips).toHaveCount(2)
+    await expect(refChips.nth(0)).toHaveText('Image #1')
+    await expect(refChips.nth(1)).toHaveText('Image #2')
     await page.screenshot({ path: shotPath('attachment-message-thumbnails.png') })
 
-    await page.getByRole('button', { name: '预览图片 screenshot.png' }).click()
+    const firstThumb = page.getByRole('button', { name: '预览 Image #1 screenshot.png' })
+    const secondThumb = page.getByRole('button', { name: '预览 Image #2 diagram.png' })
+    const firstRef = page.getByRole('button', { name: '查看 Image #1' })
+    const secondRef = page.getByRole('button', { name: '查看 Image #2' })
+
+    await firstThumb.hover()
+    await expect(firstThumb).toHaveClass(/is-active/)
+    await expect(firstRef).toHaveClass(/is-active/)
+    await expect(secondThumb).not.toHaveClass(/is-active/)
+    await expect(secondRef).not.toHaveClass(/is-active/)
+    await page.screenshot({ path: shotPath('attachment-hover-thumbnail.png') })
+
+    await secondRef.hover()
+    await expect(secondThumb).toHaveClass(/is-active/)
+    await expect(secondRef).toHaveClass(/is-active/)
+    await expect(firstThumb).not.toHaveClass(/is-active/)
+    await expect(firstRef).not.toHaveClass(/is-active/)
+    await page.screenshot({ path: shotPath('attachment-hover-chip.png') })
+
+    await page.mouse.move(20, 20)
+    await expect(firstThumb).not.toHaveClass(/is-active/)
+    await expect(secondThumb).not.toHaveClass(/is-active/)
+
+    await firstThumb.click()
     const lightbox = page.locator('.attachment-lightbox')
     await expect(lightbox).toBeVisible()
     const lightboxImage = lightbox.locator('.attachment-lightbox-body img')
@@ -352,12 +410,18 @@ test.describe('附件图片预览', () => {
     await page.keyboard.press('Escape')
     await expect(lightbox).toBeHidden()
 
+    await secondRef.click()
+    await expect(lightbox).toBeVisible()
+    await expect(lightbox.locator('.attachment-lightbox-title')).toHaveText('diagram.png')
+    await page.keyboard.press('Escape')
+    await expect(lightbox).toBeHidden()
+
     const fileInput = page.locator('input[type="file"]')
     await fileInput.setInputFiles([
       { name: 'upload.png', mimeType: 'image/png', buffer: ICON_PNG },
       { name: 'readme.txt', mimeType: 'text/plain', buffer: Buffer.from('hello') },
     ])
-    const composerImage = page.locator('.composer-attachments .composer-image-attachment img')
+    const composerImage = page.locator('.composer-attachments .composer-image-thumb img')
     await expect(composerImage).toHaveCount(1)
     await expect
       .poll(async () =>
@@ -367,7 +431,7 @@ test.describe('附件图片预览', () => {
     await expect(page.locator('.composer-attachments .attachment-chip')).toContainText('readme.txt')
     await page.screenshot({ path: shotPath('attachment-composer-thumbnails.png') })
 
-    await page.getByRole('button', { name: '预览图片 upload.png' }).click()
+    await page.getByRole('button', { name: '预览 Image #1 upload.png' }).click()
     await expect(lightbox).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(lightbox).toBeHidden()
@@ -385,8 +449,10 @@ test.describe('附件图片预览', () => {
     await expect(fallbackChip).toBeVisible()
     await page.screenshot({ path: shotPath('attachment-fallback.png') })
 
-    const imageDownloads = state.downloadRequests.filter((item) =>
-      item.path.includes('/api/attachments/att-img-1/'),
+    const imageDownloads = state.downloadRequests.filter(
+      (item) =>
+        item.path.includes('/api/attachments/att-img-1/') ||
+        item.path.includes('/api/attachments/att-img-2/'),
     )
     expect(imageDownloads.length).toBeGreaterThan(0)
     expect(imageDownloads.every((item) => item.authorization === 'Bearer test-token')).toBe(true)

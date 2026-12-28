@@ -89,13 +89,19 @@ import {
   type WorkspaceInfo,
 } from '../api'
 import type { SectionKey } from '../components/SettingsPage'
-import { MessageAttachmentItem } from '../components/AttachmentPreview'
+import {
+  AttachmentLightboxHost,
+  MessageFileAttachment,
+  MessageImageAttachment,
+  MessageTextWithImageRefs,
+} from '../components/AttachmentPreview'
 import { ContextMeter } from '../components/ContextMeter'
 import { InlineRunProcess } from '../components/InlineRunProcess'
 import { LazyMarkdown } from '../components/LazyMarkdown'
 import { ModelPicker } from '../components/ModelPicker'
 import { RunPlanPill } from '../components/RunPlanPill'
 import { buildRunPlan } from '../runPlan'
+import { isImageAttachment } from './attachmentPreview'
 import {
   ACTIVE_STATUSES,
   SESSION_STATUS_TEXT,
@@ -327,8 +333,24 @@ export const MessageRow = memo(function MessageRow({
   const [contentOverflowing, setContentOverflowing] = useState(
     () => !isAssistant && item.content.length > 400,
   )
+  const [activeAttachmentId, setActiveAttachmentId] = useState<string | null>(null)
+  const [previewAttachment, setPreviewAttachment] = useState<AttachmentInfo | null>(null)
   const contentRef = useRef<HTMLDivElement | null>(null)
   const clampUserContent = !isAssistant && !editing
+  const imageAttachments = useMemo(
+    () => (item.attachments ?? []).filter((attachment) => isImageAttachment(attachment)),
+    [item.attachments],
+  )
+  const fileAttachments = useMemo(
+    () => (item.attachments ?? []).filter((attachment) => !isImageAttachment(attachment)),
+    [item.attachments],
+  )
+  const handleAttachmentHover = useCallback((attachmentId: string, hovered: boolean) => {
+    setActiveAttachmentId((current) => {
+      if (hovered) return attachmentId
+      return current === attachmentId ? null : current
+    })
+  }, [])
 
   useEffect(() => {
     setContentExpanded(false)
@@ -480,6 +502,20 @@ export const MessageRow = memo(function MessageRow({
       data-message-role={item.role}
     >
       <div className="message-body">
+        {imageAttachments.length > 0 ? (
+          <div className="message-image-strip" role="group" aria-label="图片附件">
+            {imageAttachments.map((attachment, index) => (
+              <MessageImageAttachment
+                key={attachment.id}
+                attachment={attachment}
+                index={index + 1}
+                active={activeAttachmentId === attachment.id}
+                onHoverChange={(hovered) => handleAttachmentHover(attachment.id, hovered)}
+                onOpen={() => setPreviewAttachment(attachment)}
+              />
+            ))}
+          </div>
+        ) : null}
         {editing ? (
           <div className="message-edit-box">
             <Input.TextArea
@@ -519,7 +555,19 @@ export const MessageRow = memo(function MessageRow({
             }`}
             onClick={editable ? onStartEdit : undefined}
           >
-            {isAssistant ? <LazyMarkdown linkNewTab>{item.content}</LazyMarkdown> : item.content}
+            {isAssistant ? (
+              <LazyMarkdown linkNewTab>{item.content}</LazyMarkdown>
+            ) : imageAttachments.length > 0 ? (
+              <MessageTextWithImageRefs
+                content={item.content}
+                images={imageAttachments}
+                activeAttachmentId={activeAttachmentId}
+                onHoverAttachment={handleAttachmentHover}
+                onOpenAttachment={setPreviewAttachment}
+              />
+            ) : (
+              item.content
+            )}
             {editable && <span className="message-edit-hint">点击编辑并重发</span>}
           </div>
         )}
@@ -551,10 +599,10 @@ export const MessageRow = memo(function MessageRow({
             {contentExpanded ? '收起' : '展开全文'}
           </button>
         ) : null}
-        {item.attachments?.length ? (
+        {fileAttachments.length > 0 ? (
           <div className="message-attachments">
-            {item.attachments.map((attachment) => (
-              <MessageAttachmentItem key={attachment.id} attachment={attachment} />
+            {fileAttachments.map((attachment) => (
+              <MessageFileAttachment key={attachment.id} attachment={attachment} />
             ))}
           </div>
         ) : null}
@@ -641,6 +689,10 @@ export const MessageRow = memo(function MessageRow({
             </div>
           </div>
         ) : null}
+        <AttachmentLightboxHost
+          attachment={previewAttachment}
+          onClose={() => setPreviewAttachment(null)}
+        />
       </div>
     </div>
   )

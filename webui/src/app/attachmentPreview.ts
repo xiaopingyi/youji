@@ -40,3 +40,37 @@ export function isImageAttachment(
 ): boolean {
   return resolveAttachmentImageMime(attachment) !== null
 }
+
+export type ImageReferenceToken =
+  | { type: 'text'; value: string }
+  | { type: 'image-ref'; index: number; value: string }
+
+const IMAGE_REFERENCE_PATTERN = /\[Image\s*#\s*(\d+)\]|Image\s*#\s*(\d+)/gi
+
+export function splitImageReferences(content: string): ImageReferenceToken[] {
+  const tokens: ImageReferenceToken[] = []
+  const pushText = (value: string) => {
+    if (!value) return
+    const last = tokens[tokens.length - 1]
+    if (last?.type === 'text') last.value += value
+    else tokens.push({ type: 'text', value })
+  }
+  let lastIndex = 0
+  for (const match of content.matchAll(IMAGE_REFERENCE_PATTERN)) {
+    const start = match.index ?? 0
+    if (start > lastIndex) {
+      pushText(content.slice(lastIndex, start))
+    }
+    const index = Number(match[1] ?? match[2] ?? 0)
+    if (Number.isFinite(index) && index > 0) {
+      tokens.push({ type: 'image-ref', index, value: match[0] })
+    } else {
+      pushText(match[0])
+    }
+    lastIndex = start + match[0].length
+  }
+  if (lastIndex < content.length) {
+    pushText(content.slice(lastIndex))
+  }
+  return tokens
+}
