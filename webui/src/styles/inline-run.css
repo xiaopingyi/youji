@@ -636,6 +636,8 @@
   color: var(--text);
   font-size: var(--chat-font-size, 14px);
   line-height: var(--chat-line-height, 24px);
+  white-space: pre-wrap;
+  word-break: break-word;
 }
 
 .ask-user-question-options {

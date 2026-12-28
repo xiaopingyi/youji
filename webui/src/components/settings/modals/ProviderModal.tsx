@@ -284,6 +284,19 @@ export function ProviderModal({ c }: { c: SettingsController }) {
                 />
               </Form.Item>
               <Form.Item
+                name="proxy_mode"
+                label="网络代理"
+                extra="跟随全局使用「网络代理」设置；内网/本机地址自动直连；走代理会强制使用全局代理地址"
+              >
+                <Select
+                  options={[
+                    { value: 'inherit', label: '跟随全局' },
+                    { value: 'direct', label: '直连' },
+                    { value: 'proxy', label: '走代理' },
+                  ]}
+                />
+              </Form.Item>
+              <Form.Item
                 name="api_key"
                 label="API Key"
                 extra={

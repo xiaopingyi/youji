@@ -1,4 +1,5 @@
 import { createModelClient, type ModelClient } from '@ops-agent/core-agent'
+import { createProviderFetch } from '@ops-agent/core-app'
 import {
   agentVersions,
   getAppSettings,
@@ -27,6 +28,7 @@ export function resolveProvider(db: OpsDatabase): {
   maxOutputTokens: number
   protocol: string
   reasoningEffort: string | null
+  proxyMode: string
 } {
   const providers = listModelProviders(db).filter((row) => row.enabled)
   const provider = providers.find((row) => row.isDefault) ?? providers[0]
@@ -42,6 +44,7 @@ export function resolveProvider(db: OpsDatabase): {
     maxOutputTokens: provider.maxOutputTokens,
     protocol: provider.protocol || 'openai',
     reasoningEffort: provider.reasoningEffort ?? null,
+    proxyMode: provider.proxyMode ?? 'inherit',
   }
 }
 
@@ -93,6 +96,7 @@ export function createModelSelection(deps: ModelSelectionDeps) {
       protocol?: string | null
       reasoningEffort?: string | null
       maxOutputTokens?: number | null
+      proxyMode?: string | null
     },
     modelId: string,
     explicitEntry?: ReturnType<typeof getProviderModel>,
@@ -129,6 +133,7 @@ export function createModelSelection(deps: ModelSelectionDeps) {
       baseUrl: provider.baseUrl,
       model: modelId,
       protocol: entry?.protocol || provider.protocol || undefined,
+      fetchImpl: createProviderFetch(provider.proxyMode),
       ...(apiKey ? { apiKey } : {}),
       ...(effort ? { reasoningEffort: effort } : {}),
       ...(budget > 0 ? { reasoningBudgetTokens: budget } : {}),

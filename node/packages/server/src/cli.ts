@@ -21,7 +21,9 @@ import {
   migrateMemoryMetadata,
   migrateMemorySearch,
   migrateCommandPolicyGroups,
+  migrateModelProviderProxy,
   migrateOpsMonitoring,
+  migrateProxyDefaults,
   migrateRetiredFeatures,
   migrateSessionSettings,
   migrateWikiVersionStructuredColumns,
@@ -77,6 +79,8 @@ function openRuntimeDb(env: NodeJS.ProcessEnv = process.env) {
   migrateMemoryMetadata(sqlite)
   migrateCommandPolicyGroups(sqlite)
   migrateOpsMonitoring(sqlite)
+  migrateModelProviderProxy(sqlite)
+  migrateProxyDefaults(sqlite)
   migrateWikiVersionStructuredColumns(sqlite)
   const memoryIndexed = migrateMemorySearch(sqlite)
   if (memoryIndexed > 0) console.log(`[db] 记忆全文索引已重建：${memoryIndexed} 条`)

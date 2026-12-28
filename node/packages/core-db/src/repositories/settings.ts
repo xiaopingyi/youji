@@ -33,13 +33,22 @@ export interface AppSettingsPatch {
 
 const VALID_PERMISSION_MODES = new Set(['always_ask', 'auto', 'full'])
 const VALID_PROXY_MODES = new Set(['system', 'custom', 'direct'])
+export type ProviderProxyMode = 'inherit' | 'direct' | 'proxy'
+const VALID_PROVIDER_PROXY_MODES = new Set<ProviderProxyMode>(['inherit', 'direct', 'proxy'])
 
 function normalizePermissionMode(value: string | null | undefined): string {
   return value && VALID_PERMISSION_MODES.has(value) ? value : 'auto'
 }
 
 function normalizeProxyModeValue(value: string | null | undefined): string {
-  return value && VALID_PROXY_MODES.has(value) ? value : 'system'
+  return value && VALID_PROXY_MODES.has(value) ? value : 'direct'
+}
+
+export function normalizeProviderProxyMode(value: unknown): ProviderProxyMode {
+  const normalized = String(value ?? '').trim().toLowerCase()
+  return VALID_PROVIDER_PROXY_MODES.has(normalized as ProviderProxyMode)
+    ? (normalized as ProviderProxyMode)
+    : 'inherit'
 }
 
 export const DEFAULT_APP_SETTINGS: AppSettingsRow = {
@@ -59,7 +68,7 @@ export const DEFAULT_APP_SETTINGS: AppSettingsRow = {
   embeddingModel: null,
   opsMonitoringEnabled: false,
   defaultPermissionMode: 'auto',
-  proxyMode: 'system',
+  proxyMode: 'direct',
   proxyUrl: null,
   proxyUsername: null,
   proxyNoProxy: null,
@@ -131,6 +140,7 @@ export interface ModelProviderInput {
   supportsToolListChange?: boolean | null
   isDefault?: boolean | null
   enabled?: boolean | null
+  proxyMode?: string | null
 }
 
 export function listModelProviders(db: OpsDatabase): ModelProviderRow[] {
@@ -170,6 +180,7 @@ export function upsertModelProvider(db: OpsDatabase, input: ModelProviderInput):
       input.supportsToolListChange ?? existing?.supportsToolListChange ?? true,
     isDefault: input.isDefault ?? existing?.isDefault ?? false,
     enabled: input.enabled ?? existing?.enabled ?? true,
+    proxyMode: normalizeProviderProxyMode(input.proxyMode ?? existing?.proxyMode),
     updatedAt: sqliteNow(),
   }
   if (existing) {

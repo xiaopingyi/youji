@@ -1,4 +1,5 @@
 import { formatErrorWithCause } from '@ops-agent/core-agent'
+import { createProviderFetch } from './outbound-proxy'
 
 /**
  * OpenAI 兼容端点的模型元数据读取（移植 backend/src/core/model_metadata.py）。
@@ -123,7 +124,9 @@ export async function fetchModels(options: {
   apiKey?: string | null
   protocol?: string | null
   timeoutMs?: number
+  proxyMode?: string | null
 }): Promise<FetchedModels> {
+  const fetchImpl = createProviderFetch(options.proxyMode)
   const protocol = String(options.protocol ?? 'openai').toLowerCase()
   if (protocol !== 'openai' && protocol !== 'anthropic') {
     throw new ModelMetadataError(`不支持的协议：${options.protocol}`)
@@ -136,7 +139,7 @@ export async function fetchModels(options: {
     const url = `${candidate}/models`
     let response: Response
     try {
-      response = await fetch(url, {
+      response = await fetchImpl(url, {
         headers,
         signal: AbortSignal.timeout(options.timeoutMs ?? 12_000),
         redirect: 'follow',
@@ -191,6 +194,7 @@ export async function detectModelCapabilities(options: {
   apiKey?: string | null
   model: string
   timeoutMs?: number
+  proxyMode?: string | null
 }): Promise<{
   model_id: string
   context_window: number
@@ -198,11 +202,12 @@ export async function detectModelCapabilities(options: {
   context_source: 'detected'
 }> {
   const url = `${String(options.baseUrl).replace(/\/+$/, '')}/models`
+  const fetchImpl = createProviderFetch(options.proxyMode)
   const headers: Record<string, string> = {}
   if (options.apiKey) headers.authorization = `Bearer ${options.apiKey}`
   let response: Response
   try {
-    response = await fetch(url, {
+    response = await fetchImpl(url, {
       headers,
       signal: AbortSignal.timeout(options.timeoutMs ?? 8000),
       redirect: 'follow',

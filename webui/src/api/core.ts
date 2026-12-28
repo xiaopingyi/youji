@@ -100,8 +100,10 @@ export const coreApi = {
     }),
     getContextRef: (refId: string) =>
     request<ContextRefInfo>(`/api/context-refs/${encodeURIComponent(refId)}`),
-    attachmentDownloadUrl: (attachmentId: string) =>
-    withBase(`/api/attachments/${attachmentId}/download`),
+    attachmentDownloadUrl: (attachmentId: string, options?: { inline?: boolean }) =>
+    withBase(
+      `/api/attachments/${attachmentId}/download${options?.inline ? '?inline=1' : ''}`,
+    ),
     listMessages: (sessionId: string) => request<MessageInfo[]>(`/api/sessions/${sessionId}/messages`),
     upsertMessageFeedback: (
     sessionId: string,

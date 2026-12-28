@@ -167,7 +167,7 @@ export function useRunStreamController({
         }
         if (kind === 'client_tool_required') {
           const callId = String(payload.call_id ?? '')
-          const toolName = String(payload.tool ?? '')
+          const toolName = String(payload.tool ?? payload.name ?? '')
           if (!callId || handledClientCalls.current.has(callId)) return
           handledClientCalls.current.add(callId)
           // 提问必须由用户在聊天区作答，不能像普通客户端工具一样自动回传

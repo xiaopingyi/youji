@@ -152,6 +152,11 @@ export function buildModelConfigTools(
           description: '协议类型，默认 auto（优先尝试 openai，失败再试 anthropic）',
         },
         provider_id: { type: 'string', description: '已有模型服务 ID（可选，用于复用已保存密钥和地址）' },
+        proxy_mode: {
+          type: 'string',
+          enum: ['inherit', 'direct', 'proxy'],
+          description: '代理模式：inherit 跟随全局 / direct 直连 / proxy 走代理；传 provider_id 时默认复用其设置',
+        },
         limit: { type: 'integer', description: '最多返回多少个模型，默认 40，上限 100' },
       },
     },
@@ -197,6 +202,11 @@ export function buildModelConfigTools(
         },
         set_as_default: { type: 'boolean', description: '是否将该模型服务设为全局默认，默认 false' },
         enabled: { type: 'boolean', description: '是否启用该服务，默认 true' },
+        proxy_mode: {
+          type: 'string',
+          enum: ['inherit', 'direct', 'proxy'],
+          description: '代理模式：inherit 跟随全局 / direct 直连 / proxy 走代理，默认 inherit',
+        },
       },
       required: ['name', 'base_url'],
     },
@@ -265,6 +275,7 @@ export function buildModelConfigTools(
                   provider.model,
                 is_default: Boolean(provider.isDefault),
                 enabled: Boolean(provider.enabled),
+                proxy_mode: provider.proxyMode ?? 'inherit',
                 has_api_key: Boolean(getSecret(db, `secret://model/${provider.id}/apiKey`)),
                 model_count: entries.length,
                 models: entries.map((entry) => ({
@@ -324,10 +335,11 @@ export function buildModelConfigTools(
 
           let lastError = ''
           let detectedProtocol: 'openai' | 'anthropic' = protocols[0] ?? 'openai'
+          const proxyMode = existing?.proxyMode ?? (text(arguments_.proxy_mode) || 'inherit')
           let fetched: Awaited<ReturnType<typeof fetchModels>> | null = null
           for (const proto of protocols) {
             try {
-              fetched = await fetchModels({ baseUrl, apiKey, protocol: proto })
+              fetched = await fetchModels({ baseUrl, apiKey, protocol: proto, proxyMode })
               detectedProtocol = proto
               break
             } catch (error) {
@@ -395,6 +407,9 @@ export function buildModelConfigTools(
               ? { maxOutputTokens: firstDefaultSpec.max_output_tokens }
               : {}),
             enabled: arguments_.enabled === undefined ? true : Boolean(arguments_.enabled),
+            ...(arguments_.proxy_mode !== undefined
+              ? { proxyMode: String(arguments_.proxy_mode) }
+              : {}),
           })
 
           const rawKey = text(arguments_.api_key)
@@ -462,6 +477,7 @@ export function buildModelConfigTools(
               protocol: latestProvider.protocol,
               is_default: Boolean(latestProvider.isDefault),
               enabled: Boolean(latestProvider.enabled),
+              proxy_mode: latestProvider.proxyMode ?? 'inherit',
               has_api_key: Boolean(getSecret(db, `secret://model/${latestProvider.id}/apiKey`)),
               ...(apiKeySaved ? { api_key_saved: true, api_key_masked: apiKeyTail } : {}),
             },

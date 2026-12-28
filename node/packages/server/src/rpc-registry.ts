@@ -68,7 +68,7 @@ import {
   saveProxySettings,
   testProxySettingsPayload,
 } from '@ops-agent/core-app'
-import type { OpsDatabase, ScheduledTaskInput } from '@ops-agent/core-db'
+import type { ModelProviderInput, OpsDatabase, ScheduledTaskInput } from '@ops-agent/core-db'
 import {
   ACTIVE_STATUSES,
   createDocument,
@@ -124,6 +124,47 @@ function requireDeviceWrite(
     result.reason === 'lease' ? 'conflict' : 'permission_denied',
     result.detail ?? '当前设备无权执行操作',
   )
+}
+
+/** RPC 载荷（snake_case）→ 模型服务仓储入参（camelCase），与 REST 路由保持同一组字段映射。 */
+function modelProviderInput(payload: Record<string, unknown> | undefined): ModelProviderInput {
+  const p = payload ?? {}
+  const pick = (snake: string, camel: string): unknown =>
+    p[snake] !== undefined ? p[snake] : p[camel]
+  return {
+    id: (p.id as string | null | undefined) ?? null,
+    name: (p.name as string | null | undefined) ?? null,
+    baseUrl: (pick('base_url', 'baseUrl') as string | null | undefined) ?? null,
+    protocol: (p.protocol as string | null | undefined) ?? null,
+    model: (p.model as string | null | undefined) ?? null,
+    contextWindow: (pick('context_window', 'contextWindow') as number | null | undefined) ?? null,
+    maxOutputTokens:
+      (pick('max_output_tokens', 'maxOutputTokens') as number | null | undefined) ?? null,
+    contextBudgetTokens:
+      (pick('context_budget_tokens', 'contextBudgetTokens') as number | null | undefined) ?? null,
+    contextSource:
+      (pick('context_source', 'contextSource') as string | null | undefined) ?? null,
+    inputPricePerMillion:
+      (pick('input_price_per_million', 'inputPricePerMillion') as number | null | undefined) ??
+      null,
+    outputPricePerMillion:
+      (pick('output_price_per_million', 'outputPricePerMillion') as number | null | undefined) ??
+      null,
+    reasoningEffort:
+      (pick('reasoning_effort', 'reasoningEffort') as string | null | undefined) ?? null,
+    embeddingBaseUrl:
+      (pick('embedding_base_url', 'embeddingBaseUrl') as string | null | undefined) ?? null,
+    embeddingModel:
+      (pick('embedding_model', 'embeddingModel') as string | null | undefined) ?? null,
+    supportsToolListChange:
+      (pick('supports_tool_list_change', 'supportsToolListChange') as
+        | boolean
+        | null
+        | undefined) ?? null,
+    proxyMode: (pick('proxy_mode', 'proxyMode') as string | null | undefined) ?? null,
+    isDefault: (pick('is_default', 'isDefault') as boolean | null | undefined) ?? null,
+    enabled: (pick('enabled', 'enabled') as boolean | null | undefined) ?? null,
+  }
 }
 
 function storeProviderSecrets(
@@ -1062,15 +1103,15 @@ export function createRpcServices(
   services['settings.model-providers'] = {
     ...(services['settings.model-providers'] ?? {}),
     create: (payload: any) => {
-      const row = settingsModels.providers.create(payload ?? {})
+      const row = settingsModels.providers.create(modelProviderInput(payload))
       storeProviderSecrets(db, row.id, payload)
-      return row
+      return modelProviderView(db, row)
     },
     update: (payload: any) => {
-      const id = String(payload?.provider_id ?? '')
-      const row = settingsModels.providers.update(id, payload ?? {})
+      const id = String(payload?.provider_id ?? payload?.providerId ?? '')
+      const row = settingsModels.providers.update(id, modelProviderInput(payload))
       if (row) storeProviderSecrets(db, id, payload)
-      return row
+      return row ? modelProviderView(db, row) : null
     },
     delete: (payload: any) => {
       const id = String(payload?.provider_id ?? '')
@@ -1088,7 +1129,7 @@ export function createRpcServices(
     create: (payload: any) => {
       const row = settingsModels.providers.setDefault(String(payload?.provider_id ?? ''))
       if (!row) throw new RpcError('not_found', '模型服务不存在')
-      return row
+      return modelProviderView(db, row)
     },
   }
   services['settings.model-providers.models'] = {

@@ -181,6 +181,66 @@ describe('attachments api', () => {
     await app.close()
   })
 
+  it('serves image attachments with image content type and inline preview option', async () => {
+    const { db } = createDatabase()
+    addSession(db)
+    const app = buildApp({ db, apiToken: null })
+    const pngBytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+    const uploaded = await app.inject({
+      method: 'POST',
+      url: '/api/sessions/s-1/attachments',
+      payload: {
+        filename: 'screenshot.png',
+        content_type: 'image/png',
+        data_base64: pngBytes.toString('base64'),
+      },
+    })
+    expect(uploaded.statusCode).toBe(201)
+    const attachment = uploaded.json()
+
+    const download = await app.inject({
+      method: 'GET',
+      url: `/api/attachments/${attachment.id}/download`,
+    })
+    expect(download.statusCode).toBe(200)
+    expect(download.headers['content-type']).toBe('image/png')
+    expect(String(download.headers['content-disposition'])).toMatch(/^attachment;/)
+    expect(download.headers['x-content-type-options']).toBe('nosniff')
+    expect(download.rawPayload.equals(pngBytes)).toBe(true)
+
+    const inline = await app.inject({
+      method: 'GET',
+      url: `/api/attachments/${attachment.id}/download?inline=1`,
+    })
+    expect(inline.statusCode).toBe(200)
+    expect(inline.headers['content-type']).toBe('image/png')
+    expect(String(inline.headers['content-disposition'])).toMatch(/^inline;/)
+    await app.close()
+  })
+
+  it('infers image content type from filename when upload has no image content type', async () => {
+    const { db } = createDatabase()
+    addSession(db)
+    const app = buildApp({ db, apiToken: null })
+    const uploaded = await app.inject({
+      method: 'POST',
+      url: '/api/sessions/s-1/attachments',
+      payload: {
+        filename: 'photo.JPG',
+        content_type: 'application/octet-stream',
+        data_base64: Buffer.from([1, 2, 3]).toString('base64'),
+      },
+    })
+    const attachment = uploaded.json()
+    const download = await app.inject({
+      method: 'GET',
+      url: `/api/attachments/${attachment.id}/download?inline=true`,
+    })
+    expect(download.headers['content-type']).toBe('image/jpeg')
+    expect(String(download.headers['content-disposition'])).toMatch(/^inline;/)
+    await app.close()
+  })
+
   it('validates uploads and missing sessions', async () => {
     const { db } = createDatabase()
     addSession(db)

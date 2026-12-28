@@ -16,6 +16,27 @@ import { HttpError, iso } from '../views'
 
 const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024
 const MAX_TEXT_CHARS = 200_000
+const IMAGE_CONTENT_TYPES: Record<string, string> = {
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.gif': 'image/gif',
+  '.bmp': 'image/bmp',
+}
+
+function resolveDownloadContentType(row: { contentType: string | null; filename: string }): string {
+  const stored = row.contentType?.split(';')[0]?.trim().toLowerCase() ?? ''
+  if (stored === 'image/jpg' || stored === 'image/pjpeg') return 'image/jpeg'
+  if (stored && stored !== 'application/octet-stream') return row.contentType as string
+  const inferred = IMAGE_CONTENT_TYPES[extname(row.filename).toLowerCase()]
+  return inferred ?? row.contentType ?? 'application/octet-stream'
+}
+
+function isInlineRequested(query: unknown): boolean {
+  const value = (query as { inline?: unknown } | undefined)?.inline
+  return ['1', 'true', 'yes'].includes(String(value ?? '').trim().toLowerCase())
+}
 
 function dataDir(): string {
   return process.env.OPS_AGENT_DATA_DIR?.trim() || join(homedir(), '.ops-agent')
@@ -95,11 +116,13 @@ export function registerAttachmentRoutes(app: FastifyInstance, db: OpsDatabase):
     } catch {
       throw new HttpError(404, '附件内容已丢失')
     }
-    reply.header('content-type', row.contentType || 'application/octet-stream')
+    reply.header('content-type', resolveDownloadContentType(row))
     reply.header(
       'content-disposition',
-      `attachment; filename*=UTF-8''${encodeURIComponent(row.filename)}`,
+      `${isInlineRequested(request.query) ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(row.filename)}`,
     )
+    reply.header('x-content-type-options', 'nosniff')
+    reply.header('cache-control', 'private, max-age=3600')
     return reply.send(data)
   })
 

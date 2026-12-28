@@ -4,6 +4,7 @@ import { ACTIVE_STATUSES, getAppSettings } from '@ops-agent/core-db'
 import {
   buildSessionMarkdown,
   createRunService,
+  createProviderFetch,
   createSessionExtrasService,
   sessionExportFilename,
   createSessionService,
@@ -167,6 +168,7 @@ export function registerSessionExtrasRoutes(app: FastifyInstance, db: OpsDatabas
         baseUrl: provider.baseUrl,
         model: provider.model,
         protocol: provider.protocol,
+        fetchImpl: createProviderFetch(provider.proxyMode),
         ...(process.env.OPS_AGENT_API_KEY ? { apiKey: process.env.OPS_AGENT_API_KEY } : {}),
       })
       const text = transcript

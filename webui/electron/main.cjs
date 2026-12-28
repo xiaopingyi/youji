@@ -485,8 +485,22 @@ function startBackend(envFile) {
     }
   }
   const desktopSettingsKey = resolveDesktopSettingsKey(app.getPath('userData'))
+  // 不继承启动 shell 的代理环境变量：代理统一由应用设置（或显式 .env）决定，避免内网端点被误送进代理。
+  const inheritedEnv = { ...process.env }
+  for (const key of [
+    'http_proxy',
+    'https_proxy',
+    'all_proxy',
+    'no_proxy',
+    'HTTP_PROXY',
+    'HTTPS_PROXY',
+    'ALL_PROXY',
+    'NO_PROXY',
+  ]) {
+    delete inheritedEnv[key]
+  }
   const backendEnv = {
-    ...process.env,
+    ...inheritedEnv,
     ...commandEnv,
     OPS_AGENT_ENV_FILE: envFile || '',
     OPS_AGENT_DATA_DIR: app.getPath('userData'),

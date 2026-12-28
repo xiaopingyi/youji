@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Button, Dropdown, Input, Modal, Tag, Tooltip, message } from 'antd'
+import { Button, Dropdown, Input, Modal, Segmented, Tag, Tooltip, message } from 'antd'
 import {
   ApiOutlined,
   DeleteOutlined,
@@ -13,7 +13,12 @@ import {
   StarFilled,
 } from '@ant-design/icons'
 
-import { api, type ModelProviderInfo, type ProviderModelInfo } from '../../api'
+import {
+  api,
+  type ModelProviderInfo,
+  type ProviderModelInfo,
+  type ProviderProxyMode,
+} from '../../api'
 import { isRemoteConnection } from '../../api/client'
 import { HoverScrollArea } from '../HoverScrollArea'
 import {
@@ -28,6 +33,12 @@ import { useSettingsController, type SettingsController } from './useSettingsCon
 
 function priceLabel(value: number | null | undefined) {
   return value && value > 0 ? `$${value}` : '—'
+}
+
+function proxyModeLabel(mode: ProviderProxyMode | null | undefined) {
+  if (mode === 'direct') return '直连'
+  if (mode === 'proxy') return '走代理'
+  return '跟随全局'
 }
 
 function modelCapability(model: ProviderModelInfo) {
@@ -65,6 +76,7 @@ export function ModelSection({ c }: { c: SettingsController }) {
   } = c
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [query, setQuery] = useState('')
+  const [savingProxyMode, setSavingProxyMode] = useState<string | null>(null)
 
   const filteredProviders = useMemo(() => {
     const keyword = query.trim().toLowerCase()
@@ -96,6 +108,20 @@ export function ModelSection({ c }: { c: SettingsController }) {
     null
 
   const totalModels = providers.reduce((sum, provider) => sum + provider.model_count, 0)
+
+  const updateProxyMode = async (provider: ModelProviderInfo, mode: ProviderProxyMode) => {
+    if ((provider.proxy_mode ?? 'inherit') === mode) return
+    setSavingProxyMode(provider.id)
+    try {
+      await api.updateModelProvider(provider.id, { proxy_mode: mode })
+      message.success(`已将 ${provider.name} 的网络代理设为「${proxyModeLabel(mode)}」`)
+      await reloadAfterChange()
+    } catch (error) {
+      message.error(`保存失败：${errorText(error)}`)
+    } finally {
+      setSavingProxyMode(null)
+    }
+  }
 
   const setDefault = async (provider: ModelProviderInfo) => {
     try {
@@ -236,6 +262,8 @@ export function ModelSection({ c }: { c: SettingsController }) {
                   <b>
                     {provider.name}
                     {provider.is_default && <Tag color="blue">默认</Tag>}
+                    {provider.proxy_mode === 'direct' && <Tag>直连</Tag>}
+                    {provider.proxy_mode === 'proxy' && <Tag color="purple">代理</Tag>}
                   </b>
                   <small>
                     {provider.protocol === 'anthropic' ? 'Anthropic' : 'OpenAI'} ·{' '}
@@ -336,6 +364,22 @@ export function ModelSection({ c }: { c: SettingsController }) {
                     </b>
                   </div>
                   <div className="settings-kv-row">
+                    <span>网络代理</span>
+                    <b className="sans">
+                      <Segmented<ProviderProxyMode>
+                        size="small"
+                        value={selected.proxy_mode ?? 'inherit'}
+                        disabled={savingProxyMode === selected.id}
+                        onChange={(value) => void updateProxyMode(selected, value)}
+                        options={[
+                          { value: 'inherit', label: '跟随全局' },
+                          { value: 'direct', label: '直连' },
+                          { value: 'proxy', label: '走代理' },
+                        ]}
+                      />
+                    </b>
+                  </div>
+                  <div className="settings-kv-row">
                     <span>最近检测</span>
                     <b className="sans">
                       {testState?.at
@@ -354,6 +398,9 @@ export function ModelSection({ c }: { c: SettingsController }) {
                     <span>最大输出</span>
                     <b className="sans">{formatContextSize(selected.max_output_tokens)}</b>
                   </div>
+                </div>
+                <div className="settings-detail-note">
+                  内网/本机地址自动直连；「走代理」强制使用全局代理地址，保存后立即生效。
                 </div>
               </div>
 
