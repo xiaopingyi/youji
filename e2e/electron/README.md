@@ -31,4 +31,4 @@ node e2e/electron/rpc-smoke.mjs
 - `rpcSubscribe('runs.events', { run_id: 'missing-run' })` 返回 `not_found`，不挂起。
 - `settings.local.pick-folder.create` 返回 `unavailable` 且 HTTP 语义为 503。
 
-协议定义见 `docs/rpc-transport-contract.md`（冻结 v1）。
+协议定义见 `webui/src/api/rpcClient.ts` 与 `node/packages/server/src/rpc-subscriptions.ts`。

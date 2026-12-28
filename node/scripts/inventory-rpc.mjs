@@ -55,31 +55,6 @@ writeFileSync(
   JSON.stringify(inventory, null, 2) + '\n',
 )
 
-const lines = [
-  '# P9 R0：${manifest.methods.length} 方法盘点',
-  '',
-  `- 方法总数：${manifest.methods.length}`,
-  `- 命名冲突：${collisions.length}`,
-  '- 分类规则：streaming > binary（download/upload/attachment）> write（POST/PUT/PATCH/DELETE）> read',
-  '',
-  '| 域 | read | write | stream | binary | 合计 |',
-  '|---|---:|---:|---:|---:|---:|',
-]
-for (const [domain, bucket] of Object.entries(inventory.domains)) {
-  lines.push(
-    `| ${domain} | ${bucket.read} | ${bucket.write} | ${bucket.stream} | ${bucket.binary} | ${bucket.total} |`,
-  )
-}
-lines.push('', '## 命名冲突处理', '', '- 已通过“最长公共前缀 + 差异后缀”规则消歧，当前 0 冲突。')
-lines.push(
-  '',
-  '## R1 第一批 Service',
-  '',
-  '- sessions：list/get/messages（已接）',
-  '- runs：list/get/active/history/cancel（下一批）',
-  '- approvals：list/decision（下一批）',
-)
-writeFileSync(resolve(repoRoot, 'docs', 'p9-r0-method-inventory.md'), lines.join('\n') + '\n')
 console.log(
   JSON.stringify({
     methods: manifest.methods.length,

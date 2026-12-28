@@ -1,5 +1,5 @@
 /**
- * 桌面端 RPC 客户端封装（契约见 docs/rpc-transport-contract.md，冻结 v1）。
+ * 桌面端 RPC 客户端封装（冻结 v1 契约）。
  * 只做桥接：不解析业务、不做 Base64；二进制走 envelope.binary 的 ArrayBuffer。
  */
 export type RpcErrorCode =
