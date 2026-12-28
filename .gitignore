@@ -55,3 +55,4 @@ e2e/reports/
 e2e/config/hosts.env
 webui/test-results/
 webui/playwright-report/
+webui/e2e/artifacts/

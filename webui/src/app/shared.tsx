@@ -44,7 +44,6 @@ import {
   DownOutlined,
   EditOutlined,
   EllipsisOutlined,
-  FileTextOutlined,
   FolderOpenOutlined,
   FolderOutlined,
   GlobalOutlined,
@@ -90,6 +89,7 @@ import {
   type WorkspaceInfo,
 } from '../api'
 import type { SectionKey } from '../components/SettingsPage'
+import { MessageAttachmentItem } from '../components/AttachmentPreview'
 import { ContextMeter } from '../components/ContextMeter'
 import { InlineRunProcess } from '../components/InlineRunProcess'
 import { LazyMarkdown } from '../components/LazyMarkdown'
@@ -199,11 +199,7 @@ export function reportClientToolResult(
     .catch((error) => console.error(error))
 }
 
-export function formatFileSize(size: number): string {
-  if (size < 1024) return `${size} B`
-  if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`
-  return `${(size / 1024 / 1024).toFixed(1)} MB`
-}
+export { formatFileSize } from './format'
 
 export function formatTokenCount(value: number): string {
   if (!Number.isFinite(value) || value <= 0) return '0'
@@ -558,16 +554,7 @@ export const MessageRow = memo(function MessageRow({
         {item.attachments?.length ? (
           <div className="message-attachments">
             {item.attachments.map((attachment) => (
-              <a
-                key={attachment.id}
-                className="attachment-chip"
-                href={api.attachmentDownloadUrl(attachment.id)}
-                download={attachment.filename}
-              >
-                <FileTextOutlined />
-                <span>{attachment.filename}</span>
-                <small>{formatFileSize(attachment.size)}</small>
-              </a>
+              <MessageAttachmentItem key={attachment.id} attachment={attachment} />
             ))}
           </div>
         ) : null}

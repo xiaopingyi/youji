@@ -47,7 +47,6 @@ import {
   DownOutlined,
   EditOutlined,
   EllipsisOutlined,
-  FileTextOutlined,
   FolderOpenOutlined,
   FolderOutlined,
   GlobalOutlined,
@@ -99,6 +98,7 @@ import {
 import type { SectionKey } from '../components/SettingsPage'
 import { getComposerDraft, rememberComposerDraft } from './composerDrafts'
 import { buildNextStepSuggestion } from './nextStepSuggestion'
+import { ComposerAttachmentItem } from '../components/AttachmentPreview'
 import { ContextMeter } from '../components/ContextMeter'
 import { InlineRunProcess } from '../components/InlineRunProcess'
 import { ModelPicker } from '../components/ModelPicker'
@@ -147,7 +147,6 @@ import {
   EVENT_KINDS,
   CLIENT_TOOL_HANDLERS,
   reportClientToolResult,
-  formatFileSize,
   formatTokenCount,
   formatReadableTokens,
   FEEDBACK_REASONS,
@@ -1246,19 +1245,11 @@ export function ComposerArea({ c }: { c: AppController }) {
                     {attachments.length > 0 && (
                       <div className="composer-attachments">
                         {attachments.map((attachment) => (
-                          <span className="attachment-chip" key={attachment.id}>
-                            <FileTextOutlined />
-                            <span>{attachment.filename}</span>
-                            <small>{formatFileSize(attachment.size)}</small>
-                            <button
-                              type="button"
-                              className="attachment-remove"
-                              onClick={() => void removeAttachment(attachment.id)}
-                              title="移除附件"
-                            >
-                              <CloseOutlined />
-                            </button>
-                          </span>
+                          <ComposerAttachmentItem
+                            key={attachment.id}
+                            attachment={attachment}
+                            onRemove={(attachmentId) => void removeAttachment(attachmentId)}
+                          />
                         ))}
                       </div>
                     )}
