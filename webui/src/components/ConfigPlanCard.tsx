@@ -14,8 +14,28 @@ const OP_LABELS: Record<string, string> = {
   create_server: '创建服务器',
   create_interaction_profile: '创建交互流程',
   create_connection_link: '创建连接链路',
+  update_server: '修改服务器',
+  update_access_node: '修改接入节点',
+  update_interaction_profile: '修改交互流程',
+  update_connection_link: '修改连接链路',
   bind_server: '绑定服务器',
   test_server: '测试连接',
+}
+
+function formatIssue(item: unknown): string {
+  if (typeof item === 'string') return item
+  if (item && typeof item === 'object') {
+    const record = item as Record<string, unknown>
+    return String(record.message ?? record.field ?? JSON.stringify(item))
+  }
+  return String(item)
+}
+
+function formatChangeSide(value: unknown, label?: string | null): string {
+  if (label) return label
+  if (value === null || value === undefined || value === '') return '无'
+  if (typeof value === 'object') return JSON.stringify(value)
+  return String(value)
 }
 
 const STATUS_COLORS: Record<string, string> = {
@@ -120,13 +140,31 @@ export function ConfigPlanCard({ content, onSendMessage }: ConfigPlanCardProps) 
 
       <div className="config-plan-steps">
         {plan.steps.map((step) => (
-          <div className="config-plan-step" key={`${step.seq}-${step.op}`}>
-            <span className="config-plan-seq">{step.seq}</span>
-            <Tag>{OP_LABELS[step.op] || step.op}</Tag>
-            <span className="config-plan-step-title">{step.title}</span>
-            <span className={`config-plan-step-status is-${step.status}`}>
-              {step.status}
-            </span>
+          <div className="config-plan-step-block" key={`${step.seq}-${step.op}`}>
+            <div className="config-plan-step">
+              <span className="config-plan-seq">{step.seq}</span>
+              <Tag>{OP_LABELS[step.op] || step.op}</Tag>
+              <span className="config-plan-step-title">{step.title || step.op}</span>
+              <span className={`config-plan-step-status is-${step.status}`}>
+                {step.status}
+              </span>
+            </div>
+            {step.changes && step.changes.length > 0 && (
+              <div className="config-plan-changes">
+                {step.changes.map((change) => (
+                  <div className="config-plan-change" key={`${step.seq}-${change.field}`}>
+                    <span className="config-plan-change-label">{change.label}</span>
+                    <span className="config-plan-change-before">
+                      {formatChangeSide(change.before, change.before_label)}
+                    </span>
+                    <span className="config-plan-change-arrow">→</span>
+                    <span className="config-plan-change-after">
+                      {formatChangeSide(change.after, change.after_label)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         ))}
       </div>
@@ -136,7 +174,7 @@ export function ConfigPlanCard({ content, onSendMessage }: ConfigPlanCardProps) 
           type="error"
           showIcon
           message="计划存在冲突"
-          description={conflicts.join('；')}
+          description={conflicts.map(formatIssue).join('；')}
         />
       )}
       {missing.length > 0 && (
@@ -144,7 +182,7 @@ export function ConfigPlanCard({ content, onSendMessage }: ConfigPlanCardProps) 
           type="warning"
           showIcon
           message="需要补充信息"
-          description={missing.join('；')}
+          description={missing.map(formatIssue).join('；')}
         />
       )}
       {warnings.length > 0 && (

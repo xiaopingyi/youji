@@ -110,6 +110,13 @@ export function updateServerTarget(
       ...(patch.name !== undefined ? { name: patch.name } : {}),
       ...(patch.groupName !== undefined ? { groupName: patch.groupName } : {}),
       ...(patch.description !== undefined ? { description: patch.description } : {}),
+      ...(patch.configAlias !== undefined ? { configAlias: patch.configAlias } : {}),
+      ...(patch.interactionProfileId !== undefined
+        ? { interactionProfileId: patch.interactionProfileId }
+        : {}),
+      ...(patch.interactionVars !== undefined
+        ? { interactionVars: patch.interactionVars ?? {} }
+        : {}),
       ...(patch.address !== undefined ? { address: patch.address } : {}),
       ...(patch.sshUser !== undefined ? { sshUser: patch.sshUser } : {}),
       ...(patch.sshPort !== undefined ? { sshPort: patch.sshPort ?? 22 } : {}),
@@ -122,6 +129,24 @@ export function updateServerTarget(
       ...(patch.otpMode !== undefined ? { otpMode: patch.otpMode ?? 'none' } : {}),
       ...(patch.jumpTargetId !== undefined ? { jumpTargetId: patch.jumpTargetId } : {}),
       ...(patch.jumpOnly !== undefined ? { jumpOnly: Boolean(patch.jumpOnly) } : {}),
+      ...(patch.compatMode !== undefined ? { compatMode: patch.compatMode ?? 'native' } : {}),
+      ...(patch.compatMenuPattern !== undefined
+        ? { compatMenuPattern: patch.compatMenuPattern ?? 'OTP' }
+        : {}),
+      ...(patch.compatMenuChoice !== undefined
+        ? { compatMenuChoice: patch.compatMenuChoice ?? '1' }
+        : {}),
+      ...(patch.compatOtpPattern !== undefined
+        ? { compatOtpPattern: patch.compatOtpPattern ?? 'OTP' }
+        : {}),
+      ...(patch.compatTsshPath !== undefined ? { compatTsshPath: patch.compatTsshPath } : {}),
+      ...(patch.compatPostSteps !== undefined
+        ? { compatPostSteps: patch.compatPostSteps ?? '' }
+        : {}),
+      ...(patch.compatUser !== undefined ? { compatUser: patch.compatUser } : {}),
+      ...(patch.compatPasswordCiphertext !== undefined
+        ? { compatPasswordCiphertext: patch.compatPasswordCiphertext }
+        : {}),
       ...(patch.enabled !== undefined ? { enabled: Boolean(patch.enabled) } : {}),
       ...(patch.restartableServices !== undefined
         ? { restartableServices: patch.restartableServices ?? [] }
@@ -204,6 +229,7 @@ export function updateAccessNode(
       ...(patch.kind !== undefined ? { kind: patch.kind ?? 'jump' } : {}),
       ...(patch.groupName !== undefined ? { groupName: patch.groupName } : {}),
       ...(patch.description !== undefined ? { description: patch.description } : {}),
+      ...(patch.configAlias !== undefined ? { configAlias: patch.configAlias } : {}),
       ...(patch.address !== undefined ? { address: patch.address } : {}),
       ...(patch.sshUser !== undefined ? { sshUser: patch.sshUser } : {}),
       ...(patch.sshPort !== undefined ? { sshPort: patch.sshPort ?? 22 } : {}),

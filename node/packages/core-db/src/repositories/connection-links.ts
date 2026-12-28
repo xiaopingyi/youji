@@ -88,6 +88,8 @@ export function updateConnectionLink(
         ? { resourcePattern: patch.resourcePattern ?? '' }
         : {}),
       ...(patch.expectedAddress !== undefined ? { expectedAddress: patch.expectedAddress } : {}),
+      ...(patch.accountPrompt !== undefined ? { accountPrompt: patch.accountPrompt ?? '' } : {}),
+      ...(patch.passwordPrompt !== undefined ? { passwordPrompt: patch.passwordPrompt ?? '' } : {}),
       ...(patch.isDefault !== undefined ? { isDefault: Boolean(patch.isDefault) } : {}),
       ...(patch.enabled !== undefined ? { enabled: Boolean(patch.enabled) } : {}),
       updatedAt: sqliteNow(),

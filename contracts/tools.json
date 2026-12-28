@@ -141,7 +141,7 @@
   },
   {
     "name": "config_apply",
-    "description": "执行一个已生成且用户已确认的配置计划。必须提供 config_plan 返回的 plan_id。该工具始终需要人工审批；计划缺少密钥或存在冲突时不会执行。",
+    "description": "执行一个已生成且用户已确认的配置计划（新增或修改服务器、跳板机、认证方式、交互流程等）。必须提供 config_plan 返回的 plan_id；该工具始终需要人工审批；计划缺少必填字段、存在冲突或密钥未填写时不会执行。",
     "parameters": {
       "type": "object",
       "properties": {
@@ -169,7 +169,7 @@
   },
   {
     "name": "config_list",
-    "description": "查询当前 Agent 的配置对象：工作区、服务器、接入节点（跳板/堡垒机）、连接链路、交互流程、OTP 凭据和分组。只读，不返回密码或 OTP 种子。新建配置前先用它检查是否已存在、复用已有对象。",
+    "description": "查询当前 Agent 的配置对象：工作区、服务器、接入节点（跳板/堡垒机）、连接链路、交互流程、OTP 凭据和分组。只读，不返回密码或 OTP 种子。新建或修改配置前先用它检查是否已存在、复用已有对象。",
     "parameters": "{'type': 'object', 'properties': {'kind': {'type': 'string', 'enum': list(_KINDS)}, 'query': {'type': 'string', 'description': '按名称/别名/地址过滤'}}, 'required': ['kind']}",
     "read_only": true,
     "domain": "config",
@@ -185,7 +185,7 @@
   },
   {
     "name": "config_plan",
-    "description": "把自然语言配置需求整理成结构化计划（草稿），不写配置。先调用 config_list 检查已有对象；缺少的字段在结果 missing 中返回，冲突在 conflicts 中返回；需要密码时只返回 secret_requests，绝对不要在聊天里索取或接收密码。计划生成后请把标题、步骤、缺失/冲突/密钥需求展示给用户，等待用户确认后再调用 config_apply。",
+    "description": "生成配置变更计划（草稿，不写配置）：新增或修改服务器、接入节点（跳板/堡垒机）、交互流程、连接链路、工作区等配置。支持 create_* 与 update_* 操作，计划会展示每项变更的前后对比（changes/summary）。先调用 config_list 查询已有对象；缺失字段在 missing、冲突在 conflicts、需要密码时在 secret_requests 中返回，绝不要在聊天里索取或填写明文密码。把计划展示给用户确认后再调用 config_apply。",
     "parameters": "{'type': 'object', 'properties': {'title': {'type': 'string', 'description': '计划标题'}, 'operations': operations_schema, 'test': {'type': 'boolean', 'description': '为新建服务器追加连接测试步骤，默认 true'}, 'scan': {'type': 'boolean', 'description': '保留字段；v1 不自动扫描'}, 'workspace_id': {'type': 'string', 'description': '计划关联的工作区 ID（可选）'}}, 'required': ['title', 'operations']}",
     "read_only": true,
     "domain": "config",

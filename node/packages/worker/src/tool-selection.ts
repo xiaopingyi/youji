@@ -13,6 +13,10 @@ const RESIDENT = new Set([
   'run_shell',
 ])
 
+const CONFIG_TOOLS = ['config_list', 'config_plan', 'config_apply']
+const CONFIG_INTENT_RE =
+  /(改|配置|设置|新增|新建|创建|修改|更新|删除|绑定|跳板|堡垒机|交互流程|连接链路|认证方式)/
+
 export function selectVisibleTools(
   available: AgentTool[],
   question: string,
@@ -45,6 +49,9 @@ export function selectVisibleTools(
   if (/(读|看|读取).*(配置|文件)/.test(question)) intentTools.push('remote_file_read')
   if (/(改|修改|写).*(配置|文件)/.test(question)) intentTools.push('remote_file_write')
   for (const name of intentTools) names.add(name)
+  if (CONFIG_INTENT_RE.test(question)) {
+    for (const name of CONFIG_TOOLS) names.add(name)
+  }
   if (/ssh|oci|连接|连不上|端口|网络|甲骨文/i.test(question)) {
     for (const name of ['read_connection_config', 'network_probe', 'cloud_read']) names.add(name)
   }
