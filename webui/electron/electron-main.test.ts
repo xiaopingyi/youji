@@ -15,6 +15,8 @@ describe('Electron 主进程、安全策略与打包脚本校验', () => {
     for (const rel of [
       'electron/main.cjs',
       'electron/preload.cjs',
+      'electron/connection-config.cjs',
+      'electron/connection-probe.cjs',
       'electron/csp-policy.cjs',
       'scripts/after-pack.cjs',
       'scripts/stage-node-backend.mjs',
@@ -51,11 +53,33 @@ describe('Electron 主进程、安全策略与打包脚本校验', () => {
     expect(main).toContain('切换回本机模式')
   })
 
-  it('切换连接方式后由主进程重启，避免旧 origin 被 IPC 信任校验拒绝', () => {
+  it('切换连接方式由主进程原地重载窗口，避免旧 origin 被 IPC 信任校验拒绝', () => {
     const main = fs.readFileSync(path.join(webuiRoot, 'electron/main.cjs'), 'utf8')
-    expect(main).toContain('input.relaunch === true')
+    expect(main).toContain('function reloadAllWindows()')
+    expect(main).toContain('function prepareConnection(connection)')
+    expect(main).toContain('function scheduleReloadWindows(')
+    expect(main).toContain("ipcMain.handle('ops-agent:connection-activate'")
+    expect(main).toContain("ipcMain.handle('ops-agent:connection-profile-save'")
+    expect(main).toContain("ipcMain.handle('ops-agent:connection-profile-delete'")
+    expect(main).toContain("ipcMain.handle('ops-agent:connection-probe'")
+    expect(main).toContain("ipcMain.on('ops-agent:active-runs'")
+    expect(main).toContain('reloading: true')
     expect(main).toContain('relaunching: true')
-    expect(main).toContain('app.relaunch()')
+    expect(main).toContain('connectionMenuItems()')
+  })
+
+  it('preload 暴露多服务器配置、切换、探测与菜单打开设置接口', () => {
+    const preload = fs.readFileSync(path.join(webuiRoot, 'electron/preload.cjs'), 'utf8')
+    for (const method of [
+      'activateConnection',
+      'saveConnectionProfile',
+      'deleteConnectionProfile',
+      'probeConnection',
+      'setActiveRuns',
+      'onOpenSettings',
+    ]) {
+      expect(preload).toContain(method)
+    }
   })
 
   it('Electron 主进程启用沙箱隔离、safeStorage 钥匙串托管、WASM 路径透传与优雅退出', () => {

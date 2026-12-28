@@ -29,6 +29,7 @@ import {
   normalizeServerUrl,
   pairingCode,
 } from './deviceAccess'
+import { errorProbeResult, probeStateTone } from './connectionProfiles'
 
 type Phase =
   | 'checking'
@@ -56,6 +57,7 @@ interface PendingRequest {
 
 type SaveConnectionInput = {
   mode: 'local' | 'remote'
+  profileId?: string
   baseUrl?: string
   name?: string
   deviceToken?: string | null
@@ -276,7 +278,7 @@ function ConnectionFooter({
   if (!isDesktop) return null
   const label =
     connection?.mode === 'remote'
-      ? '远程服务器'
+      ? connection.name || '远程服务器'
       : '本机模式 · 数据保存在这台电脑'
   return (
     <div className="device-gate-footer">
@@ -318,6 +320,9 @@ export function DeviceGate({ children }: DeviceGateProps) {
   const [showTokenForm, setShowTokenForm] = useState(false)
   const [deviceTokenInput, setDeviceTokenInput] = useState('')
   const [tokenSubmitting, setTokenSubmitting] = useState(false)
+  const [probes, setProbes] = useState<
+    Record<string, DesktopConnectionProbeResult | 'loading'>
+  >({})
   const evaluatingRef = useRef(false)
 
   const remote = isRemoteConnection()
@@ -344,6 +349,42 @@ export function DeviceGate({ children }: DeviceGateProps) {
       cancelled = true
     }
   }, [bridge])
+
+  useEffect(() => {
+    if (phase !== 'choose' || !bridge?.probeConnection) return
+    const profiles = connection?.profiles ?? []
+    if (profiles.length === 0) return
+    let cancelled = false
+    setProbes(
+      Object.fromEntries(profiles.map((profile) => [profile.id, 'loading' as const])),
+    )
+    for (const profile of profiles) {
+      void bridge
+        .probeConnection({ profileId: profile.id })
+        .then((response) => {
+          if (cancelled) return
+          setProbes((prev) => ({
+            ...prev,
+            [profile.id]:
+              response.ok && response.result
+                ? response.result
+                : errorProbeResult(response.error ?? '检测失败'),
+          }))
+        })
+        .catch((error) => {
+          if (cancelled) return
+          setProbes((prev) => ({
+            ...prev,
+            [profile.id]: errorProbeResult(
+              error instanceof Error ? error.message : String(error),
+            ),
+          }))
+        })
+    }
+    return () => {
+      cancelled = true
+    }
+  }, [phase, connection, bridge])
 
   /** 首屏判定：先看是否已认证，再看是"未初始化"还是"未授权"。 */
   const evaluate = useCallback(async (silent = false) => {
@@ -458,8 +499,8 @@ export function DeviceGate({ children }: DeviceGateProps) {
         message.error(result.error ?? '保存失败')
         return false
       }
-      message.success('已保存，正在重启应用…')
-      if (result.relaunching) return true
+      message.success('已保存，正在切换…')
+      if (result.reloading || result.relaunching) return true
       if (bridge.relaunch) {
         await bridge.relaunch()
         return true
@@ -485,7 +526,45 @@ export function DeviceGate({ children }: DeviceGateProps) {
       await evaluate()
       return
     }
+    if (bridge?.activateConnection) {
+      setSaving(true)
+      try {
+        const result = await bridge.activateConnection(null)
+        if (!result.ok) {
+          message.error(result.error ?? '切换失败')
+          return
+        }
+        message.success('正在切换到本机模式…')
+      } finally {
+        setSaving(false)
+      }
+      return
+    }
     await saveAndRelaunch({ mode: 'local' })
+  }
+
+  const switchToProfile = async (profile: DesktopConnectionProfile) => {
+    const current = await bridge?.getConnection?.().catch(() => null)
+    if (current?.mode === 'remote' && current.activeProfileId === profile.id) {
+      setPhase('checking')
+      await evaluate()
+      return
+    }
+    if (bridge?.activateConnection) {
+      setSaving(true)
+      try {
+        const result = await bridge.activateConnection(profile.id)
+        if (!result.ok) {
+          message.error(result.error ?? '切换失败')
+          return
+        }
+        message.success(`正在切换到「${profile.name}」…`)
+      } finally {
+        setSaving(false)
+      }
+      return
+    }
+    await saveAndRelaunch({ mode: 'remote', profileId: profile.id })
   }
 
   const chooseRemote = async () => {
@@ -498,6 +577,11 @@ export function DeviceGate({ children }: DeviceGateProps) {
     if (current?.mode === 'remote' && current.baseUrl === url) {
       setPhase('checking')
       await evaluate()
+      return
+    }
+    const saved = current?.profiles.find((profile) => profile.baseUrl === url)
+    if (saved) {
+      await switchToProfile(saved)
       return
     }
     await saveAndRelaunch({ mode: 'remote', baseUrl: url })
@@ -625,6 +709,7 @@ export function DeviceGate({ children }: DeviceGateProps) {
 
   if (phase === 'choose') {
     const currentMode = connection?.mode ?? 'local'
+    const profiles = connection?.profiles ?? []
     return (
       <GateShell wide>
         <GateCard wide>
@@ -680,9 +765,78 @@ export function DeviceGate({ children }: DeviceGateProps) {
                 <li>新设备需要管理员核对配对码后批准</li>
                 <li>可分别设置为管理员、可执行或只读</li>
               </ul>
+              {profiles.length > 0 && (
+                <div className="device-gate-saved">
+                  <div className="device-gate-saved-label">已保存的服务器</div>
+                  {profiles.map((profile) => {
+                    const isCurrent =
+                      connection?.mode === 'remote' &&
+                      connection.activeProfileId === profile.id
+                    const probe = probes[profile.id]
+                    const loadingProbe = probe === 'loading'
+                    const tone =
+                      probe && probe !== 'loading' ? probeStateTone(probe) : null
+                    return (
+                      <button
+                        key={profile.id}
+                        type="button"
+                        className={`device-gate-saved-item${isCurrent ? ' is-current' : ''}`}
+                        disabled={saving}
+                        onClick={() => void switchToProfile(profile)}
+                      >
+                        <span className="device-gate-saved-icon">
+                          <CloudServerOutlined />
+                        </span>
+                        <span className="device-gate-saved-main">
+                          <span className="device-gate-saved-name">
+                            {profile.name}
+                            {isCurrent && (
+                              <span className="device-gate-saved-current">当前</span>
+                            )}
+                          </span>
+                          <span
+                            className="device-gate-saved-url"
+                            title={profile.baseUrl}
+                          >
+                            {profile.baseUrl}
+                          </span>
+                          {tone && (
+                            <span className={`device-gate-saved-status is-${tone.tone}`}>
+                              <span
+                                className={`status-dot ${
+                                  tone.tone === 'ok'
+                                    ? 'ok'
+                                    : tone.tone === 'warn'
+                                      ? 'warn'
+                                      : tone.tone === 'error'
+                                        ? 'err'
+                                        : ''
+                                }`}
+                              />
+                              {tone.label}
+                              {tone.detail && tone.tone !== 'ok'
+                                ? ` · ${tone.detail}`
+                                : ''}
+                            </span>
+                          )}
+                        </span>
+                        <span className="device-gate-saved-action">
+                          {loadingProbe ? (
+                            <Spin size="small" />
+                          ) : isCurrent ? (
+                            '继续'
+                          ) : (
+                            '连接'
+                          )}
+                        </span>
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
               <div className="device-gate-choice-form">
                 <label className="device-gate-label" htmlFor="device-gate-chooser-url">
-                  服务器地址
+                  {profiles.length > 0 ? '添加新服务器' : '服务器地址'}
                 </label>
                 <Input
                   id="device-gate-chooser-url"
@@ -697,7 +851,7 @@ export function DeviceGate({ children }: DeviceGateProps) {
                   loading={saving}
                   onClick={() => void chooseRemote()}
                 >
-                  {currentMode === 'remote' ? '保存并重启' : '连接服务器'}
+                  {currentMode === 'remote' ? '保存并切换' : '连接服务器'}
                 </Button>
               </div>
             </section>
@@ -717,7 +871,9 @@ export function DeviceGate({ children }: DeviceGateProps) {
                 返回
               </Button>
             )}
-            <span className="device-gate-hint">切换连接方式后应用会自动重启。</span>
+            <span className="device-gate-hint">
+              切换后页面会自动重新加载，本机与服务器数据互不影响。
+            </span>
           </div>
         </GateCard>
       </GateShell>
@@ -736,14 +892,16 @@ export function DeviceGate({ children }: DeviceGateProps) {
             <p className="device-gate-subtitle">
               {isDesktop && !remote
                 ? '本机后端可能正在启动。请稍候重试，或切换连接方式。'
-                : '请确认服务器已启动、地址可访问；本页会自动重试。'}
+                : connection?.profiles.length
+                  ? '请确认服务器已启动、地址可访问；也可以切换到其他已保存的服务器或本机模式。本页会自动重试。'
+                  : '请确认服务器已启动、地址可访问；本页会自动重试。'}
             </p>
           </div>
           {!isDesktop || remote ? (
             <ServerChip
               url={serverUrl}
               online={false}
-              label={isDesktop ? '远程服务器' : '当前服务器'}
+              label={isDesktop ? connection?.name || '远程服务器' : '当前服务器'}
             />
           ) : null}
           <div className="device-gate-actions">
@@ -811,7 +969,7 @@ export function DeviceGate({ children }: DeviceGateProps) {
           <ServerChip
             url={serverUrl}
             online
-            label={isDesktop ? '远程服务器' : '当前服务器'}
+            label={isDesktop ? connection?.name || '远程服务器' : '当前服务器'}
           />
           <div className="device-gate-field">
             <label className="device-gate-label" htmlFor="device-gate-bootstrap-token">
@@ -877,7 +1035,7 @@ export function DeviceGate({ children }: DeviceGateProps) {
           <ServerChip
             url={serverUrl}
             online
-            label={isDesktop ? '远程服务器' : '当前服务器'}
+            label={isDesktop ? connection?.name || '远程服务器' : '当前服务器'}
           />
           <div className="device-gate-code">
             <div className="device-gate-code-main">
@@ -930,7 +1088,7 @@ export function DeviceGate({ children }: DeviceGateProps) {
         <ServerChip
           url={serverUrl}
           online
-          label={isDesktop ? '远程服务器' : '当前服务器'}
+          label={isDesktop ? connection?.name || '远程服务器' : '当前服务器'}
         />
         {status && status.deviceCount > 0 && (
           <div className="device-gate-server-meta">

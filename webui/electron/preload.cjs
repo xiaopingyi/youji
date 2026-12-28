@@ -15,6 +15,21 @@ contextBridge.exposeInMainWorld('opsDesktop', {
   getBootstrapToken: () => ipcRenderer.invoke('ops-agent:bootstrap-token'),
   getConnection: () => ipcRenderer.invoke('ops-agent:connection'),
   saveConnection: (input) => ipcRenderer.invoke('ops-agent:connection-save', input ?? {}),
+  activateConnection: (profileId) =>
+    ipcRenderer.invoke('ops-agent:connection-activate', { profileId: profileId ?? null }),
+  saveConnectionProfile: (input) =>
+    ipcRenderer.invoke('ops-agent:connection-profile-save', input ?? {}),
+  deleteConnectionProfile: (id) =>
+    ipcRenderer.invoke('ops-agent:connection-profile-delete', { id: String(id ?? '') }),
+  probeConnection: (input) =>
+    ipcRenderer.invoke('ops-agent:connection-probe', input ?? {}),
+  setActiveRuns: (count) => ipcRenderer.send('ops-agent:active-runs', Number(count) || 0),
+  onOpenSettings: (callback) => {
+    if (typeof callback !== 'function') return () => {}
+    const listener = (_event, section) => callback(section)
+    ipcRenderer.on('ops-agent:open-settings', listener)
+    return () => ipcRenderer.removeListener('ops-agent:open-settings', listener)
+  },
   relaunch: () => ipcRenderer.invoke('ops-agent:relaunch'),
   getDeviceToken: () => ipcRenderer.invoke('ops-agent:device-token'),
   getApiOrigin: () => ipcRenderer.invoke('ops-agent:api-origin'),

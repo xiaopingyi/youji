@@ -193,6 +193,11 @@ body {
   box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.12);
 }
 
+.status-dot.err {
+  background: var(--danger);
+  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.12);
+}
+
 .model-status-text {
   display: flex;
   flex-direction: column;

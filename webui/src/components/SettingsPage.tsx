@@ -83,6 +83,7 @@ import {
   type SettingsStatus,
 } from '../api'
 import { isRemoteConnection } from '../api/client'
+import { ConnectionSwitcher } from '../app/ConnectionSwitcher'
 import { AboutSection } from './settings/AboutSection'
 import { DevicesSection } from './settings/DevicesSection'
 import { RemoteAccessSection } from './settings/RemoteAccessSection'
@@ -336,7 +337,7 @@ export function SettingsPage(props: SettingsPageProps) {
           />
         )
       case 'devices':
-        return <DevicesSection />
+        return <DevicesSection runningCount={props.runningCount ?? 0} />
       case 'remote-access':
         return <RemoteAccessSection />
       case 'advanced':
@@ -402,6 +403,13 @@ export function SettingsPage(props: SettingsPageProps) {
           {filteredNavGroups.length === 0 && (
             <div className="settings-nav-empty">没有匹配的设置</div>
           )}
+        </div>
+        <div className="settings-sider-connection">
+          <ConnectionSwitcher
+            variant="sider"
+            runningCount={props.runningCount ?? 0}
+            onOpenSettings={() => setSection('devices')}
+          />
         </div>
         <div className="settings-sider-footer">
           <span

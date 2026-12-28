@@ -19,6 +19,7 @@ const { fileURLToPath } = require('node:url')
 
 const updater = require('./updater.cjs')
 const connectionConfig = require('./connection-config.cjs')
+const { probeRemote } = require('./connection-probe.cjs')
 
 const rawPort = !app.isPackaged ? Number(process.env.OPS_AGENT_PORT) : Number.NaN
 const API_PORT =
@@ -43,6 +44,7 @@ let backendProcess = null
 let backendLog = null
 let backendExited = false
 let backendReady = false
+const activeRunsByWindow = new Map()
 
 function repoRoot() {
   return path.join(__dirname, '..', '..')
@@ -608,6 +610,104 @@ async function ensureBackend() {
   return ensureBackendInFlight
 }
 
+function totalActiveRuns() {
+  let total = 0
+  for (const count of activeRunsByWindow.values()) total += count
+  return total
+}
+
+function reloadAllWindows() {
+  for (const win of windows) {
+    if (win.isDestroyed()) continue
+    loadApp(win, win.__sessionId ?? null)
+  }
+}
+
+async function prepareConnection(connection) {
+  if (connection.mode === 'local') {
+    backendReady = false
+    await ensureBackend()
+  } else {
+    // 远程模式不需要本机后端；已启动的本机后端保留，切回本机时任务仍在。
+    backendReady = true
+  }
+}
+
+function scheduleReloadWindows(delay = 120) {
+  setTimeout(() => {
+    reloadAllWindows()
+  }, delay)
+}
+
+async function switchFromMenu(profileId) {
+  const conn = connectionConfig.readConnection(app, API_ORIGIN)
+  const current =
+    conn.mode === 'local' ? profileId === null : conn.activeProfileId === profileId
+  if (current) return
+  const targetLabel =
+    profileId === null
+      ? '本机模式'
+      : conn.profiles.find((profile) => profile.id === profileId)?.name || '远程服务器'
+  const running = totalActiveRuns()
+  if (running > 0) {
+    const { response } = await dialog.showMessageBox({
+      type: 'question',
+      title: `切换到「${targetLabel}」`,
+      message: `当前有 ${running} 个任务正在运行`,
+      detail:
+        '切换后页面会重新加载：远程服务器上的任务会继续运行，本机任务会保留在本机后端，切回后仍可查看。',
+      buttons: ['切换', '取消'],
+      defaultId: 1,
+      cancelId: 1,
+    })
+    if (response !== 0) return
+  }
+  try {
+    const connection = connectionConfig.activateProfile(app, profileId)
+    buildMenu()
+    await prepareConnection(connection)
+    reloadAllWindows()
+  } catch (error) {
+    await dialog.showMessageBox({
+      type: 'error',
+      title: '切换失败',
+      message: error instanceof Error ? error.message : String(error),
+    })
+  }
+}
+
+function connectionMenuItems() {
+  const conn = connectionConfig.readConnection(app, API_ORIGIN)
+  const items = [
+    {
+      label: '本机模式',
+      type: 'radio',
+      checked: conn.mode === 'local',
+      click: () => void switchFromMenu(null),
+    },
+    ...conn.profiles.map((profile) => ({
+      label: profile.name,
+      type: 'radio',
+      checked: conn.mode === 'remote' && conn.activeProfileId === profile.id,
+      click: () => void switchFromMenu(profile.id),
+    })),
+  ]
+  if (conn.profiles.length === 0) {
+    items.push({ label: '还没有保存的服务器', enabled: false })
+  }
+  items.push({ type: 'separator' })
+  items.push({
+    label: '管理服务器配置…',
+    click: () => {
+      const target = BrowserWindow.getFocusedWindow() || mainWindow
+      if (!target || target.isDestroyed()) return
+      target.focus()
+      target.webContents.send('ops-agent:open-settings', 'devices')
+    },
+  })
+  return items
+}
+
 function isAllowedAppUrl(rawUrl) {
   if (!rawUrl || typeof rawUrl !== 'string') return false
   try {
@@ -681,7 +781,12 @@ function createWindow(sessionId = null) {
     },
   })
   windows.add(win)
+  win.__sessionId = sessionId
   if (!mainWindow || mainWindow.isDestroyed()) mainWindow = win
+  const webContentsId = win.webContents.id
+  win.webContents.on('destroyed', () => {
+    activeRunsByWindow.delete(webContentsId)
+  })
   win.webContents.on('did-start-navigation', (_event, url, _inPlace, isMainFrame) => {
     if (!isMainFrame) return
     try {
@@ -699,28 +804,52 @@ function createWindow(sessionId = null) {
     if (conn.mode !== 'remote') return
     if (win.__remoteFailDialogOpen) return
     win.__remoteFailDialogOpen = true
+    const others = conn.profiles.filter((profile) => profile.id !== conn.activeProfileId)
+    const buttons = [
+      '重试',
+      '切换回本机模式',
+      ...others.map((profile) => `切换到「${profile.name}」`),
+      '取消',
+    ]
+    const cancelId = buttons.length - 1
     void dialog
       .showMessageBox(win, {
         type: 'error',
         title: '无法连接远程服务器',
         message: `无法打开 ${conn.baseUrl}`,
         detail: `${errorDescription || '连接失败'}（${errorCode}）`,
-        buttons: ['重试', '切换回本机模式', '取消'],
+        buttons,
         defaultId: 0,
-        cancelId: 2,
+        cancelId,
       })
       .then(async ({ response }) => {
         win.__remoteFailDialogOpen = false
         if (win.isDestroyed()) return
         if (response === 0) {
-          loadApp(win)
+          loadApp(win, win.__sessionId ?? null)
           return
         }
         if (response === 1) {
-          connectionConfig.saveConnection(app, { mode: 'local' })
-          backendReady = false
-          const ok = await ensureBackend()
-          if (ok && !win.isDestroyed()) loadApp(win)
+          try {
+            const connection = connectionConfig.activateProfile(app, null)
+            buildMenu()
+            await prepareConnection(connection)
+            reloadAllWindows()
+          } catch {
+            // 切换失败时保留当前页面，用户可从菜单重试
+          }
+          return
+        }
+        const picked = others[response - 2]
+        if (picked) {
+          try {
+            const connection = connectionConfig.activateProfile(app, picked.id)
+            buildMenu()
+            await prepareConnection(connection)
+            reloadAllWindows()
+          } catch {
+            // 同上
+          }
         }
       })
   })
@@ -885,6 +1014,10 @@ function buildMenu() {
   const template = [
     ...(process.platform === 'darwin' ? [{ role: 'appMenu' }] : []),
     {
+      label: '连接',
+      submenu: connectionMenuItems(),
+    },
+    {
       label: '配置',
       submenu: [
         {
@@ -901,28 +1034,6 @@ function buildMenu() {
             const target = BrowserWindow.getFocusedWindow() || mainWindow
             if (target && !target.isDestroyed()) target.focus()
             void updater.check({ manual: true })
-          },
-        },
-        {
-          label: '切换回本机模式',
-          click: async () => {
-            const conn = connectionConfig.readConnection(app, API_ORIGIN)
-            if (conn.mode !== 'remote') return
-            const { response } = await dialog.showMessageBox({
-              type: 'question',
-              title: '切换回本机模式',
-              message: '将清除远程服务器连接配置，改用本机内置后端。',
-              buttons: ['切换', '取消'],
-              defaultId: 1,
-              cancelId: 1,
-            })
-            if (response !== 0) return
-            connectionConfig.saveConnection(app, { mode: 'local' })
-            backendReady = false
-            const ok = await ensureBackend()
-            if (!ok) return
-            const target = BrowserWindow.getFocusedWindow() || mainWindow
-            if (target && !target.isDestroyed()) loadApp(target)
           },
         },
         { role: 'reload' },
@@ -971,24 +1082,113 @@ if (!gotSingleInstanceLock) {
       return connectionConfig.readConnection(app, API_ORIGIN)
     })
 
-    ipcMain.handle('ops-agent:connection-save', (event, payload) => {
+    ipcMain.handle('ops-agent:connection-save', async (event, payload) => {
       assertTrustedIpcSender(event)
       const input = payload && typeof payload === 'object' ? payload : {}
       try {
         const connection = connectionConfig.saveConnection(app, input)
-        // 切换连接方式后旧页面的 origin 已不再受信，重启必须由主进程完成，
-        // 否则渲染进程再调 relaunch IPC 会被 assertTrustedIpcSender 拒绝。
-        if (input.relaunch === true) {
-          setTimeout(() => {
-            app.relaunch()
-            app.exit(0)
-          }, 150)
-          return { ok: true, connection, relaunching: true }
+        buildMenu()
+        // 切换连接方式后旧页面的 origin 已不再受信，由主进程原地重载窗口，
+        // 不再重启整个应用；返回 relaunching 兼容旧版渲染进程。
+        if (input.relaunch === true || input.reload === true) {
+          await prepareConnection(connection)
+          scheduleReloadWindows()
+          return { ok: true, connection, reloading: true, relaunching: true }
         }
         return { ok: true, connection }
       } catch (error) {
         return { ok: false, error: error instanceof Error ? error.message : String(error) }
       }
+    })
+
+    ipcMain.handle('ops-agent:connection-activate', async (event, payload) => {
+      assertTrustedIpcSender(event)
+      const input = payload && typeof payload === 'object' ? payload : {}
+      const profileId =
+        typeof input.profileId === 'string' && input.profileId ? input.profileId : null
+      try {
+        const connection = connectionConfig.activateProfile(app, profileId)
+        buildMenu()
+        await prepareConnection(connection)
+        scheduleReloadWindows()
+        return { ok: true, connection, switching: true }
+      } catch (error) {
+        return { ok: false, error: error instanceof Error ? error.message : String(error) }
+      }
+    })
+
+    ipcMain.handle('ops-agent:connection-profile-save', async (event, payload) => {
+      assertTrustedIpcSender(event)
+      const input = payload && typeof payload === 'object' ? payload : {}
+      try {
+        const connection = connectionConfig.upsertProfile(app, input)
+        buildMenu()
+        const switching = input.activate === true
+        if (switching) {
+          await prepareConnection(connection)
+          scheduleReloadWindows()
+        }
+        return { ok: true, connection, switching }
+      } catch (error) {
+        return { ok: false, error: error instanceof Error ? error.message : String(error) }
+      }
+    })
+
+    ipcMain.handle('ops-agent:connection-profile-delete', async (event, payload) => {
+      assertTrustedIpcSender(event)
+      const input = payload && typeof payload === 'object' ? payload : {}
+      const id = typeof input.id === 'string' ? input.id : ''
+      try {
+        const before = connectionConfig.readConnection(app, API_ORIGIN)
+        const wasActive = before.mode === 'remote' && before.activeProfileId === id
+        const connection = connectionConfig.deleteProfile(app, id)
+        buildMenu()
+        if (wasActive) {
+          await prepareConnection(connection)
+          scheduleReloadWindows()
+        }
+        return { ok: true, connection, switching: wasActive }
+      } catch (error) {
+        return { ok: false, error: error instanceof Error ? error.message : String(error) }
+      }
+    })
+
+    ipcMain.handle('ops-agent:connection-probe', async (event, payload) => {
+      assertTrustedIpcSender(event)
+      const input = payload && typeof payload === 'object' ? payload : {}
+      try {
+        let baseUrl = typeof input.baseUrl === 'string' ? input.baseUrl : ''
+        let token =
+          typeof input.deviceToken === 'string' && input.deviceToken ? input.deviceToken : null
+        if (typeof input.profileId === 'string' && input.profileId) {
+          const profile = connectionConfig.getProfile(app, input.profileId)
+          if (!profile) return { ok: false, error: '服务器配置不存在' }
+          if (!baseUrl) baseUrl = profile.baseUrl
+          if (!token) token = connectionConfig.readProfileToken(app, input.profileId)
+        } else if (baseUrl) {
+          const normalized = connectionConfig.normalizeBaseUrl(baseUrl)
+          const saved = connectionConfig
+            .readConnection(app, API_ORIGIN)
+            .profiles.find((profile) => profile.baseUrl === normalized)
+          if (saved && !token) token = connectionConfig.readProfileToken(app, saved.id)
+        }
+        const result = await probeRemote({ baseUrl, token })
+        return { ok: true, result }
+      } catch (error) {
+        return { ok: false, error: error instanceof Error ? error.message : String(error) }
+      }
+    })
+
+    ipcMain.on('ops-agent:active-runs', (event, count) => {
+      try {
+        assertTrustedIpcSender(event)
+      } catch {
+        return
+      }
+      const value = Number(count)
+      const normalized = Number.isFinite(value) && value > 0 ? Math.floor(value) : 0
+      if (normalized > 0) activeRunsByWindow.set(event.sender.id, normalized)
+      else activeRunsByWindow.delete(event.sender.id)
     })
 
     ipcMain.handle('ops-agent:relaunch', (event) => {

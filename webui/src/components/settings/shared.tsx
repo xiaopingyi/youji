@@ -417,6 +417,7 @@ export type TestModalState =
 export interface SettingsPageProps {
   firstRun: boolean
   initialSection?: SectionKey
+  runningCount?: number
   themeMode: ThemeMode
   onThemeModeChange: (mode: ThemeMode) => void
   themeResolved: ResolvedTheme

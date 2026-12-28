@@ -16,6 +16,7 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:e2e": "playwright test",
+    "test:electron:connection": "node e2e/electron-connection-switch.mjs",
     "desktop": "npm run build && electron .",
     "desktop:dev": "ELECTRON_START_URL=http://localhost:5174 electron .",
     "bootstrap:env": "bash scripts/make-bootstrap-env.sh",
