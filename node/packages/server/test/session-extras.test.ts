@@ -4,6 +4,7 @@ import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 
 import {
+  appendRunEvent,
   appendSessionEvent,
   applySchema,
   capabilityLeases,
@@ -168,6 +169,37 @@ describe('session extras api', () => {
       covers_through_event_id: expect.any(Number),
     })
     expect(after.json().segments[0]).toMatchObject({ kind: 'compaction', label: '上下文摘要' })
+    await app.close()
+  })
+
+  it('returns real context usage from the latest run event', async () => {
+    const { db } = createDatabase()
+    addSession(db)
+    addMessage(db, 'user', '检查磁盘')
+    const run = createRun(db, {
+      sessionId: 's-1',
+      question: '检查磁盘',
+      recordUserMessage: false,
+    })
+    appendRunEvent(db, run.id, 'context_usage', {
+      model: 'caict-DeepSeek-V4.1-Flash-1017',
+      prompt_tokens: 17255,
+      output_tokens: 899,
+      budget_tokens: 1024000,
+      window_tokens: 1024000,
+      percent: 1.7,
+    })
+    const app = buildApp({ db, apiToken: null })
+    const response = await app.inject({ method: 'GET', url: '/api/sessions/s-1/context' })
+    expect(response.json()).toMatchObject({
+      session_id: 's-1',
+      model: 'caict-DeepSeek-V4.1-Flash-1017',
+      usage_source: 'run',
+      used_tokens: 17255,
+      budget_tokens: 1024000,
+      model_window: 1024000,
+    })
+    expect(response.json().percent).toBeGreaterThan(1)
     await app.close()
   })
 
