@@ -4,6 +4,8 @@
 
 > 只在自己电脑上用？不需要看这里，装桌面客户端即可。
 
+> 想直接复制一个 compose 文件就用？仓库根目录的 [`docker-compose.yml`](../docker-compose.yml) 是面向普通用户的最小单容器配置（镜像 `ghcr.io/xiaopingyi/youji:latest`、端口 `8787:8787`、数据卷 `youji_data`），复制到任意目录执行 `docker compose up -d` 即可。下面这份 `deploy/docker-compose.yml` 面向仓库内进阶部署，额外支持本地构建、Caddy 自动 HTTPS 与 Cloudflare 隧道。
+
 以下命令都在**仓库根目录**执行。`--env-file .env` 让 compose 插值读到根目录的 `.env`（compose 文件在 `deploy/` 下，默认只会读 `deploy/.env`）。
 
 默认镜像为 `ghcr.io/xiaopingyi/youji:latest`（可用 `YOUJI_IMAGE` 覆盖）。镜像 package 公开后可直接 `pull`；需要改代码或离线环境时用本地 `build`。如果 package 仍是私有，先 `docker login ghcr.io`。
