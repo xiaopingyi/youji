@@ -43,7 +43,8 @@ webui/    React + Vite + Electron 界面与桌面壳
 node/     Fastify 接入、RPC manifest、Agent 运行时、工具与 SQLite 仓储
 e2e/      Playwright 端到端、真实模型验收、官网 SEO 检查
 docs/site/ 静态产品站（线上地址 https://youji.iagents.cloud/）
-deploy/   部署说明（仅 SQLite 单进程）
+deploy/   部署说明与进阶 compose（仅 SQLite 单进程）
+docker-compose.yml  可直接复制的单容器部署配置
 ```
 
 ### 记忆内核（Memory Core）
@@ -75,6 +76,108 @@ cd webui && npm run dev:web
 ```
 
 打开 `http://127.0.0.1:5174/`，在「设置 → 模型服务」与「设置 → 连接管理」中完成配置，然后新建会话发起第一次只读巡检。完整步骤、桌面端打包与常见问题见 [快速开始](https://youji.iagents.cloud/docs.html#quickstart)。
+
+## Docker 部署（NAS / 服务器）
+
+有一台常在线的 NAS、小主机或云服务器，希望手机、平板与其他电脑共用同一份数据？把下面的 `docker-compose.yml` 复制到任意目录（例如 NAS 的 `/volume1/docker/youji/`），按需修改环境变量后执行 `docker compose up -d` 即可。镜像为公开的 `ghcr.io/xiaopingyi/youji:latest`（linux/amd64 + linux/arm64）。
+
+```yaml
+# YOUJI 单实例自托管部署（可直接复制使用）。
+#
+# 用法：
+#   1. 把本文件保存为 docker-compose.yml（放在任意目录，
+#      例如 NAS 的 /volume1/docker/youji/）
+#   2. 按需修改下面的环境变量：至少把 OPS_AGENT_ALLOWED_HOSTS 改成
+#      NAS 的局域网 IP 或域名；模型服务可以现在填写，也可以先留空，
+#      启动后在界面「设置 → 模型服务」里配置
+#   3. 启动：docker compose up -d
+#   4. 查看首次绑定令牌：docker compose logs api
+#   5. 浏览器打开：http://<这台机器的IP>:8787
+#
+# 升级：docker compose pull && docker compose up -d
+# 数据：全部保存在 youji_data 卷（容器内 /data），升级、重建容器都不会丢。
+# 备份：docker run --rm -v youji_data:/data -v "$PWD":/backup alpine \
+#   tar czf /backup/youji-$(date +%F).tar.gz -C /data .
+#
+# 敏感项（OPS_AGENT_API_KEY、OPS_AGENT_API_TOKEN）建议写在同目录 .env 文件里，
+# compose 会自动读取 .env 做变量替换；也可以直接修改本文件，但不要提交到 Git。
+
+services:
+  api:
+    image: ghcr.io/xiaopingyi/youji:latest
+    # 宿主机 8787 → 容器 8787。如端口被占用，改左边端口，例如 "18787:8787"。
+    # 该映射监听所有网卡，局域网内可直接访问；公网访问请配合反向代理与 HTTPS。
+    ports:
+      - "8787:8787"
+    environment:
+      # ---- 运行参数（一般不需要改）----
+      OPS_AGENT_HOST: "0.0.0.0"
+      OPS_AGENT_PORT: "8787"
+      OPS_AGENT_DATA_DIR: /data
+      OPS_AGENT_DB: /data/ops-agent.db
+      OPS_AGENT_SCHEMA: /app/node/dist/schema.sql
+      # 声明运行在容器内：容器内会拒绝 OPS_AGENT_DISABLE_API_AUTH=1 等危险开关。
+      OPS_AGENT_CONTAINER: "1"
+      # ---- 模型服务（可选；留空则启动后在界面里配置）----
+      # 敏感项：API Key 建议写在同目录 .env 文件里，不要提交到 Git。
+      OPS_AGENT_BASE_URL: ${OPS_AGENT_BASE_URL:-}
+      OPS_AGENT_API_KEY: ${OPS_AGENT_API_KEY:-}
+      OPS_AGENT_MODEL: ${OPS_AGENT_MODEL:-}
+      # ---- 访问与反向代理（可选）----
+      # 用局域网 IP 或域名访问时必填：填 NAS 的局域网 IP 或域名（多个用逗号分隔），
+      # 例如 192.168.1.10 或 youji.example.com；否则会返回 403 forbidden host。
+      OPS_AGENT_ALLOWED_HOSTS: ${OPS_AGENT_ALLOWED_HOSTS:-}
+      # 对外访问地址，例如 https://youji.example.com；用于生成回调与展示链接。
+      OPS_AGENT_PUBLIC_URL: ${OPS_AGENT_PUBLIC_URL:-}
+      # 仅当服务位于反向代理之后时设为 1，后端才会采信 X-Forwarded-* 头。
+      OPS_AGENT_TRUST_PROXY: ${OPS_AGENT_TRUST_PROXY:-0}
+      # 程序化访问用的固定 API Token；留空则自动生成到 /data/api-token。
+      OPS_AGENT_API_TOKEN: ${OPS_AGENT_API_TOKEN:-}
+    volumes:
+      # 所有状态（SQLite 数据库、密钥、设备凭证、附件、设置）都在这个卷里。
+      - youji_data:/data
+    # docker stop 后给 Node 10 秒优雅关闭：在途任务标记 cancelled 再退出。
+    stop_grace_period: 10s
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8787/api/health"]
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      retries: 3
+
+volumes:
+  # 固定卷名，便于备份与迁移；删除这个卷会丢失全部数据。
+  youji_data:
+    name: youji_data
+```
+
+启动与访问：
+
+```bash
+docker compose up -d          # 启动（首次会自动拉取镜像）
+docker compose logs api       # 查看日志，首次启动会打印一次性绑定令牌
+docker compose ps             # 确认状态为 healthy
+curl http://127.0.0.1:8787/api/health   # 健康检查
+```
+
+浏览器打开 `http://<这台机器的IP>:8787`（本机为 `http://127.0.0.1:8787`），粘贴启动日志或 `/data/bootstrap-token` 中的令牌完成首次绑定；这台设备成为管理员，令牌立即作废。后续设备在「设置 → 连接与设备」申请接入，由管理员批准。
+
+**环境变量**：`OPS_AGENT_BASE_URL` / `OPS_AGENT_API_KEY` / `OPS_AGENT_MODEL` 用于首次启动时初始化模型服务（留空也可以，启动后在「设置 → 模型服务」里配置）；`OPS_AGENT_ALLOWED_HOSTS` 填访问用的局域网 IP 或域名（多个用逗号分隔，用 `localhost` / `127.0.0.1` 访问可留空）；`OPS_AGENT_PUBLIC_URL` 填对外地址（如 `https://youji.example.com`）；`OPS_AGENT_TRUST_PROXY=1` 仅在反向代理之后使用；`OPS_AGENT_API_TOKEN` 是程序化访问用的固定 Token（留空自动生成到 `/data/api-token`）。敏感项建议写在同目录 `.env` 文件里（compose 会自动读取做变量替换），不要提交到 Git。
+
+**数据持久化**：所有状态（SQLite 数据库、密钥、设备凭证、附件、设置）都在 `youji_data` 卷（容器内 `/data`）里，升级或重建容器不会丢失。备份：
+
+```bash
+docker run --rm -v youji_data:/data -v "$PWD":/backup alpine tar czf /backup/youji-$(date +%F).tar.gz -C /data .
+```
+
+**升级**：
+
+```bash
+docker compose pull && docker compose up -d
+```
+
+**反向代理 / HTTPS**：不要把 8787 直接暴露到公网。建议用 Caddy / Nginx 终结 TLS 后反代到 `http://127.0.0.1:8787`，并设置 `OPS_AGENT_PUBLIC_URL=https://你的域名`、`OPS_AGENT_ALLOWED_HOSTS=你的域名`、`OPS_AGENT_TRUST_PROXY=1`；SSE 需要关闭响应缓冲（Nginx 加 `proxy_buffering off;` 与 `proxy_read_timeout 3600s;`）。仓库内 `deploy/docker-compose.yml` 另提供 `--profile public`（Caddy 自动申请证书）与 `--profile tunnel`（Cloudflare 隧道）两种进阶部署方式，详见 [deploy/README.md](deploy/README.md)。
 
 ## 测试与验收
 
