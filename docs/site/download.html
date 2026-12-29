@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>下载与安装｜YOUJI 运维智能体</title>
-  <meta name="description" content="YOUJI v0.1.0 桌面客户端下载：支持 macOS（Apple Silicon arm64）、Windows 10/11（x64 NSIS）与 Linux（arm64 AppImage / .deb），附 SHA256 校验；另提供 Docker/NAS 自托管部署与公开镜像 ghcr.io/xiaopingyi/youji:latest。">
+  <meta name="description" content="YOUJI v0.1.0 桌面客户端下载：支持 macOS（arm64）、Windows 10/11（x64）与 Linux（arm64），附 SHA256 校验；另提供 Docker/NAS 自托管部署与公开镜像 ghcr.io/xiaopingyi/youji:latest。">
   <meta name="robots" content="index, follow">
   <meta name="theme-color" content="#ffffff">
   <link rel="canonical" href="https://youji.iagents.cloud/download.html">
@@ -80,7 +80,7 @@
       <div class="shell">
         <p class="eyebrow reveal">DOWNLOAD / v0.1.0 内测发布</p>
         <h1 class="reveal">下载 YOUJI 桌面客户端</h1>
-        <p class="lede reveal">macOS（arm64）、Windows（x64）与 Linux（arm64）均已在对应真实主机上完成前后端测试、Electron 真壳冒烟与安装打包验证。提供完整文件大小与 SHA256 校验。</p>
+        <p class="lede reveal">macOS（arm64）、Windows（x64）与 Linux（arm64）均已在真实主机完成测试、Electron 冒烟与打包验证，并提供 SHA256 校验。</p>
         <div class="page-meta reveal">
           <span class="tag green">v0.1.0 · 2026-11-25</span>
           <span class="tag">macOS arm64</span>
@@ -100,7 +100,7 @@
           <div class="dl-head">
             <div>
               <h2>macOS</h2>
-              <p class="dl-sub">Apple Silicon（M1–M4 / arm64）原生构建</p>
+              <p class="dl-sub">Apple Silicon（M1–M4 / arm64）</p>
             </div>
             <span class="dl-status ok">已实测</span>
           </div>
@@ -121,7 +121,7 @@
           <div class="dl-head">
             <div>
               <h2>Windows</h2>
-              <p class="dl-sub">Windows 10 / 11（64 位 x64）NSIS 安装向导</p>
+              <p class="dl-sub">Windows 10 / 11（x64）NSIS 安装向导</p>
             </div>
             <span class="dl-status ok">已实测</span>
           </div>
@@ -142,7 +142,7 @@
           <div class="dl-head">
             <div>
               <h2>Linux</h2>
-              <p class="dl-sub">Ubuntu / Debian（ARM64 / aarch64）桌面包</p>
+              <p class="dl-sub">Ubuntu / Debian（arm64）桌面包</p>
             </div>
             <span class="dl-status ok">已实测</span>
           </div>
@@ -163,11 +163,11 @@
 
       <p class="small">全部安装包校验清单：<a class="text-link" href="https://youji.iagents.cloud/releases/v0.1.0/SHA256SUMS.txt">SHA256SUMS.txt</a> · <a class="text-link" href="changelog.html">查看 v0.1.0 完整更新说明 →</a></p>
 
-      <div class="note warn mt-24">当前 v0.1.0 为预发布内测构建，尚未完成 Apple 公证与 Windows EV 代码签名。首次安装前请先用 SHA256 校验文件完整性；macOS Gatekeeper 或 Windows SmartScreen 提示属未签名预发布包的正常现象。</div>
+      <div class="note warn mt-24">v0.1.0 为预发布内测构建，尚未完成 Apple 公证与 Windows EV 签名。安装前请用 SHA256 校验文件；macOS Gatekeeper 或 Windows SmartScreen 提示属正常现象。</div>
 
       <section class="install" id="requirements">
         <h2>校验值与系统要求</h2>
-        <p class="lede">下载完成后建议核对下方 SHA256，确认安装包未经篡改。</p>
+        <p class="lede">下载后请核对下方 SHA256，确认安装包未经篡改。</p>
 
         <div class="matrix-wrap mt-24">
           <table class="matrix">
@@ -205,35 +205,35 @@
           <div class="step">
             <span class="step-no">01</span>
             <h3>下载并核对 SHA256</h3>
-            <p>按本机系统与芯片架构下载对应包，核对 <code>SHA256SUMS.txt</code> 后完成安装。</p>
+            <p>按系统与架构下载对应包，核对 <code>SHA256SUMS.txt</code> 后安装。</p>
           </div>
           <div class="step">
             <span class="step-no">02</span>
             <h3>导入模型与服务器</h3>
-            <p>从 Qoder、WorkBuddy、OpenCode、Claude Code、Codex 一键导入现有模型，再从 ~/.ssh/config 导入服务器并创建工作区。</p>
+            <p>从 Qoder、WorkBuddy、OpenCode、Claude Code、Codex 导入模型，再从 ~/.ssh/config 导入服务器并创建工作区。</p>
           </div>
           <div class="step">
             <span class="step-no">03</span>
             <h3>先只读跑一轮</h3>
-            <p>用一次只读巡检与 Wiki 采集确认连接池、输出与采集边界，需要改动时逐行核对红绿 Diff 再审批。</p>
+            <p>用一次只读巡检与 Wiki 采集确认边界，改动时逐行核对红绿 Diff 再审批。</p>
           </div>
         </div>
       </section>
 
       <section class="install">
         <h2>平台与功能验证状态</h2>
-        <p class="lede">这张表只写当前已通过真实主机验证的状态。</p>
+        <p class="lede">仅列当前已通过真实主机验证的状态。</p>
 
         <div class="matrix-wrap mt-24">
           <table class="matrix">
             <thead><tr><th>平台 / 项目</th><th>状态</th><th>实测说明</th></tr></thead>
             <tbody>
-              <tr><td>macOS（arm64）</td><td><span class="pill ok">已发布</span></td><td>Apple Silicon 真机打包 + 前端 16 项 + Electron 真壳冒烟通过；公证签名待补齐。</td></tr>
-              <tr><td>Windows（x64）</td><td><span class="pill ok">已发布</span></td><td>Windows 11 x64 真机 NSIS 打包 + 前端 16 项 + Electron 真壳冒烟通过；EV 签名待补齐。</td></tr>
-              <tr><td>Linux（arm64）</td><td><span class="pill ok">已发布</span></td><td>Ubuntu 24.04 ARM64 真机 209/209 后端测试 + 前端 16 项 + Electron 真壳冒烟 + AppImage/deb 打包通过。</td></tr>
+              <tr><td>macOS（arm64）</td><td><span class="pill ok">已发布</span></td><td>Apple Silicon 真机打包 + 前端 16 项 + Electron 冒烟通过；公证签名待补齐。</td></tr>
+              <tr><td>Windows（x64）</td><td><span class="pill ok">已发布</span></td><td>Windows 11 x64 真机 NSIS 打包 + 前端 16 项 + Electron 冒烟通过；EV 签名待补齐。</td></tr>
+              <tr><td>Linux（arm64）</td><td><span class="pill ok">已发布</span></td><td>Ubuntu 24.04 ARM64 真机 209/209 后端测试 + 前端 16 项 + Electron 冒烟 + AppImage/deb 打包通过。</td></tr>
               <tr><td>macOS Intel / Linux x64</td><td><span class="pill ask">待补充</span></td><td>暂未提供 x64 Linux 与 Intel Mac 预构建包，可按源码自行构建。</td></tr>
-              <tr><td>Docker / NAS 自托管</td><td><span class="pill ok">已支持</span></td><td>公开镜像 ghcr.io/xiaopingyi/youji:latest（linux/amd64 + linux/arm64）；Compose 支持仅本机、公网 + 域名与 Cloudflare 隧道。</td></tr>
-              <tr><td>多设备接入</td><td><span class="pill ok">已支持</span></td><td>单实例自托管；管理员在已授权设备的「设置 → 连接与设备」核对配对码并批准新设备；角色分为管理员 / 可执行 / 只读。</td></tr>
+              <tr><td>Docker / NAS 自托管</td><td><span class="pill ok">已支持</span></td><td>公开镜像 ghcr.io/xiaopingyi/youji:latest（amd64 + arm64）；Compose 支持仅本机、公网 + 域名与 Cloudflare 隧道。</td></tr>
+              <tr><td>多设备接入</td><td><span class="pill ok">已支持</span></td><td>单实例自托管；管理员在「设置 → 连接与设备」核对配对码并批准新设备；角色分管理员 / 可执行 / 只读。</td></tr>
               <tr><td>在线更新</td><td><span class="pill">按边界说明</span></td><td>在线更新需手动触发；不提供后台自动升级。</td></tr>
             </tbody>
           </table>
@@ -270,19 +270,19 @@ docker compose --env-file .env -f deploy/docker-compose.yml logs api</code></pre
         <div class="faq mt-24">
           <details class="faq-item" open>
             <summary><h3>打开时提示“无法验证开发者”或 SmartScreen 拦截怎么办？</h3><span aria-hidden="true"></span></summary>
-            <div class="faq-answer">v0.1.0 当前为未签名的内测预发布版本。请先核对本页的 SHA256 校验值确认文件来自官方 Release；macOS 可在「系统设置 → 隐私与安全性」中确认放行，Windows 可点击「更多信息 → 仍要运行」。正式版发布前会补齐公证与代码签名。</div>
+            <div class="faq-answer">v0.1.0 为未签名的内测预发布版本。请先核对本页 SHA256 确认来自官方 Release；macOS 在「系统设置 → 隐私与安全性」放行，Windows 点「更多信息 → 仍要运行」。正式版前会补齐公证与签名。</div>
           </details>
           <details class="faq-item">
             <summary><h3>Linux AppImage / .deb 如何安装与运行？</h3><span aria-hidden="true"></span></summary>
-            <div class="faq-answer">AppImage 赋予执行权限后直接运行：<code>chmod +x YOUJI-0.1.0-arm64.AppImage &amp;&amp; ./YOUJI-0.1.0-arm64.AppImage</code>；Ubuntu / Debian 可执行 <code>sudo apt install ./YOUJI-0.1.0-arm64.deb</code> 自动补齐 GTK3/NSS 等桌面运行库。</div>
+            <div class="faq-answer">AppImage 赋予执行权限后直接运行：<code>chmod +x YOUJI-0.1.0-arm64.AppImage &amp;&amp; ./YOUJI-0.1.0-arm64.AppImage</code>；Ubuntu / Debian 执行 <code>sudo apt install ./YOUJI-0.1.0-arm64.deb</code> 自动补齐 GTK3/NSS 等运行库。</div>
           </details>
           <details class="faq-item">
             <summary><h3>升级会保留数据吗？</h3><span aria-hidden="true"></span></summary>
-            <div class="faq-answer">本机模式下数据保存在本机 SQLite 文件（默认 <code>~/.ops-agent/ops-agent.db</code>），凭据主密钥托管于 macOS Keychain / Windows DPAPI（<code>safeStorage</code>）；连接远程服务器时数据保存在服务器数据卷，升级前备份该卷。升级前建议先备份数据目录。</div>
+            <div class="faq-answer">本机模式下数据保存在本机 SQLite 文件（默认 <code>~/.ops-agent/ops-agent.db</code>），主密钥托管于 macOS Keychain / Windows DPAPI（<code>safeStorage</code>）；连接远程服务器时数据在服务器数据卷。升级前建议先备份数据目录或数据卷。</div>
           </details>
           <details class="faq-item">
             <summary><h3>可以在服务器上部署成多人服务吗？</h3><span aria-hidden="true"></span></summary>
-            <div class="faq-answer">可以部署为单实例自托管服务（Docker / NAS / 云服务器），多台已授权设备共享同一份数据与会话；没有用户账号或数据隔离，设备角色（管理员 / 可执行 / 只读）只限制操作能力。首次绑定用一次性 bootstrap 令牌，新设备需管理员在已授权设备的「设置 → 连接与设备」核对配对码并批准。只支持 SQLite 单进程，不要同时启动多个 API/worker 实例写同一数据目录。</div>
+            <div class="faq-answer">可以部署为单实例自托管服务（Docker / NAS / 云服务器），多台已授权设备共享数据与会话；没有用户账号或数据隔离，设备角色只限制操作能力。首次绑定用一次性 bootstrap 令牌，新设备需管理员在「设置 → 连接与设备」核对配对码并批准。只支持 SQLite 单进程，不要同时启动多个实例写同一数据目录。</div>
           </details>
           <details class="faq-item">
             <summary><h3>有公开的 Docker 镜像吗？怎么部署？</h3><span aria-hidden="true"></span></summary>
@@ -290,7 +290,7 @@ docker compose --env-file .env -f deploy/docker-compose.yml logs api</code></pre
           </details>
           <details class="faq-item">
             <summary><h3>多台设备怎么接入？需要账号吗？</h3><span aria-hidden="true"></span></summary>
-            <div class="faq-answer">不需要账号。桌面端首次启动选择「本机使用」或「连接服务器」；新设备发送接入请求并显示 6 位配对码，管理员在已授权设备的「设置 → 连接与设备」核对配对码、选择角色（管理员 / 可执行 / 只读）后批准或拒绝。设备凭证保存在浏览器或系统钥匙串，撤销后立即失效。</div>
+            <div class="faq-answer">不需要账号。首次启动选择「本机使用」或「连接服务器」；新设备发送请求并显示 6 位配对码，管理员在「设置 → 连接与设备」核对并选择角色（管理员 / 可执行 / 只读）后批准或拒绝。设备凭证保存在浏览器或系统钥匙串，撤销后立即失效。</div>
           </details>
         </div>
         <p class="small mt-24">YOUJI 以 <a class="text-link" href="https://github.com/xiaopingyi/youji/blob/main/LICENSE">AGPL-3.0-only</a> 许可开源，源码仓库为 <a class="text-link" href="https://github.com/xiaopingyi/youji">xiaopingyi/youji</a>。</p>
@@ -316,7 +316,7 @@ docker compose --env-file .env -f deploy/docker-compose.yml logs api</code></pre
       <div class="foot-grid">
         <div>
           <a class="foot-brand" href="index.html"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 64 64" aria-hidden="true"><line x1="17" y1="45" x2="47" y2="19" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" opacity=".5"/><circle cx="17" cy="45" r="4" fill="currentColor"/><circle cx="32" cy="32" r="4" fill="currentColor"/><rect x="41.5" y="13.5" width="11" height="11" rx="2.5" fill="currentColor"/></svg></span><span class="brand-text"><span class="brand-name">YOUJI</span><span class="brand-en">OPS AGENT</span></span></a>
-          <p class="foot-note">YOUJI：让每一次运维都留下可回看的痕迹。本地优先的运维智能体；截图使用虚构主机 10.20.0.x 与示例模型，不含真实基础设施信息。</p>
+          <p class="foot-note">YOUJI：本地优先的运维智能体，让每一次运维都留下可回看的痕迹。截图使用虚构主机 10.20.0.x 与示例模型。</p>
         </div>
         <div class="foot-col">
           <h3>产品</h3>

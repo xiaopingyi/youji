@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>使用文档｜YOUJI 运维智能体</title>
-  <meta name="description" content="YOUJI 使用文档：快速开始、首次连接与配对码审批、客户端模型导入、SSH2 连接池与堡垒机接入、服务器 Wiki、Diff 审批与快捷键、多设备角色与「连接与设备」设置、Docker/NAS 部署、权限策略、测试验收与已知限制。">
+  <meta name="description" content="YOUJI 使用文档：快速开始、首次连接与配对码审批、模型导入、SSH2 连接池与堡垒机接入、服务器 Wiki、Diff 审批与快捷键、多设备角色、Docker/NAS 部署、权限策略、测试验收与已知限制。">
   <meta name="robots" content="index, follow">
   <meta name="theme-color" content="#ffffff">
   <link rel="canonical" href="https://youji.iagents.cloud/docs.html">
@@ -12,7 +12,7 @@
   <meta property="og:site_name" content="YOUJI">
   <meta property="og:locale" content="zh_CN">
   <meta property="og:title" content="使用文档｜YOUJI 运维智能体">
-  <meta property="og:description" content="覆盖安装、首次连接、模型导入、SSH2 连接池、服务器 Wiki、红绿 Diff 审批、多设备接入、Docker/NAS 部署、测试验收与已知限制的完整文档。">
+  <meta property="og:description" content="覆盖安装、首次连接、模型导入、SSH2 连接池、服务器 Wiki、红绿 Diff 审批、多设备接入、Docker/NAS 部署、测试验收与已知限制。">
   <meta property="og:url" content="https://youji.iagents.cloud/docs.html">
   <meta property="og:image" content="https://youji.iagents.cloud/assets/og-cover.png">
   <meta name="twitter:card" content="summary_large_image">
@@ -123,46 +123,46 @@
 
     <div class="docs-body">
       <h1>YOUJI 使用文档</h1>
-      <p class="doc-lede">这是桌面客户端的使用文档。它覆盖从安装、接入、采集、巡检到 Diff 审批、急停插话与审计回放的主路径。</p>
+      <p class="doc-lede">桌面客户端使用文档：安装、接入、采集、巡检、审批、急停插话与审计回放。</p>
       <button class="docs-toggle" type="button" data-docs-toggle aria-expanded="false">目录</button>
 
       <section id="intro">
         <h2>产品定位</h2>
-        <p>YOUJI 是一个本地优先的运维智能体。桌面客户端负责界面，本机后端负责模型调用、SSH2 连接池、WASM AST 安全策略、工具执行与事件落库，数据保存在本机单个 SQLite 文件。也可以连接一台已部署的 YOUJI 服务器（Docker / NAS / 云服务器），由多台已授权设备共享同一份数据与会话。</p>
-        <p>它解决的是三件事：</p>
+        <p>YOUJI 是本地优先的运维智能体。桌面客户端负责界面，本机后端负责模型调用、SSH2 连接池、WASM AST 策略、工具执行与事件落库，数据保存在本机单个 SQLite 文件。也可连接已部署的 YOUJI 服务器，由多台已授权设备共享数据与会话。</p>
+        <p>核心三件事：</p>
         <ul>
-          <li><b>接入现有环境</b>：服务器、堡垒机、链路与交互流程分开管理，底层通过 SSH2 会话级连接池复用多步命令通道。</li>
-          <li><b>先看清再动手</b>：采集身份、端口、证书、cron、存储、容器等八类事实，投影为带版本与证据的服务器 Wiki。</li>
-          <li><b>变更可审查、可回放</b>：文件写/改在审批卡内原生展示红绿 Diff，执行、输出、费用与终态按序号落库。</li>
+          <li><b>接入现有环境</b>：服务器、堡垒机、链路与交互流程分开管理，SSH2 连接池复用命令通道。</li>
+          <li><b>先看清再动手</b>：采集身份、端口、证书、cron、存储、容器等八类事实，投影为带证据的 Wiki。</li>
+          <li><b>变更可审查、可回放</b>：文件写/改在审批卡内展示红绿 Diff，执行、输出与费用按序号落库。</li>
         </ul>
-        <div class="callout">它不是堡垒机，也不是沙箱，更不是多人协作平台。单实例自托管、无用户账号与数据隔离，设备角色只限制操作能力；生产使用仍需主机侧最小权限、审计日志与变更流程。</div>
+        <div class="callout">它不是堡垒机、沙箱或多人协作平台。单实例自托管、无账号与数据隔离，设备角色只限制操作能力；生产使用仍需主机侧最小权限与审计日志。</div>
       </section>
 
       <section id="quickstart">
         <h2>快速开始</h2>
-        <p>目标：在十分钟内完成第一次可回放的只读巡检。</p>
+        <p>目标：十分钟内完成第一次可回放的只读巡检。</p>
         <ol>
-          <li><b>启动客户端并选择使用方式。</b>桌面端首次启动会先选择「本机使用」或「连接服务器」：本机模式内置后端、数据只保存在本机、无需设备授权；连接服务器需要输入已部署实例的地址，并按接入流程获得管理员批准。切换连接方式不会删除本机数据。</li>
-          <li><b>配置模型服务。</b>打开「设置 → 模型服务」，填写 Base URL 与 API Key（本机模式可一键从 Qoder、WorkBuddy、OpenCode、Claude Code、Codex 导入；远程模式下该导入入口会隐藏），测试连接并设置默认模型。</li>
-          <li><b>创建工作区。</b>工作区决定服务器范围、Wiki 与巡检的边界。不要把测试机和生产机混在同一个工作区；远程模式下工作区目录通过服务端目录选择。</li>
-          <li><b>接入服务器。</b>在连接管理中导入 <code>~/.ssh/config</code>，或用一句话生成连接计划；测试连通后加入工作区。</li>
-          <li><b>跑一次只读巡检。</b>在会话里输入类似「检查 web-01 的磁盘使用率与核心服务状态，只读检查不要改文件」，观察并行工具执行、缓存命中率与预估费用。</li>
-          <li><b>需要变更时核对 Diff 再批准。</b>文件修改会在审批卡里渲染红绿增删行与 AI 风险参考；确认后选择仅本次批准、限时 30 分钟或拒绝。</li>
+          <li><b>启动客户端并选择使用方式。</b>首次启动选择「本机使用」或「连接服务器」：本机模式内置后端、数据只在本机；连接服务器需输入实例地址并由管理员批准。切换连接方式不会删除本机数据。</li>
+          <li><b>配置模型服务。</b>在「设置 → 模型服务」填写 Base URL 与 API Key（本机模式可从 Qoder、WorkBuddy、OpenCode、Claude Code、Codex 导入），测试并设置默认模型。</li>
+          <li><b>创建工作区。</b>工作区决定服务器、Wiki 与巡检边界，不要把测试机和生产机混在一起。</li>
+          <li><b>接入服务器。</b>在连接管理中导入 <code>~/.ssh/config</code>，或用一句话生成连接计划，测试连通后加入工作区。</li>
+          <li><b>跑一次只读巡检。</b>在会话里输入「检查 web-01 的磁盘使用率与核心服务状态，只读检查不要改文件」，观察并行执行与缓存命中率。</li>
+          <li><b>需要变更时核对 Diff 再批准。</b>文件修改在审批卡里渲染红绿增删行与 AI 风险参考，确认后选择仅本次批准、30 分钟或拒绝。</li>
         </ol>
-        <div class="callout">文档与截图使用示例主机 <code>10.20.0.x</code> 与示例模型。实际环境中的 IP、账号与密钥不会出现在示例里。</div>
+        <div class="callout">文档与截图使用示例主机 <code>10.20.0.x</code> 与示例模型，不含真实 IP、账号与密钥。</div>
       </section>
 
       <section id="install">
         <h2>安装与数据</h2>
-        <p>客户端会在本机创建数据目录，默认位置为 <code>~/.ops-agent</code>，数据库文件为 <code>ops-agent.db</code>。目录以仅当前用户可访问的权限创建，桌面端凭据主密钥优先托管在 macOS Keychain / Windows DPAPI（<code>safeStorage</code>）。</p>
-        <p>如需改到其他磁盘，可在启动前设置环境变量 <code>OPS_AGENT_DATA_DIR</code>。迁移数据时，先退出客户端，再整体复制该目录，避免复制到写入中的数据库。</p>
-        <p>连接远程服务器时，数据保存在服务器实例的数据卷中，本机不再启动后端；本机模式与远程模式切换不会删除本机数据。设备凭证在浏览器中保存为 HttpOnly Cookie，桌面端由系统钥匙串（Electron <code>safeStorage</code>）加密保存。</p>
+        <p>客户端在本机创建数据目录，默认 <code>~/.ops-agent</code>，数据库为 <code>ops-agent.db</code>，仅当前用户可访问；主密钥托管在系统钥匙串（<code>safeStorage</code>）。</p>
+        <p>可用环境变量 <code>OPS_AGENT_DATA_DIR</code> 改到其他磁盘；迁移时先退出客户端，再整体复制该目录。</p>
+        <p>连接远程服务器时，数据保存在服务器数据卷，本机不再启动后端；切换模式不会删除本机数据。设备凭证在浏览器保存为 HttpOnly Cookie，桌面端由系统钥匙串（<code>safeStorage</code>）保存。</p>
         <h3>平台状态</h3>
         <table class="docs-table">
           <thead><tr><th>平台</th><th>状态</th><th>说明</th></tr></thead>
           <tbody>
-            <tr><td>macOS（arm64）</td><td>已发布（内测）</td><td>Apple Silicon 真机打包与 Electron 真壳冒烟通过；公证签名待补齐。</td></tr>
-            <tr><td>Windows（x64）</td><td>已发布（内测）</td><td>Windows 11 x64 真机 NSIS 打包与 Electron 真壳冒烟通过；EV 签名待补齐。</td></tr>
+            <tr><td>macOS（arm64）</td><td>已发布（内测）</td><td>Apple Silicon 真机打包与 Electron 冒烟通过；公证待补齐。</td></tr>
+            <tr><td>Windows（x64）</td><td>已发布（内测）</td><td>Windows 11 x64 真机 NSIS 打包与 Electron 冒烟通过；EV 签名待补齐。</td></tr>
             <tr><td>Linux（arm64）</td><td>已发布（内测）</td><td>Ubuntu 24.04 ARM64 真机 209/209 测试、Electron 冒烟与 AppImage / .deb 打包通过。</td></tr>
           </tbody>
         </table>
@@ -216,38 +216,38 @@ docker compose --env-file .env -f deploy/docker-compose.yml --profile tunnel up 
 
       <section id="connect-model">
         <h2>连接模型服务</h2>
-        <p>支持 OpenAI Chat Completions 与 Anthropic Messages 两种协议。保存后可测试连接、自动识别上下文窗口与工具能力，并支持 Prompt Caching 前缀缓存与单行费用透明统计。</p>
+        <p>支持 OpenAI Chat Completions 与 Anthropic Messages；保存后可测试连接、自动识别上下文窗口与工具能力，支持 Prompt Caching 与单行费用统计。</p>
         <ul>
-          <li>支持多服务、多模型并存，并指定新任务的默认模型。</li>
-          <li>API Key 加密保存，界面只显示是否已配置与尾号，不回显明文。</li>
-          <li>单行运行汇总实时展示 Token、缓存命中率与预估费用，悬停查看缓存节省明细。</li>
-          <li>输入与输出单价可选填；未填单价时仍可使用，但费用不会进统计。</li>
+          <li>多服务、多模型并存，可指定默认模型。</li>
+          <li>API Key 加密保存，界面只显示是否已配置与尾号。</li>
+          <li>单行汇总显示 Token、缓存命中率与预估费用。</li>
+          <li>输入与输出单价可选填；未填时费用不进统计。</li>
         </ul>
       </section>
 
       <section id="import-model">
         <h2>从其他客户端导入模型</h2>
-        <p>打开「设置 → 模型服务」，点「从其他客户端导入模型」。本机后端会读取 Qoder（含 Qoder CN）、WorkBuddy（含 WorkBuddy AI）、OpenCode、Claude Code、Codex 的自定义端点与模型，列成可勾选清单。</p>
+        <p>打开「设置 → 模型服务」→「从其他客户端导入模型」。本机后端读取 Qoder、WorkBuddy、OpenCode、Claude Code、Codex 的端点与模型，列成可勾选清单。</p>
         <ul>
-          <li>列表显示协议、模型名、上下文窗口、Key 尾号与是否已导入；支持按客户端全选或逐个取消。</li>
+          <li>列表显示协议、模型名、上下文窗口、Key 尾号与是否已导入，可全选或逐个取消。</li>
           <li>扫描结果不返回明文密钥；导入时由本机后端重新读取并加密保存。</li>
-          <li>已存在的模型自动跳过，不会覆盖已有配置；桌面端首次启动且无模型时自动弹出扫描窗口。</li>
+          <li>已存在的模型自动跳过；首次启动且无模型时自动弹出扫描窗口。</li>
         </ul>
       </section>
 
       <section id="import-ssh">
         <h2>导入 SSH 配置与连接复用池</h2>
-        <p>连接管理支持从本机 <code>~/.ssh/config</code> 导入主机，自动解析别名、HostName、用户、端口、密钥路径与 ProxyJump。</p>
+        <p>连接管理支持从 <code>~/.ssh/config</code> 导入主机，自动解析别名、主机、用户、端口、密钥路径与 ProxyJump。</p>
         <ul>
-          <li><b>SSH2 会话级连接复用池</b>：同会话多步排障自动复用底层 SSH2 会话与跳板链，支持 singleflight 首连合并、多 channel 并发复用与断连静默重建（真实 Docker 靶机实测 94.7% 复用率）。</li>
-          <li><b>严格隔离</b>：连接池按目标地址、端口、账号、跳板链与凭据指纹分桶，避免跨账号误复用；空闲连接按 TTL/LRU 自动回收。</li>
-          <li><b>主机密钥与认证保护</b>：主机密钥变化时明确拒绝连接；认证失败不自动重试，避免触发账号锁定。</li>
+          <li><b>SSH2 会话级连接复用池</b>：同会话多步排障复用会话与跳板链，支持首连合并、并发复用与断连重建（实测 94.7% 复用率）。</li>
+          <li><b>严格隔离</b>：按目标、端口、账号、跳板链与凭据指纹分桶；空闲连接按 TTL/LRU 回收。</li>
+          <li><b>主机密钥与认证保护</b>：主机密钥变化时拒绝连接；认证失败不自动重试。</li>
         </ul>
       </section>
 
       <section id="plan">
         <h2>自然语言生成连接</h2>
-        <p>你可以用自然语言描述要新增的连接，模型会先调用 <code>config_plan</code> 生成只读计划，列出待创建的工作区、服务器、堡垒机、链路、交互流程以及缺失字段与冲突。核对并在安全弹窗补齐密钥后，才调用始终需要审批的 <code>config_apply</code> 落库。</p>
+        <p>用自然语言描述要新增的连接，模型先调用 <code>config_plan</code> 生成只读计划，列出待创建对象、缺失字段与冲突；补齐密钥后才调用需审批的 <code>config_apply</code> 落库。</p>
         <pre><code>config_list       查看已有对象
 config_plan       只读生成计划（不写库）
 （你确认并补齐密钥）
@@ -256,7 +256,7 @@ config_apply      写入配置（始终审批）</code></pre>
 
       <section id="bastion">
         <h2>堡垒机与交互流程</h2>
-        <p>复杂登录被拆成四个对象，便于分别检查与复用：</p>
+        <p>复杂登录拆成四个对象，便于分别检查与复用：</p>
         <table class="docs-table">
           <thead><tr><th>对象</th><th>记录什么</th><th>复用方式</th></tr></thead>
           <tbody>
@@ -266,49 +266,49 @@ config_apply      写入配置（始终审批）</code></pre>
             <tr><td>交互流程</td><td>动态口令、资源菜单与 Expect 步骤</td><td>同一套菜单流程复用</td></tr>
           </tbody>
         </table>
-        <p>对已保存的 native_tssh 服务器，可在菜单选择「录制登录交互」正常登录一次，自动生成交互流程；密码与动态口令自动脱敏，不写入草稿。</p>
+        <p>对已保存的 native_tssh 服务器，可在菜单选择「录制登录交互」登录一次，自动生成交互流程；凭据自动脱敏。</p>
       </section>
 
       <section id="multi-device">
         <h2>多设备与远程接入</h2>
-        <p>YOUJI 采用单实例自托管、按设备授权的信任模型：没有用户账号，每台设备持有独立随机凭证。多台已授权设备共享同一份数据与会话，设备角色只限制操作能力，不构成用户边界。</p>
+        <p>YOUJI 采用单实例自托管、按设备授权的信任模型：没有用户账号，每台设备持有独立随机凭证；多台已授权设备共享数据与会话，设备角色只限制操作能力。</p>
         <h3>首次连接与配对码审批</h3>
         <ol>
-          <li><b>选择使用方式：</b>桌面端首次启动选择「本机使用」或「连接服务器」；本机模式默认，数据只保存在本机，无需设备授权。</li>
-          <li><b>首次绑定：</b>服务器零设备时，用一次性 bootstrap 令牌绑定第一台设备（令牌在数据目录 <code>bootstrap-token</code> 中，容器部署可查看 api 启动日志）；第一台设备自动成为管理员，绑定后令牌立即作废。</li>
-          <li><b>申请接入：</b>新设备打开服务器地址（或桌面端选择「连接服务器」），输入设备名称并发送接入请求，页面显示 6 位配对码（如 <code>ABC-DEF</code>）。</li>
-          <li><b>管理员批准：</b>管理员在已授权设备打开「设置 → 连接与设备」，在待确认请求中核对配对码，选择角色后批准或拒绝；设备端轮询到批准后自动进入。设备端可取消申请，刷新页面后仍可继续等待；已有设备凭证可直接粘贴连接。</li>
+          <li><b>选择使用方式：</b>首次启动选择「本机使用」或「连接服务器」；本机模式默认，数据只在本机。</li>
+          <li><b>首次绑定：</b>零设备时用一次性 bootstrap 令牌绑定第一台设备（令牌在数据目录 <code>bootstrap-token</code> 中，容器部署可查看 api 日志），成为管理员后令牌立即作废。</li>
+          <li><b>申请接入：</b>新设备打开服务器地址（或选择「连接服务器」），输入名称发送请求，页面显示 6 位配对码（如 <code>ABC-DEF</code>）。</li>
+          <li><b>管理员批准：</b>管理员在已授权设备打开「设置 → 连接与设备」，在待确认请求中核对配对码并选择角色后批准或拒绝；设备端轮询到批准后自动进入。设备端可取消申请，刷新后继续等待；已有凭证可直接粘贴连接。</li>
         </ol>
         <h3>设备角色</h3>
         <table class="docs-table">
           <thead><tr><th>角色</th><th>能力</th><th>说明</th></tr></thead>
           <tbody>
-            <tr><td>管理员（admin）</td><td>管理设备与全部配置</td><td>可批准/拒绝接入请求、调整角色、撤销设备；至少保留一台管理员设备。</td></tr>
-            <tr><td>可执行（operator）</td><td>可执行命令</td><td>写操作仍需人工审批；不能管理设备。</td></tr>
-            <tr><td>只读（viewer）</td><td>只能查看</td><td>不能执行或修改；界面进入只读模式，输入框禁用、执行按钮隐藏。</td></tr>
+            <tr><td>管理员（admin）</td><td>管理设备与全部配置</td><td>可批准/拒绝接入、调整角色、撤销设备；至少保留一台管理员。</td></tr>
+            <tr><td>可执行（operator）</td><td>可执行命令</td><td>写操作仍需审批；不能管理设备。</td></tr>
+            <tr><td>只读（viewer）</td><td>只能查看</td><td>不能执行或修改；界面进入只读模式。</td></tr>
           </tbody>
         </table>
-        <p>新设备批准时默认选择「只读」，可按需提升。当前设备不能撤销；撤销其他设备后其凭证立即失效。设备凭证在服务端只存 sha256 哈希，浏览器走 HttpOnly Cookie，桌面端由系统钥匙串（Electron <code>safeStorage</code>）加密保存。</p>
+        <p>新设备批准时默认「只读」，可按需提升。当前设备不能撤销；撤销其他设备后凭证立即失效。设备凭证在服务端只存 sha256，浏览器走 HttpOnly Cookie，桌面端由系统钥匙串（<code>safeStorage</code>）保存。</p>
         <h3>会话写入权</h3>
-        <p>同一会话同一时刻只允许一台设备发起写操作，其他设备自动只读并可显式「接管」；读操作不受限。租约 10 分钟，空闲 2 分钟释放，异常断连不会永久占坑。</p>
+        <p>同一会话同一时刻只允许一台设备写入，其他设备只读并可「接管」；读操作不受限。租约 10 分钟，空闲 2 分钟释放，异常断连不会永久占坑。</p>
         <h3>「连接与设备」设置面板</h3>
-        <p>原「连接方式」与「设备与接入」已合并为「连接与设备」（面板标题「连接与权限」），包含：当前连接（本机模式或当前设备与角色）、可展开的本机/远程编辑（服务器地址、可选设备凭证、保存并重启）、待确认请求（核对配对码、选择角色、批准/拒绝）、添加设备指引（复制接入地址与三步说明）以及已授权设备（调整角色、撤销）。切换连接方式不会删除本机数据。</p>
+        <p>「连接与设备」（面板标题「连接与权限」）包含当前连接、本机/远程编辑、待确认请求、添加设备指引与已授权设备（调整角色、撤销）。切换连接方式不会删除本机数据。</p>
         <h3>远程模式</h3>
-        <p>远程模式下本机不再启动后端，并隐藏本机专属功能：本地资源目录授权、外部应用打开方式、从本机客户端导入模型与 tssh 登录录制；工作区目录改用服务端目录选择。只读设备进入只读界面，真正的权限拦截在后端。</p>
+        <p>远程模式下本机不再启动后端，并隐藏本机专属功能：本地资源目录授权、外部应用打开、本机模型导入与 tssh 录制；工作区目录用服务端选择。只读设备进入只读界面，权限拦截在后端。</p>
         <h3>远程访问与安全就绪</h3>
-        <p>「设置 → 远程访问」显示当前访问范围（仅本机 / 局域网 / 公网）。开启公网前需通过检查：已完成设备绑定、存在管理员设备、已启用 HTTPS、反向代理配置一致（<code>OPS_AGENT_TRUST_PROXY=1</code>）、已配置 Host 白名单（<code>OPS_AGENT_ALLOWED_HOSTS</code>）、数据目录可用；并建议保留非管理员设备。修改配置后需重启服务生效。</p>
+        <p>「设置 → 远程访问」显示当前访问范围（仅本机 / 局域网 / 公网）。开启公网前需通过检查：设备绑定、管理员设备、HTTPS、反代配置一致（<code>OPS_AGENT_TRUST_PROXY=1</code>）、Host 白名单（<code>OPS_AGENT_ALLOWED_HOSTS</code>）、数据目录可用。修改配置后需重启生效。</p>
       </section>
 
       <section id="workspace">
         <h2>工作区与台账</h2>
-        <p>工作区是权限与数据的边界。服务器只有加入工作区后，才参与采集、Wiki、巡检、监控、备份与批量变更。连接地址与凭据统一在设置中心维护，台账只引用，不重复保存。</p>
+        <p>工作区是权限与数据的边界。服务器加入工作区后才参与采集、Wiki、巡检、监控、备份与批量变更；连接地址与凭据在设置中心维护，台账只引用。</p>
       </section>
 
       <section id="wiki">
         <h2>服务器 Wiki</h2>
-        <p>Wiki 从只读采集结果按八类维度（身份与访问、服务与端口、网络与暴露面、存储与容量、运行时与依赖、安全与合规、监控与健康、变更与事件）自动投影生成。</p>
+        <p>Wiki 从只读采集结果按八类维度（身份与访问、服务与端口、网络暴露面、存储容量、运行时与依赖、安全合规、监控健康、变更事件）投影生成。</p>
         <ul>
-          <li>每条事实保留采集时间与证据哈希，区分「已确认事实 / 推断 / 待验证」。</li>
+          <li>每条事实带采集时间与证据哈希，区分「已确认事实 / 推断 / 待验证」。</li>
           <li>支持人工备注、版本历史对比、Pin 锁定与一键回滚。</li>
         </ul>
       </section>
@@ -317,35 +317,35 @@ config_apply      写入配置（始终审批）</code></pre>
         <h2>只读连接诊断</h2>
         <p>示例请求：「排查 web-01 为什么 SSH 连不上；必要时从 source-01 对照，只查询，不修改。」</p>
         <ol>
-          <li><b>核对配置：</b>调用 <code>read_connection_config</code> 确认目标、云 profile、租户与区域，不读取凭据正文。</li>
-          <li><b>一次授权必要范围：</b>首次跨范围查询前通过 <code>authorize_diagnostic_scope</code> 申请运行级 <code>readonly scope</code>，不扩大写权限。</li>
-          <li><b>分层取证：</b>结合 <code>network_probe</code>、<code>cloud_read</code>、<code>ssh_probe</code> 与授权跳板核对防火墙、服务与日志。</li>
-          <li><b>按事实收口：</b>证据充分即停，未知项与能力缺口如实报告，不擅自转为修复。</li>
+          <li><b>核对配置：</b><code>read_connection_config</code> 确认目标、云 profile、租户与区域，不读凭据正文。</li>
+          <li><b>一次授权必要范围：</b>跨范围查询前通过 <code>authorize_diagnostic_scope</code> 申请运行级 <code>readonly scope</code>，不扩大写权限。</li>
+          <li><b>分层取证：</b><code>network_probe</code>、<code>cloud_read</code>、<code>ssh_probe</code> 与授权跳板核对防火墙、服务与日志。</li>
+          <li><b>按事实收口：</b>证据充分即停，未知项与能力缺口如实报告。</li>
         </ol>
       </section>
 
       <section id="inspect">
         <h2>巡检与监控</h2>
-        <p>巡检按规则执行并产出通过、异常与差异；监控通过连接器接入 Prometheus 或 Zabbix，保留原始指标与采集状态。自动处置仅放行白名单动作，其余动作进入审批。</p>
+        <p>巡检按规则执行并产出通过、异常与差异；监控接入 Prometheus 或 Zabbix，保留原始指标与采集状态；自动处置仅放行白名单动作。</p>
       </section>
 
       <section id="backup">
         <h2>备份与报表</h2>
-        <p>备份按版本数与天数保留，恢复前可先预览。报表按周期汇总覆盖率、异常项与 MTTR；容量预测只采用最小二乘线性回归并标注置信度。</p>
+        <p>备份按版本数与天数保留，恢复前可预览。报表按周期汇总覆盖率、异常项与 MTTR；容量预测做线性回归并标注置信度。</p>
       </section>
 
       <section id="change">
         <h2>批量变更</h2>
-        <p>选择多台服务器后，计划会为每台主机生成独立的执行、核验与回滚步骤；执行与回滚分别审批，每台主机的成功、失败与跳过单独记录，不被整体状态掩盖。</p>
+        <p>选择多台服务器后，计划为每台生成独立的执行、核验与回滚步骤；执行与回滚分别审批，每台的成功、失败与跳过单独记录。</p>
       </section>
 
       <section id="approval">
         <h2>审批、Diff 与命令策略</h2>
-        <p>命令策略使用 <code>web-tree-sitter</code> WASM 解析 Bash 完整语法树，管道、重定向、命令替换与组合命令逐段判定为 allow、ask 或 deny；同时支持用自然语言试跑生成个人禁止规则。</p>
+        <p>命令策略用 <code>web-tree-sitter</code> WASM 解析 Bash 完整语法树，管道、重定向、命令替换与组合命令逐段判定为 allow、ask 或 deny；支持自然语言生成禁止规则。</p>
         <ul>
-          <li><b>文件写/改红绿 Diff</b>：<code>remote_file_patch</code> / <code>write</code> 在审批卡里原生展示增删行对照与多行代码预览。</li>
-          <li><b>抗注入与 MCP 投毒防护</b>：远端脏日志注入触发会话污染降权；第三方 MCP / 自定义 HTTP 工具描述与 JSON Schema 命中隐写或凭证诱导时自动清洗并强制降权审批。</li>
-          <li><b>拒绝回传与常驻急停</b>：审批拒绝会作为工具结果回传模型；底部常驻急停按钮与全局 <code>⌘.</code> / <code>Ctrl+.</code> 可随时终止运行。</li>
+          <li><b>文件写/改红绿 Diff</b>：<code>remote_file_patch</code> / <code>write</code> 在审批卡里展示增删行对照与预览。</li>
+          <li><b>抗注入与 MCP 投毒防护</b>：脏日志注入触发会话污染降权；MCP / 自定义工具描述与 Schema 命中隐写或凭证诱导时清洗并强制审批。</li>
+          <li><b>拒绝回传与常驻急停</b>：拒绝作为工具结果回传模型；常驻急停与全局 <code>⌘.</code> / <code>Ctrl+.</code> 可随时终止运行。</li>
         </ul>
       </section>
 
@@ -354,16 +354,16 @@ config_apply      写入配置（始终审批）</code></pre>
         <table class="docs-table">
           <thead><tr><th>模式</th><th>工具暴露与判定</th><th>适用场景</th></tr></thead>
           <tbody>
-            <tr><td>每次询问（always_ask）</td><td>执行类工具按模式要求人工确认</td><td>高敏环境逐次核对执行</td></tr>
-            <tr><td>自动（auto）</td><td>任务范围内已确认只读的查询自动执行；写操作与无法确认只读的操作询问</td><td>日常诊断与受控变更</td></tr>
-            <tr><td>完全访问（full）</td><td>任务范围内普通 Shell、sudo 查询默认自动；显式 ask / deny、敏感、灾难保护及资源边界仍生效</td><td>需要较少常规查询审批的排障</td></tr>
+            <tr><td>每次询问（always_ask）</td><td>执行类工具逐次人工确认</td><td>高敏环境逐次核对</td></tr>
+            <tr><td>自动（auto）</td><td>只读查询自动执行；写操作与无法确认只读的询问</td><td>日常诊断与受控变更</td></tr>
+            <tr><td>完全访问（full）</td><td>普通 Shell、sudo 查询默认自动；显式 ask / deny、敏感与灾难保护仍生效</td><td>需要较少常规查询审批的排障</td></tr>
           </tbody>
         </table>
       </section>
 
       <section id="audit">
         <h2>审计与回放</h2>
-        <p>每次运行由有序事件组成：用户消息、思考、工具调用、参数、输出、缓存与费用、审批决策与终态。SSE 断线后从最后序号续传，不重复执行工具；急停实测 3 秒内终止在途进程并写入 cancelled；后端重启时未完成运行自动标记中断。</p>
+        <p>每次运行由有序事件组成：用户消息、思考、工具调用、参数、输出、费用、审批决策与终态。SSE 断线后从最后序号续传，不重复执行；急停实测 3 秒内终止在途进程并写入 cancelled；后端重启时未完成运行标记中断。</p>
       </section>
 
       <section id="terminology">
@@ -371,17 +371,17 @@ config_apply      写入配置（始终审批）</code></pre>
         <table class="docs-table">
           <thead><tr><th>术语</th><th>含义</th></tr></thead>
           <tbody>
-            <tr><td>工作区</td><td>权限与数据的边界；决定服务器、Wiki、巡检与备份的范围。</td></tr>
-            <tr><td>SSH2 连接池</td><td>按目标、跳板链与凭据指纹隔离复用的会话级连接池，免去重复握手。</td></tr>
-            <tr><td>config_plan / apply</td><td>自然语言建连的两阶段工具：前者只读生成计划，后者始终需要审批落库。</td></tr>
-            <tr><td>运行 / 事件</td><td>一次任务执行；事件是运行中的按序号持久化记录。</td></tr>
-            <tr><td>审批 / 租约</td><td>写操作执行前的人工决定，支持仅本次批准、重复 30 分钟租约与拒绝。</td></tr>
+            <tr><td>工作区</td><td>权限与数据的边界，决定服务器、Wiki、巡检与备份范围。</td></tr>
+            <tr><td>SSH2 连接池</td><td>按目标、跳板链与凭据指纹隔离复用的会话级连接池。</td></tr>
+            <tr><td>config_plan / apply</td><td>自然语言建连两阶段工具：前者只读生成计划，后者需审批落库。</td></tr>
+            <tr><td>运行 / 事件</td><td>一次任务执行；事件是运行中按序号持久化的记录。</td></tr>
+            <tr><td>审批 / 租约</td><td>写操作前的人工决定，支持仅本次批准、重复 30 分钟与拒绝。</td></tr>
             <tr><td>事实</td><td>带采集时间与证据哈希的只读采集结果。</td></tr>
-            <tr><td>设备凭证</td><td>每台设备独立的随机密钥；服务端只存 sha256，浏览器走 HttpOnly Cookie，桌面端由系统钥匙串加密保存。</td></tr>
-            <tr><td>配对码</td><td>由接入请求 id 派生的 6 位短码（ABC-DEF），用于设备端与管理员端人工核对。</td></tr>
-            <tr><td>bootstrap 令牌</td><td>零设备时的一次性初始化令牌，绑定第一台设备（管理员）后立即作废。</td></tr>
-            <tr><td>管理员 / 可执行 / 只读</td><td>设备角色；管理员管理设备与全部配置，可执行可执行命令（写操作仍需审批），只读只能查看。</td></tr>
-            <tr><td>会话租约</td><td>同一会话同一时刻只允许一台设备写入，其他设备只读并可显式接管。</td></tr>
+            <tr><td>设备凭证</td><td>每台设备独立的随机密钥；服务端只存 sha256，浏览器走 HttpOnly Cookie，桌面端存系统钥匙串。</td></tr>
+            <tr><td>配对码</td><td>由接入请求 id 派生的 6 位短码（ABC-DEF）。</td></tr>
+            <tr><td>bootstrap 令牌</td><td>零设备时的一次性初始化令牌，绑定第一台管理员设备后作废。</td></tr>
+            <tr><td>管理员 / 可执行 / 只读</td><td>设备角色；管理员管理设备与配置，可执行角色可执行命令（写操作仍需审批），只读只能查看。</td></tr>
+            <tr><td>会话租约</td><td>同一会话同一时刻只允许一台设备写入，其他设备只读并可接管。</td></tr>
           </tbody>
         </table>
       </section>
@@ -390,30 +390,30 @@ config_apply      写入配置（始终审批）</code></pre>
         <h2>测试与验收</h2>
         <h3>2026-11-25 最新全链路回归与真实评测</h3>
         <ul>
-          <li><b>后端单元测试与集成回归</b>：209 个测试文件 / 2,300 项全部通过（<code>tsc</code> 0 错误），覆盖 WASM Bash AST 防绕过、MCP/HTTP 工具投毒清洗、SSH2 连接池、上下文预算与事件回放。</li>
-          <li><b>前端与桌面真壳 CI 门禁</b>：WebUI Vitest 16 项单测 + Playwright 真实浏览器 6 项 E2E + Electron 真壳（<code>utilityProcess</code> / <code>better_sqlite3</code> / <code>MessagePort RPC</code>）冒烟全通，已纳入 GitHub Actions CI。</li>
-          <li><b>真实大模型与真实靶机评测</b>：15 场景 Live LLM Eval 14/15（93.3%），真实 Docker SSH 靶机（Oracle Cloud）5/5（100%），实测 SSH2 连接池复用率 94.7%，Prompt Caching 命中率 71.8% ~ 75.8%。</li>
+          <li><b>后端单元测试与集成回归</b>：209 个测试文件 / 2,300 项全部通过（<code>tsc</code> 0 错误），覆盖 AST 防绕过、MCP/HTTP 投毒清洗、SSH2 连接池与事件回放。</li>
+          <li><b>前端与桌面真壳 CI 门禁</b>：WebUI Vitest 16 项 + Playwright 6 项 E2E + Electron 真壳（<code>utilityProcess</code> / <code>better_sqlite3</code> / <code>MessagePort RPC</code>）冒烟全通，已纳入 CI。</li>
+          <li><b>真实大模型与靶机评测</b>：15 场景 Live LLM Eval 14/15（93.3%），Docker SSH 靶机 5/5（100%），SSH2 连接池复用率 94.7%，Prompt Caching 命中率 71.8% ~ 75.8%。</li>
         </ul>
         <h3>2026-12-26 / 12-27 增量</h3>
         <ul>
-          <li><b>多设备接入与权限</b>：设备凭证、bootstrap 绑定、接入申请 / 配对码 / 批准 / 取消、角色权限、会话写入租约、远程访问就绪检查与部署配置测试已加入后端测试（device-access、access-control、bootstrap、deploy-config 等）。</li>
-          <li><b>桌面端与站点</b>：首次启动选择、配对码等待与自动进入、连接方式切换、连接与设备合并面板、远程模式隐藏本机专属设置；官网页面与更新日志同步更新，<code>e2e/site-check.mjs</code> 覆盖链接、SEO、渲染与无 JS 可读性。</li>
+          <li><b>多设备接入与权限</b>：设备凭证、bootstrap 绑定、接入申请 / 配对码 / 批准 / 取消、角色权限、会话租约、远程访问就绪检查与部署配置测试已加入后端测试。</li>
+          <li><b>桌面端与站点</b>：首次启动选择、配对码等待与自动进入、连接方式切换、连接与设备合并面板、远程模式隐藏本机专属设置；<code>e2e/site-check.mjs</code> 覆盖链接、SEO、渲染与无 JS 可读性。</li>
         </ul>
         <h3>2026-11-07 历史基线</h3>
-        <p>927 个后端用例、A–F 六套件 34 项通过 / 12 项跳过、真实模型 4/4 的首个内测基线保留在<a href="changelog.html">更新日志</a>。</p>
+        <p>927 个后端用例、A–F 六套件 34 项通过 / 12 项跳过、真实模型 4/4 的首个内测基线见<a href="changelog.html">更新日志</a>。</p>
       </section>
 
       <section id="limits">
         <h2>已知限制</h2>
         <ul>
-          <li>只支持 SQLite 单进程，不提供多实例集群；不要同时启动 API 与 worker 两个容器。</li>
-          <li>没有用户账号与数据隔离；多台已授权设备共享同一实例的数据和会话。设备角色（管理员 / 可执行 / 只读）只限制操作能力，不构成用户边界；不提供多人协作。</li>
-          <li>远程模式下隐藏本机专属功能（本地资源目录授权、外部应用打开方式、从本机客户端导入模型、tssh 登录录制），工作区目录使用服务端选择。</li>
+          <li>只支持 SQLite 单进程，不提供多实例集群；不要同时启动 API 与 worker 容器。</li>
+          <li>没有用户账号与数据隔离；多台已授权设备共享同一实例的数据和会话，设备角色只限制操作能力，不构成用户边界。</li>
+          <li>远程模式隐藏本机专属功能（本地资源目录授权、外部应用打开、本机模型导入、tssh 录制），工作区目录用服务端选择。</li>
           <li>不是沙箱，命令在目标主机上真实执行；隔离依赖主机侧最小权限配置。</li>
-          <li>当前发布包为预发布内测版本，尚待完成 Apple 公证与 Windows EV 代码签名；暂未提供 Linux x64 与 Intel Mac 预构建包。</li>
-          <li>桌面端在线更新需用户手动触发；未签名内测构建无法自动替换。</li>
-          <li>设置凭据与主密钥已加密托管，但任意远端命令输出的原始日志仍可能含敏感字段，对外分享或导出运行记录前建议人工核对。</li>
-          <li>容量预测基于最小二乘线性回归，数据不足或拟合度低时只作参考。</li>
+          <li>当前为预发布内测版本，尚待 Apple 公证与 Windows EV 签名；暂未提供 Linux x64 与 Intel Mac 预构建包。</li>
+          <li>在线更新需手动触发；未签名内测构建无法自动替换。</li>
+          <li>凭据与主密钥已加密托管，但远端命令输出仍可能含敏感字段，对外分享或导出运行记录前建议人工核对。</li>
+          <li>容量预测基于线性回归，数据不足或拟合度低时只作参考。</li>
         </ul>
       </section>
 
@@ -431,12 +431,12 @@ config_apply      写入配置（始终审批）</code></pre>
             <tr><td><code>tssh-compat/</code></td><td>tssh 兼容通道的临时配置。</td></tr>
           </tbody>
         </table>
-        <p>备份时先退出客户端，再复制整个数据目录。凭据主密钥由系统钥匙串加密托管，单靠复制数据库文件无法直接解密凭据。</p>
+        <p>备份时先退出客户端，再复制整个数据目录；主密钥由系统钥匙串托管，单靠复制数据库无法解密凭据。</p>
       </section>
 
       <section id="license">
         <h2>开源许可</h2>
-        <p>YOUJI 采用 GNU Affero General Public License v3.0（AGPL-3.0-only）许可，详见 <a href="https://github.com/xiaopingyi/youji/blob/main/LICENSE">LICENSE</a>。源码仓库为 <a href="https://github.com/xiaopingyi/youji">xiaopingyi/youji</a>（旧仓库名 <code>xiaopingyi/remote-ops-agent</code> 会重定向），公开容器镜像为 <code>ghcr.io/xiaopingyi/youji:latest</code>。</p>
+        <p>YOUJI 采用 GNU Affero General Public License v3.0（AGPL-3.0-only）许可，详见 <a href="https://github.com/xiaopingyi/youji/blob/main/LICENSE">LICENSE</a>。源码仓库为 <a href="https://github.com/xiaopingyi/youji">xiaopingyi/youji</a>（旧名 <code>remote-ops-agent</code> 会重定向），公开镜像为 <code>ghcr.io/xiaopingyi/youji:latest</code>。</p>
       </section>
 
       <div class="cta-actions mt-40">
@@ -473,7 +473,7 @@ config_apply      写入配置（始终审批）</code></pre>
       <div class="foot-grid">
         <div>
           <a class="foot-brand" href="index.html"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 64 64" aria-hidden="true"><line x1="17" y1="45" x2="47" y2="19" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" opacity=".5"/><circle cx="17" cy="45" r="4" fill="currentColor"/><circle cx="32" cy="32" r="4" fill="currentColor"/><rect x="41.5" y="13.5" width="11" height="11" rx="2.5" fill="currentColor"/></svg></span><span class="brand-text"><span class="brand-name">YOUJI</span><span class="brand-en">OPS AGENT</span></span></a>
-          <p class="foot-note">YOUJI：让每一次运维都留下可回看的痕迹。本地优先的运维智能体；截图使用虚构主机 10.20.0.x 与示例模型，不含真实基础设施信息。</p>
+          <p class="foot-note">YOUJI：本地优先的运维智能体，让每一次运维都留下可回看的痕迹。截图使用虚构主机 10.20.0.x 与示例模型。</p>
         </div>
         <div class="foot-col">
           <h3>产品</h3>

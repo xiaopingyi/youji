@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>更新日志｜YOUJI 运维智能体</title>
-  <meta name="description" content="YOUJI 更新日志：2026-12-27 多设备接入重设计与「连接与设备」合并、2026-12-26 多设备远程接入、Docker/NAS 自托管与 AGPL-3.0 开源，以及 2026-11-25 SSH2 连接池、红绿 Diff 审批、MCP 投毒清洗与全链路 CI 门禁。">
+  <meta name="description" content="YOUJI 更新日志：2026-12-27 多设备接入重设计与「连接与设备」合并、2026-12-26 多设备接入、Docker/NAS 自托管与 AGPL-3.0 开源，以及 2026-11-25 SSH2 连接池、红绿 Diff 审批、MCP 投毒清洗与 CI 门禁。">
   <meta name="robots" content="index, follow">
   <meta name="theme-color" content="#ffffff">
   <link rel="canonical" href="https://youji.iagents.cloud/changelog.html">
@@ -90,24 +90,24 @@
 
             <div class="log-body">
               <h2>多设备接入重设计、连接与设备合并与部署修复</h2>
-              <p>首次连接与配对码审批流程重做，设置里的「连接方式」与「设备与接入」合并为「连接与设备」，并修复设备门禁与全新部署的几处体验问题。</p>
+              <p>重做首次连接与配对码审批，设置里的「连接方式」与「设备与接入」合并为「连接与设备」，并修复设备门禁与全新部署问题。</p>
 
               <div class="log-group">
                 <h3>首次连接与配对码审批</h3>
                 <ul>
-                  <li>桌面端首次启动先选择「本机使用」或「连接服务器」：本机模式内置后端、数据只保存在本机、无需设备授权；连接服务器后本机不再启动后端，多台设备共用同一份数据。</li>
-                  <li>新设备输入名称发送接入请求，页面显示 6 位配对码（ABC-DEF）；管理员在已授权设备的「设置 → 连接与设备」核对配对码、选择角色后批准或拒绝，设备端轮询自动进入。支持取消申请、刷新后继续等待，已有设备凭证可直接粘贴连接。</li>
-                  <li>设备凭证在浏览器走 HttpOnly Cookie，桌面端由系统钥匙串（Electron safeStorage）加密保存；撤销后立即失效。设备门禁页可随时切换本机/远程连接方式，切换不会删除本机数据。</li>
+                  <li>首次启动选择「本机使用」或「连接服务器」：本机模式内置后端、数据只在本机、无需授权；连接服务器后本机不再启动后端，多台设备共用数据。</li>
+                  <li>新设备输入名称发送请求，显示 6 位配对码（ABC-DEF）；管理员在「设置 → 连接与设备」核对并选择角色后批准或拒绝，设备端轮询自动进入。支持取消申请、刷新后继续等待，已有凭证可直接粘贴连接。</li>
+                  <li>设备凭证在浏览器走 HttpOnly Cookie，桌面端由系统钥匙串（Electron safeStorage）保存；撤销后立即失效。门禁页可随时切换本机/远程连接方式，不删除本机数据。</li>
                 </ul>
               </div>
 
               <div class="log-group">
                 <h3>设置面板合并与远程模式</h3>
                 <ul>
-                  <li>原「连接方式」与「设备与接入」合并为「连接与设备」（面板标题「连接与权限」）：当前连接、可展开的本机/远程编辑、待确认请求、添加设备指引与已授权设备在同一面板完成。</li>
-                  <li>已授权设备支持调整角色与撤销；至少保留一台管理员设备，当前设备不能撤销；新设备批准默认只读，可按需提升为可执行或管理员。</li>
-                  <li>远程模式隐藏本机专属设置（本地资源目录授权、外部应用打开方式、从本机客户端导入模型与 tssh 登录录制），工作区目录改用服务端选择；只读设备进入只读界面，后端按角色拦截写操作。</li>
-                  <li>同一会话同一时刻只允许一台设备写入，其他设备自动只读并可显式接管；修复设备状态过期与初始化提示文案。</li>
+                  <li>原「连接方式」与「设备与接入」合并为「连接与设备」（面板标题「连接与权限」）：当前连接、本机/远程编辑、待确认请求、添加设备指引与已授权设备同面板。</li>
+                  <li>已授权设备可调整角色与撤销；至少保留一台管理员，当前设备不能撤销；新设备默认只读，可按需提升。</li>
+                  <li>远程模式隐藏本机专属设置（本地资源目录授权、外部应用打开方式、本机客户端导入模型、tssh 登录录制），工作区目录用服务端选择；只读设备进入只读界面，后端按角色拦截写操作。</li>
+                  <li>同一会话同一时刻只允许一台设备写入，其他设备只读并可显式接管；修复设备状态过期与初始化提示。</li>
                 </ul>
               </div>
 
@@ -130,25 +130,25 @@
 
             <div class="log-body">
               <h2>多设备远程接入、Docker/NAS 自托管与 AGPL-3.0 开源</h2>
-              <p>从单机工具升级为可部署、多端可用、开源可维护的产品：单实例自托管，多台已授权设备共享同一份数据与会话；仓库更名为 <code>xiaopingyi/youji</code>，采用 AGPL-3.0-only 许可。</p>
+              <p>单实例自托管，多台已授权设备共享数据与会话；仓库更名为 <code>xiaopingyi/youji</code>，采用 AGPL-3.0-only 许可。</p>
 
               <div class="log-group">
                 <h3>多设备远程接入与角色</h3>
                 <ul>
-                  <li>设备信任模型：不做账号体系，每台设备一个随机凭证（服务端只存 sha256），浏览器走 HttpOnly Cookie，桌面端由系统钥匙串（Electron safeStorage）加密保存；撤销设备后凭证立即失效。</li>
-                  <li>首次启动（零设备）用一次性 bootstrap 令牌绑定第一台设备，自动成为管理员；新设备走「申请接入 → 管理员核对配对码并批准 → 绑定」流程，申请端点按 IP 限流，待确认队列有上限与过期清理。</li>
-                  <li>设备角色分为管理员 / 可执行 / 只读：管理员管理设备与全部配置，可执行可执行命令（写操作仍需审批），只读只能查看；至少保留一台管理员设备，当前设备不能撤销。</li>
+                  <li>设备信任模型：不做账号体系，每台设备一个随机凭证（服务端只存 sha256），浏览器走 HttpOnly Cookie，桌面端由系统钥匙串（Electron safeStorage）保存；撤销后立即失效。</li>
+                  <li>零设备时用一次性 bootstrap 令牌绑定第一台设备，自动成为管理员；新设备走「申请接入 → 管理员核对配对码并批准 → 绑定」，申请端点按 IP 限流，队列有上限与过期清理。</li>
+                  <li>设备角色分管理员 / 可执行 / 只读：管理员管理设备与全部配置，可执行角色可执行命令（写操作仍需审批），只读只能查看；至少保留一台管理员，当前设备不能撤销。</li>
                   <li>会话写入租约：同一会话同一时刻只允许一台设备写操作，其他设备只读并可显式接管；读操作不受限。</li>
-                  <li>「远程访问」面板区分仅本机 / 局域网 / 公网，开启公网前检查设备绑定、管理员存在、HTTPS、反向代理一致性、Host 白名单与数据目录，并给出最小权限建议。</li>
+                  <li>「远程访问」面板区分仅本机 / 局域网 / 公网，开启公网前检查设备绑定、管理员、HTTPS、反代一致性、Host 白名单与数据目录，并给出最小权限建议。</li>
                 </ul>
               </div>
 
               <div class="log-group">
                 <h3>Docker / NAS 自托管部署</h3>
                 <ul>
-                  <li>新增 <code>deploy/Dockerfile</code>、<code>deploy/docker-compose.yml</code>、<code>deploy/Caddyfile</code> 与部署说明；镜像以非 root 运行，带健康检查与 tini 信号转发，支持优雅关闭（在途 run 标记为 <code>cancelled</code>）。</li>
-                  <li>GitHub Actions Docker Publish 构建 linux/amd64 与 linux/arm64 并推送公开镜像 <code>ghcr.io/xiaopingyi/youji:latest</code>；Compose 支持仅本机、公网 + 域名（Caddy 自动申请证书）与无公网 Cloudflare 隧道三种方式。</li>
-                  <li>新增 <code>/api/health</code>、<code>/api/ready</code> 与 <code>/api/doctor</code>；数据全部落在 <code>ops_agent_data</code> 卷，备份与升级围绕该卷进行；容器内拒绝 <code>OPS_AGENT_DISABLE_API_AUTH=1</code>。</li>
+                  <li>新增 <code>deploy/Dockerfile</code>、<code>docker-compose.yml</code>、<code>Caddyfile</code> 与部署说明；镜像以非 root 运行，带健康检查与 tini 信号转发，支持优雅关闭（在途 run 标记为 <code>cancelled</code>）。</li>
+                  <li>GitHub Actions Docker Publish 构建 amd64 与 arm64 并推送公开镜像 <code>ghcr.io/xiaopingyi/youji:latest</code>；Compose 支持仅本机、公网 + 域名（Caddy 自动证书）与 Cloudflare 隧道。</li>
+                  <li>新增 <code>/api/health</code>、<code>/api/ready</code> 与 <code>/api/doctor</code>；数据全部落在 <code>ops_agent_data</code> 卷，备份与升级围绕该卷；容器内拒绝 <code>OPS_AGENT_DISABLE_API_AUTH=1</code>。</li>
                 </ul>
               </div>
 
@@ -171,45 +171,45 @@
 
             <div class="log-body">
               <h2>SSH2 连接池、Diff 审批、MCP 投毒防护与全链路 CI 门禁</h2>
-              <p>完成多轮工程审计后的系统性升级：涵盖底层连接复用、安全纵深加固、核心审批与急停交互打磨、前端架构解耦以及端到端自动化验收。</p>
+              <p>涵盖连接复用、安全加固、审批与急停交互、前端解耦与端到端验收。</p>
 
               <div class="log-group">
                 <h3>连接与运行效率</h3>
                 <ul>
-                  <li>新增会话级 <code>Ssh2ConnectionPool</code>：按目标地址、账号、跳板链与凭据指纹严格隔离，支持 singleflight 首连合并、多 channel 并发复用、断连静默重建与空闲 TTL/LRU 回收；真实 Docker SSH 靶机实测连接复用率 94.7%。</li>
-                  <li>Prompt Caching 前缀缓存与实时成本透明：真实多步运维会话实测命中率 71.8% ~ 75.8%；会话单行运行汇总实时显示 Token、缓存命中率与预估费用，悬停查看节省明细。</li>
-                  <li>新增 Doom-Loop / 震荡检测熔断机制与预算触顶无感续跑，防止连续失败空转烧 Token。</li>
+                  <li>新增会话级 <code>Ssh2ConnectionPool</code>：按目标、账号、跳板链与凭据指纹隔离，支持首连合并、并发复用、断连重建与空闲回收；真实 Docker SSH 靶机实测复用率 94.7%。</li>
+                  <li>Prompt Caching 与实时成本：真实多步运维会话命中率 71.8% ~ 75.8%；单行汇总实时显示 Token、缓存命中率与预估费用，悬停查看节省明细。</li>
+                  <li>新增 Doom-Loop / 震荡检测熔断与预算触顶续跑，防止连续失败空转烧 Token。</li>
                 </ul>
               </div>
 
               <div class="log-group">
                 <h3>安全纵深加固</h3>
                 <ul>
-                  <li><code>web-tree-sitter</code> WASM Bash AST 引擎防绕过加固，完整覆盖管道、重定向、反引号与命令替换子表达式。</li>
-                  <li>新增远端脏日志提示词注入检测：命中注入特征自动标记会话污染并收紧高风险写工具的自动放行权限。</li>
-                  <li>新增第三方 MCP 与自定义 HTTP 工具描述 / JSON Schema 投毒清洗：拦截 <code>&lt;IMPORTANT&gt;</code>、Unicode Tag 隐写、BiDi 控制符与凭证窃取诱导，命中异常立即撤销只读信任并强制人工审批。</li>
-                  <li>桌面端凭据主密钥优先托管至 macOS Keychain / Windows DPAPI（Electron <code>safeStorage</code>）。</li>
+                  <li><code>web-tree-sitter</code> WASM Bash AST 引擎防绕过加固，覆盖管道、重定向、反引号与命令替换。</li>
+                  <li>新增脏日志提示词注入检测：命中特征自动标记会话污染并收紧高风险写工具的自动放行。</li>
+                  <li>新增第三方 MCP 与自定义 HTTP 工具描述 / JSON Schema 投毒清洗：拦截 <code>&lt;IMPORTANT&gt;</code>、Unicode Tag 隐写、BiDi 控制符与凭证窃取诱导，命中即撤销只读信任并强制审批。</li>
+                  <li>桌面端主密钥托管至 macOS Keychain / Windows DPAPI（Electron <code>safeStorage</code>）。</li>
                 </ul>
               </div>
 
               <div class="log-group">
                 <h3>审批与交互体验升级</h3>
                 <ul>
-                  <li>文件写/改审批卡（<code>remote_file_patch</code> / <code>write</code> 等）原生渲染红绿变更 Diff 与多行预览，并消除重复高危警告噪声。</li>
-                  <li>急停按钮全程常驻（输入框有草稿时不再被发送按钮顶掉），并新增全局 <code>⌘.</code> / <code>Ctrl+.</code> 急停快捷键。</li>
-                  <li>运行中提供显式可点击「插话」按钮与 <code>⌘/Ctrl+Enter</code> 快捷键（Enter 排队），补齐工具栏禁用原因提示、窄窗换行与顶栏菜单去重。</li>
-                  <li>WebUI 状态层按职责解耦并精细化分包，主包体积从 1,018 KB 瘦身至 396 KB（下降 62%），零循环 chunk 依赖。</li>
+                  <li>文件写/改审批卡（<code>remote_file_patch</code> / <code>write</code> 等）渲染红绿 Diff 与多行预览，并消除重复高危警告。</li>
+                  <li>急停按钮全程常驻（有草稿时不再被发送按钮顶掉），新增全局 <code>⌘.</code> / <code>Ctrl+.</code> 快捷键。</li>
+                  <li>运行中提供「插话」按钮与 <code>⌘/Ctrl+Enter</code> 快捷键（Enter 排队），补齐工具栏禁用提示、窄窗换行与顶栏菜单去重。</li>
+                  <li>WebUI 状态层解耦并精细化分包，主包从 1,018 KB 降至 396 KB（-62%），零循环 chunk 依赖。</li>
                 </ul>
               </div>
 
               <div class="log-group">
                 <h3>全链路验证与三平台打包发布</h3>
                 <ul>
-                  <li>后端 209 个测试文件 / 2,300 项全部通过（<code>tsc</code> 0 错误），已在 macOS ARM64 与 Linux ARM64（Ubuntu 24.04）真机完整通过。</li>
-                  <li>前端与桌面端：WebUI Vitest 16 项单测 + Playwright 6 项 E2E + macOS / Windows 11 x64 / Linux ARM64 三平台 Electron 真壳（<code>utilityProcess</code> / <code>better_sqlite3</code> / <code>MessagePort RPC</code>）冒烟全通。</li>
-                  <li>修复跨平台实测暴露的关键问题：Windows Electron IPC 来源校验（<code>fileURLToPath</code> 替代 <code>parsed.pathname</code>）、Linux <code>ssh2</code> 可选 <code>sshcrypto.node</code> 打包冲突、非 macOS 跳过 <code>xcrun</code> 探针与纯 Node 版 <code>make-bootstrap-env.mjs</code>。</li>
-                  <li>正式产出并发布四份带 SHA256 校验的安装包：macOS <code>.dmg</code>（arm64）、Windows <code>.exe</code>（x64 NSIS）、Linux <code>.AppImage</code> 与 <code>.deb</code>（arm64）。</li>
-                  <li>真实大模型 15 场景 Live Eval 14/15（93.3%）+ 真实 Docker SSH 靶机 5/5（100%）。</li>
+                  <li>后端 209 个测试文件 / 2,300 项全部通过（<code>tsc</code> 0 错误），已在 macOS ARM64 与 Ubuntu 24.04 ARM64 真机通过。</li>
+                  <li>前端与桌面端：WebUI Vitest 16 项 + Playwright 6 项 E2E + 三平台 Electron 真壳（<code>utilityProcess</code> / <code>better_sqlite3</code> / <code>MessagePort RPC</code>）冒烟全通。</li>
+                  <li>修复跨平台实测问题：Windows Electron IPC 来源校验（<code>fileURLToPath</code> 替代 <code>parsed.pathname</code>）、Linux <code>ssh2</code> 可选 <code>sshcrypto.node</code> 打包冲突、非 macOS 跳过 <code>xcrun</code> 探针与纯 Node 版 <code>make-bootstrap-env.mjs</code>。</li>
+                  <li>发布四份带 SHA256 校验的安装包：macOS <code>.dmg</code>（arm64）、Windows <code>.exe</code>（x64 NSIS）、Linux <code>.AppImage</code> 与 <code>.deb</code>（arm64）。</li>
+                  <li>真实大模型 15 场景 Live Eval 14/15（93.3%）+ Docker SSH 靶机 5/5（100%）。</li>
                 </ul>
               </div>
             </div>
@@ -224,14 +224,14 @@
 
             <div class="log-body">
               <h2>只读诊断闭环、5 客户端模型导入与 Agent 收口修复</h2>
-              <p>只读连接诊断、客户端模型导入与自然语言禁止规则已合入当前最新构建。流程说明见<a href="features.html#diagnosis">只读连接诊断</a>。</p>
+              <p>只读连接诊断、客户端模型导入与自然语言禁止规则已合入当前构建，流程见<a href="features.html#diagnosis">只读连接诊断</a>。</p>
 
               <div class="log-group">
                 <h3>诊断与执行</h3>
                 <ul>
-                  <li><code>read_connection_config</code> 先核对目标与云 profile；必要跨来源访问一次申请运行级 readonly scope，只允许查询，不扩大写权限。</li>
-                  <li>串联本机 / 来源网络、云控制面、SSH 身份与必要主机取证，按已有事实收口；未知、权限不足与能力缺口如实说明。</li>
-                  <li>修复旧证据导致的错误收口与多目标比较误用单目标自动停止；最多两路独立只读调用并发，同资源串行。</li>
+                  <li><code>read_connection_config</code> 先核对目标与云 profile；跨来源访问一次申请运行级 readonly scope，只允许查询，不扩大写权限。</li>
+                  <li>串联本机 / 来源网络、云控制面、SSH 身份与主机取证，按已有事实收口；未知、权限不足与能力缺口如实说明。</li>
+                  <li>修复旧证据导致的错误收口与多目标比较误用单目标自动停止；最多两路独立只读并发，同资源串行。</li>
                   <li>审批保留尚未执行的参数，批准后继续批次；结果未知的执行不自动重跑。</li>
                 </ul>
               </div>
@@ -239,8 +239,8 @@
               <div class="log-group">
                 <h3>接入与配置</h3>
                 <ul>
-                  <li>支持从 Qoder / Qoder CN、WorkBuddy / WorkBuddy AI、OpenCode、Claude Code、Codex 导入本机自定义端点与模型；重复自动跳过，密钥加密保存。</li>
-                  <li>自然语言生成禁止规则：用一句话和示例命令生成 deny 规则，先对示例与最近判定试跑（不执行命令），勾选后批量保存。</li>
+                  <li>支持从 Qoder / Qoder CN、WorkBuddy / WorkBuddy AI、OpenCode、Claude Code、Codex 导入本机端点与模型；重复自动跳过，密钥加密保存。</li>
+                  <li>自然语言生成禁止规则：用一句话和示例命令生成 deny 规则，先对示例与最近判定试跑（不执行），勾选后批量保存。</li>
                   <li>修复配置计划卡片显示与工作区资源按服务器别名写入问题。</li>
                 </ul>
               </div>
@@ -256,7 +256,7 @@
 
             <div class="log-body">
               <h2>工作区重构与 A–F 系统验收</h2>
-              <p>首个内测基线。工作区围绕任务、运行与服务器组织；接入、Wiki、批量变更、审批与审计进入同一条事件流。</p>
+              <p>首个内测基线。工作区围绕任务、运行与服务器组织；接入、Wiki、批量变更、审批与审计进入同一事件流。</p>
 
               <div class="log-group">
                 <h3>核心基线</h3>
@@ -264,14 +264,14 @@
                   <li>产品名确立为「YOUJI」，新增「松绿」配色与浅色/深色主题自动切换。</li>
                   <li>服务器、堡垒机、链路与交互流程分层管理；支持 <code>~/.ssh/config</code> 导入、常驻 Agent 端点与 <code>config_plan</code> / <code>config_apply</code>。</li>
                   <li>服务器 Wiki 八类采集、Prometheus / Zabbix 指标接入、统一变更中心、多主机批量变更、受控自动处置与版本化备份。</li>
-                  <li>当时验收基线：927 个后端用例、A–F 六套件 34 项通过 / 12 项显式跳过、真实模型 4/4、3 秒内停止。</li>
+                  <li>验收基线：927 个后端用例、A–F 六套件 34 项通过 / 12 项跳过、真实模型 4/4、3 秒内停止。</li>
                 </ul>
               </div>
             </div>
           </article>
         </div>
 
-        <p class="log-foot">0.1.0 基线建立于 2026-10-26，11-07 记录保留为历史基线；2026-12-26/27 为当前最新构建：多设备远程接入、配对码审批、Docker/NAS 自托管与 AGPL-3.0 开源。公开下载前仍待完成 macOS 公证签名与 Windows EV 代码签名。</p>
+        <p class="log-foot">0.1.0 基线建立于 2026-10-26，11-07 记录保留为历史基线；2026-12-26/27 为当前最新构建。公开下载前仍待完成 macOS 公证签名与 Windows EV 代码签名。</p>
       </div>
     </section>
 
@@ -294,7 +294,7 @@
       <div class="foot-grid">
         <div>
           <a class="foot-brand" href="index.html"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 64 64" aria-hidden="true"><line x1="17" y1="45" x2="47" y2="19" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" opacity=".5"/><circle cx="17" cy="45" r="4" fill="currentColor"/><circle cx="32" cy="32" r="4" fill="currentColor"/><rect x="41.5" y="13.5" width="11" height="11" rx="2.5" fill="currentColor"/></svg></span><span class="brand-text"><span class="brand-name">YOUJI</span><span class="brand-en">OPS AGENT</span></span></a>
-          <p class="foot-note">YOUJI：让每一次运维都留下可回看的痕迹。本地优先的运维智能体；截图使用虚构主机 10.20.0.x 与示例模型，不含真实基础设施信息。</p>
+          <p class="foot-note">YOUJI：本地优先的运维智能体，让每一次运维都留下可回看的痕迹。截图使用虚构主机 10.20.0.x 与示例模型。</p>
         </div>
         <div class="foot-col">
           <h3>产品</h3>
